@@ -1,69 +1,145 @@
-import { Button } from "std-widgets.slint";
+component MenuButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> secondary;
+    callback activate();
+
+    height: secondary ? 52px : 62px;
+    border-radius: 12px;
+    background: touch.pressed ? #49bf9d : selected ? #76edc2 : touch.has-hover ? #263d55 : #1b2b40;
+    HorizontalLayout {
+        padding-left: 22px;
+        padding-right: 22px;
+        Text {
+            text: root.label;
+            font-size: root.secondary ? 18px : 23px;
+            font-weight: 600;
+            color: root.selected ? #09271f : root.secondary ? #bfd1e7 : #f2f7ff;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.selected ? "→" : "";
+            color: #09271f;
+            font-size: 24px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea { clicked => { root.activate(); } }
+}
 
 export component MenuWindow inherits Window {
-    title: "PC TV • Přehled";
-    preferred-width: 680px;
-    preferred-height: 480px;
+    title: "PC TV • Domů";
+    preferred-width: 700px;
+    preferred-height: 680px;
     background: #101927;
+    in property <[string]> apps;
     in property <bool> online;
     in property <bool> above-limit;
     in property <string> percentage: "—";
     in property <float> usage;
     in property <string> details;
-    private property <bool> expanded: true;
+    in property <bool> launching;
+    in-out property <string> message;
+    out property <int> selected: 0;
+    out property <bool> expanded: true;
+    callback launch(int);
     callback close-requested();
+    forward-focus: keys;
+
+    function select-row(index: int) {
+        root.selected = index;
+        if !root.launching { root.message = ""; }
+    }
+
+    function activate(index: int) {
+        root.select-row(index);
+        if index < root.apps.length {
+            if !root.launching { root.launch(index); }
+        } else if index == root.apps.length {
+            root.expanded = !root.expanded;
+        } else {
+            root.close-requested();
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.DownArrow {
+                root.select-row(min(root.selected + 1, root.apps.length + 1));
+            } else if event.text == Key.UpArrow {
+                root.select-row(max(root.selected - 1, 0));
+            } else if event.text == Key.Home || event.text == Key.Escape {
+                root.select-row(0);
+            } else if event.text == Key.Return || event.text == Key.Space {
+                if !event.repeat { root.activate(root.selected); }
+            } else {
+                return reject;
+            }
+            accept
+        }
+    }
 
     VerticalLayout {
-        padding: 38px;
-        spacing: 16px;
+        padding: 32px;
+        spacing: 10px;
         HorizontalLayout {
+            height: 48px;
             Text { text: "PC TV"; color: #ffffff; font-size: 32px; font-weight: 700; }
             Text {
                 text: root.online ? "●  Připojeno" : "○  Připojování…";
-                color: root.online ? #66e4ba : #f6c074;
+                color: root.online ? #76edc2 : #f6c074;
                 font-size: 18px;
                 horizontal-alignment: right;
                 vertical-alignment: center;
             }
         }
-        Rectangle {
-            background: #1b2b40;
-            border-radius: 14px;
-            VerticalLayout {
-                padding: 24px;
-                spacing: 14px;
-                HorizontalLayout {
-                    Text { text: "Využití RAM"; font-size: 22px; color: #d7e5f7; vertical-alignment: center; }
-                    Text { text: root.percentage; font-size: 30px; color: white; horizontal-alignment: right; }
-                }
-                Rectangle {
-                    height: 10px;
-                    background: #384b63;
-                    border-radius: 5px;
-                    Rectangle {
-                        width: parent.width * root.usage;
-                        border-radius: 5px;
-                        background: root.above-limit ? #f6c074 : #66e4ba;
-                    }
-                }
-                Text {
-                    text: root.details;
-                    color: #c1d3eb;
-                    font-size: 18px;
-                    visible: root.expanded || !root.online;
-                }
+        for app[index] in root.apps: MenuButton {
+            label: app;
+            selected: root.selected == index;
+            activate => { root.activate(index); }
+        }
+        Text {
+            text: root.message != "" ? root.message : "↑ ↓   Výběr       Enter   Potvrdit       Esc   Na začátek";
+            color: #c1d3eb;
+            font-size: 17px;
+            vertical-alignment: center;
+            height: 42px;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            height: 28px;
+            Text { text: "RAM   " + root.percentage; font-size: 18px; color: #f2f7ff; }
+            Text {
+                text: root.details;
+                color: #c1d3eb;
+                font-size: 17px;
+                horizontal-alignment: right;
+                visible: root.expanded || !root.online;
             }
         }
-        Button {
-            height: 54px;
-            text: root.expanded ? "Skrýt podrobnosti" : "Zobrazit podrobnosti";
-            enabled: root.online;
-            clicked => { root.expanded = !root.expanded; }
+        Rectangle {
+            height: 8px;
+            background: #384b63;
+            border-radius: 4px;
+            Rectangle {
+                width: parent.width * root.usage;
+                border-radius: 4px;
+                background: root.above-limit ? #f6c074 : #76edc2;
+            }
         }
-        Button {
-            height: 54px;
-            text: "Zavřít menu";
-            clicked => { root.close-requested(); }
+        Rectangle { min-height: 4px; }
+        MenuButton {
+            label: root.expanded ? "Skrýt podrobnosti RAM" : "Zobrazit podrobnosti RAM";
+            secondary: true;
+            selected: root.selected == root.apps.length;
+            activate => { root.activate(root.apps.length); }
+        }
+        MenuButton {
+            label: "Zavřít menu";
+            secondary: true;
+            selected: root.selected == root.apps.length + 1;
+            activate => { root.activate(root.apps.length + 1); }
         }
     }
 }

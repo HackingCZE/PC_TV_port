@@ -1,15 +1,23 @@
+mod apps;
 mod linux;
 
 use std::io;
-use tv_core::protocol;
+use std::os::unix::net::UnixStream;
+use tv_core::protocol::{self, Request};
+
+fn handle(stream: UnixStream) -> io::Result<()> {
+    match protocol::request(&stream)? {
+        Request::Memory => protocol::send(stream, linux::memory()?),
+        Request::Launch(app) => protocol::send_launch(stream, apps::launch(app)),
+    }
+}
 
 fn main() -> io::Result<()> {
     let listener = protocol::listen()?;
     eprintln!("tv-service ready");
     for connection in listener.incoming() {
-        let stream = connection?;
-        if let Err(error) = linux::memory().and_then(|sample| protocol::send(stream, sample)) {
-            eprintln!("Cannot report memory: {error}");
+        if let Err(error) = handle(connection?) {
+            eprintln!("Request failed: {error}");
         }
     }
     Ok(())

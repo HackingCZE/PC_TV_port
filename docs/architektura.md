@@ -53,9 +53,10 @@ Cargo.toml
 crates/
   tv-core/                   pravidla a sdílené typy v čistém Rustu
     src/memory.rs            rozhodnutí, které aplikace lze zavřít
-    src/protocol.rs          místní přenos hodnot paměti
+    src/protocol.rs          místní přenos paměti a povelů aplikací
   tv-service/                běžící služba, vlastník skutečného stavu
     src/linux.rs             načítání údajů z /proc/meminfo
+    src/apps.rs              spouštění povolených programů
     src/main.rs              obsluha místního spojení
   tv-ui/                     aplikace zobrazovaná na TV
     src/view_model.rs        stav obrazovky a akce bez typů Slintu
@@ -63,7 +64,12 @@ crates/
     ui/                      vzhled v souborech .slint
 ```
 
-V první verzi si menu jednou za sekundu vyžádá údaje přes lokální unixový socket v abstraktním jmenném prostoru Linuxu. Přenáší se dvě čísla `u64` v pořadí little-endian, celková a dostupná paměť v KiB. Při nedostupné službě se zobrazí stav připojování. Po obnovení služby se údaje znovu načtou bez restartu menu. Tato cesta slouží jen ke čtení. Správa procesů, skutečný odpočet ve službě a mobilní povely patří do dalších etap.
+Menu komunikuje se službou přes místní unixový socket `pc-tv-port.<uid>.v2` v abstraktním jmenném prostoru Linuxu. Obě strany kontrolují totožnost uživatele protistrany. Každé spojení přenese jeden jednobajtový požadavek a jednu odpověď.
+
+- Povel 0 vrací celkovou a dostupnou RAM v KiB jako dvě čísla `u64` v pořadí little-endian. Menu se dotazuje každou sekundu. Spojení se po restartu služby obnoví samo.
+- Povely 1 až 4 spouštějí Chrome, mpv, gThumb a Thunar. Cestu a argumenty vybírá služba z pevného seznamu. Odpověď rozlišuje vytvoření procesu, chybějící program a chybu spuštění. Otevření okna nebo pozdější pád aplikace se zatím nesleduje.
+
+Při vývoji ve WSLg spravuje okna hostitel. Aktivaci již otevřeného okna a návrat tlačítkem Domů ověříme v samostatné grafické relaci Debianu.
 
 | Příklad s RAM | Odpovědnost |
 |---|---|

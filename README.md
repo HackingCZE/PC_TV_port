@@ -2,7 +2,7 @@
 
 Starší notebook se zavřeným víkem má fungovat jako TV box. Uživatel přepne televizi na HDMI a během několika sekund může vybírat aplikace. Když notebook nepoužívá, má se sám uspat.
 
-**První vývojová verze** · Menu zobrazuje využití paměti ze služby běžící v Linuxu. Aplikace zatím nezavírá. Následující požadavky popisují cílový stav. Viz [plán](docs/plan.md) a [architektura](docs/architektura.md).
+**Vývojová verze** · Z menu lze spustit Chrome, mpv, gThumb a Thunar. Přehled RAM se aktualizuje jednou za sekundu. Automatické zavírání aplikací a přepínání oken v cílové grafické relaci jsou další etapy. Viz [plán](docs/plan.md) a [architektura](docs/architektura.md).
 
 ## Spuštění ve VS Code a WSL 2
 
@@ -10,6 +10,8 @@ V Ubuntu s WSLg otevři složku projektu příkazem `code .` nebo použij ve VS 
 
 1. **Ctrl+Shift+B** sestaví projekt a spustí službu i menu. Zavřením okna ukončíš také službu spuštěnou touto úlohou.
 2. **Tasks: Run Test Task** spustí testy celého workspace.
+
+V menu vyber položku šipkami ↑ a ↓ a potvrď Enterem, mezerníkem nebo kliknutím. Esc nebo Home přesune výběr na první položku. Video otevře mpv, do kterého můžeš přetáhnout soubor. Z jiné aplikace se ve WSLg vrátíš přes Alt + Tab nebo zavřením jejího okna.
 
 Totéž z terminálu v kořeni projektu
 
@@ -24,10 +26,11 @@ Pro novou instalaci Ubuntu 24.04 použij stabilní [Rust přes rustup](https://r
 ```bash
 sudo apt update
 sudo apt install build-essential pkg-config libxkbcommon-dev libfontconfig1-dev libwayland-dev fonts-dejavu-core
+sudo apt install --no-install-recommends mpv gthumb thunar
 rustup component add clippy rustfmt
 ```
 
-Sestavení probíhá v linuxové mezipaměti, takže projekt může zůstat na disku Windows. Údaj o RAM patří distribuci WSL. Nezobrazuje celou paměť počítače s Windows.
+[Google Chrome pro Linux](https://www.google.com/chrome/) se instaluje zvlášť z balíčku DEB pro Ubuntu nebo Debian. Chybějící aplikaci menu oznámí při pokusu o spuštění. Sestavení probíhá v linuxové mezipaměti, takže projekt může zůstat na disku Windows. Údaj o RAM patří distribuci WSL.
 
 ## Provozní podmínky
 
