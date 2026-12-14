@@ -1,0 +1,108 @@
+import { Ui, Site, Page } from "state.slint";
+import { Label, Clock, Button, Ring, Hit, Hints } from "widgets.slint";
+
+export component AppTile inherits Rectangle {
+    in property <int> index;
+    in property <int> target;
+    property <bool> focused: Ui.page == Page.home && Ui.focus-id == target;
+    property <float> zoom: focused ? 1.05 : 1;
+    animate zoom { duration: 150ms; easing: ease-out; }
+    property <float> scale: Ui.s * zoom;
+    property <color> fill: Ui.missing[index] ? #435054 : Ui.tiles[index];
+    width: 408px * scale; height: 340px * scale;
+    if focused: Ring { radius: 32px * root.scale; }
+    Rectangle {
+        background: root.fill; border-radius: 32px * root.scale; clip: true;
+        Image { y: 0; height: 270px * root.scale; width: parent.width; source: Ui.art[root.index]; opacity: Ui.missing[root.index] ? 0.3 : 1; }
+        Rectangle {
+            y: 254px * root.scale; height: 86px * root.scale; background: root.fill;
+            Label { x: 28px * root.scale; text: Ui.apps[root.index]; size: (Ui.large ? 45 : 38) * root.zoom; weight: 700; }
+        }
+        if Ui.running[root.index] || Ui.missing[root.index]: Rectangle {
+            x: 16px * root.scale; y: self.x;
+            width: badge.preferred-width + (Ui.missing[root.index] ? 36px : 62px) * root.scale;
+            height: 48px * root.scale; background: Ui.dark; border-radius: 16px * root.scale;
+            if !Ui.missing[root.index]: Rectangle {
+                x: 18px * root.scale; width: 14px * root.scale; height: self.width;
+                border-radius: self.width / 2; background: Ui.accent;
+            }
+            badge := Label {
+                x: (Ui.missing[root.index] ? 18px : 44px) * root.scale;
+                text: Ui.missing[root.index] ? "Není nainstalováno" : "Spuštěno";
+                size: 24 * root.zoom; color: Ui.accent;
+            }
+        }
+    }
+    Hit { target: root.target; }
+}
+
+export component SiteTile inherits Rectangle {
+    in property <Site> site;
+    in property <bool> add;
+    in property <int> target: -1;
+    width: 268px * Ui.s; height: 176px * Ui.s; border-radius: 32px * Ui.s;
+    background: add ? #0B141799 : Ui.card;
+    if Ui.page == Page.home && target >= 0 && Ui.focus-id == target: Ring {}
+    Rectangle {
+        x: 16px * Ui.s; y: 16px * Ui.s; width: 80px * Ui.s; height: self.width;
+        border-radius: 16px * Ui.s; background: root.add ? Ui.raised : root.site.tint;
+        if root.add: Image { source: @image-url("art/plus.svg"); width: 40px * Ui.s; height: self.width; }
+        if !root.add: Label { size: 34; weight: 700; text: root.site.initials; }
+    }
+    Label {
+        x: 24px * Ui.s; y: 124px * Ui.s; width: 220px * Ui.s; height: 34px * Ui.s; size: Ui.large ? 33 : 28;
+        text: root.add ? "Přidat stránku" : root.site.name;
+        overflow: elide;
+    }
+    if target >= 0: Hit { target: root.target; }
+}
+
+export component Wallpaper inherits Rectangle {
+    background: Ui.dark;
+    if Ui.wallpaper < 3: Image {
+        source: [@image-url("art/night.svg"), @image-url("art/sea.svg"), @image-url("art/forest.svg")][Ui.wallpaper];
+        width: parent.width; height: parent.height; image-fit: cover;
+    }
+}
+
+export component Home inherits Rectangle {
+    Wallpaper {}
+    Button {
+        x: 96px * Ui.s; y: 62px * Ui.s; target: 0; icon: @image-url("art/apps.svg"); has-icon: true;
+        caption: "Spuštěné aplikace " + Ui.active.length; outline: true;
+        width: 454px * Ui.s; highlighted: Ui.page == Page.home && Ui.focus-id == 0;
+    }
+    Button { x: 578px * Ui.s; y: 62px * Ui.s; target: 1; icon: @image-url("art/settings.svg"); has-icon: true; caption: "Nastavení"; outline: true; highlighted: Ui.page == Page.home && Ui.focus-id == 1; width: 260px * Ui.s; }
+    Rectangle {
+        x: 1824px * Ui.s - self.width; y: 54px * Ui.s; width: clock.width + 176px * Ui.s; height: 96px * Ui.s;
+        if Ui.page == Page.home && Ui.focus-id == 2: Ring { radius: 28px * Ui.s; }
+        for symbol[i] in [@image-url("art/phone.svg"), @image-url("art/volume.svg"), @image-url("art/wifi.svg")]: Image {
+            x: i * 56px * Ui.s; width: 36px * Ui.s; height: self.width; source: symbol; colorize: Ui.muted;
+        }
+        clock := Clock { x: 176px * Ui.s; y: 0; }
+        Hit { target: 2; }
+    }
+    for name[i] in Ui.apps: AppTile {
+        index: i; target: 3 + i;
+        x: 300px * Ui.s + i * 440px * Ui.s - self.width / 2;
+        y: 412px * Ui.s - self.height / 2;
+    }
+    Label { x: 96px * Ui.s; y: 646px * Ui.s; height: 40px * Ui.s; size: 32; text: "Oblíbené stránky"; }
+    for i in min(6, Ui.sites.length + 1): SiteTile {
+        x: 96px * Ui.s + i * 292px * Ui.s; y: 710px * Ui.s;
+        site: Ui.sites[min(i + Ui.offset, Ui.sites.length - 1)];
+        add: i + Ui.offset == Ui.sites.length;
+        target: 7 + i + Ui.offset;
+    }
+    if Ui.offset > 0: Image {
+        x: 22px * Ui.s; y: 768px * Ui.s; width: 56px * Ui.s; height: self.width;
+        source: @image-url("art/left.svg");
+        TouchArea { mouse-cursor: pointer; clicked => { Ui.offset -= 1; Ui.focus-id = Ui.offset + 7; } }
+    }
+    if Ui.offset + 5 < Ui.sites.length: Image {
+        x: 1842px * Ui.s; y: 768px * Ui.s; width: 56px * Ui.s; height: self.width;
+        source: @image-url("art/right.svg");
+        TouchArea { mouse-cursor: pointer; clicked => { Ui.offset += 1; Ui.focus-id = Ui.offset + 12; } }
+    }
+    Hints { items: [{key: "◀ ▲ ▼ ▶", caption: "Pohyb"}, {key: "OK", caption: "Otevřít"}, {key: "Domů", caption: "Zpět na tuto obrazovku"}]; }
+}

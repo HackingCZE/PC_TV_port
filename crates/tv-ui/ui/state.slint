@@ -1,0 +1,62 @@
+export enum Page { home, panel, switcher, settings, favorite, pairing, video, photos, files, list, browser, ram, sleep, power, mobile }
+
+export struct Site { name: string, initials: string, tint: color }
+
+export global Ui {
+    in-out property <float> s: 1;
+    in-out property <Page> page: Page.home;
+    in-out property <int> focus-id: 3;
+    in-out property <bool> demo;
+    in-out property <string> time;
+    in-out property <string> date;
+    in-out property <[string]> apps;
+    in-out property <[bool]> running;
+    in-out property <[bool]> missing;
+    in-out property <[int]> active;
+    in-out property <[Site]> sites;
+    in-out property <int> offset;
+    in-out property <int> section;
+    in-out property <int> volume: 60;
+    in-out property <int> output;
+    in-out property <int> sleep-index: 1;
+    in-out property <int> language;
+    in-out property <int> keyboard;
+    in-out property <int> format;
+    in-out property <bool> large;
+    in-out property <bool> always-clock;
+    in-out property <bool> auto-update: true;
+    out property <[string]> outputs: ["HDMI televize", "Reproduktory notebooku", "Bluetooth sluchátka"];
+    out property <[string]> delays: ["5 minut", "15 minut", "30 minut", "1 hodina", "Nikdy"];
+    in-out property <int> wallpaper;
+    in-out property <int> accent-index;
+    in-out property <int> photo;
+    in-out property <int> mobile;
+    in-out property <bool> online;
+    in-out property <bool> above-limit;
+    in-out property <float> usage;
+    in-out property <string> percentage;
+    in-out property <string> details;
+    in-out property <string> address;
+    in-out property <string> name;
+    in-out property <int> field;
+    in-out property <int> swatch;
+    in-out property <bool> diacritics;
+    in-out property <string> initial;
+    in-out property <[string]> letters;
+    in-out property <bool> playing: true;
+    in-out property <int> seconds: 900;
+    out property <color> dark: #0B1417;
+    out property <color> panel: #132126;
+    out property <color> card: #1B2D33;
+    out property <color> raised: #2C434B;
+    out property <color> muted: #B4C6CB;
+    out property <[color]> accents: [#FFB37A, #81BFFF, #7CDAB3, #FFDC73];
+    out property <color> accent: accents[accent-index];
+    out property <[color]> colors: [#A32A2A, #1E5FA8, #9A3412, #0F6A7A, #5B6B1C];
+    out property <[color]> tiles: [#1F4FA8, #8C2E1F, #8A5A12, #0E5B50];
+    out property <[image]> art: [@image-url("art/globe.svg"), @image-url("art/movie.svg"), @image-url("art/photo.svg"), @image-url("art/folder.svg")];
+    out property <[string]> sections: ["Zvuk", "Spánek", "Vzhled", "Jazyk", "Telefony", "Síť", "Paměť", "Aktualizace", "Napájení"];
+    out property <[image]> symbols: [@image-url("art/volume.svg"), @image-url("art/moon.svg"), @image-url("art/palette.svg"), @image-url("art/language.svg"), @image-url("art/phone.svg"), @image-url("art/wifi.svg"), @image-url("art/memory.svg"), @image-url("art/updates.svg"), @image-url("art/power.svg")];
+    callback activate(int);
+    callback key(string);
+}

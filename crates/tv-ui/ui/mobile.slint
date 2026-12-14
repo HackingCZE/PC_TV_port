@@ -1,0 +1,114 @@
+import { Ui } from "state.slint";
+import { Label, Button, Hints, Hit } from "widgets.slint";
+
+component Small inherits Label { size: 18; }
+component Help inherits Label { size: 14; weight: 400; color: Ui.muted; }
+component Keycap inherits Rectangle {
+    in property <string> caption;
+    in property <image> symbol;
+    in property <bool> active;
+    background: active ? white : Ui.card; border-radius: 16px * Ui.s;
+    if caption != "": Small { text: root.caption; color: root.active ? Ui.dark : white; }
+    if caption == "": Image { source: root.symbol; width: 28px * Ui.s; height: self.width; }
+}
+
+component Pair inherits Rectangle {
+    Small { y: 58px * Ui.s; size: 26; text: "Zadejte PIN z televize"; }
+    Help { y: 112px * Ui.s; width: 302px * Ui.s; horizontal-alignment: center; wrap: word-wrap;
+        text: "Stačí to jednou. Tenhle prohlížeč si televize zapamatuje."; }
+    for digit[i] in ["4","8","2","9","1","5"]: Keycap {
+        x: 24px * Ui.s + i * 58px * Ui.s; y: 208px * Ui.s; width: 50px * Ui.s; height: 66px * Ui.s; caption: digit;
+    }
+    Help { x: 24px * Ui.s; y: 306px * Ui.s; text: "Název telefonu"; }
+    Keycap { y: 334px * Ui.s; height: 58px * Ui.s; width: 342px * Ui.s; caption: "Pixel v obýváku"; }
+    for key[i] in ["1","2","3","4","5","6","7","8","9","","0","⌫"]: Keycap {
+        visible: i != 9; x: 24px * Ui.s + mod(i,3) * 116px * Ui.s; y: 424px * Ui.s + floor(i/3) * 74px * Ui.s; width: 110px * Ui.s; height: 66px * Ui.s; caption: key;
+    }
+    Keycap { y: 748px * Ui.s; width: 342px * Ui.s; height: 66px * Ui.s; caption: "Připojit"; active: true; }
+    Hit { target: 1; }
+}
+
+component Pad inherits Rectangle {
+    for arrow[i] in [@image-url("art/up.svg"), @image-url("art/left.svg"), @image-url("art/right.svg"), @image-url("art/down.svg")]: Keycap {
+        x: [139px * Ui.s, 24px * Ui.s, 254px * Ui.s, 139px * Ui.s][i]; y: [198px * Ui.s, 314px * Ui.s, 314px * Ui.s, 430px * Ui.s][i];
+        width: 112px * Ui.s; height: self.width; symbol: arrow; border-radius: 30px * Ui.s;
+    }
+    Keycap { y: 314px * Ui.s; width: 112px * Ui.s; height: self.width; caption: "OK"; active: true; border-radius: 30px * Ui.s; }
+    Keycap { x: 24px * Ui.s; y: 590px * Ui.s; width: 84px * Ui.s; height: 84px * Ui.s; caption: "−"; }
+    Keycap { x: 282px * Ui.s; y: 590px * Ui.s; width: 84px * Ui.s; height: 84px * Ui.s; caption: "+"; }
+    Small { y: 606px * Ui.s; text: "60 %"; }
+    Help { y: 640px * Ui.s; text: "HDMI televize"; }
+}
+
+component Touchpad inherits Rectangle {
+    Rectangle {
+        y: 182px * Ui.s; width: 342px * Ui.s; height: 376px * Ui.s; background: Ui.card; border-radius: 28px * Ui.s;
+        Image { width: parent.width; height: parent.height; source: @image-url("art/pad.svg"); }
+        Rectangle {
+            width: 270px * Ui.s; height: 74px * Ui.s; background: Ui.card; border-radius: 18px * Ui.s;
+            Help { width: 244px * Ui.s; text: "Klepnutím kliknete, dvěma prsty posouváte"; wrap: word-wrap; horizontal-alignment: center; }
+        }
+    }
+    Keycap { x: 24px * Ui.s; y: 578px * Ui.s; width: 218px * Ui.s; height: 76px * Ui.s; caption: "Kliknout"; active: true; }
+    Keycap { x: 252px * Ui.s; y: 578px * Ui.s; width: 114px * Ui.s; height: 76px * Ui.s; caption: "Pravé"; }
+}
+
+component Keyboard inherits Rectangle {
+    Keycap { x: 24px * Ui.s; y: 180px * Ui.s; width: 166px * Ui.s; height: 68px * Ui.s; caption: "Živě"; active: true; }
+    Keycap { x: 200px * Ui.s; y: 180px * Ui.s; width: 166px * Ui.s; height: 68px * Ui.s; caption: "Celý text"; }
+    Help { x: 24px * Ui.s; y: 292px * Ui.s; text: "Vyhledávání v Google Chrome"; }
+    Keycap { y: 324px * Ui.s; width: 342px * Ui.s; height: 112px * Ui.s; caption: "svíčková na smetaně"; }
+    Keycap { x: 24px * Ui.s; y: 454px * Ui.s; width: 166px * Ui.s; height: 56px * Ui.s; caption: "Smazat vše"; }
+    Keycap { x: 200px * Ui.s; y: 454px * Ui.s; width: 166px * Ui.s; height: 56px * Ui.s; caption: "Hledat"; active: true; }
+    Help { y: 538px * Ui.s; text: "Tablet v kuchyni do tohoto pole nepíše."; }
+    for row[i] in ["q  w  e  r  t  z  u  i  o  p", "a  s  d  f  g  h  j  k  l", "y  x  c  v  b  n  m", "123             mezera"]: Keycap {
+        y: 590px * Ui.s + i * 56px * Ui.s; width: 352px * Ui.s; height: 48px * Ui.s; caption: row;
+    }
+}
+
+component Remote inherits Rectangle {
+    Small { x: 24px * Ui.s; y: 30px * Ui.s; size: 21; text: "Televize v obýváku"; }
+    Help { x: 24px * Ui.s; y: 62px * Ui.s; text: "●  Připojeno · Google Chrome"; color: Ui.accent; }
+    Keycap { x: 318px * Ui.s; y: 30px * Ui.s; width: 48px * Ui.s; height: self.width; symbol: @image-url("art/power.svg"); border-radius: 24px * Ui.s; Hit { target: 4; } }
+    for tab[i] in ["Šipky", "Touchpad", "Klávesnice"]: Rectangle {
+        x: 20px * Ui.s + i * 118px * Ui.s; y: 104px * Ui.s; width: 114px * Ui.s; height: 50px * Ui.s;
+        background: Ui.mobile == i + 1 ? white : Ui.card; border-radius: 14px * Ui.s;
+        Small { size: 15; text: tab; color: Ui.mobile == i + 1 ? Ui.dark : white; }
+        Hit { target: i + 1; }
+    }
+    if Ui.mobile == 1: Pad {}
+    if Ui.mobile == 2: Touchpad {}
+    if Ui.mobile == 3: Keyboard {}
+    if Ui.mobile != 3: Rectangle {
+        for item[i] in ["Zpět", "Domů", "Aplikace", "Pauza"]: Rectangle {
+            x: 20px * Ui.s + i * 89px * Ui.s; y: 714px * Ui.s; width: 82px * Ui.s; height: 98px * Ui.s;
+            background: Ui.card; border-radius: 16px * Ui.s;
+            Image { source: [@image-url("art/back.svg"), @image-url("art/home.svg"), @image-url("art/apps.svg"), @image-url("art/pause.svg")][i]; y: 18px * Ui.s; width: 30px * Ui.s; height: 30px * Ui.s; }
+            Help { y: 62px * Ui.s; text: item; color: white; }
+        }
+    }
+}
+
+component Wake inherits Rectangle {
+    Small { y: 150px * Ui.s; size: 24; text: "Televize v obýváku spí"; }
+    Help { y: 200px * Ui.s; text: "Probuzení trvá pár sekund."; }
+    Rectangle {
+        width: 244px * Ui.s; height: self.width; border-radius: self.width/2; background: Ui.accent;
+        Image { y: 54px * Ui.s; width: 86px * Ui.s; height: self.width; source: @image-url("art/power.svg"); colorize: Ui.dark; }
+        Small { y: 164px * Ui.s; size: 24; text: "Probudit"; color: Ui.dark; }
+        Hit { target: 1; }
+    }
+    Help { y: 644px * Ui.s; width: 288px * Ui.s; horizontal-alignment: center; wrap: word-wrap;
+        text: "Když se nic nestane, klikněte myší připojenou k notebooku."; }
+}
+
+export component Mobile inherits Rectangle {
+    background: Ui.panel;
+    Rectangle {
+        width: 390px * Ui.s; height: 844px * Ui.s; background: Ui.dark; border-radius: 30px * Ui.s;
+        if Ui.mobile == 0: Pair {}
+        if Ui.mobile > 0 && Ui.mobile < 4: Remote {}
+        if Ui.mobile == 4: Wake {}
+    }
+    Hints { items: [{key: "◀ ▶", caption: "Náhled telefonu"}, {key: "Domů", caption: "Zpět do menu"}]; }
+}

@@ -10,6 +10,13 @@
             "problemMatcher": "$rustc"
         },
         {
+            "label": "PC TV: náhled designu",
+            "type": "process",
+            "command": "bash",
+            "args": ["-lc", "cargo run --locked -p tv-ui -- --design"],
+            "problemMatcher": "$rustc"
+        },
+        {
             "label": "PC TV: testy",
             "type": "process",
             "command": "bash",

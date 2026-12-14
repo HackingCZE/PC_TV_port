@@ -21,6 +21,27 @@ impl App {
 pub enum Request {
     Memory,
     Launch(App),
+    Status,
+    Website(Website),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Website(url::Url);
+
+impl Website {
+    pub fn parse(address: &str) -> Option<Self> {
+        let url = url::Url::parse(address).ok()?;
+        (matches!(url.scheme(), "http" | "https")
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.as_str().len() <= 2048)
+            .then_some(Self(url))
+    }
+
+    pub fn address(&self) -> &str {
+        self.0.as_str()
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -60,6 +81,21 @@ pub fn request(stream: &UnixStream) -> io::Result<Request> {
     check_peer(stream)?;
     match read_byte(stream)? {
         0 => Ok(Request::Memory),
+        5 => Ok(Request::Status),
+        6 => {
+            let mut size = [0; 2];
+            (&*stream).read_exact(&mut size)?;
+            let mut buffer = [0; 2048];
+            let bytes = buffer
+                .get_mut(..u16::from_le_bytes(size) as usize)
+                .ok_or(io::ErrorKind::InvalidData)?;
+            (&*stream).read_exact(bytes)?;
+            std::str::from_utf8(bytes)
+                .ok()
+                .and_then(Website::parse)
+                .map(Request::Website)
+                .ok_or_else(|| io::ErrorKind::InvalidData.into())
+        }
         code => App::ALL
             .into_iter()
             .find(|app| *app as u8 == code)
@@ -76,7 +112,25 @@ fn connect(code: u8) -> io::Result<UnixStream> {
 }
 
 pub fn launch(app: App) -> io::Result<LaunchResult> {
-    match read_byte(connect(app as u8)?)? {
+    result(connect(app as u8)?)
+}
+
+pub fn open(site: Website) -> io::Result<LaunchResult> {
+    let mut stream = connect(6)?;
+    let bytes = site.address().as_bytes();
+    stream.write_all(&(bytes.len() as u16).to_le_bytes())?;
+    stream.write_all(bytes)?;
+    result(stream)
+}
+
+pub fn status() -> io::Result<[u8; 4]> {
+    let mut bytes = [0; 4];
+    connect(5)?.read_exact(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn result(stream: UnixStream) -> io::Result<LaunchResult> {
+    match read_byte(stream)? {
         0 => Ok(LaunchResult::Started),
         1 => Ok(LaunchResult::Unavailable),
         2 => Ok(LaunchResult::Failed),
@@ -109,6 +163,29 @@ fn receive(mut input: impl Read) -> io::Result<Memory> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_bounded_web_addresses_are_allowed() {
+        for raw in [
+            "file:///tmp",
+            "javascript:void(0)",
+            "--no-sandbox",
+            "http://user:pass@example.org",
+        ] {
+            assert!(Website::parse(raw).is_none());
+        }
+        assert!(Website::parse(&format!("https://example.org/{}", "a".repeat(2048))).is_none());
+        let (mut client, server) = UnixStream::pair().unwrap();
+        let bytes = "https://example.org/";
+        client.write_all(&[6, bytes.len() as u8, 0]).unwrap();
+        client.write_all(bytes.as_bytes()).unwrap();
+        assert_eq!(
+            request(&server).unwrap(),
+            Request::Website(Website::parse(bytes).unwrap())
+        );
+        client.write_all(&[6, 255, 255]).unwrap();
+        assert!(request(&server).is_err());
+    }
 
     #[test]
     fn only_known_commands_are_accepted() {

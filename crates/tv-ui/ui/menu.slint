@@ -1,145 +1,48 @@
-component MenuButton inherits Rectangle {
-    in property <string> label;
-    in property <bool> selected;
-    in property <bool> secondary;
-    callback activate();
-
-    height: secondary ? 52px : 62px;
-    border-radius: 12px;
-    background: touch.pressed ? #49bf9d : selected ? #76edc2 : touch.has-hover ? #263d55 : #1b2b40;
-    HorizontalLayout {
-        padding-left: 22px;
-        padding-right: 22px;
-        Text {
-            text: root.label;
-            font-size: root.secondary ? 18px : 23px;
-            font-weight: 600;
-            color: root.selected ? #09271f : root.secondary ? #bfd1e7 : #f2f7ff;
-            vertical-alignment: center;
-        }
-        Text {
-            text: root.selected ? "→" : "";
-            color: #09271f;
-            font-size: 24px;
-            horizontal-alignment: right;
-            vertical-alignment: center;
-        }
-    }
-    touch := TouchArea { clicked => { root.activate(); } }
-}
+import { Mobile } from "mobile.slint";
+import { Alert, Pairing } from "dialogs.slint";
+import { Files, Player, Browser } from "media.slint";
+import { Panel, Switcher, Favorite } from "panels.slint";
+import { Settings } from "settings.slint";
+import "fonts/Inter.ttf";
+import { Ui, Page, Site } from "state.slint";
+import { Label } from "widgets.slint";
+import { Home } from "home.slint";
+export { Ui, Page, Site }
 
 export component MenuWindow inherits Window {
-    title: "PC TV • Domů";
-    preferred-width: 700px;
-    preferred-height: 680px;
-    background: #101927;
-    in property <[string]> apps;
-    in property <bool> online;
-    in property <bool> above-limit;
-    in property <string> percentage: "—";
-    in property <float> usage;
-    in property <string> details;
-    in property <bool> launching;
+    title: Ui.demo ? "PC TV · Náhled návrhu" : "PC TV";
+    preferred-width: 1280px; preferred-height: 720px;
+    min-width: 640px; min-height: 360px;
+    default-font-family: "Inter";
+    background: Ui.dark;
+    in-out property <bool> launching;
     in-out property <string> message;
-    out property <int> selected: 0;
-    out property <bool> expanded: true;
     callback launch(int);
-    callback close-requested();
+    private property <float> factor: min(self.width / 1920px, self.height / 1080px);
+    init => { Ui.s = factor; }
+    changed factor => { Ui.s = factor; }
     forward-focus: keys;
-
-    function select-row(index: int) {
-        root.selected = index;
-        if !root.launching { root.message = ""; }
-    }
-
-    function activate(index: int) {
-        root.select-row(index);
-        if index < root.apps.length {
-            if !root.launching { root.launch(index); }
-        } else if index == root.apps.length {
-            root.expanded = !root.expanded;
-        } else {
-            root.close-requested();
-        }
-    }
-
     keys := FocusScope {
-        key-pressed(event) => {
-            if event.text == Key.DownArrow {
-                root.select-row(min(root.selected + 1, root.apps.length + 1));
-            } else if event.text == Key.UpArrow {
-                root.select-row(max(root.selected - 1, 0));
-            } else if event.text == Key.Home || event.text == Key.Escape {
-                root.select-row(0);
-            } else if event.text == Key.Return || event.text == Key.Space {
-                if !event.repeat { root.activate(root.selected); }
-            } else {
-                return reject;
-            }
-            accept
+        width: 1920px * Ui.s; height: 1080px * Ui.s;
+        key-pressed(event) => { Ui.key(event.text); return accept; }
+        if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power: Home {}
+        if Ui.page == Page.settings: Settings {}
+        if Ui.page == Page.panel: Panel {}
+        if Ui.page == Page.switcher: Switcher {}
+        if Ui.page == Page.favorite: Favorite {}
+        if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power: Alert {}
+        if Ui.page == Page.pairing: Pairing {}
+        if Ui.page == Page.photos || Ui.page == Page.video: Player {}
+        if Ui.page == Page.files || Ui.page == Page.list: Files {}
+        if Ui.page == Page.browser: Browser {}
+        if Ui.page == Page.mobile: Mobile {}
+        if root.message != "": Rectangle {
+            y: 892px * Ui.s; height: 74px * Ui.s; width: msg.preferred-width + 64px * Ui.s;
+            background: Ui.raised; border-radius: 24px * Ui.s;
+            msg := Label { text: root.message; size: 28; }
         }
     }
-
-    VerticalLayout {
-        padding: 32px;
-        spacing: 10px;
-        HorizontalLayout {
-            height: 48px;
-            Text { text: "PC TV"; color: #ffffff; font-size: 32px; font-weight: 700; }
-            Text {
-                text: root.online ? "●  Připojeno" : "○  Připojování…";
-                color: root.online ? #76edc2 : #f6c074;
-                font-size: 18px;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-            }
-        }
-        for app[index] in root.apps: MenuButton {
-            label: app;
-            selected: root.selected == index;
-            activate => { root.activate(index); }
-        }
-        Text {
-            text: root.message != "" ? root.message : "↑ ↓   Výběr       Enter   Potvrdit       Esc   Na začátek";
-            color: #c1d3eb;
-            font-size: 17px;
-            vertical-alignment: center;
-            height: 42px;
-            overflow: elide;
-        }
-        HorizontalLayout {
-            height: 28px;
-            Text { text: "RAM   " + root.percentage; font-size: 18px; color: #f2f7ff; }
-            Text {
-                text: root.details;
-                color: #c1d3eb;
-                font-size: 17px;
-                horizontal-alignment: right;
-                visible: root.expanded || !root.online;
-            }
-        }
-        Rectangle {
-            height: 8px;
-            background: #384b63;
-            border-radius: 4px;
-            Rectangle {
-                width: parent.width * root.usage;
-                border-radius: 4px;
-                background: root.above-limit ? #f6c074 : #76edc2;
-            }
-        }
-        Rectangle { min-height: 4px; }
-        MenuButton {
-            label: root.expanded ? "Skrýt podrobnosti RAM" : "Zobrazit podrobnosti RAM";
-            secondary: true;
-            selected: root.selected == root.apps.length;
-            activate => { root.activate(root.apps.length); }
-        }
-        MenuButton {
-            label: "Zavřít menu";
-            secondary: true;
-            selected: root.selected == root.apps.length + 1;
-            activate => { root.activate(root.apps.length + 1); }
-        }
+    Timer { interval: 3800ms; running: root.message != "" && !root.launching;
+        triggered => { root.message = ""; }
     }
 }

@@ -11,7 +11,19 @@ V Ubuntu s WSLg otevři složku projektu příkazem `code .` nebo použij ve VS 
 1. **Ctrl+Shift+B** sestaví projekt a spustí službu i menu. Zavřením okna ukončíš také službu spuštěnou touto úlohou.
 2. **Tasks: Run Test Task** spustí testy celého workspace.
 
-V menu vyber položku šipkami ↑ a ↓ a potvrď Enterem, mezerníkem nebo kliknutím. Esc nebo Home přesune výběr na první položku. Video otevře mpv, do kterého můžeš přetáhnout soubor. Z jiné aplikace se ve WSLg vrátíš přes Alt + Tab nebo zavřením jejího okna.
+V menu vyber položku šipkami a potvrď Enterem, mezerníkem nebo kliknutím. Esc nebo Home tě vrátí na první dlaždici. V nastavení přejdeš do levé nabídky šipkou vlevo, z hlasitosti šipkou nahoru. Video otevře mpv, do kterého můžeš přetáhnout soubor. Z jiné aplikace se ve WSLg vrátíš přes Alt + Tab nebo zavřením jejího okna.
+
+Čas vpravo nahoře otevře rychlý panel. **Nastavení → Paměť** ukazuje využití RAM. Štítek „Spuštěno“ sleduje živé procesy spuštěné službou od jejího startu. Nezachytí předání požadavku jiné běžící instanci. Opětovné otevření může vytvořit nové okno.
+
+**Přidat stránku** přijímá adresy HTTP a HTTPS. Bez schématu použije HTTPS. Piš na obrazovce nebo fyzickou klávesnicí, Tab přepíná pole a Backspace maže. Oblíbené stránky se ukládají do `$XDG_CONFIG_HOME/pc-tv-port/sites.json`, standardně do `~/.config/pc-tv-port/sites.json`.
+
+### Náhled designu
+
+Ve VS Code vyber **Tasks: Run Task → PC TV: náhled designu** nebo spusť `cargo run --locked -p tv-ui -- --design`. Náhled používá ukázková data. Nespouští službu ani externí aplikace a neukládá stránky. Dlaždice zobrazí návrhy aplikací. F5 ukáže upozornění na RAM, F6 uspání, F7 vypnutí, F8 pět obrazovek telefonu (přepínej šipkami) a F9 párování.
+
+Změny vzhledu platí jen do ukončení menu. Systémová nastavení, přehrávač v náhledu, souborové operace v náhledu, telefon, QR kód, PIN a odpočty jsou vizuální prototypy. Zvuk, síť ani napájení notebooku se nemění.
+
+Slint načítá společné prvky z [widgets.slint](crates/tv-ui/ui/widgets.slint), barvy a stav z [state.slint](crates/tv-ui/ui/state.slint). [menu.slint](crates/tv-ui/ui/menu.slint) skládá stránky do plochy 16∶9. SVG pocházejí z dodaného návrhu, písmo [Inter](https://github.com/google/fonts/tree/main/ofl/inter) má [licenci OFL](crates/tv-ui/ui/fonts/OFL.txt). Pro kontrolní snímky do `target/` spusť ve WSLg `cargo test -p tv-ui render_design -- --ignored`.
 
 Totéž z terminálu v kořeni projektu
 
