@@ -1,0 +1,14 @@
+[package]
+name = "tv-ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tv-core.workspace = true
+slint = { version = "1.19", default-features = false, features = [
+    "std", "compat-1-2", "backend-winit-wayland", "renderer-software", "software-renderer-systemfonts",
+] }
+
+[build-dependencies]
+slint-build = "1.19"

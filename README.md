@@ -2,7 +2,32 @@
 
 Starší notebook se zavřeným víkem má fungovat jako TV box. Uživatel přepne televizi na HDMI a během několika sekund může vybírat aplikace. Když notebook nepoužívá, má se sám uspat.
 
-**Stav k 14. 12. 2026** · První etapa je schválená. [Plán a strom rozhodnutí](docs/plan.md) shrnují požadavky a etapy. [Architektura a rychlý vývoj](docs/architektura.md) popisuje postup od VS Code a WSL 2 přes VirtualBox až k notebooku.
+**První vývojová verze** · Menu zobrazuje využití paměti ze služby běžící v Linuxu. Aplikace zatím nezavírá. Následující požadavky popisují cílový stav. Viz [plán](docs/plan.md) a [architektura](docs/architektura.md).
+
+## Spuštění ve VS Code a WSL 2
+
+V Ubuntu s WSLg otevři složku projektu příkazem `code .` nebo použij ve VS Code příkaz **WSL: Reopen Folder in WSL**. Zkontroluj, že vlevo dole vidíš **WSL: Ubuntu**.
+
+1. **Ctrl+Shift+B** sestaví projekt a spustí službu i menu. Zavřením okna ukončíš také službu spuštěnou touto úlohou.
+2. **Tasks: Run Test Task** spustí testy celého workspace.
+
+Totéž z terminálu v kořeni projektu
+
+```bash
+export CARGO_TARGET_DIR="$HOME/.cache/pc-tv-port/target"
+cargo test --workspace --locked
+bash scripts/dev.sh
+```
+
+Pro novou instalaci Ubuntu 24.04 použij stabilní [Rust přes rustup](https://rustup.rs/) a doinstaluj závislosti v Ubuntu.
+
+```bash
+sudo apt update
+sudo apt install build-essential pkg-config libxkbcommon-dev libfontconfig1-dev libwayland-dev fonts-dejavu-core
+rustup component add clippy rustfmt
+```
+
+Sestavení probíhá v linuxové mezipaměti, takže projekt může zůstat na disku Windows. Údaj o RAM patří distribuci WSL. Nezobrazuje celou paměť počítače s Windows.
 
 ## Provozní podmínky
 

@@ -1,0 +1,14 @@
+[workspace]
+members = ["crates/tv-core", "crates/tv-service", "crates/tv-ui"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+tv-core = { path = "crates/tv-core" }
+
+[profile.dev]
+debug = 1

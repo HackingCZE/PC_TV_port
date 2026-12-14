@@ -1,0 +1,6 @@
+{
+    "terminal.integrated.env.linux": {
+        "CARGO_TARGET_DIR": "${env:HOME}/.cache/pc-tv-port/target"
+    },
+    "rust-analyzer.cargo.targetDir": "${env:HOME}/.cache/pc-tv-port/target"
+}

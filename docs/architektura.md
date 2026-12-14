@@ -2,7 +2,7 @@
 
 [Požadavky](../README.md) · [Plán a otevřené otázky](plan.md)
 
-**Návrh před implementací.** Základ tvoří dva programy v Rustu, menu a služba. Jejich balíčky zatím v repozitáři neexistují.
+**Etapa 0.** Základ tvoří dva programy v Rustu, menu a služba, a sdílená knihovna. [Rychlé spuštění](../README.md#spuštění-ve-vs-code-a-wsl-2) používá VS Code ve WSL 2.
 
 ## Vývoj a ověření ve třech prostředích
 
@@ -28,7 +28,7 @@
 
 **Ve VirtualBoxu** přidělíme RAM jen testovacímu Debianu pomocí [Base Memory](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/working-with-vms.html). Například při 2 GiB a hlášeném `MemTotal` přesně 2 GiB začne odpočet při `MemAvailable` pod 512 MiB. Rozhodují skutečná čísla z hostovaného Debianu. Samotné snížení RAM překročení hranice nezaručí. Teprve řízeným spuštěním testovacích aplikací ověříme odpočet a jejich postupné zavírání. Globální [limit paměti WSL 2](https://learn.microsoft.com/en-us/windows/wsl/wsl-config) by ovlivnil i jiné distribuce.
 
-Po založení projektu budou v linuxovém terminálu VS Code použitelné například tyto příkazy. Službu a menu spustíme ve dvou terminálech.
+Pro běžnou práci použij `bash scripts/dev.sh`. Pro samostatný vývoj vzhledu spusť službu a menu ve dvou linuxových terminálech VS Code. Při prvním zapnutí živého náhledu se přeloží další závislosti.
 
 ```bash
 cargo test -p tv-core memory
@@ -53,18 +53,17 @@ Cargo.toml
 crates/
   tv-core/                   pravidla a sdílené typy v čistém Rustu
     src/memory.rs            rozhodnutí, které aplikace lze zavřít
-    src/idle.rs              časovač a důvody pro odklad spánku
-    src/protocol.rs          povely, události a stav předávaný menu
+    src/protocol.rs          místní přenos hodnot paměti
   tv-service/                běžící služba, vlastník skutečného stavu
-    src/linux/               okna, procesy, zvuk, paměť a napájení
-    src/remote/              párování a povely mobilního ovladače
+    src/linux.rs             načítání údajů z /proc/meminfo
+    src/main.rs              obsluha místního spojení
   tv-ui/                     aplikace zobrazovaná na TV
     src/view_model.rs        stav obrazovky a akce bez typů Slintu
     src/main.rs              propojení se Slintem a službou
     ui/                      vzhled v souborech .slint
 ```
 
-V ostrém provozu služba přijme povel z telefonu nebo menu. Pro rozhodnutí použije pravidla knihovny, provede potřebnou systémovou akci a zveřejní výsledek. Po restartu si menu vyžádá aktuální stav. Sdílená knihovna sjednotí význam zpráv, mezi dvěma běžícími programy je ještě potřeba místní spojení.
+V první verzi si menu jednou za sekundu vyžádá údaje přes lokální unixový socket v abstraktním jmenném prostoru Linuxu. Přenáší se dvě čísla `u64` v pořadí little-endian, celková a dostupná paměť v KiB. Při nedostupné službě se zobrazí stav připojování. Po obnovení služby se údaje znovu načtou bez restartu menu. Tato cesta slouží jen ke čtení. Správa procesů, skutečný odpočet ve službě a mobilní povely patří do dalších etap.
 
 | Příklad s RAM | Odpovědnost |
 |---|---|

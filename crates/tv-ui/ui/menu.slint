@@ -1,0 +1,69 @@
+import { Button } from "std-widgets.slint";
+
+export component MenuWindow inherits Window {
+    title: "PC TV • Přehled";
+    preferred-width: 680px;
+    preferred-height: 480px;
+    background: #101927;
+    in property <bool> online;
+    in property <bool> above-limit;
+    in property <string> percentage: "—";
+    in property <float> usage;
+    in property <string> details;
+    private property <bool> expanded: true;
+    callback close-requested();
+
+    VerticalLayout {
+        padding: 38px;
+        spacing: 16px;
+        HorizontalLayout {
+            Text { text: "PC TV"; color: #ffffff; font-size: 32px; font-weight: 700; }
+            Text {
+                text: root.online ? "●  Připojeno" : "○  Připojování…";
+                color: root.online ? #66e4ba : #f6c074;
+                font-size: 18px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            background: #1b2b40;
+            border-radius: 14px;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                HorizontalLayout {
+                    Text { text: "Využití RAM"; font-size: 22px; color: #d7e5f7; vertical-alignment: center; }
+                    Text { text: root.percentage; font-size: 30px; color: white; horizontal-alignment: right; }
+                }
+                Rectangle {
+                    height: 10px;
+                    background: #384b63;
+                    border-radius: 5px;
+                    Rectangle {
+                        width: parent.width * root.usage;
+                        border-radius: 5px;
+                        background: root.above-limit ? #f6c074 : #66e4ba;
+                    }
+                }
+                Text {
+                    text: root.details;
+                    color: #c1d3eb;
+                    font-size: 18px;
+                    visible: root.expanded || !root.online;
+                }
+            }
+        }
+        Button {
+            height: 54px;
+            text: root.expanded ? "Skrýt podrobnosti" : "Zobrazit podrobnosti";
+            enabled: root.online;
+            clicked => { root.expanded = !root.expanded; }
+        }
+        Button {
+            height: 54px;
+            text: "Zavřít menu";
+            clicked => { root.close-requested(); }
+        }
+    }
+}

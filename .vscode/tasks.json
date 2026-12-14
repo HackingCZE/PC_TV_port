@@ -1,0 +1,21 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "PC TV: spustit službu a menu",
+            "type": "process",
+            "command": "bash",
+            "args": ["scripts/dev.sh"],
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": "$rustc"
+        },
+        {
+            "label": "PC TV: testy",
+            "type": "process",
+            "command": "bash",
+            "args": ["-lc", "cargo test --workspace --locked"],
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": "$rustc"
+        }
+    ]
+}
