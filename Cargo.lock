@@ -4281,6 +4281,7 @@ dependencies = [
  "chrono",
  "i-slint-backend-testing",
  "image",
+ "libc",
  "libmpv2-sys",
  "nvml-wrapper",
  "png",

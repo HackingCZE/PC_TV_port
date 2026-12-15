@@ -25,7 +25,7 @@ Při otevření z klávesnice se ukáže také lišta pro ovladač. Myší ji vy
 |---|---|
 | Podržet Zpět / Esc po 0,6 s | Vyvolat TV lištu odkudkoliv na stránce i z nastavení Chromu |
 | Krátké Zpět / Esc | Zavřít našeptávač, rozbalovací nabídku nebo TV lištu |
-| ↓ nebo ↑ hned po krátkém Esc na stránce | Přesunout výběr na další nebo předchozí prvek v pořadí klávesy Tab. Další stisky šipek už zpracuje stránka. |
+| ↓ nebo ↑ hned po krátkém Esc na stránce | Po zavření našeptávače vybrat prvek pod nebo nad polem. Pokud tam žádný není, použije se pořadí klávesy Tab. |
 | ↑ na liště | Přesunout výběr na horní řádek karet, zvýrazněný oranžovým rámečkem |
 | ← / → na kartách | Přepínat otevřené karty rovnou, bez potvrzování |
 | OK na kartách | Vrátit ovládání aktuální stránce |
@@ -36,6 +36,8 @@ Při otevření z klávesnice se ukáže také lišta pro ovladač. Myší ji vy
 | Šipky a OK na stránce | Vybrat blízký odkaz, tlačítko nebo pole a aktivovat ho |
 | Tab / Shift+Tab | Další nebo předchozí prvek, pokud si stránka šipky zpracovává sama |
 | Domů / Home | Zavřít Chrome a vrátit se do hlavního menu PC TV |
+
+Na webových stránkách ukazuje oranžový rámeček aktuálně vybraný prvek. V našeptávači zvýrazní aktivní návrh, pokud ho stránka označuje přes ARIA. Systémové nabídky Chromu a vnitřní stránky `chrome://` si ponechávají vlastní vzhled.
 
 Pro prohlížeč je kromě Google Chrome potřeba balíček `xvfb` (`sudo apt install xvfb`). Plynulost videa a přehrávání chráněného obsahu je potřeba ověřit na cílovém notebooku.
 

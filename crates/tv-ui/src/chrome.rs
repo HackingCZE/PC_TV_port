@@ -1,6 +1,7 @@
 //! Chrome owns the whole browser UI, including its menus and account picker.
 //! A private X server keeps popups inside the Wayland window.
 mod display;
+mod focus;
 mod input;
 
 use crate::{MenuWindow, Page, Ui, Web, WebArea, navigation};
@@ -57,7 +58,7 @@ impl Drop for Process {
 fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Output>) -> Result<()> {
     std::fs::create_dir_all(profile)?;
     let display = display::Display::new()?;
-    let mut chrome = Process(
+    let mut chrome = Process(focus::launch(
         Command::new("/usr/bin/google-chrome-stable")
             .env("DISPLAY", &display.name)
             .env("LANGUAGE", "cs")
@@ -78,9 +79,8 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
             .arg(format!("--user-data-dir={}", profile.display()))
             .arg(url)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .spawn()?,
-    );
+            .stdout(Stdio::null()),
+    )?);
     let mut input = input::Input::new(&display.connection)?;
     let mut started = false;
     let start = Instant::now();

@@ -491,6 +491,22 @@ fn chrome_in_window() {
     assert!(result.get());
 }
 
+// Match an actual line in the captured browser image, independent of page CSS.
+fn orange_ring(
+    frame: &slint::SharedPixelBuffer<slint::Rgba8Pixel>,
+    rows: std::ops::Range<usize>,
+) -> bool {
+    let width = frame.width() as usize;
+    frame.as_slice()[rows.start * width..rows.end * width]
+        .chunks_exact(width)
+        .any(|row| {
+            row.iter()
+                .filter(|p| (p.r, p.g, p.b) == (255, 146, 43))
+                .count()
+                > 70
+        })
+}
+
 #[test]
 #[ignore = "Needs WSLg, Xvfb and Google Chrome, only uses a local test file"]
 fn chrome_arrows() {
@@ -499,7 +515,7 @@ fn chrome_arrows() {
     std::fs::write(&path, r#"<!doctype html><meta charset=utf-8><title>PC TV · Ovladač</title>
         <style>body{background:#123d68;color:white;font:36px sans-serif;margin:50px}
         button,input{font:32px sans-serif;padding:20px;margin:12px}
-        :focus{outline:6px solid orange}</style>
+        :focus{outline:none}</style>
         <h1>Ovládání šipkami</h1>
         <button autofocus>První</button><button onclick="document.body.style.background='#146745'">Druhé</button>
         <br><input placeholder="Napište do pole" oninput="if(this.value==='OK'){setTimeout(()=>{let end=document.querySelector('footer');end.focus();end.scrollIntoView()},150)}">
@@ -565,7 +581,7 @@ fn chrome_arrows() {
             }
             match step {
                 0 if pixel.b > 90 && pixel.r < 50 => press(&menu, Key::RightArrow),
-                1 => {
+                1 if orange_ring(&pixels, 290..430) => {
                     snapshot(&menu, "chrome-right");
                     press(&menu, Key::Return);
                 }
@@ -636,27 +652,32 @@ fn chrome_escape_leaves_dropdown() {
     let path = dir.path().join("fields.html");
     std::fs::write(&path, r#"<!doctype html><meta charset=utf-8><title>PC TV · Formulář</title>
         <style>body{background:#172438;color:white;font:28px sans-serif;margin:50px}
-        input,select,aside{display:block;width:550px;box-sizing:border-box;font:26px sans-serif;padding:16px;margin:12px 0}
+        textarea,input,select,aside{display:block;width:550px;box-sizing:border-box;font:26px sans-serif;padding:16px;margin:12px 0}
         aside{position:absolute;background:#fff;color:#222;display:none}
-        :focus{outline:4px solid orange}</style>
-        Vyhledávání<input id="query" autofocus role="combobox" autocomplete="off">
-        <aside id="options">První návrh<br>Druhý návrh</aside>
+        #clear{position:absolute;top:104px;left:540px;font:28px sans-serif}</style>
+        Vyhledávání<textarea rows="1" id="query" autofocus role="combobox" autocomplete="off" aria-controls="options"></textarea>
+        <button id="clear" onclick="document.querySelector('#query').value=''">×</button>
+        <aside id="options" role="listbox"><div id="one" role="option">První návrh</div><div role="option">Druhý návrh</div></aside>
         Kategorie<select id="category"><option>Filmy</option><option>Seriály</option></select>
         Název<input id="title">
         <script>
         const query = document.querySelector('#query'), list = document.querySelector('#options');
         function mark(red) { document.body.style.background = 'rgb('+red+',50,70)'; }
-        function suggest() { list.style.display='block'; mark(80); }
+        function suggest() { list.style.display='block'; query.setAttribute('aria-activedescendant','one'); mark(80); }
         query.onfocus=()=>mark(50);
         query.oninput=suggest;
         query.onkeydown=e=>{
-            if(e.key==='Escape'){ list.style.display='none'; mark(110); }
+            if(e.key==='Escape'){ list.style.display='none'; query.removeAttribute('aria-activedescendant'); mark(110); }
             if(e.key==='ArrowDown'){ e.preventDefault(); suggest(); }
         };
         const category=document.querySelector('#category');
         category.onfocus=()=>mark(140);
         document.querySelector('#title').onfocus=()=>mark(category.selectedIndex===0 && query.value==='kino' ? 170 : 190);
+        document.querySelector('#title').onkeydown=e=>{ if(e.key==='Enter')location.href='results.html'; };
         </script>"#).unwrap();
+    std::fs::write(dir.path().join("results.html"), r#"<!doctype html><meta charset=utf-8><title>PC TV · Výsledky</title>
+        <style>body{background:rgb(200,50,70);margin:80px}a{color:white;font:36px sans-serif;outline:none}</style>
+        <a autofocus href="fields.html" onfocus="document.body.style.background='rgb(210,50,70)'">Zpět na vyhledávání</a>"#).unwrap();
     let (menu, browser) = build_dashboard(false).unwrap();
     menu.show().unwrap();
     browser.open_profile(
@@ -694,20 +715,29 @@ fn chrome_escape_leaves_dropdown() {
                 (0, 50) => menu.window().dispatch_event(WindowEvent::KeyPressed {
                     text: "kino".into(),
                 }),
-                (1, 80) => press(&menu, Key::Escape),
+                (1, 80) if orange_ring(&pixels, 305..380) => {
+                    snapshot(&menu, "chrome-suggestion");
+                    press(&menu, Key::Escape);
+                }
                 (2, 110) => press(&menu, Key::DownArrow),
-                (3, 140) => press(&menu, Key::Return),
+                (3, 140) if orange_ring(&pixels, 315..440) => {
+                    snapshot(&menu, "chrome-below-search");
+                    press(&menu, Key::Return);
+                }
                 (4, 140) => {
                     snapshot(&menu, "chrome-dropdown");
                     press(&menu, Key::Escape);
                 }
                 (5, 140) => press(&menu, Key::DownArrow),
-                (6, 170) => {
+                (6, 170) if orange_ring(&pixels, 460..585) => {
                     snapshot(&menu, "chrome-next-field");
                     press(&menu, Key::Escape);
                 }
                 (7, 170) => press(&menu, Key::UpArrow),
-                (8, 140) => {
+                (8, 140) => press(&menu, Key::Tab),
+                (9, 170) => press(&menu, Key::Return),
+                (10, 210) if orange_ring(&pixels, 120..350) => {
+                    snapshot(&menu, "chrome-focused-link");
                     web.invoke_close();
                     done.set(true);
                     slint::quit_event_loop().unwrap();

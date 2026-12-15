@@ -76,6 +76,8 @@ Modul `tv-ui/src/media` drží historii složek, výběr a přehrávání. Prohl
 
 Modul `chrome` spouští běžný Chrome se samostatným profilem na privátním virtuálním displeji Xvfb 1280 × 720. Xvfb přijímá lokální připojení přes abstraktní unixový socket s dočasným autorizačním souborem. TCP je vypnuté. Vstupy předává XTEST. Po oznámení změny přes XDamage převezme pracovní vlákno obraz včetně všech nabídek a předá poslední snímek Slintu. Návrat domů ukončí Chrome i virtuální displej. Přenos snímků má režii, zejména u videa.
 
+Modul `chrome/focus.rs` přes zděděné roury Chrome DevTools registruje lokální skript `focus.js` v izolovaném kontextu jednotlivých karet. Neotevírá žádný síťový port. Skript zvýrazňuje vybraný prvek a sleduje aktivní položku našeptávače. Po Esc a první svislé šipce hledá viditelný ovládací prvek nad nebo pod vyhledáváním podle rozložení stránky. Pokud ho nenajde, ponechá Chromu zpracování Tab nebo Shift+Tab. Skript nečte hodnoty formulářových polí.
+
 Panel Zařízení žádá o vzorky jen po dobu zobrazení. Pracovní vlákno čte `/proc`, využití souborového systému `/` a podle dostupnosti NVIDIA NVML nebo `gpu_busy_percent` z DRM. Podíl CPU vychází z rozdílu dvou vzorků vůči součtu časů všech jader. V grafu RAM odhadujeme paměť aplikací podle `AnonPages` a část jádra součtem `SUnreclaim`, `KernelStack` a `PageTables`. Zbytek obsazené paměti patří do ostatních, dostupnou část udává `MemAvailable`. RSS jednotlivých procesů může opakovaně zahrnovat sdílené stránky.
 
 | Příklad s RAM | Odpovědnost |
