@@ -676,8 +676,13 @@ fn chrome_escape_leaves_dropdown() {
         document.querySelector('#title').onkeydown=e=>{ if(e.key==='Enter')location.href='results.html'; };
         </script>"#).unwrap();
     std::fs::write(dir.path().join("results.html"), r#"<!doctype html><meta charset=utf-8><title>PC TV · Výsledky</title>
-        <style>body{background:rgb(200,50,70);margin:80px}a{color:white;font:36px sans-serif;outline:none}</style>
-        <a autofocus href="fields.html" onfocus="document.body.style.background='rgb(210,50,70)'">Zpět na vyhledávání</a>"#).unwrap();
+        <style>
+          body{background:rgb(200,50,70);margin:80px}a{color:white;font:36px sans-serif;outline:none}
+          section{overflow:hidden;width:200px;height:228px;margin-top:24px}
+          article{position:relative;z-index:1000;background:#172438;height:228px}
+        </style>
+        <a autofocus href="fields.html" onfocus="document.body.style.background='rgb(210,50,70)'">Zpět na vyhledávání</a>
+        <section><a href="fields.html" onfocus="document.body.style.background='rgb(220,50,70)'"><article>Film</article></a></section>"#).unwrap();
     let (menu, browser) = build_dashboard(false).unwrap();
     menu.show().unwrap();
     browser.open_profile(
@@ -738,6 +743,11 @@ fn chrome_escape_leaves_dropdown() {
                 (9, 170) => press(&menu, Key::Return),
                 (10, 210) if orange_ring(&pixels, 120..350) => {
                     snapshot(&menu, "chrome-focused-link");
+                    press(&menu, Key::Tab);
+                }
+                // The card clips child outlines. Require both the top and the bottom edge.
+                (11, 220) if orange_ring(&pixels, 235..285) && orange_ring(&pixels, 490..555) => {
+                    snapshot(&menu, "chrome-clipped-card");
                     web.invoke_close();
                     done.set(true);
                     slint::quit_event_loop().unwrap();

@@ -3,29 +3,86 @@
     if (!["https:", "http:", "file:"].includes(location.protocol) || globalThis.pcTvFocus) return;
     globalThis.pcTvFocus = true;
 
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(`
-        [data-pctv-focus] {
-            outline: 4px solid #ff922b !important;
-            outline-offset: 2px !important;
-            box-shadow: 0 0 0 2px #151515, 0 0 0 7px #151515 !important;
-        }
-    `);
-    let marked, anchor;
+    // A manual popover lives in Chrome's top layer. It cannot be clipped by a
+    // poster's overflow container or hidden behind a sibling with a z-index.
+    const ring = document.createElement('div');
+    ring.popover = 'manual';
+    ring.inert = true;
+    ring.setAttribute('aria-hidden', 'true');
+    ring.style.cssText = `
+        all:initial !important; position:fixed !important; inset:auto !important;
+        pointer-events:none !important; box-sizing:border-box !important;
+        border:4px solid #ff922b !important; border-radius:10px !important;
+        box-shadow:0 0 0 1.5px #171717, inset 0 0 0 1.5px #171717 !important;
+        background:transparent !important; transition:none !important;
+    `;
+    let marked, anchor, pending;
     function focused() {
         let el = document.activeElement;
         while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
         return el === document.body || el === document.documentElement ? null : el;
     }
-    function mark(el) {
-        if (el === marked) return;
-        marked?.removeAttribute("data-pctv-focus");
-        marked = el;
-        if (!el) return;
-        const root = el.getRootNode();
-        if (!root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets.push(sheet);
-        el.setAttribute("data-pctv-focus", "");
+
+    // Inline links wrapping block cards can have only a zero-width line box.
+    // Include the visible contents instead of outlining that line at the bottom.
+    function bounds(el) {
+        const base = el.getBoundingClientRect();
+        if (base.width >= 12 && base.height >= 12 && getComputedStyle(el).display !== "inline") return base;
+        const boxes = [base];
+        for (const child of el.children) {
+            if (child.checkVisibility({visibilityProperty:true,opacityProperty:true})) {
+                boxes.push(child.getBoundingClientRect());
+            }
+        }
+        const visible = boxes.filter(r => r.width > 1 && r.height > 1);
+        if (!visible.length) return base;
+        const x = Math.min(...visible.map(r=>r.left));
+        const y = Math.min(...visible.map(r=>r.top));
+        return new DOMRect(x, y, Math.max(...visible.map(r=>r.right))-x, Math.max(...visible.map(r=>r.bottom))-y);
     }
+
+    function draw() {
+        pending = 0;
+        if (!marked?.isConnected || !document.hasFocus() || marked.matches('iframe,frame')) {
+            ring.remove();
+            return;
+        }
+        const r = bounds(marked);
+        const w = document.documentElement.clientWidth;
+        const h = innerHeight;
+        if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.right <= 0 || r.top >= h || r.left >= w) {
+            ring.remove();
+            return;
+        }
+        const left = Math.max(2, Math.floor(r.left)-6);
+        const top = Math.max(2, Math.floor(r.top)-6);
+        const width = Math.min(w-2, Math.ceil(r.right)+6)-left;
+        const height = Math.min(h-2, Math.ceil(r.bottom)+6)-top;
+        for (const [prop, value] of Object.entries({left, top, width, height})) {
+            ring.style.setProperty(prop, value+'px', 'important');
+        }
+        if (!ring.isConnected) document.documentElement.append(ring);
+        if (!ring.matches(':popover-open')) ring.showPopover();
+    }
+    function schedule() {
+        if (!pending) pending = requestAnimationFrame(draw);
+    }
+    const resize = new ResizeObserver(schedule);
+    function mark(el) {
+        if (el !== marked) {
+            resize.disconnect();
+            marked = el;
+            if (el) resize.observe(el);
+        }
+        schedule();
+    }
+    for (const name of ['scroll','resize','transitionend','animationend','fullscreenchange']) {
+        window.addEventListener(name, schedule, true);
+    }
+    // Reposition when lazy-loaded content moves the selection without resizing it.
+    new PerformanceObserver(schedule).observe({type:"layout-shift"});
+    window.addEventListener('blur', schedule);
+    window.addEventListener('focus', refresh);
 
     // Some lists keep keyboard focus on the input while moving a virtual cursor.
     const observer = new MutationObserver(refresh);
@@ -59,7 +116,7 @@
         )) {
             if (el === field || el.tabIndex < 0 || el.matches(":disabled") ||
                 el.closest('[inert],[hidden],[aria-hidden="true"],[role="listbox"]')) continue;
-            const r = el.getBoundingClientRect();
+            const r = bounds(el);
             const gap = direction > 0 ? r.top - rect.bottom : rect.top - r.bottom;
             if (gap < -2 || !r.width || !r.height || r.right <= 0 || r.left >= innerWidth ||
                 r.bottom <= 0 || r.top >= innerHeight || !el.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
