@@ -181,10 +181,7 @@ fn dashboard_sections_and_shared_volume() {
     for _ in 0..5 {
         press(&menu, Key::DownArrow);
     }
-    assert_eq!(ui.get_focus_id(), 23);
-    assert!(!ui.get_wallpaper_motion());
-    press(&menu, Key::Return);
-    assert!(ui.get_wallpaper_motion());
+    assert_eq!(ui.get_focus_id(), 22);
     press(&menu, Key::Escape);
     ui.invoke_activate(2);
     assert_eq!(ui.get_page(), Page::Panel);
@@ -1409,7 +1406,7 @@ fn render_preferences() {
         ui.invoke_activate(13);
         ui.invoke_activate(15);
         ui.invoke_activate(2);
-        for id in [11, 15, 20, 21, 22, 23] {
+        for id in [11, 15, 20, 21, 22] {
             ui.invoke_activate(id);
         }
         ui.set_focus_id(20);
@@ -1429,39 +1426,5 @@ fn render_preferences() {
     slint::run_event_loop().unwrap();
     let ui = menu.global::<Ui>();
     assert_eq!(ui.get_text_size(), 2);
-    assert!(ui.get_media_clock() && ui.get_chrome_clock() && ui.get_wallpaper_motion());
-}
-
-#[test]
-#[ignore = "Compare animated and static wallpaper frames under WSLg"]
-fn wallpaper_motion() {
-    let menu = dashboard(true).unwrap();
-    menu.show().unwrap();
-    let timer = slint::Timer::default();
-    let weak = menu.as_weak();
-    let changes = Rc::new(RefCell::new(Vec::new()));
-    let result = changes.clone();
-    let mut previous = None;
-    let mut scenes = [(0, true), (1, true), (2, true), (3, true), (0, false)].into_iter();
-    timer.start(
-        slint::TimerMode::Repeated,
-        Duration::from_millis(450),
-        move || {
-            let menu = weak.unwrap();
-            let ui = menu.global::<Ui>();
-            if let Some(frame) = previous.take() {
-                let current = menu.window().take_snapshot().unwrap();
-                changes.borrow_mut().push(current.as_bytes() != frame);
-            }
-            if let Some((scene, motion)) = scenes.next() {
-                ui.set_wallpaper(scene);
-                ui.set_wallpaper_motion(motion);
-                previous = Some(menu.window().take_snapshot().unwrap().as_bytes().to_vec());
-            } else {
-                slint::quit_event_loop().unwrap();
-            }
-        },
-    );
-    slint::run_event_loop().unwrap();
-    assert_eq!(*result.borrow(), [true, true, true, false, false]);
+    assert!(ui.get_media_clock() && ui.get_chrome_clock());
 }

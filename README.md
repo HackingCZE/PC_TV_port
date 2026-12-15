@@ -19,9 +19,9 @@ Use the arrow keys to select a menu item and press Enter or Space, or click the 
 
 ### Appearance and language
 
-In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest or No image), an accent color (Apricot, Blue, Green or Yellow) and a text size (Small, Normal or Large). Normal is the default. Enable **Animated background** for twinkling stars, sunlight on the water or drifting fireflies. Motion runs only on Home. **No image** always stays still.
+In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest or No image), an accent color (Apricot, Blue, Green or Yellow) and a text size (Small, Normal or Large). Normal is the default.
 
-Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time whenever Chrome is in fullscreen mode. Both clocks and the home screen animation are off by default.
+Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time whenever Chrome is in fullscreen mode. Both clocks are off by default.
 
 In **Settings → Language**, choose Czech or English, a 12-hour or 24-hour clock, and a QWERTZ or QWERTY layout for the PC TV on-screen keyboard. The physical keyboard layout stays unchanged. PC TV applies the language immediately and passes it to Chrome at launch. Web pages, file names and saved bookmark titles retain their own content.
 

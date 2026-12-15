@@ -8,7 +8,6 @@ use std::{fs, io, path::Path};
 #[serde(default)]
 struct Preferences {
     wallpaper: i32,
-    wallpaper_motion: bool,
     accent: i32,
     // Relative to the original text size: -1 small, 0 normal, +1 large.
     font: i32,
@@ -22,7 +21,6 @@ impl Preferences {
     fn from_ui(ui: &Ui) -> Self {
         Self {
             wallpaper: ui.get_wallpaper(),
-            wallpaper_motion: ui.get_wallpaper_motion(),
             accent: ui.get_accent_index(),
             font: ui.get_text_size() - 1,
             media_clock: ui.get_media_clock(),
@@ -34,7 +32,6 @@ impl Preferences {
 
     fn apply(&self, ui: &Ui) {
         ui.set_wallpaper(self.wallpaper.clamp(0, 3));
-        ui.set_wallpaper_motion(self.wallpaper_motion);
         ui.set_accent_index(self.accent.clamp(0, 3));
         ui.set_text_size(self.font.clamp(-1, 1) + 1);
         ui.set_media_clock(self.media_clock);
@@ -99,8 +96,6 @@ mod tests {
         ui.invoke_activate(22);
         ui.invoke_activate(21);
         assert!(ui.get_chrome_clock() && !ui.get_media_clock());
-        ui.invoke_activate(23);
-        assert!(ui.get_wallpaper_motion());
         ui.invoke_activate(3);
         let first = 10 + ui.get_languages().row_count() as i32;
         ui.invoke_activate(first + 1);

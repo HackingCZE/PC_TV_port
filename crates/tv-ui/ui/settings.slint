@@ -17,12 +17,11 @@ component Choices inherits Rectangle {
     in property <int> first;
     in property <int> chosen;
     in property <int> columns: items.length;
-    in property <length> button-height: 92px * Ui.s;
     for item[i] in items: Button {
         width: (root.width + 20px * Ui.s) / root.columns - 20px * Ui.s;
         x: mod(i, root.columns) * (self.width + 20px * Ui.s);
         y: floor(i / root.columns) * 112px * Ui.s;
-        height: root.button-height;
+        height: 92px * Ui.s;
         caption: item; target: root.first + i;
         icon: @image-url("art/check.svg"); has-icon: root.chosen == i;
     }
@@ -63,7 +62,6 @@ component Sleep inherits Rectangle {
 }
 
 component ToggleRow inherits Row {
-    height: 80px * Ui.s;
     in property <bool> value;
     detail: value ? Ui.t("on") : Ui.t("off");
     checked: value;
@@ -82,20 +80,19 @@ component Appearance inherits Rectangle {
         }
         Hit { target: 10 + i; }
     }
-    Subtitle { y: 253px * Ui.s; text: Ui.t("accent"); }
+    Subtitle { y: 268px * Ui.s; text: Ui.t("accent"); }
     for color-name[i] in [Ui.t("apricot"), Ui.t("blue"), Ui.t("green"), Ui.t("yellow")]: Button {
-        x: i * 326px * Ui.s; y: 310px * Ui.s; width: 294px * Ui.s; height: 72px * Ui.s; target: 14 + i;
+        x: i * 326px * Ui.s; y: 322px * Ui.s; width: 294px * Ui.s; height: 84px * Ui.s; target: 14 + i;
         caption: color-name; size: 27; fill: Ui.accents[i]; outline: true;
         has-icon: Ui.accent-index == i; icon: @image-url("art/check.svg"); ink: Ui.dark;
     }
-    Subtitle { y: 421px * Ui.s; text: Ui.t("text.size"); }
+    Subtitle { y: 454px * Ui.s; text: Ui.t("text.size"); }
     Choices {
-        x: 340px * Ui.s; width: 932px * Ui.s; y: 404px * Ui.s;
-        button-height: 78px * Ui.s; first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
+        x: 340px * Ui.s; width: 932px * Ui.s; y: 430px * Ui.s;
+        first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
     }
-    ToggleRow { y: 502px * Ui.s; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 21; }
-    ToggleRow { y: 594px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 22; }
-    ToggleRow { y: 686px * Ui.s; caption: Ui.t("wallpaper.motion"); value: Ui.wallpaper-motion; target: 23; }
+    ToggleRow { y: 552px * Ui.s; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 21; }
+    ToggleRow { y: 662px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 22; }
 }
 
 component Language inherits Rectangle {
