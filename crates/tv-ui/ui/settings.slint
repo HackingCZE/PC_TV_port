@@ -60,30 +60,41 @@ component Sleep inherits Rectangle {
     }
 }
 
+component ClockToggle inherits Row {
+    in property <bool> enabled-clock;
+    detail: enabled-clock ? Ui.t("on") : Ui.t("off");
+    checked: enabled-clock;
+}
+
 component Appearance inherits Rectangle {
     Subtitle { y: 0; text: Ui.t("wallpaper"); }
     for title[i] in [Ui.t("wallpaper.night"), Ui.t("wallpaper.sea"), Ui.t("wallpaper.forest"), Ui.t("wallpaper.none")]: Rectangle {
-        x: i * 326px * Ui.s; y: 68px * Ui.s; width: 294px * Ui.s; height: 240px * Ui.s;
+        x: i * 326px * Ui.s; y: 54px * Ui.s; width: 294px * Ui.s; height: 184px * Ui.s;
         if Ui.focus-id == i + 10: Ring { radius: 28px * Ui.s; }
         Rectangle {
             background: Ui.card; border-radius: 28px * Ui.s; clip: true;
             Rectangle {
-                y: 0; height: 170px * Ui.s; background: Ui.dark;
-                if i < 3: Image { source: [@image-url("art/hills.svg"), @image-url("art/sea.svg"), @image-url("art/forest.svg")][i]; width: parent.width; height: parent.height; }
+                y: 0; height: 120px * Ui.s; background: Ui.dark;
+                if i < 3: Image { source: [@image-url("art/night.svg"), @image-url("art/sea.svg"), @image-url("art/forest.svg")][i]; width: parent.width; height: parent.height; }
             }
-            Label { x: 20px * Ui.s; y: 170px * Ui.s; height: 70px * Ui.s; size: 27; text: title; }
-            if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: 236px * Ui.s; y: 187px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
+            Label { x: 20px * Ui.s; y: 120px * Ui.s; height: 64px * Ui.s; size: 27; text: title; }
+            if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: 236px * Ui.s; y: 134px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
         }
         Hit { target: 10 + i; }
     }
-    Subtitle { y: 354px * Ui.s; text: Ui.t("accent"); }
+    Subtitle { y: 260px * Ui.s; text: Ui.t("accent"); }
     for color-name[i] in [Ui.t("apricot"), Ui.t("blue"), Ui.t("green"), Ui.t("yellow")]: Button {
-        x: i * 326px * Ui.s; y: 418px * Ui.s; width: 294px * Ui.s; height: 92px * Ui.s; target: 14 + i;
+        x: i * 326px * Ui.s; y: 318px * Ui.s; width: 294px * Ui.s; height: 84px * Ui.s; target: 14 + i;
         caption: color-name; size: 27; fill: Ui.accents[i]; outline: true;
         has-icon: Ui.accent-index == i; icon: @image-url("art/check.svg"); ink: Ui.dark;
     }
-    Row { y: 552px * Ui.s; caption: Ui.t("large"); detail: Ui.large ? Ui.t("on") : Ui.t("off"); target: 18; }
-    Row { y: 662px * Ui.s; caption: Ui.t("video.clock"); detail: Ui.always-clock ? Ui.t("on") : Ui.t("off"); target: 19; }
+    Subtitle { y: 454px * Ui.s; text: Ui.t("text.size"); }
+    Choices {
+        x: 340px * Ui.s; width: 932px * Ui.s; y: 430px * Ui.s;
+        first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
+    }
+    ClockToggle { y: 552px * Ui.s; caption: Ui.t("clock.media"); enabled-clock: Ui.media-clock; target: 21; }
+    ClockToggle { y: 662px * Ui.s; caption: Ui.t("clock.chrome"); enabled-clock: Ui.chrome-clock; target: 22; }
 }
 
 component Language inherits Rectangle {
@@ -199,7 +210,7 @@ export component Settings inherits Rectangle {
     }
     Heading { x: 552px * Ui.s; text: Ui.sections[Ui.section]; }
     Clock {}
-    if !Ui.demo && Ui.section != 6: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
+    if !Ui.demo && Ui.section != 2 && Ui.section != 3 && Ui.section != 6: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
     Rectangle {
         x: 552px * Ui.s; y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
         if Ui.section == 0: Sound {}

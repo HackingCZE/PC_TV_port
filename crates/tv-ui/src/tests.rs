@@ -1090,7 +1090,9 @@ fn chrome_fullscreen_overlay() {
     let result = done.clone();
     let start = std::time::Instant::now();
     let mut step = 0;
+    menu.global::<Ui>().set_chrome_clock(false);
     let mut overlay = Vec::new();
+    let mut clock_visible = Vec::new();
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(850),
@@ -1122,14 +1124,28 @@ fn chrome_fullscreen_overlay() {
                 .flat_map(|y| y * w + w - 45..y * w + w)
                 .any(|i| shot.as_slice()[i].r > 210);
             overlay.push(white);
+            if step == 1 || step == 3 {
+                // In-page presentation with the clock off, then Chrome F11 with it on.
+                clock_visible.push(
+                    (26..68)
+                        .flat_map(|y| y * w + w - 180..y * w + w - 46)
+                        .any(|i| shot.as_slice()[i].r > 215),
+                );
+            }
             snapshot(&menu, &format!("fullscreen-{step}"));
             match step {
                 0 => press(&menu, Key::Return),
                 1 => press(&menu, Key::Escape),
-                2 | 3 => press(&menu, Key::F11),
+                2 | 3 => {
+                    menu.global::<Ui>().set_chrome_clock(true);
+                    press(&menu, Key::F11);
+                }
                 _ => {
                     eprintln!("overlay visible {overlay:?}");
-                    done.set(overlay == [true, false, true, false, true]);
+                    done.set(
+                        overlay == [true, false, true, false, true]
+                            && clock_visible == [false, true],
+                    );
                     web.invoke_close();
                     slint::quit_event_loop().unwrap();
                 }
@@ -1368,4 +1384,35 @@ fn chrome_home_resumes() {
     );
     slint::run_event_loop().unwrap();
     assert!(result.get());
+}
+
+#[test]
+#[ignore = "Render appearance settings and optional clocks under WSLg"]
+fn render_preferences() {
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(450), move || {
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        ui.invoke_activate(1);
+        ui.invoke_activate(3);
+        ui.invoke_activate(11);
+        ui.invoke_activate(13);
+        ui.invoke_activate(15);
+        ui.invoke_activate(2);
+        for id in [11, 15, 20, 21, 22] {
+            ui.invoke_activate(id);
+        }
+        ui.set_focus_id(20);
+        snapshot(&menu, "appearance-large");
+        navigation::go(&ui, Page::Home, 3);
+        snapshot(&menu, "home-large");
+        navigation::go(&ui, Page::Video, 0);
+        snapshot(&menu, "clock-video");
+        navigation::go(&ui, Page::Photos, 0);
+        snapshot(&menu, "clock-photos");
+        slint::quit_event_loop().unwrap();
+    });
+    slint::run_event_loop().unwrap();
 }

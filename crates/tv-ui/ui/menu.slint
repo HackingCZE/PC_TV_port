@@ -8,7 +8,7 @@ import { Panel, Switcher, Favorite } from "panels.slint";
 import { Settings } from "settings.slint";
 import "fonts/Inter.ttf";
 import { Ui, Page, Site } from "state.slint";
-import { Label } from "widgets.slint";
+import { Label, OverlayClock } from "widgets.slint";
 import { Home } from "home.slint";
 export { Web, WebArea, Device, Task, Ui, Page, Site, Media, FileItem }
 
@@ -95,6 +95,8 @@ export component MenuWindow inherits Window {
         if (Ui.page == Page.files || Ui.page == Page.list) && !Ui.demo: Library {}
         if Ui.page == Page.browser && Ui.demo: Browser {}
         if Ui.page == Page.browser && !Ui.demo: WebPage {}
+        if (Ui.media-clock && (Ui.page == Page.video || Ui.page == Page.photos))
+            || (Ui.chrome-clock && Ui.page == Page.browser && Web.ready && Web.fullscreen && Web.pending == 0 && Web.area == WebArea.page): OverlayClock { x: parent.width - self.width - 44px * Ui.s; }
         if Ui.page == Page.mobile: Mobile {}
         if root.message != "": Rectangle {
             y: 892px * Ui.s; height: 74px * Ui.s; width: msg.preferred-width + 64px * Ui.s;

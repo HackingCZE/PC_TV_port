@@ -61,7 +61,7 @@ component Keyboard inherits Rectangle {
     Keycap { x: 24px * Ui.s; y: 454px * Ui.s; width: 166px * Ui.s; height: 56px * Ui.s; caption: Ui.t("clear"); }
     Keycap { x: 200px * Ui.s; y: 454px * Ui.s; width: 166px * Ui.s; height: 56px * Ui.s; caption: Ui.t("search"); active: true; }
     Help { y: 538px * Ui.s; text: Ui.t("phone.lock"); }
-    for row[i] in [Ui.t("keyboard.top"), Ui.t("keyboard.mid"), Ui.t("keyboard.bottom"), Ui.t("keyboard.space")]: Keycap {
+    for row[i] in [Ui.t(Ui.keyboard == 0 ? "keyboard.qwertz.top" : "keyboard.qwerty.top"), Ui.t("keyboard.mid"), Ui.t(Ui.keyboard == 0 ? "keyboard.qwertz.bottom" : "keyboard.qwerty.bottom"), Ui.t("keyboard.space")]: Keycap {
         y: 590px * Ui.s + i * 56px * Ui.s; width: 352px * Ui.s; height: 48px * Ui.s; caption: row;
     }
 }

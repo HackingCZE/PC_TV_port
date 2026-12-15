@@ -3,6 +3,7 @@ mod device;
 mod i18n;
 mod media;
 mod navigation;
+mod preferences;
 mod sites;
 mod view_model;
 
@@ -24,9 +25,22 @@ fn config_dir() -> Option<PathBuf> {
         .map(|p| p.join("pc-tv-port"))
 }
 
+fn time_text(time: chrono::NaiveTime, twelve_hour: bool) -> String {
+    time.format(if twelve_hour { "%-I:%M %p" } else { "%H:%M" })
+        .to_string()
+}
+
 fn clock(ui: &Ui) {
     let now = Local::now();
-    ui.set_time(now.format("%H:%M").to_string().into());
+    let time = if ui.get_demo() {
+        chrono::NaiveTime::from_hms_opt(19, 42, 0).unwrap()
+    } else {
+        now.time()
+    };
+    ui.set_time(time_text(time, ui.get_format() == 1).into());
+    if ui.get_demo() {
+        return;
+    }
     ui.set_date(
         t("date")
             .replace(
@@ -57,6 +71,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     let window = MenuWindow::new()?;
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
+    preferences::load(&ui);
     i18n::attach(&ui);
     let bookmarks = if demo {
         Ok(sites::defaults())
@@ -73,7 +88,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     sites::show(&ui, &bookmarks.borrow());
     if demo {
         status(&ui, [2, 2, 1, 2]);
-        ui.set_time("19:42".into());
+        clock(&ui);
         ui.set_online(true);
         ui.set_usage(0.58);
         ui.set_percentage("58 %".into());

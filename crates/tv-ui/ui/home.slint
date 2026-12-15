@@ -16,7 +16,7 @@ export component AppTile inherits Rectangle {
         Image { y: 0; height: 270px * root.scale; width: parent.width; source: Ui.art[root.index]; opacity: Ui.missing[root.index] ? 0.3 : 1; }
         Rectangle {
             y: 254px * root.scale; height: 86px * root.scale; background: root.fill;
-            Label { x: 28px * root.scale; text: Ui.apps[root.index]; size: (Ui.large ? 45 : 38) * root.zoom; weight: 700; }
+            Label { x: 28px * root.scale; text: Ui.apps[root.index]; size: 38 * root.zoom; weight: 700; }
         }
         if Ui.running[root.index] || Ui.missing[root.index]: Rectangle {
             x: 16px * root.scale; y: self.x;
@@ -50,7 +50,8 @@ export component SiteTile inherits Rectangle {
         if !root.add: Label { size: 34; weight: 700; text: root.site.initials; }
     }
     Label {
-        x: 24px * Ui.s; y: 124px * Ui.s; width: 220px * Ui.s; height: 34px * Ui.s; size: Ui.large ? 33 : 28;
+        x: (Ui.text-size == 2 ? 14px : 24px) * Ui.s; y: 124px * Ui.s;
+        width: parent.width - 2 * self.x; height: 34px * Ui.s; size: 28;
         text: root.add ? Ui.t("site.add") : root.site.name;
         overflow: elide;
     }

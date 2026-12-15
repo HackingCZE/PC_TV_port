@@ -32,6 +32,8 @@ fn keyboard(ui: &Ui, alt: bool) {
     ui.set_diacritics(alt);
     let chars = if alt {
         "ěščřžýáíéůúťďňóĚŠČŘŽÝÁÍÉÚŮŤĎŇÓ@_?!#,=+%&"
+    } else if ui.get_keyboard() == 1 {
+        "1234567890qwertyuiopasdfghjkl.zxcvbnm-/:"
     } else {
         "1234567890qwertzuiopasdfghjkl.yxcvbnm-/:"
     };
@@ -172,19 +174,11 @@ fn setting(window: &MenuWindow, id: i32) {
             let delta = [3600, -3600, 60, -60, 1, -1][(option - 5) as usize];
             ui.set_seconds((ui.get_seconds() + delta).clamp(0, 86399));
         }
-        (2, 0..=3) => {
-            ui.set_wallpaper(option);
-            return;
-        }
-        (2, 4..=7) => {
-            ui.set_accent_index(option - 4);
-            return;
-        }
-        (2, 8) => {
-            ui.set_large(!ui.get_large());
-            return;
-        }
-        (2, 9) => ui.set_always_clock(!ui.get_always_clock()),
+        (2, 0..=3) => ui.set_wallpaper(option),
+        (2, 4..=7) => ui.set_accent_index(option - 4),
+        (2, 8..=10) => ui.set_text_size(option - 8),
+        (2, 11) => ui.set_media_clock(!ui.get_media_clock()),
+        (2, 12) => ui.set_chrome_clock(!ui.get_chrome_clock()),
         (3, 0..) if option < languages => {
             crate::i18n::select(window, option);
             return;
@@ -206,7 +200,9 @@ fn setting(window: &MenuWindow, id: i32) {
             return;
         }
     }
-    if !ui.get_demo() {
+    if matches!(ui.get_section(), 2 | 3) {
+        crate::preferences::changed(window);
+    } else if !ui.get_demo() {
         preview(window)
     }
 }
@@ -300,7 +296,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let rows: &[i32] = match section {
         0 => &[3, 1, 1, 1],
         1 => &[5, 6],
-        2 => &[4, 4, 1, 1],
+        2 => &[4, 4, 3, 1, 1],
         3 => {
             let count = ui.get_languages().row_count() as i32;
             language_rows = (0..count)

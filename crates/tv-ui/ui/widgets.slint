@@ -4,7 +4,7 @@ export component Label inherits Text {
     in property <float> size: 30;
     in property <int> weight: 600;
     color: white;
-    font-size: size * 1px * Ui.s;
+    font-size: size * 1px * Ui.s * Ui.text-scale;
     font-weight: weight;
     vertical-alignment: center;
 }
@@ -77,6 +77,15 @@ export component Row inherits Rectangle {
         if root.checked: Rectangle { width: 38px * Ui.s; Image { width: parent.width; height: self.width; source: @image-url("art/check.svg"); colorize: root.active ? Ui.dark : Ui.accent; } }
     }
     if target >= 0: Hit { target: root.target; }
+}
+
+export component OverlayClock inherits Rectangle {
+    y: 34px * Ui.s;
+    width: value.preferred-width + 40px * Ui.s;
+    height: 72px * Ui.s;
+    background: #071114b8;
+    border-radius: 20px * Ui.s;
+    value := Label { text: Ui.time; size: 38; weight: 600; }
 }
 
 export component Clock inherits Rectangle {

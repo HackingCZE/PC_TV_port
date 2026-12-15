@@ -46,7 +46,6 @@ component TransportOverlay inherits Rectangle {
     animate opacity { duration: shown ? 150ms : 340ms; easing: ease-in-out; }
     Rectangle { y: 0; height: 260px * Ui.s; background: @linear-gradient(180deg, #000000A8, transparent); }
     Rectangle { y: 600px * Ui.s; height: 480px * Ui.s; background: @linear-gradient(180deg, transparent, #000000EF); }
-    if Ui.demo || !Ui.always-clock: Clock {}
     if root.photos: Rectangle {
         Heading { y: 752px * Ui.s; text: Ui.demo ? Ui.t("demo.summer") : Media.title; width: 1660px * Ui.s; overflow: elide; size: 48; }
         Label { x: 96px * Ui.s; y: 842px * Ui.s; text: Ui.demo ? Ui.t("photo") + (12 + Ui.photo) + Ui.t("demo.of") : Media.detail; size: 28; }
@@ -92,7 +91,6 @@ export component Player inherits Rectangle {
     TransportOverlay {
         photos: root.photos;
     }
-    if !Ui.demo && Ui.always-clock: Clock {}
     // Absorb the first click even over a button that is fading out.
     if !Ui.demo && !Media.controls: TouchArea {
         pointer-event(event) => { if event.kind == PointerEventKind.move { Ui.pointer-activity(); } }

@@ -25,8 +25,10 @@ export global Ui {
     in-out property <int> language;
     in-out property <int> keyboard;
     in-out property <int> format;
-    in-out property <bool> large;
-    in-out property <bool> always-clock;
+    in-out property <int> text-size: 1;
+    out property <float> text-scale: [0.88, 1.0, 1.12][text-size];
+    in-out property <bool> media-clock;
+    in-out property <bool> chrome-clock;
     in-out property <bool> auto-update: true;
     out property <[string]> outputs: [Ui.t("sound.tv"), Ui.t("sound.internal"), Ui.t("sound.bluetooth")];
     out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];
