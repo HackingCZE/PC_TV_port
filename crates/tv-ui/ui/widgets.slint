@@ -27,7 +27,7 @@ export component Ring inherits Rectangle {
         x: -18px * Ui.s; y: -18px * Ui.s;
         width: parent.width + 36px * Ui.s; height: parent.height + 36px * Ui.s;
         border-width: 10px * Ui.s;
-        border-radius: root.radius + 18px * Ui.s;
+        border-radius: Ui.r * (root.radius + 18px * Ui.s);
         border-color: white;
     }
 }
@@ -43,7 +43,7 @@ export component Button inherits Rectangle {
     in property <float> size: 30;
     in property <length> radius: 28px * Ui.s;
     in property <color> ink: highlighted && !outline ? Ui.dark : white;
-    border-radius: radius;
+    border-radius: Ui.r * (radius);
     background: highlighted && !outline ? white : fill;
     height: 80px * Ui.s;
     width: content.width + 60px * Ui.s;
@@ -67,7 +67,7 @@ export component Row inherits Rectangle {
     in property <bool> selected;
     property <bool> active: target >= 0 && Ui.focus-id == target;
     background: active ? white : selected ? Ui.raised : Ui.card;
-    border-radius: 28px * Ui.s;
+    border-radius: Ui.r * (28px * Ui.s);
     height: 96px * Ui.s;
     HorizontalLayout {
         padding-left: 24px * Ui.s; padding-right: 28px * Ui.s; spacing: 24px * Ui.s;
@@ -84,7 +84,7 @@ export component OverlayClock inherits Rectangle {
     width: value.preferred-width + 40px * Ui.s;
     height: 72px * Ui.s;
     background: #071114b8;
-    border-radius: 20px * Ui.s;
+    border-radius: Ui.r * (20px * Ui.s);
     value := Label { text: Ui.time; size: 38; weight: 600; }
 }
 
@@ -107,7 +107,7 @@ export component Hints inherits HorizontalLayout {
     for item in items: HorizontalLayout {
         spacing: 14px * Ui.s;
         Rectangle {
-            border-color: #6F888F; border-width: 2px * Ui.s; border-radius: 12px * Ui.s;
+            border-color: #6F888F; border-width: 2px * Ui.s; border-radius: Ui.r * (12px * Ui.s);
             width: max(48px * Ui.s, key.preferred-width + 32px * Ui.s); height: 48px * Ui.s;
             key := Label { text: item.key; size: 24; horizontal-alignment: center; }
         }
@@ -118,7 +118,7 @@ export component Hints inherits HorizontalLayout {
 export component Meter inherits Rectangle {
     in property <float> fraction;
     in property <color> fill: Ui.accent;
-    height: 18px * Ui.s; border-radius: self.height / 2;
+    height: 18px * Ui.s; border-radius: Ui.r * (self.height / 2);
     background: Ui.raised;
     Rectangle { x: 0; width: parent.width * clamp(root.fraction, 0, 1); background: root.fill; border-radius: parent.border-radius; }
 }
@@ -126,7 +126,7 @@ export component Meter inherits Rectangle {
 export component Volume inherits Rectangle {
     in property <int> target;
     property <bool> active: Ui.focus-id == target;
-    height: 164px * Ui.s; border-radius: 28px * Ui.s;
+    height: 164px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
     background: active ? white : Ui.card;
     Label { x: 28px * Ui.s; y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.t("volume"); size: 32; color: root.active ? Ui.dark : white; }
     Label { x: parent.width - self.width - 28px * Ui.s; y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.volume + " %"; size: 32; color: root.active ? Ui.dark : white; }

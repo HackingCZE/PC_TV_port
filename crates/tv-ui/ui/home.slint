@@ -13,7 +13,7 @@ export component AppTile inherits Rectangle {
     width: 408px * scale; height: 340px * scale;
     if focused: Ring { radius: 32px * root.scale; }
     Rectangle {
-        background: root.fill; border-radius: 32px * root.scale; clip: true;
+        background: root.fill; border-radius: Ui.r * (32px * root.scale); clip: true;
         Image { y: 0; height: 270px * root.scale; width: parent.width; source: Ui.art[root.index]; opacity: Ui.missing[root.index] ? 0.3 : 1; }
         Rectangle {
             y: 254px * root.scale; height: 86px * root.scale; background: root.fill;
@@ -22,7 +22,7 @@ export component AppTile inherits Rectangle {
         if Ui.running[root.index] || Ui.missing[root.index]: Rectangle {
             x: 16px * root.scale; y: self.x;
             width: badge.preferred-width + (Ui.missing[root.index] ? 36px : 62px) * root.scale;
-            height: 48px * root.scale; background: Ui.dark; border-radius: 16px * root.scale;
+            height: 48px * root.scale; background: Ui.dark; border-radius: Ui.r * (16px * root.scale);
             if !Ui.missing[root.index]: Rectangle {
                 x: 18px * root.scale; width: 14px * root.scale; height: self.width;
                 border-radius: self.width / 2; background: Ui.accent;
@@ -41,12 +41,12 @@ export component SiteTile inherits Rectangle {
     in property <Site> site;
     in property <bool> add;
     in property <int> target: -1;
-    width: 268px * Ui.s; height: 176px * Ui.s; border-radius: 32px * Ui.s;
+    width: 268px * Ui.s; height: 176px * Ui.s; border-radius: Ui.r * (32px * Ui.s);
     background: add ? #0B141799 : Ui.card;
     if Ui.page == Page.home && target >= 0 && Ui.focus-id == target: Ring {}
     Rectangle {
         x: 16px * Ui.s; y: 16px * Ui.s; width: 80px * Ui.s; height: self.width;
-        border-radius: 16px * Ui.s; background: root.add ? Ui.raised : root.site.tint;
+        border-radius: Ui.r * (16px * Ui.s); background: root.add ? Ui.raised : root.site.tint;
         if root.add: Image { source: @image-url("art/plus.svg"); width: 40px * Ui.s; height: self.width; }
         if !root.add: Label { size: 34; weight: 700; text: root.site.initials; }
     }
@@ -60,7 +60,7 @@ export component SiteTile inherits Rectangle {
 }
 
 export component Home inherits Rectangle {
-    Wallpaper {}
+    Wallpaper { scene: Ui.performance ? 3 : Ui.wallpaper; }
     Button {
         x: 96px * Ui.s; y: 62px * Ui.s; target: 0; icon: @image-url("art/apps.svg"); has-icon: true;
         caption: Ui.t("apps.running") + Ui.active.length; outline: true;

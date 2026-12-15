@@ -27,6 +27,9 @@ export global Ui {
     in-out property <int> format;
     in-out property <int> text-size: 1;
     out property <float> text-scale: [0.88, 1.0, 1.12][text-size];
+    // Square corners and no wallpaper keep slow CPUs responsive.
+    in-out property <bool> performance;
+    out property <float> r: performance ? 0 : 1;
     // Development readout of redraws per second, filled in from Rust.
     in-out property <bool> fps-on;
     in-out property <string> fps;

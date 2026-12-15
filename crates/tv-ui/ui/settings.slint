@@ -47,7 +47,7 @@ component Sleep inherits Rectangle {
     Subtitle { y: 202px * Ui.s; text: Ui.t("sleep.custom"); }
     for unit[i] in [Ui.t("hours"), Ui.t("minutes"), Ui.t("seconds")]: Rectangle {
         x: i * 430px * Ui.s; y: 266px * Ui.s; width: 412px * Ui.s; height: 148px * Ui.s;
-        background: Ui.card; border-radius: 28px * Ui.s;
+        background: Ui.card; border-radius: Ui.r * (28px * Ui.s);
         Label { x: 30px * Ui.s; text: [floor(Ui.seconds / 3600), mod(floor(Ui.seconds / 60), 60), mod(Ui.seconds, 60)][i]; size: 58; }
         Label { x: 140px * Ui.s; text: unit; color: Ui.muted; size: 26; }
         for symbol[j] in [@image-url("art/up.svg"), @image-url("art/down.svg")]: Button {
@@ -74,7 +74,7 @@ component Appearance inherits Rectangle {
         x: i * 326px * Ui.s; y: 48px * Ui.s; width: 294px * Ui.s; height: 192px * Ui.s;
         if Ui.focus-id == i + 10: Ring { radius: 28px * Ui.s; }
         Rectangle {
-            background: Ui.card; border-radius: 28px * Ui.s; clip: true;
+            background: Ui.card; border-radius: Ui.r * (28px * Ui.s); clip: true;
             Wallpaper { scene: i; y: 0; height: 132px * Ui.s; }
             Label { x: 20px * Ui.s; y: 132px * Ui.s; height: 60px * Ui.s; size: 27; text: title; }
             if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: 236px * Ui.s; y: 144px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
@@ -119,7 +119,7 @@ component Phones inherits Rectangle {
     if !Ui.demo: Note { y: 212px * Ui.s; text: Ui.t("pair.unavailable"); }
     if Ui.demo: Rectangle {
         for name[i] in [Ui.t("demo.pixel"), Ui.t("demo.tablet"), Ui.t("demo.iphone")]: Rectangle {
-            y: 200px * Ui.s + 152px * Ui.s * i; height: 134px * Ui.s; border-radius: 28px * Ui.s; background: Ui.card;
+            y: 200px * Ui.s + 152px * Ui.s * i; height: 134px * Ui.s; border-radius: Ui.r * (28px * Ui.s); background: Ui.card;
             Image { x: 28px * Ui.s; width: 48px * Ui.s; height: self.width; source: @image-url("art/phone.svg"); }
             Label { x: 100px * Ui.s; y: 22px * Ui.s; text: name; size: 32; }
             Label { x: 100px * Ui.s; y: 74px * Ui.s; size: 26; weight: 400; color: Ui.muted;
@@ -152,7 +152,7 @@ component Updates inherits Rectangle {
     if !Ui.demo: Note { y: 0; text: Ui.t("updates.unavailable"); }
     if Ui.demo: Rectangle {
         Rectangle {
-            y: 0; height: 334px * Ui.s; border-radius: 28px * Ui.s; background: Ui.card;
+            y: 0; height: 334px * Ui.s; border-radius: Ui.r * (28px * Ui.s); background: Ui.card;
             Label { x: 36px * Ui.s; y: 38px * Ui.s; size: 40; text: Ui.t("updates.available"); }
             Note { x: 36px * Ui.s; y: 122px * Ui.s; text: Ui.t("updates.changes"); }
             Button { x: 36px * Ui.s; y: 216px * Ui.s; target: 10; caption: Ui.t("updates.install"); width: 488px * Ui.s; fill: Ui.raised; }
@@ -173,7 +173,7 @@ export component PowerActions inherits Rectangle {
         width: (root.width - (root.compact ? 24px * Ui.s : 48px * Ui.s)) / 3;
         x: (root.width - self.width) * i / 2;
         height: root.compact ? 124px * Ui.s : 258px * Ui.s;
-        background: active ? white : Ui.card; border-radius: 28px * Ui.s;
+        background: active ? white : Ui.card; border-radius: Ui.r * (28px * Ui.s);
         Image { y: root.compact ? 18px * Ui.s : 34px * Ui.s; width: root.compact ? 40px * Ui.s : 64px * Ui.s; height: self.width;
             source: [@image-url("art/moon.svg"), @image-url("art/restart.svg"), @image-url("art/power.svg")][i]; colorize: parent.active ? Ui.dark : white; }
         Label { y: root.compact ? 72px * Ui.s : 122px * Ui.s; text: item; size: root.compact ? 26 : 36; color: parent.active ? Ui.dark : white; }

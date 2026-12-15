@@ -60,7 +60,7 @@ component TransportOverlay inherits Rectangle {
         if Ui.demo: Label { x: 1180px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: Ui.t("slides.shuffle"); }
     }
     if !root.photos: Rectangle {
-        if Ui.demo: Rectangle { width: 998px * Ui.s; height: 84px * Ui.s; y: 600px * Ui.s; background: #000000A8; border-radius: 10px * Ui.s;
+        if Ui.demo: Rectangle { width: 998px * Ui.s; height: 84px * Ui.s; y: 600px * Ui.s; background: #000000A8; border-radius: Ui.r * (10px * Ui.s);
             Label { text: Ui.t("demo.subtitle"); size: 48; }
         }
         Heading { y: 736px * Ui.s; size: 48; text: Ui.demo ? Ui.t("demo.lake") : Media.title; width: 1660px * Ui.s; overflow: elide; }
@@ -126,10 +126,10 @@ export component Files inherits Rectangle {
         x: 504px * Ui.s + (root.list ? 0px : mod(i,4) * 336px * Ui.s);
         y: 302px * Ui.s + (root.list ? i * 74px * Ui.s : floor(i / 4) * 294px * Ui.s);
         width: root.list ? 1320px * Ui.s : 312px * Ui.s; height: root.list ? 66px * Ui.s : 270px * Ui.s;
-        border-radius: root.list ? 18px * Ui.s : 28px * Ui.s; background: (i == 2 || i == 3) ? Ui.raised : Ui.card;
+        border-radius: Ui.r * (root.list ? 18px * Ui.s : 28px * Ui.s); background: (i == 2 || i == 3) ? Ui.raised : Ui.card;
         Rectangle {
             x: 12px * Ui.s; y: 10px * Ui.s; width: root.list ? 50px * Ui.s : 288px * Ui.s; height: root.list ? 46px * Ui.s : 150px * Ui.s;
-            border-radius: 16px * Ui.s; background: root.tints[i];
+            border-radius: Ui.r * (16px * Ui.s); background: root.tints[i];
             Image { source: i < 2 ? @image-url("art/directory.svg") : @image-url("art/play.svg"); width: root.list ? 32px * Ui.s : 74px * Ui.s; height: self.width; }
         }
         Label { x: root.list ? 86px * Ui.s : 20px * Ui.s; y: root.list ? 0px : 176px * Ui.s; height: root.list ? 66px * Ui.s : 36px * Ui.s; text: file; size: 28; }

@@ -102,7 +102,7 @@ export component MenuWindow inherits Window {
         if Ui.page == Page.mobile: Mobile {}
         if root.message != "": Rectangle {
             y: 892px * Ui.s; height: 74px * Ui.s; width: msg.preferred-width + 64px * Ui.s;
-            background: Ui.raised; border-radius: 24px * Ui.s;
+            background: Ui.raised; border-radius: Ui.r * (24px * Ui.s);
             msg := Label { text: root.message; size: 28; }
         }
     }

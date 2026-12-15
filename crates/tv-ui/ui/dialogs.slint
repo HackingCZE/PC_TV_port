@@ -4,7 +4,7 @@ import { Wallpaper } from "wallpaper.slint";
 import { Scrim } from "panels.slint";
 
 component Dialog inherits Rectangle {
-    width: 1180px * Ui.s; background: Ui.panel; border-radius: 48px * Ui.s;
+    width: 1180px * Ui.s; background: Ui.panel; border-radius: Ui.r * (48px * Ui.s);
 }
 
 component Countdown inherits Rectangle {
@@ -73,7 +73,7 @@ export component Pairing inherits Rectangle {
         if i != 0: Label { x: 92px * Ui.s; y: i == 1 ? 142px * Ui.s : 178px * Ui.s; size: 26; color: Ui.muted;
             text: i == 1 ? Ui.t("pair.alt") : Ui.t("pair.single"); }
     }
-    Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: 48px * Ui.s; background: white;
+    Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: Ui.r * (48px * Ui.s); background: white;
         Image { width: 640px * Ui.s; height: self.width; source: @image-url("art/qr.svg"); }
     }
     Hints { items: [{key: "OK", caption: Ui.t("phones")}, {key: "F8", caption: Ui.t("phone.preview")}]; }

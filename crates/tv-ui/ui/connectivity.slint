@@ -34,7 +34,7 @@ export component Connections inherits Rectangle {
     Timer { interval: 12s; running: !Net.host || Net.devices.length == 0 || Net.tab == 2; triggered => { Net.refresh(); } }
     for title[i] in [Ui.t("net.down"),Ui.t("net.up"),Ui.t("net.ping")]: Rectangle {
         x: i * 430px * Ui.s; y: 0; width: 412px * Ui.s; height: 136px * Ui.s;
-        background: Ui.card; border-radius: 26px * Ui.s;
+        background: Ui.card; border-radius: Ui.r * (26px * Ui.s);
         Label { x: 26px * Ui.s; y: 16px * Ui.s; text: title; size: 26; color: Ui.muted; }
         Label { x: 26px * Ui.s; y: 59px * Ui.s; text: Net.results.length == 3 ? Net.results[i] : Net.values[i]; size: 38; weight: 700;
             color: [#81BFFF,#7CDAB3,#FFDC73][i]; }
@@ -85,7 +85,7 @@ export component Connection inherits Rectangle {
     }
     Rectangle {
         x: 96px * Ui.s; y: 255px * Ui.s; width: 1728px * Ui.s; height: 98px * Ui.s;
-        background: Ui.card; border-radius: 22px * Ui.s;
+        background: Ui.card; border-radius: Ui.r * (22px * Ui.s);
         Label { x: 26px * Ui.s; size: 30; width: parent.width - 52px * Ui.s; overflow: elide;
             text: Net.progress != "" ? Net.progress : Net.wifi ?
                 (Net.selected-device.security == "" ? Ui.t("net.open") : Net.mask == "" ? Ui.t("net.password") : Net.mask)

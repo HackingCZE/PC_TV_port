@@ -35,12 +35,12 @@ component FileTile inherits Rectangle {
     in property <bool> list;
     width: list ? 1320px * Ui.s : 312px * Ui.s;
     height: list ? 66px * Ui.s : 270px * Ui.s;
-    border-radius: list ? 18px * Ui.s : 28px * Ui.s;
+    border-radius: Ui.r * (list ? 18px * Ui.s : 28px * Ui.s);
     property <bool> focused: Ui.focus-id == 20 + index;
     background: focused ? white : Ui.card;
     Rectangle {
         x: 12px * Ui.s; y: 10px * Ui.s; width: root.list ? 50px * Ui.s : 288px * Ui.s; height: root.list ? 46px * Ui.s : 150px * Ui.s;
-        border-radius: 16px * Ui.s; clip: true;
+        border-radius: Ui.r * (16px * Ui.s); clip: true;
         background: root.item.loaded ? Ui.dark : [#0E5B50, #8A5A12, #8C2E1F, #305464][root.item.kind];
         if root.item.loaded: Image { source: root.item.preview; width: parent.width; height: parent.height; image-fit: contain; }
         if !root.item.loaded: Image {

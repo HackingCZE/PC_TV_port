@@ -19,7 +19,7 @@ export component Panel inherits Rectangle {
         Volume { y: 190px * Ui.s; target: 0; }
         for item[i] in [Ui.t("sound.output"), Ui.t("sleep.after"), Ui.t("phones"), Ui.t("settings.all")]: Rectangle {
             property <bool> active: Ui.focus-id == 3 + i;
-            y: 384px * Ui.s + 106px * Ui.s * i; height: 92px * Ui.s; background: active ? white : Ui.card; border-radius: 28px * Ui.s;
+            y: 384px * Ui.s + 106px * Ui.s * i; height: 92px * Ui.s; background: active ? white : Ui.card; border-radius: Ui.r * (28px * Ui.s);
             Image { x: 22px * Ui.s; source: [@image-url("art/monitor.svg"), @image-url("art/moon.svg"), @image-url("art/phone.svg"), @image-url("art/settings.svg")][i]; colorize: parent.active ? Ui.dark : white; width: 38px * Ui.s; height: self.width; }
             Label { x: 80px * Ui.s; text: item; size: 27; color: parent.active ? Ui.dark : white; }
             Label {
@@ -45,7 +45,7 @@ export component Switcher inherits Rectangle {
         Button {
             width: parent.width; height: 440px * Ui.s; y: 0; target: i; outline: true; radius: 32px * Ui.s;
             Rectangle {
-                border-radius: 32px * Ui.s; clip: true;
+                border-radius: Ui.r * (32px * Ui.s); clip: true;
                 Image {
                     y: 0; height: 306px * Ui.s; width: parent.width; image-fit: cover;
                     source: Ui.demo ? [@image-url("art/webpage.svg"), @image-url("art/lake.svg"), @image-url("art/photo.svg"), @image-url("art/files.svg")][app] : Ui.art[app];
@@ -67,7 +67,7 @@ component Field inherits Rectangle {
     in property <string> caption;
     in property <string> value;
     property <bool> active: Ui.field == target;
-    x: 96px * Ui.s; width: 980px * Ui.s; height: 124px * Ui.s; border-radius: 28px * Ui.s;
+    x: 96px * Ui.s; width: 980px * Ui.s; height: 124px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
     background: active ? white : Ui.card;
     border-width: Ui.focus-id == target ? 5px * Ui.s : 0px; border-color: Ui.accent;
     Label { x: 28px * Ui.s; y: 14px * Ui.s; text: root.caption; size: 24; color: root.active ? Ui.raised : Ui.muted; }

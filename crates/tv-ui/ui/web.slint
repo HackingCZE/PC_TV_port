@@ -30,7 +30,7 @@ export global Web {
 component TvBar inherits Rectangle {
     x: 24px * Ui.s; y: 162px * Ui.s;
     width: 1872px * Ui.s; height: 224px * Ui.s;
-    background: Ui.panel; border-radius: 30px * Ui.s;
+    background: Ui.panel; border-radius: Ui.r * (30px * Ui.s);
     border-color: Ui.raised; border-width: 2px * Ui.s;
     drop-shadow-color: #0007; drop-shadow-blur: 24px * Ui.s;
     TouchArea {}
@@ -48,7 +48,7 @@ component TvBar inherits Rectangle {
         property <bool> active: Web.selected == i;
         x: (24 + i * 204) * 1px * Ui.s; y: 24px * Ui.s;
         width: 192px * Ui.s; height: 124px * Ui.s;
-        border-radius: 20px * Ui.s; background: active ? white : Ui.card;
+        border-radius: Ui.r * (20px * Ui.s); background: active ? white : Ui.card;
         Image {
             y: 16px * Ui.s; width: 46px * Ui.s; height: self.width;
             source: action.icon; colorize: parent.active ? Ui.dark : white;
@@ -71,14 +71,14 @@ component WindowPrompt inherits Rectangle {
     TouchArea { scroll-event(event) => { return accept; } }
     Rectangle {
         width: 900px * Ui.s; height: 330px * Ui.s;
-        background: Ui.panel; border-radius: 32px * Ui.s;
+        background: Ui.panel; border-radius: Ui.r * (32px * Ui.s);
         border-color: Ui.raised; border-width: 2px * Ui.s;
         Label { y: 62px * Ui.s; text: Web.tab-prompt ? Ui.t("tab.confirm") : Ui.t("window.confirm"); size: 44; }
         for option[i] in [Ui.t("no"), Ui.t("yes")]: Rectangle {
             property <bool> selected: Web.allow == (i == 1);
             x: (52 + 412 * i) * 1px * Ui.s; y: 168px * Ui.s;
             width: 384px * Ui.s; height: 108px * Ui.s;
-            border-radius: 22px * Ui.s;
+            border-radius: Ui.r * (22px * Ui.s);
             background: selected ? white : hit.has-hover ? Ui.raised : Ui.card;
             border-width: 5px * Ui.s; border-color: selected ? Ui.accent : transparent;
             Label { text: option; size: 36; color: parent.selected ? Ui.dark : white; }
@@ -92,10 +92,10 @@ export component WebPage inherits Rectangle {
     if Web.ready: Image { source: Web.frame; width: parent.width; height: parent.height; image-fit: fill; }
     if Web.ready && Web.area == WebArea.tabs: Rectangle {
         y: 0; width: parent.width; height: 68px * Ui.s;
-        border-width: 5px * Ui.s; border-color: Ui.accent; border-radius: 12px * Ui.s;
+        border-width: 5px * Ui.s; border-color: Ui.accent; border-radius: Ui.r * (12px * Ui.s);
         Rectangle {
             y: 164px * Ui.s; width: hint.preferred-width + 68px * Ui.s; height: 74px * Ui.s;
-            background: Ui.panel; border-radius: 24px * Ui.s;
+            background: Ui.panel; border-radius: Ui.r * (24px * Ui.s);
             hint := Label { text: Ui.t("tabs.hint"); size: 28; }
         }
     }
@@ -124,7 +124,7 @@ export component WebPage inherits Rectangle {
     }
     if Web.ready && !Web.fullscreen: Rectangle {
         x: parent.width - 64px * Ui.s; y: 6px * Ui.s;
-        width: 54px * Ui.s; height: self.width; border-radius: 17px * Ui.s;
+        width: 54px * Ui.s; height: self.width; border-radius: Ui.r * (17px * Ui.s);
         background: toggle.has-hover || Web.area != WebArea.page ? Ui.accent : Ui.raised;
         Image { width: 32px * Ui.s; height: self.width; source: @image-url("art/monitor.svg"); colorize: toggle.has-hover || Web.area != WebArea.page ? Ui.dark : white; }
         toggle := TouchArea { mouse-cursor: pointer; clicked => { Web.area = Web.area == WebArea.toolbar ? WebArea.page : WebArea.toolbar; } }
@@ -133,7 +133,7 @@ export component WebPage inherits Rectangle {
     if !Web.ready: Label { text: Web.status; size: 32; }
     if !Web.ready: Rectangle {
         x: 28px * Ui.s; y: 24px * Ui.s; width: 76px * Ui.s; height: 72px * Ui.s;
-        border-radius: 22px * Ui.s; background: touch.has-hover ? Ui.raised : Ui.card;
+        border-radius: Ui.r * (22px * Ui.s); background: touch.has-hover ? Ui.raised : Ui.card;
         Image { width: 36px * Ui.s; height: self.width; source: @image-url("art/home.svg"); }
         touch := TouchArea { mouse-cursor: pointer; clicked => { Web.close(); } }
     }

@@ -7,7 +7,7 @@ component Keycap inherits Rectangle {
     in property <string> caption;
     in property <image> symbol;
     in property <bool> active;
-    background: active ? white : Ui.card; border-radius: 16px * Ui.s;
+    background: active ? white : Ui.card; border-radius: Ui.r * (16px * Ui.s);
     if caption != "": Small { text: root.caption; color: root.active ? Ui.dark : white; }
     if caption == "": Image { source: root.symbol; width: 28px * Ui.s; height: self.width; }
 }
@@ -31,9 +31,9 @@ component Pair inherits Rectangle {
 component Pad inherits Rectangle {
     for arrow[i] in [@image-url("art/up.svg"), @image-url("art/left.svg"), @image-url("art/right.svg"), @image-url("art/down.svg")]: Keycap {
         x: [139px * Ui.s, 24px * Ui.s, 254px * Ui.s, 139px * Ui.s][i]; y: [198px * Ui.s, 314px * Ui.s, 314px * Ui.s, 430px * Ui.s][i];
-        width: 112px * Ui.s; height: self.width; symbol: arrow; border-radius: 30px * Ui.s;
+        width: 112px * Ui.s; height: self.width; symbol: arrow; border-radius: Ui.r * (30px * Ui.s);
     }
-    Keycap { y: 314px * Ui.s; width: 112px * Ui.s; height: self.width; caption: "OK"; active: true; border-radius: 30px * Ui.s; }
+    Keycap { y: 314px * Ui.s; width: 112px * Ui.s; height: self.width; caption: "OK"; active: true; border-radius: Ui.r * (30px * Ui.s); }
     Keycap { x: 24px * Ui.s; y: 590px * Ui.s; width: 84px * Ui.s; height: 84px * Ui.s; caption: "−"; }
     Keycap { x: 282px * Ui.s; y: 590px * Ui.s; width: 84px * Ui.s; height: 84px * Ui.s; caption: "+"; }
     Small { y: 606px * Ui.s; text: "60 %"; }
@@ -42,10 +42,10 @@ component Pad inherits Rectangle {
 
 component Touchpad inherits Rectangle {
     Rectangle {
-        y: 182px * Ui.s; width: 342px * Ui.s; height: 376px * Ui.s; background: Ui.card; border-radius: 28px * Ui.s;
+        y: 182px * Ui.s; width: 342px * Ui.s; height: 376px * Ui.s; background: Ui.card; border-radius: Ui.r * (28px * Ui.s);
         Image { width: parent.width; height: parent.height; source: @image-url("art/pad.svg"); }
         Rectangle {
-            width: 270px * Ui.s; height: 74px * Ui.s; background: Ui.card; border-radius: 18px * Ui.s;
+            width: 270px * Ui.s; height: 74px * Ui.s; background: Ui.card; border-radius: Ui.r * (18px * Ui.s);
             Help { width: 244px * Ui.s; text: Ui.t("touch.hint"); wrap: word-wrap; horizontal-alignment: center; }
         }
     }
@@ -69,10 +69,10 @@ component Keyboard inherits Rectangle {
 component Remote inherits Rectangle {
     Small { x: 24px * Ui.s; y: 30px * Ui.s; size: 21; text: Ui.t("demo.tv"); }
     Help { x: 24px * Ui.s; y: 62px * Ui.s; text: Ui.t("demo.connected"); color: Ui.accent; }
-    Keycap { x: 318px * Ui.s; y: 30px * Ui.s; width: 48px * Ui.s; height: self.width; symbol: @image-url("art/power.svg"); border-radius: 24px * Ui.s; Hit { target: 4; } }
+    Keycap { x: 318px * Ui.s; y: 30px * Ui.s; width: 48px * Ui.s; height: self.width; symbol: @image-url("art/power.svg"); border-radius: Ui.r * (24px * Ui.s); Hit { target: 4; } }
     for tab[i] in [Ui.t("arrows"), Ui.t("touchpad"), Ui.t("keyboard")]: Rectangle {
         x: 20px * Ui.s + i * 118px * Ui.s; y: 104px * Ui.s; width: 114px * Ui.s; height: 50px * Ui.s;
-        background: Ui.mobile == i + 1 ? white : Ui.card; border-radius: 14px * Ui.s;
+        background: Ui.mobile == i + 1 ? white : Ui.card; border-radius: Ui.r * (14px * Ui.s);
         Small { size: 15; text: tab; color: Ui.mobile == i + 1 ? Ui.dark : white; }
         Hit { target: i + 1; }
     }
@@ -82,7 +82,7 @@ component Remote inherits Rectangle {
     if Ui.mobile != 3: Rectangle {
         for item[i] in [Ui.t("back"), Ui.t("home"), Ui.t("apps"), Ui.t("pause")]: Rectangle {
             x: 20px * Ui.s + i * 89px * Ui.s; y: 714px * Ui.s; width: 82px * Ui.s; height: 98px * Ui.s;
-            background: Ui.card; border-radius: 16px * Ui.s;
+            background: Ui.card; border-radius: Ui.r * (16px * Ui.s);
             Image { source: [@image-url("art/back.svg"), @image-url("art/home.svg"), @image-url("art/apps.svg"), @image-url("art/pause.svg")][i]; y: 18px * Ui.s; width: 30px * Ui.s; height: 30px * Ui.s; }
             Help { y: 62px * Ui.s; text: item; color: white; }
         }
@@ -93,7 +93,7 @@ component Wake inherits Rectangle {
     Small { y: 150px * Ui.s; size: 24; text: Ui.t("demo.sleep"); }
     Help { y: 200px * Ui.s; text: Ui.t("wake.wait"); }
     Rectangle {
-        width: 244px * Ui.s; height: self.width; border-radius: self.width/2; background: Ui.accent;
+        width: 244px * Ui.s; height: self.width; border-radius: Ui.r * (self.width/2); background: Ui.accent;
         Image { y: 54px * Ui.s; width: 86px * Ui.s; height: self.width; source: @image-url("art/power.svg"); colorize: Ui.dark; }
         Small { y: 164px * Ui.s; size: 24; text: Ui.t("wake"); color: Ui.dark; }
         Hit { target: 1; }
@@ -105,7 +105,7 @@ component Wake inherits Rectangle {
 export component Mobile inherits Rectangle {
     background: Ui.panel;
     Rectangle {
-        width: 390px * Ui.s; height: 844px * Ui.s; background: Ui.dark; border-radius: 30px * Ui.s;
+        width: 390px * Ui.s; height: 844px * Ui.s; background: Ui.dark; border-radius: Ui.r * (30px * Ui.s);
         if Ui.mobile == 0: Pair {}
         if Ui.mobile > 0 && Ui.mobile < 4: Remote {}
         if Ui.mobile == 4: Wake {}

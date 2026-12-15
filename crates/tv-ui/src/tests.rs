@@ -160,6 +160,49 @@ fn measure_chrome_playback() {
 }
 
 #[test]
+#[ignore = "Measure full-window render time per appearance option, needs a graphical session"]
+fn measure_render() {
+    let menu = dashboard(true).unwrap();
+    resize(&menu);
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    // Let the window reach its final size before drawing.
+    slint::Timer::single_shot(Duration::from_millis(500), move || {
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        println!("Full redraw at {:?}", menu.window().size());
+        for page in ["Home", "Settings"] {
+            for (name, performance, wallpaper) in [
+                ("default", false, 0),
+                ("no wallpaper, rounded", false, 3),
+                ("no wallpaper, square", true, 3),
+                ("performance mode", true, 0),
+            ] {
+                ui.set_wallpaper(wallpaper);
+                ui.set_performance(performance);
+                if performance && wallpaper == 0 {
+                    snapshot(&menu, &format!("performance-{page}"));
+                }
+                menu.window().take_snapshot().unwrap();
+                let start = std::time::Instant::now();
+                for _ in 0..20 {
+                    menu.window().take_snapshot().unwrap();
+                }
+                println!(
+                    "{page}, {name}: {:.1} ms",
+                    start.elapsed().as_secs_f32() * 50.
+                );
+            }
+            ui.set_performance(false);
+            ui.invoke_activate(1);
+            ui.invoke_activate(2);
+        }
+        slint::quit_event_loop().unwrap();
+    });
+    slint::run_event_loop().unwrap();
+}
+
+#[test]
 #[ignore = "Measure WSLg frame intervals while moving between home tiles"]
 fn measure_pointer_response() {
     let menu = dashboard(true).unwrap();
