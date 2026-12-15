@@ -8,7 +8,7 @@ export global Device {
     in-out property <int> start;
     in-out property <[float]> split: [0,0,0,1];
     in-out property <[string]> values: ["—","—","—","—"];
-    in-out property <string> summary: "Načítám…";
+    in-out property <string> summary: Ui.t("loading");
     in-out property <float> cpu: -1;
     in-out property <float> graphics: -1;
     in-out property <float> disk: -1;
@@ -35,7 +35,7 @@ export component Monitor inherits Rectangle {
     property <[color]> palette: [#80BDFF,#BE9DFF,#FFB37A,#4A776F];
     Rectangle {
         y: 0; height: 174px * Ui.s; background: Ui.card; border-radius: 28px * Ui.s;
-        Label { x: 28px * Ui.s; y: 20px * Ui.s; text: "Operační paměť"; size: 32; }
+        Label { x: 28px * Ui.s; y: 20px * Ui.s; text: Ui.t("memory.title"); size: 32; }
         Label { x: parent.width - self.width - 28px * Ui.s; y: 20px * Ui.s; text: Device.summary; size: 32; }
         Rectangle {
             y: 80px * Ui.s; width: 1216px * Ui.s; height: 22px * Ui.s; border-radius: 11px * Ui.s; clip: true;
@@ -44,22 +44,22 @@ export component Monitor inherits Rectangle {
                 width: parent.width * part; background: root.palette[i];
             }
         }
-        for item[i] in ["Aplikace","Jádro","Ostatní","Dostupné"]: Rectangle {
+        for item[i] in [Ui.t("apps"),Ui.t("memory.kernel"),Ui.t("other"),Ui.t("memory.available")]: Rectangle {
             x: 28px * Ui.s + i*300px * Ui.s; y: 116px * Ui.s; width: 300px * Ui.s; height: 38px * Ui.s;
             Rectangle { x: 0; width: 16px * Ui.s; height: self.width; border-radius: 8px * Ui.s; background: root.palette[i]; }
             Label { x: 28px * Ui.s; size: 23; text: item + "  " + Device.values[i] + " GiB"; }
         }
     }
-    Gauge { x: 0; y: 192px * Ui.s; title: "CPU"; detail: "Celkové využití procesoru"; percent: Device.cpu; tint: #80BDFF; }
+    Gauge { x: 0; y: 192px * Ui.s; title: "CPU"; detail: Ui.t("cpu.total"); percent: Device.cpu; tint: #80BDFF; }
     Gauge { x: 430px * Ui.s; y: 192px * Ui.s; title: "GPU"; detail: Device.card-name; percent: Device.graphics; tint: #7CDAB3; }
-    Gauge { x: 860px * Ui.s; y: 192px * Ui.s; title: "Disk  /"; detail: Device.storage; percent: Device.disk; tint: Ui.accent; }
-    Label { x: 0; y: 370px * Ui.s; height: 68px * Ui.s; text: "Procesy  ·  " + Device.tasks.length; size: 32; }
+    Gauge { x: 860px * Ui.s; y: 192px * Ui.s; title: Ui.t("disk"); detail: Device.storage; percent: Device.disk; tint: Ui.accent; }
+    Label { x: 0; y: 370px * Ui.s; height: 68px * Ui.s; text: Ui.t("processes") + Device.tasks.length; size: 32; }
     for item[i] in ["RAM", "CPU", "◀", "▶"]: Button {
         x: 660px * Ui.s + i * 156px * Ui.s; y: 370px * Ui.s; width: 144px * Ui.s; height: 68px * Ui.s;
         target: 10+i; size: 24; radius: 20px * Ui.s; caption: item + (i == (Device.by-cpu ? 1 : 0) ? " ↓" : "");
         fill: i == (Device.by-cpu ? 1 : 0) ? Ui.raised : Ui.card;
     }
-    for title[i] in ["Název", "PID", "CPU", "RAM (RSS)"]: Label {
+    for title[i] in [Ui.t("name"), "PID", "CPU", "RAM (RSS)"]: Label {
         x: [24px * Ui.s,548px * Ui.s,756px * Ui.s,986px * Ui.s][i]; y: 456px * Ui.s; size: 22; text: title; color: Ui.muted;
     }
     for i in min(4,max(0,Device.tasks.length - Device.start)): Rectangle {

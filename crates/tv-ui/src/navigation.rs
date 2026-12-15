@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use crate::{MenuWindow, Page, Ui, status};
 use slint::{ComponentHandle, Model, ModelRc, platform::Key};
 
@@ -90,7 +91,7 @@ fn favorite(ui: &Ui, id: i32) {
 }
 
 fn preview(window: &MenuWindow) {
-    window.set_message("Pouze náhled · Nastavení systému se nezměnilo.".into());
+    window.set_message(t("settings.demo").into());
 }
 
 fn volume(window: &MenuWindow, step: i32) {
@@ -156,6 +157,7 @@ fn setting(window: &MenuWindow, id: i32) {
         return;
     }
     let option = id - 10;
+    let languages = ui.get_languages().row_count() as i32;
     match (ui.get_section(), option) {
         (0, 0..=2) => {
             volume(window, if option == 1 { -1 } else { 1 });
@@ -183,9 +185,12 @@ fn setting(window: &MenuWindow, id: i32) {
             return;
         }
         (2, 9) => ui.set_always_clock(!ui.get_always_clock()),
-        (3, 0..=5) => ui.set_language(option),
-        (3, 6..=7) => ui.set_keyboard(option - 6),
-        (3, 8..=9) => ui.set_format(option - 8),
+        (3, 0..) if option < languages => {
+            crate::i18n::select(window, option);
+            return;
+        }
+        (3, _) if option < languages + 2 => ui.set_keyboard(option - languages),
+        (3, _) => ui.set_format(option - languages - 2),
         (4, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
         (6, _) => {
             crate::device::activate(window, id);
@@ -288,11 +293,20 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     if section == 0 && id == 13 && dy < 0 {
         return 10;
     }
+    let language_rows: Vec<_>;
     let rows: &[i32] = match section {
         0 => &[3, 1, 1, 1],
         1 => &[5, 6],
         2 => &[4, 4, 1, 1],
-        3 => &[3, 3, 2, 2],
+        3 => {
+            let count = ui.get_languages().row_count() as i32;
+            language_rows = (0..count)
+                .step_by(3)
+                .map(|i| (count - i).min(3))
+                .chain([2, 2])
+                .collect();
+            &language_rows
+        }
         4 if ui.get_demo() => &[1, 2, 2, 2],
         5 if ui.get_demo() => &[1, 1, 1, 1, 1],
         6 => {

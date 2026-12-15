@@ -132,6 +132,34 @@ fn media_tiles_use_the_same_window_without_an_external_service() {
 }
 
 #[test]
+fn language_switch_updates_existing_ui_and_navigation() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    assert_eq!(ui.get_apps().row_data(2).unwrap(), "Fotky");
+    ui.invoke_activate(1);
+    ui.invoke_activate(3);
+    press(&menu, Key::RightArrow);
+    press(&menu, Key::Return);
+    assert_eq!(ui.get_language(), 1);
+    assert_eq!(ui.get_apps().row_data(2).unwrap(), "Photos");
+    assert_eq!(ui.get_sections().row_data(3).unwrap(), "Language");
+    assert_eq!(t("no"), "No");
+    assert!(MemoryView::from_sample(None).details.starts_with("Waiting"));
+    for _ in 0..ui.get_languages().row_count().div_ceil(3) {
+        press(&menu, Key::DownArrow);
+    }
+    assert_eq!(
+        ui.get_focus_id(),
+        11 + ui.get_languages().row_count() as i32
+    );
+    ui.invoke_activate(10);
+    assert_eq!(ui.get_apps().row_data(2).unwrap(), "Fotky");
+    assert_eq!(t("no"), "Ne");
+}
+
+#[test]
 fn dashboard_sections_and_shared_volume() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
@@ -842,6 +870,12 @@ fn render_design() {
             navigation::go(&ui, page, id);
             snapshot(&menu, name);
         }
+        ui.set_section(3);
+        navigation::go(&ui, Page::Settings, 11);
+        ui.invoke_activate(11);
+        snapshot(&menu, "language-en");
+        navigation::go(&ui, Page::Home, 3);
+        snapshot(&menu, "home-en");
         slint::quit_event_loop().unwrap();
     });
     slint::run_event_loop().unwrap();

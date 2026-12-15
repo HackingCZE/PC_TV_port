@@ -15,7 +15,15 @@ V menu vyber položku šipkami a potvrď Enterem, mezerníkem nebo kliknutím. �
 
 **Nastavení → Zařízení** každou sekundu obnoví barevný rozpis RAM, vytížení CPU a GPU, obsazení disku a seznam procesů. Procesy lze řadit podle paměti nebo CPU. Ve WSL jsou RAM, procesy, CPU a disk údaje linuxového prostředí. GPU může ukazovat zátěž celé grafické karty včetně Windows. Pomlčka znamená nedostupný údaj.
 
+### Jazyk rozhraní
+
+V **Nastavení → Jazyk** vyber češtinu nebo angličtinu. PC TV přepne texty ihned. Volba se ukládá do `$XDG_CONFIG_HOME/pc-tv-port/language` (obvykle `~/.config/pc-tv-port/language`). Náhled volbu neukládá. Chrome dostane vybraný jazyk při spuštění. Webové stránky, názvy souborů a uložených záložek mají vlastní obsah.
+
+Další překlad přidáš zkopírováním [en.json](crates/tv-ui/locales/en.json) například do `sk.json` ve stejné složce. Nastav `code` na `sk`, `name` na `Slovenčina` a `locale` na `sk_SK`. Přelož hodnoty ve `strings`, zachovej ID a značky jako `{day}`. Po restartu se jazyk objeví v nabídce. Chybějící texty se převezmou z angličtiny. Pro samostatně nasazenou aplikaci nastav `PC_TV_LOCALES_DIR` na adresář s překlady. Čeština i angličtina jsou také součástí programu.
+
 ### Chrome
+
+Před zobrazením dalšího okna Chromu včetně vyskakovacího okna se PC TV zeptá. Výchozí volba je **Ne**. Šipkou doprava a OK povolíš jedno okno. Esc nebo Zpět ho odmítne. Běžné karty, nabídky a výběr souboru zůstávají bez dotazu.
 
 Dlaždice i uložené odkazy otevřou skutečný Chrome ve stejném okně PC TV. Karty, adresní řádek, nabídka pod třemi tečkami, nastavení i profil pocházejí z Chromu. Profil PC TV je oddělený od běžného profilu v počítači a ukládá se do `$XDG_DATA_HOME/pc-tv-port/chrome`, obvykle `~/.local/share/pc-tv-port/chrome`.
 

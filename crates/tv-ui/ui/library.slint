@@ -64,7 +64,7 @@ export component Library inherits Rectangle {
     property <bool> list: Ui.page == Page.list;
     Rectangle {
         x: 0; width: 440px * Ui.s; background: Ui.panel;
-        Heading { text: "Soubory"; size: 48; }
+        Heading { text: Ui.t("files"); size: 48; }
         for place[i] in Media.places: Row {
             x: 56px * Ui.s; width: 352px * Ui.s; y: 182px * Ui.s + i * 92px * Ui.s; height: 80px * Ui.s;
             background: Ui.focus-id == i ? white : Media.place == i ? Ui.raised : transparent;
@@ -72,15 +72,15 @@ export component Library inherits Rectangle {
             icon: [@image-url("art/videos.svg"), @image-url("art/photos.svg"), @image-url("art/download.svg"), @image-url("art/document.svg"), @image-url("art/home.svg"), @image-url("art/disk.svg"), @image-url("art/disk.svg"), @image-url("art/usb.svg")][i];
             has-icon: true;
         }
-        Button { x: 56px * Ui.s; y: 932px * Ui.s; width: 352px * Ui.s; height: 94px * Ui.s; target: 8; caption: "Do menu"; icon: @image-url("art/home.svg"); has-icon: true; }
+        Button { x: 56px * Ui.s; y: 932px * Ui.s; width: 352px * Ui.s; height: 94px * Ui.s; target: 8; caption: Ui.t("to.menu"); icon: @image-url("art/home.svg"); has-icon: true; }
     }
     Heading { x: 504px * Ui.s; y: 48px * Ui.s; width: 984px * Ui.s; height: 66px * Ui.s; text: Media.directory; overflow: elide; size: 52; }
     Label { x: 504px * Ui.s; y: 118px * Ui.s; width: 984px * Ui.s; height: 34px * Ui.s; text: Media.location; overflow: elide; size: 24; color: Ui.muted; }
     Clock {}
-    Button { x: 504px * Ui.s; y: 186px * Ui.s; width: 258px * Ui.s; height: 72px * Ui.s; target: 10; caption: "Zpět"; has-icon: true; icon: @image-url("art/back.svg"); }
-    Button { x: 780px * Ui.s; y: 186px * Ui.s; width: 234px * Ui.s; height: 72px * Ui.s; target: 11; caption: "Výš"; has-icon: true; icon: @image-url("art/up.svg"); }
-    Label { x: 1040px * Ui.s; y: 186px * Ui.s; height: 72px * Ui.s; text: "Položky  " + Media.count; size: 26; color: Ui.muted; }
-    for item[i] in ["Dlaždice", "Seznam"]: Button {
+    Button { x: 504px * Ui.s; y: 186px * Ui.s; width: 258px * Ui.s; height: 72px * Ui.s; target: 10; caption: Ui.t("back"); has-icon: true; icon: @image-url("art/back.svg"); }
+    Button { x: 780px * Ui.s; y: 186px * Ui.s; width: 234px * Ui.s; height: 72px * Ui.s; target: 11; caption: Ui.t("up"); has-icon: true; icon: @image-url("art/up.svg"); }
+    Label { x: 1040px * Ui.s; y: 186px * Ui.s; height: 72px * Ui.s; text: Ui.t("items") + Media.count; size: 26; color: Ui.muted; }
+    for item[i] in [Ui.t("tiles"), Ui.t("list")]: Button {
         x: 1372px * Ui.s + i * 232px * Ui.s; y: 186px * Ui.s; width: 220px * Ui.s; height: 72px * Ui.s; target: i + 12;
         caption: item; size: 26; has-icon: true; icon: i == 0 ? @image-url("art/grid.svg") : @image-url("art/list.svg");
         fill: root.list == (i == 1) ? Ui.raised : Ui.card;
@@ -95,9 +95,9 @@ export component Library inherits Rectangle {
     }
     if Media.count > 8: Rectangle {
         y: 932px * Ui.s; height: 94px * Ui.s; x: 504px * Ui.s; width: 1320px * Ui.s;
-        Button { x: 0; width: 300px * Ui.s; target: 14; icon: @image-url("art/left.svg"); has-icon: true; caption: "Předchozí"; }
-        Label { text: "Strana " + (floor(Media.offset / 8) + 1) + " z " + ceil(Media.count / 8); }
-        Button { x: 1020px * Ui.s; width: 300px * Ui.s; target: 15; icon: @image-url("art/right.svg"); has-icon: true; caption: "Další"; }
+        Button { x: 0; width: 300px * Ui.s; target: 14; icon: @image-url("art/left.svg"); has-icon: true; caption: Ui.t("previous"); }
+        Label { text: Ui.t("page") + (floor(Media.offset / 8) + 1) + Ui.t("of") + ceil(Media.count / 8); }
+        Button { x: 1020px * Ui.s; width: 300px * Ui.s; target: 15; icon: @image-url("art/right.svg"); has-icon: true; caption: Ui.t("next"); }
     }
-    if Media.count <= 8: Label { x: 504px * Ui.s; y: 934px * Ui.s; height: 88px * Ui.s; size: 26; color: Ui.muted; text: "OK   Otevřít          Esc   Zpět          Home   Do menu"; }
+    if Media.count <= 8: Label { x: 504px * Ui.s; y: 934px * Ui.s; height: 88px * Ui.s; size: 26; color: Ui.muted; text: Ui.t("files.hint"); }
 }

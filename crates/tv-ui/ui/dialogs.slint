@@ -19,36 +19,36 @@ export component Alert inherits Rectangle {
     Scrim { background: #060D10C7; }
     if Ui.page == Page.sleep: Rectangle {
         Countdown { sleep: true; y: 198px * Ui.s; }
-        Label { y: 626px * Ui.s; text: "Jdu spát"; size: 72; weight: 700; }
-        Label { y: 746px * Ui.s; text: "Stiskněte cokoli nebo pohněte myší a zůstanu vzhůru."; size: 36; color: Ui.muted; }
+        Label { y: 626px * Ui.s; text: Ui.t("sleep.title"); size: 72; weight: 700; }
+        Label { y: 746px * Ui.s; text: Ui.t("sleep.cancel"); size: 36; color: Ui.muted; }
         TouchArea { moved => { Ui.activate(0); } clicked => { Ui.activate(0); } }
     }
     if Ui.page == Page.power: Dialog {
         height: 542px * Ui.s;
-        Heading { x: 56px * Ui.s; y: 38px * Ui.s; text: "Opravdu vypnout?"; }
+        Heading { x: 56px * Ui.s; y: 38px * Ui.s; text: Ui.t("power.question"); }
         Label { x: 56px * Ui.s; y: 152px * Ui.s; width: 1068px * Ui.s; size: 34; weight: 400; wrap: word-wrap;
-            text: "Zapnout ho pak možná půjde jen tlačítkem pod víkem. Ze spánku ho probudí kliknutí myši."; }
-        Label { x: 56px * Ui.s; y: 294px * Ui.s; text: "Spuštěné aplikace se zavřou: Google Chrome, Video a Soubory."; size: 30; color: Ui.muted; }
-        for item[i] in ["Raději uspat", "Vypnout", "Restartovat", "Zrušit"]: Button {
+            text: Ui.t("power.hint"); }
+        Label { x: 56px * Ui.s; y: 294px * Ui.s; text: Ui.t("power.apps"); size: 30; color: Ui.muted; }
+        for item[i] in [Ui.t("power.sleep"), Ui.t("power.off"), Ui.t("power.restart"), Ui.t("cancel")]: Button {
             y: 394px * Ui.s; x: 56px * Ui.s + i * 271px * Ui.s; height: 92px * Ui.s; width: 255px * Ui.s; radius: 20px * Ui.s;
             fill: Ui.raised; target: i; caption: item;
         }
     }
     if Ui.page == Page.ram: Dialog {
         height: 766px * Ui.s;
-        Heading { x: 56px * Ui.s; y: 36px * Ui.s; text: "Dochází paměť"; }
-        Label { x: 56px * Ui.s; y: 148px * Ui.s; width: 810px * Ui.s; text: "Za 24 sekund zavřu Soubory. Pokud to nebude stačit, zavřu i Video."; size: 32; weight: 400; wrap: word-wrap; }
+        Heading { x: 56px * Ui.s; y: 36px * Ui.s; text: Ui.t("memory.low"); }
+        Label { x: 56px * Ui.s; y: 148px * Ui.s; width: 810px * Ui.s; text: Ui.t("memory.warning"); size: 32; weight: 400; wrap: word-wrap; }
         Countdown { x: 934px * Ui.s; y: 52px * Ui.s; }
-        Label { x: 56px * Ui.s; y: 266px * Ui.s; text: "81 % zaplněno"; }
+        Label { x: 56px * Ui.s; y: 266px * Ui.s; text: Ui.t("memory.used"); }
         Meter { x: 56px * Ui.s; y: 326px * Ui.s; width: 1068px * Ui.s; height: 22px * Ui.s; fraction: 0.81;
             Rectangle { x: parent.width * 0.75; width: 4px * Ui.s; height: 38px * Ui.s; background: white; }
         }
-        for item[i] in ["Soubory", "Video"]: Row {
+        for item[i] in [Ui.t("files"), Ui.t("video")]: Row {
             x: 56px * Ui.s; y: 378px * Ui.s + 112px * Ui.s * i; width: 1068px * Ui.s; target: -1;
             caption: item; icon: i == 0 ? @image-url("art/directory.svg") : @image-url("art/videos.svg"); has-icon: true;
-            detail: i == 0 ? "Nepoužité 25 minut            0,3 GB" : "Pozastavené 8 minut            0,9 GB";
+            detail: i == 0 ? Ui.t("files.inactive") : Ui.t("video.paused");
         }
-        for item[i] in ["Nic nezavírat", "Vybrat ručně", "Zavřít všechny"]: Button {
+        for item[i] in [Ui.t("keep.all"), Ui.t("choose.manual"), Ui.t("close.all")]: Button {
             x: 56px * Ui.s + i * 362px * Ui.s; y: 618px * Ui.s; width: 344px * Ui.s; height: 92px * Ui.s; radius: 20px * Ui.s;
             fill: Ui.raised; target: i; caption: item;
         }
@@ -57,9 +57,9 @@ export component Alert inherits Rectangle {
 }
 
 export component Pairing inherits Rectangle {
-    Heading { text: "Připojit telefon"; }
+    Heading { text: Ui.t("pair.title"); }
     Clock {}
-    for step[i] in ["Naskenujte kód telefonem", "Nebo otevřete v prohlížeči", "Na telefonu zadejte PIN"]: Rectangle {
+    for step[i] in [Ui.t("pair.scan"), Ui.t("pair.browser"), Ui.t("pair.pin")]: Rectangle {
         x: 96px * Ui.s; y: 222px * Ui.s + i * 234px * Ui.s; height: 214px * Ui.s; width: 924px * Ui.s;
         Rectangle { x: 0; y: 0; width: 60px * Ui.s; height: self.width; border-radius: self.width / 2; background: Ui.raised;
             Label { text: i + 1; }
@@ -67,14 +67,14 @@ export component Pairing inherits Rectangle {
         Label { x: 92px * Ui.s; y: 0; height: 60px * Ui.s; text: step; size: 40; }
         Label {
             x: 92px * Ui.s; y: 74px * Ui.s; size: i == 2 ? 80 : i == 1 ? 46 : 32;
-            text: ["Telefon musí být na stejné Wi-Fi: Doma", "pctv.local:8080", "482 915"][i];
+            text: [Ui.t("pair.wifi"), "pctv.local:8080", "482 915"][i];
             color: i == 0 ? Ui.muted : Ui.accent;
         }
         if i != 0: Label { x: 92px * Ui.s; y: i == 1 ? 142px * Ui.s : 178px * Ui.s; size: 26; color: Ui.muted;
-            text: i == 1 ? "případně 192.168.1.42:8080" : "Platí pro jeden telefon"; }
+            text: i == 1 ? Ui.t("pair.alt") : Ui.t("pair.single"); }
     }
     Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: 48px * Ui.s; background: white;
         Image { width: 640px * Ui.s; height: self.width; source: @image-url("art/qr.svg"); }
     }
-    Hints { items: [{key: "OK", caption: "Telefony"}, {key: "F8", caption: "Náhled telefonu"}]; }
+    Hints { items: [{key: "OK", caption: Ui.t("phones")}, {key: "F8", caption: Ui.t("phone.preview")}]; }
 }

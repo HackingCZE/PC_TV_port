@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use image::{ImageDecoder, ImageReader};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
 use std::path::{Path, PathBuf};
@@ -28,24 +29,24 @@ pub fn places() -> Vec<(String, PathBuf)> {
         .filter(|p| p.is_absolute() && p.is_dir());
     let base = root.as_ref().unwrap_or(&home);
     let mut places = Vec::new();
-    for (name, folder) in [
-        ("Videa", "Videos"),
-        ("Fotky", "Pictures"),
-        ("Stažené", "Downloads"),
-        ("Dokumenty", "Documents"),
+    for (id, name, folder) in [
+        ("videos", "Videa", "Videos"),
+        ("photos", "Fotky", "Pictures"),
+        ("downloads", "Stažené", "Downloads"),
+        ("documents", "Dokumenty", "Documents"),
     ] {
         let path = [base.join(folder), base.join(name), windows.join(folder)]
             .into_iter()
             .take(if root.is_some() { 2 } else { 3 })
             .find(|p| p.is_dir())
             .unwrap_or_else(|| base.clone());
-        places.push((name.into(), path));
+        places.push((t(id).into(), path));
     }
-    places.push(("Domov".into(), base.clone()));
+    places.push((t("folder.home").into(), base.clone()));
     if windows.is_dir() {
         places.push(("Windows".into(), windows));
     }
-    for (name, path) in [("Disky", "/mnt"), ("USB", "/media")] {
+    for (name, path) in [(t("disks"), "/mnt"), ("USB", "/media")] {
         if Path::new(path).is_dir() {
             places.push((name.into(), PathBuf::from(path)))
         }
@@ -81,11 +82,11 @@ pub fn read(path: &Path) -> io::Result<Vec<Entry>> {
             }
         };
         let detail = if kind == Kind::Directory {
-            "Složka".into()
+            t("folder").into()
         } else if meta.len() < 1_048_576 {
             format!("{} kB", meta.len().div_ceil(1024))
         } else {
-            format!("{:.1} MB", meta.len() as f64 / 1_048_576.).replace('.', ",")
+            format!("{:.1} MB", meta.len() as f64 / 1_048_576.).replace('.', t("decimal"))
         };
         entries.push(Entry {
             path,

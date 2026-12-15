@@ -60,6 +60,8 @@ crates/
     src/main.rs              obsluha místního spojení
   tv-ui/                     aplikace zobrazovaná na TV
     src/view_model.rs        stav obrazovky a akce bez typů Slintu
+    locales/*.json           texty podle ID a názvy jazyků
+    src/i18n.rs              načtení překladů a volba jazyka
     src/chrome.rs            proces Chrome, přenos obrazu a vstupů
     src/device.rs            měření zátěže a výpis procesů
     src/media/               soubory, fotografie a přehrávání videa
@@ -73,6 +75,8 @@ Menu komunikuje se službou přes místní unixový socket `pc-tv-port.<uid>.v2`
 - Povel 5 vrací stav čtyř dlaždic. Služba zachovává povely 1 a 6 pro externí Chrome kvůli kompatibilitě. Menu je nepoužívá. Staré povely 2 až 4 vracejí stav nedostupnosti.
 
 Modul `tv-ui/src/media` drží historii složek, výběr a přehrávání. Prohlížeč a přehrávač využívají stejný `MenuWindow`. Čtení adresářů a dekódování obrázků probíhá mimo vlákno Slintu. Video dekóduje libmpv v režimu softwarového vykreslování. Na překreslení čeká nejvýše jeden snímek RGB. Po odchodu z přehrávače se uzavře řídicí kanál, vlákno uvolní vykreslovací kontext a pak přehrávač. Výkon na konkrétním notebooku ještě vyžaduje měření.
+
+Slint čte texty přes `Ui.t(id)`. Vazba na index jazyka obnoví otevřenou obrazovku po změně. Rust čte stejné klíče přes `i18n::t`. Pracovní vlákna dostávají jazyk při otevření aplikace nebo požadavku na data. Ukládá se kód jazyka, takže změna pořadí jazyků nezmění volbu uživatele.
 
 Modul `chrome` spouští běžný Chrome se samostatným profilem na privátním virtuálním displeji Xvfb 1280 × 720. Xvfb přijímá lokální připojení přes abstraktní unixový socket s dočasným autorizačním souborem. TCP je vypnuté. Vstupy předává XTEST. Po oznámení změny přes XDamage převezme pracovní vlákno obraz včetně všech nabídek a předá poslední snímek Slintu. Návrat domů ukončí Chrome i virtuální displej. Přenos snímků má režii, zejména u videa.
 

@@ -9,7 +9,10 @@ export global Ui {
     in-out property <bool> demo;
     in-out property <string> time;
     in-out property <string> date;
-    in-out property <[string]> apps;
+    pure callback lookup(string, int) -> string;
+    public pure function t(id: string) -> string { return Ui.lookup(id, Ui.language); }
+    in-out property <[string]> languages;
+    out property <[string]> apps: ["Google Chrome", Ui.t("video"), Ui.t("photos"), Ui.t("files")];
     in-out property <[bool]> running;
     in-out property <[bool]> missing;
     in-out property <[int]> active;
@@ -25,8 +28,8 @@ export global Ui {
     in-out property <bool> large;
     in-out property <bool> always-clock;
     in-out property <bool> auto-update: true;
-    out property <[string]> outputs: ["HDMI televize", "Reproduktory notebooku", "Bluetooth sluchátka"];
-    out property <[string]> delays: ["5 minut", "15 minut", "30 minut", "1 hodina", "Nikdy"];
+    out property <[string]> outputs: [Ui.t("sound.tv"), Ui.t("sound.internal"), Ui.t("sound.bluetooth")];
+    out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];
     in-out property <int> wallpaper;
     in-out property <int> accent-index;
     in-out property <int> photo;
@@ -55,7 +58,7 @@ export global Ui {
     out property <[color]> colors: [#A32A2A, #1E5FA8, #9A3412, #0F6A7A, #5B6B1C];
     out property <[color]> tiles: [#1F4FA8, #8C2E1F, #8A5A12, #0E5B50];
     out property <[image]> art: [@image-url("art/globe.svg"), @image-url("art/movie.svg"), @image-url("art/photo.svg"), @image-url("art/folder.svg")];
-    out property <[string]> sections: ["Zvuk", "Spánek", "Vzhled", "Jazyk", "Telefony", "Síť", "Zařízení", "Aktualizace", "Napájení"];
+    out property <[string]> sections: [Ui.t("sound"), Ui.t("sleep"), Ui.t("appearance"), Ui.t("language"), Ui.t("phones"), Ui.t("network"), Ui.t("device"), Ui.t("updates"), Ui.t("power")];
     out property <[image]> symbols: [@image-url("art/volume.svg"), @image-url("art/moon.svg"), @image-url("art/palette.svg"), @image-url("art/language.svg"), @image-url("art/phone.svg"), @image-url("art/wifi.svg"), @image-url("art/memory.svg"), @image-url("art/updates.svg"), @image-url("art/power.svg")];
     callback pointer-activity();
     callback activate(int);

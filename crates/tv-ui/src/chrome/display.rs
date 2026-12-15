@@ -1,4 +1,5 @@
 use super::{HEIGHT, Pixels, Process, Result, WIDTH};
+use crate::i18n::t;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixStream};
@@ -219,7 +220,7 @@ impl Display {
             )?
             .reply()?;
         if image.data.len() != WIDTH as usize * HEIGHT as usize * 4 {
-            return Err("Neznámý formát obrazu Xvfb".into());
+            return Err(t("chrome.frame").into());
         }
         let mut frame = Pixels::clone_from_slice(&image.data, WIDTH.into(), HEIGHT.into());
         for pixel in frame.make_mut_slice() {

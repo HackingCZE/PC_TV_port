@@ -1,15 +1,5 @@
+use crate::i18n::t;
 use tv_core::memory::Memory;
-use tv_core::protocol::App;
-
-pub fn app_name(app: App) -> &'static str {
-    match app {
-        App::Chrome => "Google Chrome",
-        App::Video => "Video",
-        App::Photos => "Fotky",
-        App::Files => "Soubory",
-    }
-}
-
 pub struct MemoryView {
     pub online: bool,
     pub above_limit: bool,
@@ -26,21 +16,24 @@ impl MemoryView {
                 above_limit: false,
                 percentage: "—".into(),
                 usage: 0.0,
-                details: "Čekám na službu tv-service…".into(),
+                details: t("memory.wait").into(),
             };
         };
         let gib = |kib: u64| kib as f64 / 1_048_576.0;
         Self {
             online: true,
             above_limit: memory.above_limit(),
-            percentage: format!("{:.1} %", memory.used_percent()).replace('.', ","),
+            percentage: format!("{:.1} %", memory.used_percent()).replace('.', t("decimal")),
             usage: (memory.used_percent() / 100.0) as f32,
-            details: format!(
-                "Dostupné {:.2} GiB z {:.2} GiB",
-                gib(memory.available_kib()),
-                gib(memory.total_kib())
-            )
-            .replace('.', ","),
+            details: t("memory.details")
+                .replace(
+                    "{free}",
+                    &format!("{:.2}", gib(memory.available_kib())).replace('.', t("decimal")),
+                )
+                .replace(
+                    "{total}",
+                    &format!("{:.2}", gib(memory.total_kib())).replace('.', t("decimal")),
+                ),
         }
     }
 }

@@ -30,15 +30,15 @@ component TvBar inherits Rectangle {
     drop-shadow-color: #0007; drop-shadow-blur: 24px * Ui.s;
     TouchArea {}
     for action[i] in [
-        {name:"Domů", icon:@image-url("art/home.svg")},
-        {name:"Zpět", icon:@image-url("art/back.svg")},
-        {name:"Adresa", icon:@image-url("art/search.svg")},
-        {name:"Předchozí", icon:@image-url("art/left.svg")},
-        {name:"Další", icon:@image-url("art/right.svg")},
-        {name:"Nová karta", icon:@image-url("art/plus.svg")},
-        {name:"Zavřít kartu", icon:@image-url("art/close.svg")},
-        {name:"Účet", icon:@image-url("art/account.svg")},
-        {name:"Nabídka", icon:@image-url("art/more.svg")}
+        {name:Ui.t("home"), icon:@image-url("art/home.svg")},
+        {name:Ui.t("back"), icon:@image-url("art/back.svg")},
+        {name:Ui.t("address"), icon:@image-url("art/search.svg")},
+        {name:Ui.t("previous"), icon:@image-url("art/left.svg")},
+        {name:Ui.t("next"), icon:@image-url("art/right.svg")},
+        {name:Ui.t("tab.new"), icon:@image-url("art/plus.svg")},
+        {name:Ui.t("tab.close"), icon:@image-url("art/close.svg")},
+        {name:Ui.t("account"), icon:@image-url("art/account.svg")},
+        {name:Ui.t("menu"), icon:@image-url("art/more.svg")}
     ]: Rectangle {
         property <bool> active: Web.selected == i;
         x: (24 + i * 204) * 1px * Ui.s; y: 24px * Ui.s;
@@ -58,7 +58,7 @@ component TvBar inherits Rectangle {
             clicked => { Web.shortcut(i); }
         }
     }
-    Label { y: 169px * Ui.s; text: "↑   Karty        ← →   Vybrat        OK   Potvrdit        ↓   Na stránku        Podržet Zpět / Esc   Na lištu"; color: Ui.muted; size: 25; }
+    Label { y: 169px * Ui.s; text: Ui.t("bar.hint"); color: Ui.muted; size: 25; }
 }
 
 component WindowPrompt inherits Rectangle {
@@ -68,8 +68,8 @@ component WindowPrompt inherits Rectangle {
         width: 900px * Ui.s; height: 330px * Ui.s;
         background: Ui.panel; border-radius: 32px * Ui.s;
         border-color: Ui.raised; border-width: 2px * Ui.s;
-        Label { y: 62px * Ui.s; text: "Opravdu otevřít nové okno?"; size: 44; }
-        for option[i] in ["Ne", "Ano"]: Rectangle {
+        Label { y: 62px * Ui.s; text: Ui.t("window.confirm"); size: 44; }
+        for option[i] in [Ui.t("no"), Ui.t("yes")]: Rectangle {
             property <bool> selected: Web.allow == (i == 1);
             x: (52 + 412 * i) * 1px * Ui.s; y: 168px * Ui.s;
             width: 384px * Ui.s; height: 108px * Ui.s;
@@ -91,7 +91,7 @@ export component WebPage inherits Rectangle {
         Rectangle {
             y: 164px * Ui.s; width: hint.preferred-width + 68px * Ui.s; height: 74px * Ui.s;
             background: Ui.panel; border-radius: 24px * Ui.s;
-            hint := Label { text: "← →   Přepnout kartu       ↓   Lišta       OK   Na stránku"; size: 28; }
+            hint := Label { text: Ui.t("tabs.hint"); size: 28; }
         }
     }
     Timer {

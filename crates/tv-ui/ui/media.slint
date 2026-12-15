@@ -48,34 +48,34 @@ component TransportOverlay inherits Rectangle {
     Rectangle { y: 600px * Ui.s; height: 480px * Ui.s; background: @linear-gradient(180deg, transparent, #000000EF); }
     if Ui.demo || !Ui.always-clock: Clock {}
     if root.photos: Rectangle {
-        Heading { y: 752px * Ui.s; text: Ui.demo ? "Léto na chalupě" : Media.title; width: 1660px * Ui.s; overflow: elide; size: 48; }
-        Label { x: 96px * Ui.s; y: 842px * Ui.s; text: Ui.demo ? "Fotka " + (12 + Ui.photo) + " ze 48" : Media.detail; size: 28; }
+        Heading { y: 752px * Ui.s; text: Ui.demo ? Ui.t("demo.summer") : Media.title; width: 1660px * Ui.s; overflow: elide; size: 48; }
+        Label { x: 96px * Ui.s; y: 842px * Ui.s; text: Ui.demo ? Ui.t("photo") + (12 + Ui.photo) + Ui.t("demo.of") : Media.detail; size: 28; }
         for item[i] in [@image-url("art/prev.svg"), @image-url("art/next.svg")]: Button {
             x: 96px * Ui.s + 116px * Ui.s * i; y: 930px * Ui.s; width: 96px * Ui.s; height: 96px * Ui.s;
             icon: item; has-icon: true; target: i + 1;
         }
         Button { x: 328px * Ui.s; width: 506px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; target: 0;
-            caption: Ui.playing ? "Zastavit promítání" : "Spustit promítání";
+            caption: Ui.playing ? Ui.t("slides.stop") : Ui.t("slides.start");
             icon: Ui.playing ? @image-url("art/pause.svg") : @image-url("art/play.svg"); has-icon: true; }
-        Label { x: 894px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: "Každých 5 s"; }
-        if Ui.demo: Label { x: 1180px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: "Náhodně: vypnuto"; }
+        Label { x: 894px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: Ui.t("slides.interval"); }
+        if Ui.demo: Label { x: 1180px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: Ui.t("slides.shuffle"); }
     }
     if !root.photos: Rectangle {
         if Ui.demo: Rectangle { width: 998px * Ui.s; height: 84px * Ui.s; y: 600px * Ui.s; background: #000000A8; border-radius: 10px * Ui.s;
-            Label { text: "Počkej, až slunce zapadne za kopec."; size: 48; }
+            Label { text: Ui.t("demo.subtitle"); size: 48; }
         }
-        Heading { y: 736px * Ui.s; size: 48; text: Ui.demo ? "Jezero večer" : Media.title; width: 1660px * Ui.s; overflow: elide; }
+        Heading { y: 736px * Ui.s; size: 48; text: Ui.demo ? Ui.t("demo.lake") : Media.title; width: 1660px * Ui.s; overflow: elide; }
         timeline := Timeline { x: 96px * Ui.s; y: 819px * Ui.s; width: 1728px * Ui.s; }
         Label { x: 96px * Ui.s; y: 874px * Ui.s; text: timeline.elapsed; size: 26; }
         Label { x: 1824px * Ui.s - self.width; y: 874px * Ui.s; text: Media.duration; size: 26; }
         Button { x: 96px * Ui.s; y: 930px * Ui.s; width: 96px * Ui.s; height: 96px * Ui.s; target: 0; icon: Ui.playing ? @image-url("art/pause.svg") : @image-url("art/play.svg"); has-icon: true; }
-        for action[i] in ["−10 s", "+10 s", "Titulky", "Tišeji", "Hlasitěji"]: Button {
+        for action[i] in [Ui.t("rewind"), Ui.t("forward"), Ui.t("subtitles"), Ui.t("quieter"), Ui.t("louder")]: Button {
             x: 216px * Ui.s + i * 214px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s;
             width: 194px * Ui.s; caption: action; target: i + 1;
         }
         Label { x: 1340px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: Ui.volume + " %"; }
     }
-    Button { x: 1580px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; width: 244px * Ui.s; caption: "Ukončit"; target: root.photos ? 3 : 6; }
+    Button { x: 1580px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; width: 244px * Ui.s; caption: Ui.t("exit"); target: root.photos ? 3 : 6; }
 }
 
 export component Player inherits Rectangle {
@@ -84,7 +84,7 @@ export component Player inherits Rectangle {
         source: !Ui.demo ? Media.frame : root.photos ? [@image-url("art/summer.svg"), @image-url("art/summer2.svg"), @image-url("art/summer3.svg")][Ui.photo] : @image-url("art/sunset.svg");
         width: parent.width; height: parent.height; image-fit: Ui.demo ? ImageFit.cover : ImageFit.contain;
     }
-    if !Ui.demo && !Media.ready && (!root.photos || !Ui.playing): Label { text: "Načítám…"; }
+    if !Ui.demo && !Media.ready && (!root.photos || !Ui.playing): Label { text: Ui.t("loading"); }
     if !Ui.demo: TouchArea {
         pointer-event(event) => { if event.kind == PointerEventKind.move { Ui.pointer-activity(); } }
         clicked => { Ui.pointer-activity(); Ui.activate(0); }
@@ -102,25 +102,25 @@ export component Player inherits Rectangle {
 
 export component Files inherits Rectangle {
     property <bool> list: Ui.page == Page.list;
-    property <[string]> names: ["Dovolená 2025", "Filmy", "Hory v zimě.mp4", "Jezero večer.mkv", "Narozeniny.mp4", "Psí závody.mp4", "Svatba.mkv", "Zahrada.mp4"];
-    property <[string]> sizes: ["14 videí", "9 videí", "1,8 GB · 24 min", "2,1 GB · 1 h 12 min", "640 MB · 8 min", "310 MB · 4 min", "4,6 GB · 2 h 5 min", "190 MB · 3 min"];
+    property <[string]> names: [Ui.t("demo.trip"), Ui.t("movies"), Ui.t("demo.winter"), Ui.t("demo.evening"), Ui.t("demo.birthday"), Ui.t("demo.dogs"), Ui.t("demo.wedding"), Ui.t("demo.garden")];
+    property <[string]> sizes: [Ui.t("demo.count1"), Ui.t("demo.count2"), Ui.t("demo.size1"), Ui.t("demo.size2"), Ui.t("demo.size3"), Ui.t("demo.size4"), Ui.t("demo.size5"), Ui.t("demo.size6")];
     property <[color]> tints: [#0E5B50, #0E5B50, #24586A, #8A5A12, #8C2E1F, #5B6B1C, #7A3550, #2F6B3F];
     Rectangle {
         x: 0; width: 440px * Ui.s; background: Ui.panel;
-        Heading { text: "Soubory"; size: 48; }
-        for folder[i] in ["Videa", "Fotky", "Stažené", "Dokumenty", "USB disk", "Externí disk"]: Row {
+        Heading { text: Ui.t("files"); size: 48; }
+        for folder[i] in [Ui.t("videos"), Ui.t("photos"), Ui.t("downloads"), Ui.t("documents"), Ui.t("usb"), Ui.t("external")]: Row {
             x: 56px * Ui.s; width: 352px * Ui.s; y: 182px * Ui.s + i * 92px * Ui.s + (i >= 4 ? 112px * Ui.s : 0px); height: 80px * Ui.s;
             background: i == 0 ? Ui.raised : transparent; caption: folder; target: -1;
             icon: [@image-url("art/videos.svg"), @image-url("art/photos.svg"), @image-url("art/download.svg"), @image-url("art/document.svg"), @image-url("art/usb.svg"), @image-url("art/disk.svg")][i]; has-icon: true;
             detail: ["8", "48", "3", "12", "", ""][i];
         }
-        Label { x: 80px * Ui.s; y: 594px * Ui.s; size: 26; text: "Připojené disky"; color: Ui.muted; }
-        Hints { x: 80px * Ui.s; items: [{key: "Domů", caption: "Do menu"}]; }
+        Label { x: 80px * Ui.s; y: 594px * Ui.s; size: 26; text: Ui.t("drives"); color: Ui.muted; }
+        Hints { x: 80px * Ui.s; items: [{key: Ui.t("home"), caption: Ui.t("to.menu")}]; }
     }
-    Heading { x: 504px * Ui.s; text: "Videa"; }
+    Heading { x: 504px * Ui.s; text: Ui.t("videos"); }
     Clock {}
-    Label { x: 504px * Ui.s; y: 186px * Ui.s; height: 72px * Ui.s; text: "8 položek · podle názvu        Vybráno 2"; size: 28; color: Ui.muted; }
-    for item[i] in ["Dlaždice", "Seznam"]: Button {
+    Label { x: 504px * Ui.s; y: 186px * Ui.s; height: 72px * Ui.s; text: Ui.t("demo.sort"); size: 28; color: Ui.muted; }
+    for item[i] in [Ui.t("tiles"), Ui.t("list")]: Button {
         x: 1372px * Ui.s + i * 232px * Ui.s; y: 186px * Ui.s; width: 220px * Ui.s; height: 72px * Ui.s; target: i;
         caption: item; size: 26; has-icon: true; icon: i == 0 ? @image-url("art/grid.svg") : @image-url("art/list.svg");
     }
@@ -139,31 +139,31 @@ export component Files inherits Rectangle {
         if i == 2 || i == 3: Image { x: parent.width - 54px * Ui.s; y: 14px * Ui.s; source: @image-url("art/check.svg"); width: 38px * Ui.s; height: self.width; colorize: Ui.accent; }
         Hit { target: 2; }
     }
-    for action[i] in ["Přehrát", "Kopírovat", "Vyjmout", "Přejmenovat", "Smazat"]: Button {
+    for action[i] in [Ui.t("play"), Ui.t("copy"), Ui.t("cut"), Ui.t("rename"), Ui.t("delete")]: Button {
         x: 504px * Ui.s + i * 266px * Ui.s; y: 932px * Ui.s; height: 94px * Ui.s; width: 254px * Ui.s;
         caption: action; size: 24; target: 2 + i; has-icon: true; icon: [@image-url("art/play.svg"), @image-url("art/copy.svg"), @image-url("art/cut.svg"), @image-url("art/rename.svg"), @image-url("art/trash.svg")][i];
     }
 }
 
 export component Browser inherits Rectangle {
-    Label { x: 96px * Ui.s; y: 0; height: 72px * Ui.s; size: 26; text: "●   Svíčková na smetaně             ×            Počasí na zítra             ×            +"; }
+    Label { x: 96px * Ui.s; y: 0; height: 72px * Ui.s; size: 26; text: Ui.t("demo.tabs"); }
     Rectangle {
         y: 72px * Ui.s; height: 92px * Ui.s; background: #22343A;
         for symbol[i] in [@image-url("art/left.svg"), @image-url("art/right.svg"), @image-url("art/lock.svg")]: Image { source: symbol; width: 36px * Ui.s; height: self.width; x: 96px * Ui.s + i * 76px * Ui.s; }
         Label { x: 306px * Ui.s; size: 26; text: "recepty.example/svickova"; }
-        Button { x: 1496px * Ui.s; width: 328px * Ui.s; height: 68px * Ui.s; icon: @image-url("art/star.svg"); has-icon: true; caption: "Přidat na TV"; target: 0; }
+        Button { x: 1496px * Ui.s; width: 328px * Ui.s; height: 68px * Ui.s; icon: @image-url("art/star.svg"); has-icon: true; caption: Ui.t("site.pin"); target: 0; }
     }
     Rectangle {
         y: 164px * Ui.s; height: 772px * Ui.s; background: #FAF4E9;
-        Heading { text: "Svíčková na smetaně"; color: #482B1D; size: 64; }
-        Label { x: 96px * Ui.s; y: 176px * Ui.s; size: 32; color: #864328; text: "Pro 6 osob · 3 hodiny · houskový knedlík a brusinky"; }
-        Label { x: 96px * Ui.s; y: 296px * Ui.s; size: 44; weight: 700; color: #482B1D; text: "Co budete potřebovat"; }
-        for ingredient[i] in ["1 kg hovězího zadního", "3 mrkve, 1 celer, 2 petržele", "250 ml smetany ke šlehání", "divoké koření a bobkový list"]: Label {
+        Heading { text: Ui.t("demo.beef"); color: #482B1D; size: 64; }
+        Label { x: 96px * Ui.s; y: 176px * Ui.s; size: 32; color: #864328; text: Ui.t("demo.serves"); }
+        Label { x: 96px * Ui.s; y: 296px * Ui.s; size: 44; weight: 700; color: #482B1D; text: Ui.t("demo.ingredients"); }
+        for ingredient[i] in [Ui.t("demo.meat"), Ui.t("demo.veg"), Ui.t("demo.cream"), Ui.t("demo.spice")]: Label {
             text: "•    " + ingredient; color: #482B1D; size: 32; weight: 400; x: 96px * Ui.s; y: 408px * Ui.s + i * 66px * Ui.s;
         }
         Image { x: 1024px * Ui.s; width: 800px * Ui.s; height: 620px * Ui.s; source: @image-url("art/food.svg"); }
         Image { x: 1160px * Ui.s; y: 450px * Ui.s; width: 54px * Ui.s; height: 66px * Ui.s; source: @image-url("art/cursor.svg"); }
     }
-    Hints { items: [{key: "Domů", caption: "Zpět do menu"}, {key: "2× Domů", caption: "Přepnout aplikaci"}]; }
-    Label { x: 1280px * Ui.s; y: 970px * Ui.s; height: 56px * Ui.s; size: 26; color: Ui.muted; text: "Kurzor ovládá Pixel v obýváku"; }
+    Hints { items: [{key: Ui.t("home"), caption: Ui.t("menu.return")}, {key: Ui.t("home.twice"), caption: Ui.t("switch.app")}]; }
+    Label { x: 1280px * Ui.s; y: 970px * Ui.s; height: 56px * Ui.s; size: 26; color: Ui.muted; text: Ui.t("demo.pointer"); }
 }

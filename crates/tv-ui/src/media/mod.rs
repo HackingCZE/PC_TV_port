@@ -1,6 +1,7 @@
 mod files;
 mod video;
 
+use crate::i18n::t;
 use crate::{FileItem, Media, MenuWindow, Page, Ui, navigation::go};
 use files::{Entry, Kind};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel, platform::Key};
@@ -39,19 +40,13 @@ pub struct Session {
 }
 
 pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
-    let places = files::places();
     let media = window.global::<Media>();
     media.on_format_time(|seconds| timestamp(seconds.into()).into());
     if window.global::<Ui>().get_demo() {
         set_time(&media, 1720., 4320.);
     }
-    let labels: Vec<slint::SharedString> = places
-        .iter()
-        .map(|(name, _)| name.as_str().into())
-        .collect();
-    media.set_places(ModelRc::from(labels.as_slice()));
     let session = Rc::new(RefCell::new(Session {
-        places,
+        places: Vec::new(),
         location: Location {
             path: PathBuf::new(),
             place: 0,
@@ -116,6 +111,14 @@ fn timestamp(seconds: f64) -> String {
 
 impl Session {
     pub fn open(&mut self, window: &MenuWindow, app: i32) {
+        let media = window.global::<Media>();
+        self.places = files::places();
+        let labels: Vec<slint::SharedString> = self
+            .places
+            .iter()
+            .map(|(name, _)| name.as_str().into())
+            .collect();
+        media.set_places(ModelRc::from(labels.as_slice()));
         self.origin = 3 + app;
         self.history.clear();
         let place = match app {
@@ -209,11 +212,13 @@ impl Session {
             tail.into()
         });
         media.set_place(self.location.place);
-        media.set_empty("Načítám složku…".into());
+        media.set_empty(t("folder.loading").into());
         let path = self.location.path.clone();
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
+        let language = crate::i18n::current();
         thread::spawn(move || {
+            crate::i18n::use_language(language);
             let _ = tx.send(Load::Directory(files::read(&path)));
         });
     }
@@ -304,7 +309,7 @@ impl Session {
             return;
         }
         if kind == Kind::Other {
-            window.set_message("Otevřít lze video nebo fotografii.".into());
+            window.set_message(t("file.unsupported").into());
             return;
         }
         let media = window.global::<Media>();
@@ -322,7 +327,12 @@ impl Session {
             let photos = |e: &&Entry| e.kind == Kind::Photo;
             let number = self.entries[..=index].iter().filter(photos).count();
             let count = self.entries.iter().filter(photos).count();
-            media.set_detail(format!("Fotka {number} z {count}").into());
+            media.set_detail(
+                t("photo.count")
+                    .replace("{number}", &number.to_string())
+                    .replace("{count}", &count.to_string())
+                    .into(),
+            );
             ui.set_playing(slideshow);
             go(&ui, Page::Photos, 0);
             let (tx, rx) = mpsc::channel();
@@ -351,7 +361,7 @@ impl Session {
             }
         }
         window.global::<Ui>().set_playing(false);
-        window.set_message("Ve složce není další fotka.".into());
+        window.set_message(t("photo.last").into());
     }
 
     fn send(&self, cmd: Control) {
@@ -389,11 +399,10 @@ impl Session {
                     match result {
                         Ok(items) => {
                             self.entries = items;
-                            media.set_empty("Tato složka je prázdná.".into());
+                            media.set_empty(t("folder.empty").into());
                             self.show_page(window, self.location.index);
                         }
-                        Err(_) => media
-                            .set_empty("Složku se nepodařilo načíst. Zkuste jiné umístění.".into()),
+                        Err(_) => media.set_empty(t("folder.error").into()),
                     }
                 }
                 Load::Thumbnail(i, frame) => {
@@ -414,7 +423,7 @@ impl Session {
                         }
                         Err(_) => {
                             self.back(window);
-                            window.set_message("Fotografii se nepodařilo načíst.".into());
+                            window.set_message(t("photo.error").into());
                         }
                     }
                 }
@@ -433,7 +442,7 @@ impl Session {
                     Update::End | Update::Error(_) => {
                         if let Update::Error(reason) = update {
                             eprintln!("libmpv: {reason}");
-                            window.set_message("Video se nepodařilo přehrát.".into());
+                            window.set_message(t("video.error").into());
                         }
                         self.back(window);
                         return;

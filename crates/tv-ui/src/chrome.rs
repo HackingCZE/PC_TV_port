@@ -4,6 +4,7 @@ mod display;
 mod focus;
 mod input;
 
+use crate::i18n::t;
 use crate::{MenuWindow, Page, Ui, Web, WebArea, navigation};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, platform::Key};
 use std::cell::RefCell;
@@ -63,8 +64,9 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
     let mut chrome = Process(focus::launch(
         Command::new("/usr/bin/google-chrome-stable")
             .env("DISPLAY", &display.name)
-            .env("LANGUAGE", "cs")
-            .env("LANG", "cs_CZ.UTF-8")
+            .env("LANGUAGE", crate::i18n::chrome_locale().0)
+            .env("LANG", format!("{}.UTF-8", crate::i18n::chrome_locale().1))
+            .arg(format!("--lang={}", crate::i18n::chrome_locale().0))
             .env("XAUTHORITY", display.auth.path())
             .env_remove("WAYLAND_DISPLAY")
             .args([
@@ -94,10 +96,12 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
                 output.lock().unwrap().closed = true;
                 return Ok(());
             }
-            return Err(format!("Chrome skončil ({status})").into());
+            return Err(t("chrome.exit")
+                .replace("{status}", &status.to_string())
+                .into());
         }
         if !started && start.elapsed() > Duration::from_secs(18) {
-            return Err("Čekání na okno Chromu vypršelo".into());
+            return Err(t("chrome.timeout").into());
         }
         let dirty = display.changed(&mut started, &mut windows)?;
         if windows.pending != prompt {
@@ -149,7 +153,7 @@ impl Browser {
             .filter(|p| p.is_absolute())
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
         let Some(root) = root else {
-            window.set_message("Chybí složka pro profil Chromu.".into());
+            window.set_message(t("chrome.profile").into());
             return;
         };
         self.open_profile(window, address, root.join("pc-tv-port/chrome"));
@@ -158,7 +162,7 @@ impl Browser {
     pub(crate) fn open_profile(&self, window: &MenuWindow, address: &str, profile: PathBuf) {
         let web = window.global::<Web>();
         web.set_pending(0);
-        web.set_status("Spouštím Chrome…".into());
+        web.set_status(t("chrome.start").into());
         web.set_ready(false);
         web.set_area(WebArea::Page);
         web.set_selected(2);
@@ -168,10 +172,12 @@ impl Browser {
         let output = Arc::new(Mutex::new(Output::default()));
         let target = output.clone();
         let url = address.to_owned();
+        let language = crate::i18n::current();
         let worker = thread::spawn(move || {
+            crate::i18n::use_language(language);
             if let Err(e) = run(&profile, &url, rx, &target) {
                 eprintln!("Chrome: {e}");
-                target.lock().unwrap().error = Some(format!("Chrome nelze spustit · {e}"));
+                target.lock().unwrap().error = Some(format!("{} · {e}", t("chrome.error")));
             }
         });
         self.0.replace(Some(Chrome {

@@ -28,7 +28,7 @@ export component AppTile inherits Rectangle {
             }
             badge := Label {
                 x: (Ui.missing[root.index] ? 18px : 44px) * root.scale;
-                text: Ui.missing[root.index] ? "Není nainstalováno" : "Spuštěno";
+                text: Ui.missing[root.index] ? Ui.t("missing") : Ui.t("running");
                 size: 24 * root.zoom; color: Ui.accent;
             }
         }
@@ -51,7 +51,7 @@ export component SiteTile inherits Rectangle {
     }
     Label {
         x: 24px * Ui.s; y: 124px * Ui.s; width: 220px * Ui.s; height: 34px * Ui.s; size: Ui.large ? 33 : 28;
-        text: root.add ? "Přidat stránku" : root.site.name;
+        text: root.add ? Ui.t("site.add") : root.site.name;
         overflow: elide;
     }
     if target >= 0: Hit { target: root.target; }
@@ -69,10 +69,10 @@ export component Home inherits Rectangle {
     Wallpaper {}
     Button {
         x: 96px * Ui.s; y: 62px * Ui.s; target: 0; icon: @image-url("art/apps.svg"); has-icon: true;
-        caption: "Spuštěné aplikace " + Ui.active.length; outline: true;
+        caption: Ui.t("apps.running") + Ui.active.length; outline: true;
         width: 454px * Ui.s; highlighted: Ui.page == Page.home && Ui.focus-id == 0;
     }
-    Button { x: 578px * Ui.s; y: 62px * Ui.s; target: 1; icon: @image-url("art/settings.svg"); has-icon: true; caption: "Nastavení"; outline: true; highlighted: Ui.page == Page.home && Ui.focus-id == 1; width: 260px * Ui.s; }
+    Button { x: 578px * Ui.s; y: 62px * Ui.s; target: 1; icon: @image-url("art/settings.svg"); has-icon: true; caption: Ui.t("settings"); outline: true; highlighted: Ui.page == Page.home && Ui.focus-id == 1; width: 260px * Ui.s; }
     Rectangle {
         x: 1824px * Ui.s - self.width; y: 54px * Ui.s; width: clock.width + 176px * Ui.s; height: 96px * Ui.s;
         if Ui.page == Page.home && Ui.focus-id == 2: Ring { radius: 28px * Ui.s; }
@@ -87,7 +87,7 @@ export component Home inherits Rectangle {
         x: 300px * Ui.s + i * 440px * Ui.s - self.width / 2;
         y: 412px * Ui.s - self.height / 2;
     }
-    Label { x: 96px * Ui.s; y: 646px * Ui.s; height: 40px * Ui.s; size: 32; text: "Oblíbené stránky"; }
+    Label { x: 96px * Ui.s; y: 646px * Ui.s; height: 40px * Ui.s; size: 32; text: Ui.t("sites"); }
     for i in min(6, Ui.sites.length + 1): SiteTile {
         x: 96px * Ui.s + i * 292px * Ui.s; y: 710px * Ui.s;
         site: Ui.sites[min(i + Ui.offset, Ui.sites.length - 1)];
@@ -104,5 +104,5 @@ export component Home inherits Rectangle {
         source: @image-url("art/right.svg");
         TouchArea { mouse-cursor: pointer; clicked => { Ui.offset += 1; Ui.focus-id = Ui.offset + 12; } }
     }
-    Hints { items: [{key: "◀ ▲ ▼ ▶", caption: "Pohyb"}, {key: "OK", caption: "Otevřít"}, {key: "Domů", caption: "Zpět na tuto obrazovku"}]; }
+    Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.return")}]; }
 }

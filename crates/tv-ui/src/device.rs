@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use crate::{Device, MenuWindow, Task, Ui};
 use nvml_wrapper::Nvml;
 use slint::{ComponentHandle, Model, ModelRc};
@@ -77,10 +78,10 @@ fn gpu(nvml: Option<&Nvml>) -> (String, Option<u32>) {
         if let Ok(value) =
             fs::read_to_string(format!("/sys/class/drm/card{i}/device/gpu_busy_percent"))
         {
-            return (format!("Grafika {i}"), value.trim().parse().ok());
+            return (format!("{} {i}", t("gpu")), value.trim().parse().ok());
         }
     }
-    ("Měření není dostupné".into(), None)
+    (t("gpu.missing").into(), None)
 }
 
 impl Probe {
@@ -148,7 +149,7 @@ impl Probe {
 }
 
 fn gib(kib: u64) -> String {
-    format!("{:.1}", kib as f64 / 1048576.).replace('.', ",")
+    format!("{:.1}", kib as f64 / 1048576.).replace('.', t("decimal"))
 }
 
 fn display(view: &Device, mut data: Sample) {
@@ -193,12 +194,12 @@ fn display(view: &Device, mut data: Sample) {
             name: p.name.into(),
             pid: p.pid as i32,
             load: if data.cpu.is_some() {
-                format!("{:.1} %", p.busy).replace('.', ",").into()
+                format!("{:.1} %", p.busy).replace('.', t("decimal")).into()
             } else {
                 "—".into()
             },
             ram: format!("{:.1} MiB", p.rss as f64 / 1024.)
-                .replace('.', ",")
+                .replace('.', t("decimal"))
                 .into(),
             fraction: p.rss as f32 / total.max(1) as f32,
         })
@@ -229,12 +230,13 @@ pub fn attach(window: &MenuWindow) {
     let (tx, rx) = mpsc::sync_channel(1);
     let weak = window.as_weak();
     window.global::<Device>().on_refresh(move || {
-        let _ = tx.try_send(());
+        let _ = tx.try_send(crate::i18n::current());
     });
     thread::spawn(move || {
         let mut probe = Probe::default();
         let mut initialized = false;
-        while rx.recv().is_ok() {
+        while let Ok(language) = rx.recv() {
+            crate::i18n::use_language(language);
             if !initialized {
                 let wsl = Path::new("/usr/lib/wsl/lib/libnvidia-ml.so.1");
                 probe.nvml = if wsl.is_file() {

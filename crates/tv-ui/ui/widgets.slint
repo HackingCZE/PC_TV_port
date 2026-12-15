@@ -119,7 +119,7 @@ export component Volume inherits Rectangle {
     property <bool> active: Ui.focus-id == target;
     height: 164px * Ui.s; border-radius: 28px * Ui.s;
     background: active ? white : Ui.card;
-    Label { x: 28px * Ui.s; y: 18px * Ui.s; height: 48px * Ui.s; text: "Hlasitost"; size: 32; color: root.active ? Ui.dark : white; }
+    Label { x: 28px * Ui.s; y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.t("volume"); size: 32; color: root.active ? Ui.dark : white; }
     Label { x: parent.width - self.width - 28px * Ui.s; y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.volume + " %"; size: 32; color: root.active ? Ui.dark : white; }
     Hit { target: root.target; }
     HorizontalLayout {

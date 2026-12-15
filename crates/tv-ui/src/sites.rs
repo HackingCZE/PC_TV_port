@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use crate::{Site, Ui};
 use serde::{Deserialize, Serialize};
 use slint::{Color, Model, ModelRc};
@@ -30,11 +31,7 @@ pub fn defaults() -> Vec<Bookmark> {
 }
 
 fn path() -> Option<PathBuf> {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-        .map(|p| p.join("pc-tv-port/sites.json"))
+    crate::config_dir().map(|dir| dir.join("sites.json"))
 }
 
 pub fn load() -> std::io::Result<Vec<Bookmark>> {
@@ -86,11 +83,11 @@ pub fn add(ui: &Ui, sites: &mut Vec<Bookmark>) -> Result<(), &'static str> {
     } else {
         format!("https://{raw}")
     };
-    let address = Website::parse(&url).ok_or("Zadejte platnou adresu webu.")?;
+    let address = Website::parse(&url).ok_or(t("site.enter"))?;
     let name = ui.get_name();
     let name = name.trim();
     if name.is_empty() {
-        return Err("Vyplňte název dlaždice.");
+        return Err(t("site.required"));
     }
     let mut next = sites.clone();
     next.push(Bookmark {
@@ -99,14 +96,14 @@ pub fn add(ui: &Ui, sites: &mut Vec<Bookmark>) -> Result<(), &'static str> {
         color: ui.get_swatch() as usize,
     });
     if !ui.get_demo() {
-        let file = path().ok_or("Chybí složka pro nastavení.")?;
+        let file = path().ok_or(t("site.config"))?;
         let temp = file.with_extension("tmp");
         let save = || -> std::io::Result<()> {
             std::fs::create_dir_all(file.parent().unwrap())?;
             std::fs::write(&temp, serde_json::to_vec_pretty(&next)?)?;
             std::fs::rename(temp, file)
         };
-        save().map_err(|_| "Stránku se nepodařilo uložit.")?;
+        save().map_err(|_| t("site.error"))?;
     }
     *sites = next;
     show(ui, sites);

@@ -1,45 +1,42 @@
 mod chrome;
 mod device;
+mod i18n;
 mod media;
 mod navigation;
 mod sites;
 mod view_model;
 
 use chrono::{Datelike, Local};
+use i18n::t;
 use slint::{Model, ModelRc};
+use std::path::PathBuf;
 use std::{cell::RefCell, rc::Rc, thread, time::Duration};
-use tv_core::protocol::{self, App};
-use view_model::{MemoryView, app_name};
+use tv_core::protocol;
+use view_model::MemoryView;
 
 slint::include_modules!();
 
+fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .map(|p| p.join("pc-tv-port"))
+}
+
 fn clock(ui: &Ui) {
     let now = Local::now();
-    let day = [
-        "pondělí",
-        "úterý",
-        "středa",
-        "čtvrtek",
-        "pátek",
-        "sobota",
-        "neděle",
-    ][now.weekday().num_days_from_monday() as usize];
-    let month = [
-        "ledna",
-        "února",
-        "března",
-        "dubna",
-        "května",
-        "června",
-        "července",
-        "srpna",
-        "září",
-        "října",
-        "listopadu",
-        "prosince",
-    ][now.month0() as usize];
     ui.set_time(now.format("%H:%M").to_string().into());
-    ui.set_date(format!("{day} {}. {month}", now.day()).into());
+    ui.set_date(
+        t("date")
+            .replace(
+                "{weekday}",
+                t(&format!("day.{}", now.weekday().number_from_monday())),
+            )
+            .replace("{month}", t(&format!("month.{}", now.month())))
+            .replace("{day}", &now.day().to_string())
+            .into(),
+    );
 }
 
 fn status(ui: &Ui, state: [u8; 4]) {
@@ -57,15 +54,14 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     let window = MenuWindow::new()?;
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
-    let names = App::ALL.map(|app| slint::SharedString::from(app_name(app)));
-    ui.set_apps(ModelRc::from(&names[..]));
+    i18n::attach(&ui);
     let bookmarks = if demo {
         Ok(sites::defaults())
     } else {
         sites::load()
     };
     if bookmarks.is_err() {
-        window.set_message("Oblíbené stránky nelze načíst. Ukládání je vypnuté.".into());
+        window.set_message(t("sites.load").into());
     }
     let writable = bookmarks.is_ok();
     let bookmarks = Rc::new(RefCell::new(
@@ -75,16 +71,13 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     if demo {
         status(&ui, [2, 2, 1, 2]);
         ui.set_time("19:42".into());
-        ui.set_date("pondělí 14. prosince".into());
         ui.set_online(true);
         ui.set_usage(0.58);
         ui.set_percentage("58 %".into());
-        ui.set_details("Volné 3,4 GB z 8 GB".into());
     } else {
-        clock(&ui);
         status(&ui, [1; 4]);
         ui.set_percentage("—".into());
-        ui.set_details("Čekám na službu tv-service…".into());
+        ui.set_details(t("memory.wait").into());
     }
     device::attach(&window);
     let browser = chrome::Browser::attach(&window);
@@ -106,12 +99,12 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         if media::handles(&ui) {
             actions.borrow_mut().activate(&window, id);
         } else if demo && ui.get_page() == Page::Browser {
-            navigation::new_favorite(&ui, "recepty.example/svickova", "Svíčková na smetaně", 1);
+            navigation::new_favorite(&ui, "recepty.example/svickova", t("demo.beef"), 1);
         } else if ui.get_page() == Page::Home && id >= 7 {
             let index = (id - 7) as usize;
             if index == bookmarks.borrow().len() {
                 let (url, name) = if demo {
-                    ("recepty.example", "Recepty")
+                    ("recepty.example", t("demo.recipes"))
                 } else {
                     ("", "")
                 };
@@ -121,11 +114,11 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
             } else if let Some(url) = bookmarks.borrow().get(index).and_then(|b| b.website()) {
                 pages.open(&window, url.address());
             } else {
-                window.set_message("Neplatná adresa stránky.".into())
+                window.set_message(t("site.invalid").into())
             }
         } else if ui.get_page() == Page::Favorite && id == 7 {
             if !writable {
-                window.set_message("Soubor oblíbených stránek nelze načíst.".into());
+                window.set_message(t("sites.error").into());
                 return;
             }
             match sites::add(&ui, &mut bookmarks.borrow_mut()) {
@@ -156,7 +149,7 @@ fn main() -> Result<(), slint::PlatformError> {
         thread::spawn(move || {
             let mut last = None;
             loop {
-                let view = MemoryView::from_sample(protocol::read_memory().ok());
+                let sample = protocol::read_memory().ok();
                 let [chrome, ..] = protocol::status().unwrap_or([1; 4]);
                 let state = [chrome, 1, 1, 1];
                 let changed = last != Some(state);
@@ -165,6 +158,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     .upgrade_in_event_loop(move |window| {
                         let ui = window.global::<Ui>();
                         clock(&ui);
+                        let view = MemoryView::from_sample(sample);
                         if changed {
                             status(&ui, state);
                         }

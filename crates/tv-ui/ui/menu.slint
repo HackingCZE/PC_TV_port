@@ -13,7 +13,7 @@ import { Home } from "home.slint";
 export { Web, WebArea, Device, Task, Ui, Page, Site, Media, FileItem }
 
 export component MenuWindow inherits Window {
-    title: Ui.demo ? "PC TV · Náhled návrhu" : "PC TV";
+    title: Ui.demo ? Ui.t("preview") : "PC TV";
     preferred-width: 1280px; preferred-height: 720px;
     min-width: 640px; min-height: 360px;
     default-font-family: "Inter";

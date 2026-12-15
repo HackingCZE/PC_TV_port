@@ -28,22 +28,22 @@ component Choices inherits Rectangle {
 
 component Sound inherits Rectangle {
     Volume { y: 0; target: 10; }
-    Subtitle { y: 198px * Ui.s; text: "Výstup zvuku"; }
+    Subtitle { y: 198px * Ui.s; text: Ui.t("sound.output"); }
     for output[i] in Ui.outputs: Row {
         y: 250px * Ui.s + 110px * Ui.s * i; target: i + 13;
         caption: output; has-icon: true;
         icon: [@image-url("art/monitor.svg"), @image-url("art/laptop.svg"), @image-url("art/volume.svg")][i];
-        detail: Ui.demo ? ["Doporučeno", "Víko je zavřené", "Spárováno"][i] : "";
+        detail: Ui.demo ? [Ui.t("recommended"), Ui.t("lid.closed"), Ui.t("paired")][i] : "";
         checked: Ui.output == i;
     }
-    Note { y: 610px * Ui.s; text: "Když vybraný výstup zmizí, zvuk ztichne. Vrátí se sám, jakmile ho znovu připojíte."; }
+    Note { y: 610px * Ui.s; text: Ui.t("sound.hint"); }
 }
 
 component Sleep inherits Rectangle {
-    Subtitle { y: 0; text: "Uspat při nečinnosti"; }
+    Subtitle { y: 0; text: Ui.t("sleep.after"); }
     Choices { y: 64px * Ui.s; items: Ui.delays; first: 10; chosen: Ui.sleep-index; }
-    Subtitle { y: 202px * Ui.s; text: "Vlastní čas"; }
-    for unit[i] in ["hodiny", "minuty", "sekundy"]: Rectangle {
+    Subtitle { y: 202px * Ui.s; text: Ui.t("sleep.custom"); }
+    for unit[i] in [Ui.t("hours"), Ui.t("minutes"), Ui.t("seconds")]: Rectangle {
         x: i * 430px * Ui.s; y: 266px * Ui.s; width: 412px * Ui.s; height: 148px * Ui.s;
         background: Ui.card; border-radius: 28px * Ui.s;
         Label { x: 30px * Ui.s; text: [floor(Ui.seconds / 3600), mod(floor(Ui.seconds / 60), 60), mod(Ui.seconds, 60)][i]; size: 58; }
@@ -53,16 +53,16 @@ component Sleep inherits Rectangle {
             icon: symbol; has-icon: true; radius: 16px * Ui.s; fill: Ui.raised; target: 15 + i * 2 + j;
         }
     }
-    Subtitle { y: 518px * Ui.s; text: "Uspání vždy počká na"; }
-    for name[i] in ["Přehrávání videa", "Promítání fotek", "Kopírování souborů"]: Row {
+    Subtitle { y: 518px * Ui.s; text: Ui.t("sleep.wait"); }
+    for name[i] in [Ui.t("sleep.video"), Ui.t("sleep.photos"), Ui.t("sleep.files")]: Row {
         width: 412px * Ui.s; x: 430px * Ui.s * i; y: 584px * Ui.s; target: -1;
         caption: name; icon: @image-url("art/check.svg"); has-icon: true;
     }
 }
 
 component Appearance inherits Rectangle {
-    Subtitle { y: 0; text: "Pozadí"; }
-    for title[i] in ["Noční kopce", "Moře", "Les", "Bez obrázku"]: Rectangle {
+    Subtitle { y: 0; text: Ui.t("wallpaper"); }
+    for title[i] in [Ui.t("wallpaper.night"), Ui.t("wallpaper.sea"), Ui.t("wallpaper.forest"), Ui.t("wallpaper.none")]: Rectangle {
         x: i * 326px * Ui.s; y: 68px * Ui.s; width: 294px * Ui.s; height: 240px * Ui.s;
         if Ui.focus-id == i + 10: Ring { radius: 28px * Ui.s; }
         Rectangle {
@@ -76,84 +76,89 @@ component Appearance inherits Rectangle {
         }
         Hit { target: 10 + i; }
     }
-    Subtitle { y: 354px * Ui.s; text: "Barva doplňků"; }
-    for color-name[i] in ["Meruňková", "Modrá", "Zelená", "Žlutá"]: Button {
+    Subtitle { y: 354px * Ui.s; text: Ui.t("accent"); }
+    for color-name[i] in [Ui.t("apricot"), Ui.t("blue"), Ui.t("green"), Ui.t("yellow")]: Button {
         x: i * 326px * Ui.s; y: 418px * Ui.s; width: 294px * Ui.s; height: 92px * Ui.s; target: 14 + i;
         caption: color-name; size: 27; fill: Ui.accents[i]; outline: true;
         has-icon: Ui.accent-index == i; icon: @image-url("art/check.svg"); ink: Ui.dark;
     }
-    Row { y: 552px * Ui.s; caption: "Větší písmo"; detail: Ui.large ? "Zapnuto" : "Vypnuto"; target: 18; }
-    Row { y: 662px * Ui.s; caption: "Hodiny přes video"; detail: Ui.always-clock ? "Zapnuto" : "Vypnuto"; target: 19; }
+    Row { y: 552px * Ui.s; caption: Ui.t("large"); detail: Ui.large ? Ui.t("on") : Ui.t("off"); target: 18; }
+    Row { y: 662px * Ui.s; caption: Ui.t("video.clock"); detail: Ui.always-clock ? Ui.t("on") : Ui.t("off"); target: 19; }
 }
 
 component Language inherits Rectangle {
-    Subtitle { y: 0; text: "Jazyk systému"; }
-    Choices {
-        y: 64px * Ui.s; columns: 3; first: 10; chosen: Ui.language;
-        items: ["CS    Čeština", "EN    English", "SK    Slovenčina", "DE    Deutsch", "PL    Polski", "UK    Українська"];
+    Subtitle { y: 0; text: Ui.t("language.system"); }
+    Flickable {
+        y: 64px * Ui.s; height: 224px * Ui.s; width: parent.width;
+        content-height: ceil(Ui.languages.length / 3) * 112px * Ui.s;
+        content-y: -max(0, floor((min(Ui.focus-id - 10, Ui.languages.length - 1)) / 3) - 1) * 112px * Ui.s;
+        Choices {
+            y: 0; width: parent.width; columns: min(3, Ui.languages.length); first: 10;
+            chosen: Ui.language; items: Ui.languages;
+        }
     }
-    Subtitle { y: 318px * Ui.s; text: "Rozložení klávesnice"; }
-    Choices { y: 382px * Ui.s; first: 16; chosen: Ui.keyboard; items: ["QWERTZ    České", "QWERTY    Anglické"]; }
-    Subtitle { y: 530px * Ui.s; text: "Formát času"; }
-    Choices { y: 594px * Ui.s; first: 18; chosen: Ui.format; items: ["19:42    24 hodin", "7:42    12 hodin"]; }
+    Subtitle { y: 318px * Ui.s; text: Ui.t("keyboard.layout"); }
+    Choices { y: 382px * Ui.s; first: 10 + Ui.languages.length; chosen: Ui.keyboard; items: [Ui.t("keyboard.cs"), Ui.t("keyboard.en")]; }
+    Subtitle { y: 530px * Ui.s; text: Ui.t("time.format"); }
+    Choices { y: 594px * Ui.s; first: 12 + Ui.languages.length; chosen: Ui.format; items: [Ui.t("time.24"), Ui.t("time.12")]; }
 }
 
 component Phones inherits Rectangle {
-    Button { x: 0; y: 0; width: 410px * Ui.s; target: 10; icon: @image-url("art/plus.svg"); has-icon: true; caption: "Připojit telefon"; }
-    Subtitle { y: 132px * Ui.s; text: "Spárované telefony"; }
-    if !Ui.demo: Note { y: 212px * Ui.s; text: "Párování zatím není k dispozici."; }
+    Button { x: 0; y: 0; width: 410px * Ui.s; target: 10; icon: @image-url("art/plus.svg"); has-icon: true; caption: Ui.t("pair.title"); }
+    Subtitle { y: 132px * Ui.s; text: Ui.t("phones.paired"); }
+    if !Ui.demo: Note { y: 212px * Ui.s; text: Ui.t("pair.unavailable"); }
     if Ui.demo: Rectangle {
-        for name[i] in ["Pixel v obýváku", "Tablet v kuchyni", "Starý iPhone"]: Rectangle {
+        for name[i] in [Ui.t("demo.pixel"), Ui.t("demo.tablet"), Ui.t("demo.iphone")]: Rectangle {
             y: 200px * Ui.s + 152px * Ui.s * i; height: 134px * Ui.s; border-radius: 28px * Ui.s; background: Ui.card;
             Image { x: 28px * Ui.s; width: 48px * Ui.s; height: self.width; source: @image-url("art/phone.svg"); }
             Label { x: 100px * Ui.s; y: 22px * Ui.s; text: name; size: 32; }
             Label { x: 100px * Ui.s; y: 74px * Ui.s; size: 26; weight: 400; color: Ui.muted;
-                text: ["Připojený, právě ovládá kurzor", "Připojený", "Naposledy včera ve 21:15"][i]; }
-            for action[j] in ["Přejmenovat", "Odebrat"]: Button {
+                text: [Ui.t("phone.active"), Ui.t("connected"), Ui.t("seen")][i]; }
+            for action[j] in [Ui.t("rename"), Ui.t("remove")]: Button {
                 x: 722px * Ui.s + j * 274px * Ui.s; width: 260px * Ui.s; height: 102px * Ui.s; target: 11 + i * 2 + j;
                 caption: action; fill: Ui.raised; radius: 12px * Ui.s;
             }
         }
-        Note { y: 690px * Ui.s; text: "Ovládat televizi může víc telefonů najednou. Odebraný telefon se vrátí jen s novým PINem."; }
+        Note { y: 690px * Ui.s; text: Ui.t("phones.hint"); }
     }
 }
 
 component Network inherits Rectangle {
     Subtitle { y: 0; text: "Wi-Fi"; }
-    if !Ui.demo: Note { y: 76px * Ui.s; text: "Správa sítě zatím není k dispozici."; }
+    if !Ui.demo: Note { y: 76px * Ui.s; text: Ui.t("network.unavailable"); }
     if Ui.demo: Rectangle {
-        for network[i] in ["Doma", "Doma 5 GHz", "Soused"]: Row {
+        for network[i] in [Ui.t("demo.home"), Ui.t("demo.wifi"), Ui.t("demo.neighbor")]: Row {
             y: 64px * Ui.s + i * 110px * Ui.s; caption: network; target: 10 + i;
-            detail: ["Silný signál", "Uložená", "Vyžaduje heslo"][i]; checked: i == 0; icon: @image-url("art/wifi.svg"); has-icon: true;
+            detail: [Ui.t("signal"), Ui.t("saved"), Ui.t("password")][i]; checked: i == 0; icon: @image-url("art/wifi.svg"); has-icon: true;
         }
-        Subtitle { y: 430px * Ui.s; text: "Adresa ovladače pro telefon"; }
-        Row { y: 490px * Ui.s; caption: "http://pctv.local:8080"; detail: "Hlavní adresa"; target: 13; }
-        Row { y: 600px * Ui.s; caption: "http://192.168.1.42:8080"; detail: "Když hlavní nefunguje"; target: 14; }
-        Note { y: 730px * Ui.s; text: "Ovladač funguje jen v domácí síti a nepotřebuje internet."; }
+        Subtitle { y: 430px * Ui.s; text: Ui.t("remote.address"); }
+        Row { y: 490px * Ui.s; caption: "http://pctv.local:8080"; detail: Ui.t("remote.main"); target: 13; }
+        Row { y: 600px * Ui.s; caption: "http://192.168.1.42:8080"; detail: Ui.t("remote.backup"); target: 14; }
+        Note { y: 730px * Ui.s; text: Ui.t("remote.hint"); }
     }
 }
 
 component Updates inherits Rectangle {
-    if !Ui.demo: Note { y: 0; text: "Kontrola aktualizací zatím není k dispozici."; }
+    if !Ui.demo: Note { y: 0; text: Ui.t("updates.unavailable"); }
     if Ui.demo: Rectangle {
         Rectangle {
             y: 0; height: 334px * Ui.s; border-radius: 28px * Ui.s; background: Ui.card;
-            Label { x: 36px * Ui.s; y: 38px * Ui.s; size: 40; text: "Je dostupná aktualizace 0.3"; }
-            Note { x: 36px * Ui.s; y: 122px * Ui.s; text: "Rychlejší probuzení po kliknutí myší"; }
-            Button { x: 36px * Ui.s; y: 216px * Ui.s; target: 10; caption: "Stáhnout a nainstalovat"; width: 488px * Ui.s; fill: Ui.raised; }
-            Button { x: 548px * Ui.s; y: 216px * Ui.s; target: 11; caption: "Později"; width: 208px * Ui.s; fill: Ui.raised; }
-            Note { x: 802px * Ui.s; y: 238px * Ui.s; text: "84 MB, asi 2 minuty"; }
+            Label { x: 36px * Ui.s; y: 38px * Ui.s; size: 40; text: Ui.t("updates.available"); }
+            Note { x: 36px * Ui.s; y: 122px * Ui.s; text: Ui.t("updates.changes"); }
+            Button { x: 36px * Ui.s; y: 216px * Ui.s; target: 10; caption: Ui.t("updates.install"); width: 488px * Ui.s; fill: Ui.raised; }
+            Button { x: 548px * Ui.s; y: 216px * Ui.s; target: 11; caption: Ui.t("later"); width: 208px * Ui.s; fill: Ui.raised; }
+            Note { x: 802px * Ui.s; y: 238px * Ui.s; text: Ui.t("updates.size"); }
         }
-        Row { y: 378px * Ui.s; caption: "Hledat aktualizace automaticky"; detail: Ui.auto-update ? "Zapnuto" : "Vypnuto"; target: 12; }
-        Row { y: 488px * Ui.s; caption: "Nainstalovaná verze"; detail: "0.2, zkontrolováno dnes v 18:05"; target: -1; }
-        Note { y: 634px * Ui.s; text: "Notebook se po aktualizaci sám nerestartuje. Pokud bude restart potřeba, zeptá se."; }
+        Row { y: 378px * Ui.s; caption: Ui.t("updates.auto"); detail: Ui.auto-update ? Ui.t("on") : Ui.t("off"); target: 12; }
+        Row { y: 488px * Ui.s; caption: Ui.t("updates.installed"); detail: Ui.t("updates.version"); target: -1; }
+        Note { y: 634px * Ui.s; text: Ui.t("updates.hint"); }
     }
 }
 
 export component PowerActions inherits Rectangle {
     in property <bool> compact;
     in property <int> first;
-    for item[i] in ["Uspat", root.compact ? "Restart" : "Restartovat", "Vypnout"]: Rectangle {
+    for item[i] in [Ui.t("power.suspend"), root.compact ? Ui.t("restart") : Ui.t("power.restart"), Ui.t("power.off")]: Rectangle {
         property <bool> active: Ui.focus-id == root.first + i;
         width: (root.width - (root.compact ? 24px * Ui.s : 48px * Ui.s)) / 3;
         x: (root.width - self.width) * i / 2;
@@ -163,28 +168,28 @@ export component PowerActions inherits Rectangle {
             source: [@image-url("art/moon.svg"), @image-url("art/restart.svg"), @image-url("art/power.svg")][i]; colorize: parent.active ? Ui.dark : white; }
         Label { y: root.compact ? 72px * Ui.s : 122px * Ui.s; text: item; size: root.compact ? 26 : 36; color: parent.active ? Ui.dark : white; }
         if !root.compact: Label { y: 190px * Ui.s; size: 24; weight: 400; color: parent.active ? Ui.dark : Ui.muted;
-            text: ["Aplikace zůstanou otevřené", "Aplikace se zavřou", "Zapnutí závisí na notebooku"][i]; }
+            text: [Ui.t("power.keep"), Ui.t("power.close"), Ui.t("power.depends")][i]; }
         Hit { target: root.first + i; }
     }
 }
 
 component Power inherits Rectangle {
     PowerActions { y: 0; height: 258px * Ui.s; first: 10; }
-    Subtitle { y: 324px * Ui.s; text: "Chování notebooku"; }
+    Subtitle { y: 324px * Ui.s; text: Ui.t("power.laptop"); }
     if Ui.demo: Rectangle {
-        for item[i] in ["Zavřené víko", "Probuzení", "Po výpadku proudu"]: Row {
+        for item[i] in [Ui.t("power.lid"), Ui.t("power.wake"), Ui.t("power.ac")]: Row {
             y: 394px * Ui.s + i * 110px * Ui.s; caption: item; target: -1;
-            detail: ["Notebook běží dál, obraz je jen na televizi", "Kliknutím myši", "Podle nastavení BIOSu"][i];
+            detail: [Ui.t("power.tv"), Ui.t("power.mouse"), Ui.t("power.bios")][i];
         }
     }
-    if !Ui.demo: Note { y: 394px * Ui.s; text: "Řízení napájení zatím není připojené."; }
+    if !Ui.demo: Note { y: 394px * Ui.s; text: Ui.t("power.unavailable"); }
 }
 
 export component Settings inherits Rectangle {
     background: Ui.dark;
     Rectangle {
         x: 0; width: 480px * Ui.s; background: Ui.panel;
-        Heading { size: 48; text: "Nastavení"; }
+        Heading { size: 48; text: Ui.t("settings"); }
         for item[i] in Ui.sections: Row {
             x: 72px * Ui.s; y: 186px * Ui.s + 92px * Ui.s * i; width: 376px * Ui.s; height: 84px * Ui.s;
             icon: Ui.symbols[i]; has-icon: true; caption: item;
@@ -194,7 +199,7 @@ export component Settings inherits Rectangle {
     }
     Heading { x: 552px * Ui.s; text: Ui.sections[Ui.section]; }
     Clock {}
-    if !Ui.demo && Ui.section != 6: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: "Náhled nastavení"; }
+    if !Ui.demo && Ui.section != 6: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
     Rectangle {
         x: 552px * Ui.s; y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
         if Ui.section == 0: Sound {}
@@ -207,5 +212,5 @@ export component Settings inherits Rectangle {
         if Ui.section == 7: Updates {}
         if Ui.section == 8: Power {}
     }
-    Hints { x: 552px * Ui.s; items: [{key: "▲ ▼", caption: "Pohyb"}, {key: "◀", caption: "Do nabídky"}, {key: "OK", caption: "Změnit"}, {key: "Zpět", caption: "Zavřít nastavení"}]; }
+    Hints { x: 552px * Ui.s; items: [{key: "▲ ▼", caption: Ui.t("move")}, {key: "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
 }
