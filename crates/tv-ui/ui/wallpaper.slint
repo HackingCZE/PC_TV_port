@@ -1,0 +1,50 @@
+import { Ui, Page } from "state.slint";
+
+// Change small highlights instead of moving a full-screen texture.
+component SceneLights inherits Rectangle {
+    in property <int> scene;
+    private property <int> tick;
+    Timer {
+        interval: 80ms; running: true;
+        triggered => { root.tick = mod(root.tick + 1, 360); }
+    }
+    for i in 12: Rectangle {
+        private property <angle> phase: (root.tick * (2 + mod(i, 3)) + 137 * i) * 1deg;
+        private property <float> pulse: 0.5 + 0.5 * sin(self.phase);
+        private property <float> drift: cos((root.tick + 97 * i) * 1deg);
+        private property <bool> sea: root.scene == 1;
+        private property <bool> firefly: root.scene == 2;
+        private property <color> light: sea ? #ffcf96 : firefly ? #fff59e : #c0f6ff;
+        x: (sea ? 965 + mod(i * 83, 293) + drift * 24 :
+            firefly ? 680 + mod(i * 131, 678) + drift * 52 : 35 + mod(i * 311, 1850)) * 1px * Ui.s;
+        y: (sea ? 595 + mod(i * 43, 107) :
+            firefly ? (i < 6 ? 65 : 618) + mod(i * 53, 89) + pulse * 18 : 19 + mod(i * 71, 195)) * 1px * Ui.s;
+        width: (sea ? 20 + pulse * 64 : firefly ? 25 : 17) * 1px * Ui.s;
+        height: sea ? 3px * Ui.s : self.width;
+        border-radius: self.height / 2;
+        opacity: pulse * 0.92;
+        background: sea ? light : light.with-alpha(0.10);
+        if !sea: Rectangle {
+            width: parent.width * 0.5; height: self.width;
+            border-radius: self.width / 2; background: parent.light.with-alpha(0.26);
+        }
+        if !sea: Rectangle {
+            width: parent.width * 0.24; height: self.width;
+            border-radius: self.width / 2; background: parent.light;
+        }
+    }
+}
+
+// The settings cards crop the same scene that Home displays.
+export component Wallpaper inherits Rectangle {
+    in property <int> scene: Ui.wallpaper;
+    background: Ui.dark;
+    clip: true;
+    if root.scene < 3: Image {
+        source: [@image-url("scenes/moonrise.svg"), @image-url("scenes/afterglow.svg"), @image-url("scenes/evergreen.svg")][root.scene];
+        y: 0; width: parent.width; height: self.width * 9 / 16; image-fit: cover;
+    }
+    if Ui.page == Page.home && Ui.wallpaper-motion && root.scene < 3: SceneLights {
+        scene: root.scene;
+    }
+}

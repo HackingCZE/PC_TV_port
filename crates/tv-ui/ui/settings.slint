@@ -1,3 +1,4 @@
+import { Wallpaper } from "wallpaper.slint";
 import { Monitor } from "device.slint";
 import { Ui } from "state.slint";
 import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit } from "widgets.slint";
@@ -16,11 +17,12 @@ component Choices inherits Rectangle {
     in property <int> first;
     in property <int> chosen;
     in property <int> columns: items.length;
+    in property <length> button-height: 92px * Ui.s;
     for item[i] in items: Button {
         width: (root.width + 20px * Ui.s) / root.columns - 20px * Ui.s;
         x: mod(i, root.columns) * (self.width + 20px * Ui.s);
         y: floor(i / root.columns) * 112px * Ui.s;
-        height: 92px * Ui.s;
+        height: root.button-height;
         caption: item; target: root.first + i;
         icon: @image-url("art/check.svg"); has-icon: root.chosen == i;
     }
@@ -60,41 +62,40 @@ component Sleep inherits Rectangle {
     }
 }
 
-component ClockToggle inherits Row {
-    in property <bool> enabled-clock;
-    detail: enabled-clock ? Ui.t("on") : Ui.t("off");
-    checked: enabled-clock;
+component ToggleRow inherits Row {
+    height: 80px * Ui.s;
+    in property <bool> value;
+    detail: value ? Ui.t("on") : Ui.t("off");
+    checked: value;
 }
 
 component Appearance inherits Rectangle {
     Subtitle { y: 0; text: Ui.t("wallpaper"); }
     for title[i] in [Ui.t("wallpaper.night"), Ui.t("wallpaper.sea"), Ui.t("wallpaper.forest"), Ui.t("wallpaper.none")]: Rectangle {
-        x: i * 326px * Ui.s; y: 54px * Ui.s; width: 294px * Ui.s; height: 184px * Ui.s;
+        x: i * 326px * Ui.s; y: 48px * Ui.s; width: 294px * Ui.s; height: 192px * Ui.s;
         if Ui.focus-id == i + 10: Ring { radius: 28px * Ui.s; }
         Rectangle {
             background: Ui.card; border-radius: 28px * Ui.s; clip: true;
-            Rectangle {
-                y: 0; height: 120px * Ui.s; background: Ui.dark;
-                if i < 3: Image { source: [@image-url("art/night.svg"), @image-url("art/sea.svg"), @image-url("art/forest.svg")][i]; width: parent.width; height: parent.height; }
-            }
-            Label { x: 20px * Ui.s; y: 120px * Ui.s; height: 64px * Ui.s; size: 27; text: title; }
-            if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: 236px * Ui.s; y: 134px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
+            Wallpaper { scene: i; y: 0; height: 132px * Ui.s; }
+            Label { x: 20px * Ui.s; y: 132px * Ui.s; height: 60px * Ui.s; size: 27; text: title; }
+            if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: 236px * Ui.s; y: 144px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
         }
         Hit { target: 10 + i; }
     }
-    Subtitle { y: 260px * Ui.s; text: Ui.t("accent"); }
+    Subtitle { y: 253px * Ui.s; text: Ui.t("accent"); }
     for color-name[i] in [Ui.t("apricot"), Ui.t("blue"), Ui.t("green"), Ui.t("yellow")]: Button {
-        x: i * 326px * Ui.s; y: 318px * Ui.s; width: 294px * Ui.s; height: 84px * Ui.s; target: 14 + i;
+        x: i * 326px * Ui.s; y: 310px * Ui.s; width: 294px * Ui.s; height: 72px * Ui.s; target: 14 + i;
         caption: color-name; size: 27; fill: Ui.accents[i]; outline: true;
         has-icon: Ui.accent-index == i; icon: @image-url("art/check.svg"); ink: Ui.dark;
     }
-    Subtitle { y: 454px * Ui.s; text: Ui.t("text.size"); }
+    Subtitle { y: 421px * Ui.s; text: Ui.t("text.size"); }
     Choices {
-        x: 340px * Ui.s; width: 932px * Ui.s; y: 430px * Ui.s;
-        first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
+        x: 340px * Ui.s; width: 932px * Ui.s; y: 404px * Ui.s;
+        button-height: 78px * Ui.s; first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
     }
-    ClockToggle { y: 552px * Ui.s; caption: Ui.t("clock.media"); enabled-clock: Ui.media-clock; target: 21; }
-    ClockToggle { y: 662px * Ui.s; caption: Ui.t("clock.chrome"); enabled-clock: Ui.chrome-clock; target: 22; }
+    ToggleRow { y: 502px * Ui.s; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 21; }
+    ToggleRow { y: 594px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 22; }
+    ToggleRow { y: 686px * Ui.s; caption: Ui.t("wallpaper.motion"); value: Ui.wallpaper-motion; target: 23; }
 }
 
 component Language inherits Rectangle {

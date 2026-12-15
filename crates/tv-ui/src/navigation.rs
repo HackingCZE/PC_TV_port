@@ -179,6 +179,7 @@ fn setting(window: &MenuWindow, id: i32) {
         (2, 8..=10) => ui.set_text_size(option - 8),
         (2, 11) => ui.set_media_clock(!ui.get_media_clock()),
         (2, 12) => ui.set_chrome_clock(!ui.get_chrome_clock()),
+        (2, 13) => ui.set_wallpaper_motion(!ui.get_wallpaper_motion()),
         (3, 0..) if option < languages => {
             crate::i18n::select(window, option);
             return;
@@ -296,7 +297,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let rows: &[i32] = match section {
         0 => &[3, 1, 1, 1],
         1 => &[5, 6],
-        2 => &[4, 4, 3, 1, 1],
+        2 => &[4, 4, 3, 1, 1, 1],
         3 => {
             let count = ui.get_languages().row_count() as i32;
             language_rows = (0..count)

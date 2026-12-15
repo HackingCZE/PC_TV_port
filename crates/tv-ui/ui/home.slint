@@ -1,3 +1,4 @@
+import { Wallpaper } from "wallpaper.slint";
 import { Ui, Site, Page } from "state.slint";
 import { Label, Clock, Button, Ring, Hit, Hints } from "widgets.slint";
 
@@ -56,14 +57,6 @@ export component SiteTile inherits Rectangle {
         overflow: elide;
     }
     if target >= 0: Hit { target: root.target; }
-}
-
-export component Wallpaper inherits Rectangle {
-    background: Ui.dark;
-    if Ui.wallpaper < 3: Image {
-        source: [@image-url("art/night.svg"), @image-url("art/sea.svg"), @image-url("art/forest.svg")][Ui.wallpaper];
-        width: parent.width; height: parent.height; image-fit: cover;
-    }
 }
 
 export component Home inherits Rectangle {

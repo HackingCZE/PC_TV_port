@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#081125"/><stop offset=".29" stop-color="#163862"/>
+      <stop offset=".61" stop-color="#408798"/><stop offset="1" stop-color="#112436"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#ffe4c3" stop-opacity=".55"/><stop offset=".26" stop-color="#9adfff" stop-opacity=".21"/>
+      <stop offset="1" stop-color="#7bc9ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="aurora" x2=".12" y2="1">
+      <stop stop-color="#866ef6" stop-opacity="0"/><stop offset=".53" stop-color="#5592ec" stop-opacity=".14"/>
+      <stop offset=".91" stop-color="#41deb9" stop-opacity=".62"/><stop offset="1" stop-color="#94fbd1" stop-opacity=".25"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".65" y2="1">
+      <stop stop-color="#266284"/><stop offset="1" stop-color="#143147"/>
+    </linearGradient>
+    <linearGradient id="valley" x2="0" y2="1">
+      <stop stop-color="#143449"/><stop offset="1" stop-color="#070f1e"/>
+    </linearGradient>
+    <path id="stars" d="M1 22h.1m59 72h.1m33-76h.1m17 12h.1m100 28h.1m38 72h.1m85-110h.1m33 89h.1m-223 41h.1m67-22h.1" stroke="#bce6ff" stroke-width="2.6" stroke-linecap="round"/>
+    <path id="spark" d="M0-8Q1 0 6 0Q1 0 0 8Q-1 0-6 0Q-1 0 0-8" fill="#c6f7ff"/>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <path d="M-50-270H1620C1360 50 850-125 770 74S220 35-50 401Z" fill="url(#aurora)" opacity=".51"/>
+  <path d="M-40-210H1740C1150-10 843-53 795 100S350 123 206 272L-40 474Z" fill="url(#aurora)" opacity=".68"/>
+  <path d="M1920-217H1070C1200 170 1500 200 1640 275S1820 463 1920 510Z" fill="url(#aurora)" opacity=".63"/>
+  <g opacity=".8">
+    <use xlink:href="#stars" x="30" y="12"/><use xlink:href="#stars" x="470" y="41"/>
+    <use xlink:href="#stars" x="871" y="15"/><use xlink:href="#stars" x="1260" y="63"/>
+    <use xlink:href="#stars" x="1630" y="7"/><use xlink:href="#stars" x="787" y="195"/>
+    <use xlink:href="#spark" x="460" y="198"/><use xlink:href="#spark" x="896" y="68"/>
+    <use xlink:href="#spark" x="1386" y="184"/><use xlink:href="#spark" x="1791" y="37"/>
+  </g>
+  <circle cx="1150" cy="127" r="285" fill="url(#halo)"/>
+  <path d="M1161 59a69 69 0 1 1-76 92a61 61 0 0 0 76-92" fill="#ffe5bf"/>
+  <path d="M0 591L263 415l89 22 161-81 230 180 82-45 147 35 289-208 103 55 38 43 219 64 299-142v742H0Z" fill="url(#ridge)"/>
+  <path d="M965 532l296-214-49 73-64 8-59 58zm289-204 110 45 38 43-82-48-28 15zM355 437l158-81-46 60-47-5z" fill="#97ccdc" opacity=".42"/>
+  <path d="M0 426Q193 434 385 556T810 652Q1043 567 1180 611T1500 554Q1800 415 1920 444V1080H0Z" fill="#1c485e"/>
+  <path d="M0 547Q168 510 480 640T1110 682Q1486 561 1920 601V1080H0Z" fill="url(#valley)"/>
+  <path d="M0 724Q304 641 613 810T1290 888Q1680 727 1920 706V1080H0Z" fill="#102536"/>
+  <path d="M0 775Q277 874 580 892T1160 980Q1630 920 1920 793V1080H0Z" fill="#0b1828"/>
+  <path d="M0 934Q283 871 692 1004T1390 1000T1920 914V1080H0Z" fill="#07111e"/>
+</svg>

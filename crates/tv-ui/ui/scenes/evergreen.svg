@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#092328"/><stop offset=".21" stop-color="#205659"/>
+      <stop offset=".5" stop-color="#a1c9a7"/><stop offset="1" stop-color="#12332f"/>
+    </linearGradient>
+    <radialGradient id="mist">
+      <stop stop-color="#ffe4a0" stop-opacity=".68"/><stop offset="1" stop-color="#faedaa" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="valley" x2="0" y2="1">
+      <stop stop-color="#185249"/><stop offset="1" stop-color="#081f25"/>
+    </linearGradient>
+    <path id="pine" d="M0 0l-11 38 6-4-15 33 8-3-16 32 12-4-21 34 14-3-23 39 15-3-22 34 49-7v34h8v-34l49 7-22-34 15 3-23-39 14 3-21-34 12 4-16-32 8 3-15-33 6 4Z"/>
+    <g id="grove">
+      <use xlink:href="#pine" transform="translate(0 60) scale(.8)"/>
+      <use xlink:href="#pine" transform="translate(48 5) scale(1.1)"/>
+      <use xlink:href="#pine" transform="translate(98 74) scale(.78)"/>
+      <use xlink:href="#pine" transform="translate(138 44)"/>
+      <use xlink:href="#pine" transform="translate(196 34) scale(.98)"/>
+      <use xlink:href="#pine" transform="translate(227 86) scale(.76)"/>
+    </g>
+    <g id="wood">
+      <use xlink:href="#grove"/><use xlink:href="#grove" x="257" y="12"/>
+      <use xlink:href="#grove" x="512" y="-8"/><use xlink:href="#grove" x="769"/>
+      <path d="M0 190H1000V460H0Z"/>
+    </g>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <ellipse cx="1096" cy="295" rx="480" ry="423" fill="url(#mist)"/>
+  <circle cx="1096" cy="174" r="67" fill="#ffefbe" opacity=".92"/>
+  <path d="M0 345Q163 243 432 303T855 286Q1050 211 1225 276T1650 212L1920 180V1080H0Z" fill="#55867a"/>
+  <path d="M0 272Q260 260 555 388T1120 445Q1330 285 1650 302L1920 254V1080H0Z" fill="#356d68"/>
+  <g fill="#295d57">
+    <use xlink:href="#wood" transform="translate(-60 352) rotate(10) scale(1.12)"/>
+    <use xlink:href="#wood" transform="translate(940 524) rotate(-12) scale(1.12)"/>
+  </g>
+  <ellipse cx="1110" cy="590" rx="885" ry="250" fill="url(#mist)" opacity=".86"/>
+  <g fill="url(#valley)">
+    <use xlink:href="#wood" transform="translate(-80 508) rotate(9) scale(1.16)"/>
+    <use xlink:href="#wood" transform="translate(920 713) rotate(-10) scale(1.2)"/>
+  </g>
+  <path d="M0 607Q354 683 653 805T1159 823Q1614 637 1920 611V1080H0Z" fill="url(#valley)"/>
+  <g fill="#0c3534">
+    <use xlink:href="#grove" transform="translate(6 90) rotate(19) scale(3.3)"/>
+    <use xlink:href="#grove" transform="translate(1920 70) rotate(-17) scale(-3.4 3.4)"/>
+    <path d="M0 523L740 804 0 970zm1920 12-740 266 740 169Z"/>
+  </g>
+  <g fill="#082528">
+    <use xlink:href="#grove" transform="translate(-220 -20) rotate(26) scale(4.3)"/>
+    <use xlink:href="#grove" transform="translate(2120 -30) rotate(-24) scale(-4.2 4.2)"/>
+    <path d="M0 719Q232 728 539 896T1122 974Q1580 723 1920 766V1080H0Z"/>
+  </g>
+  <g fill="#06191f">
+    <use xlink:href="#pine" transform="translate(30 -99) scale(6.5)"/>
+    <use xlink:href="#pine" transform="translate(1905 -72) scale(6.2)"/>
+    <path d="M0 878Q323 910 618 1024T1328 995T1920 923V1080H0Z"/>
+  </g>
+</svg>
