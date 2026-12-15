@@ -887,10 +887,11 @@ fn chrome_window_confirmation() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("parent.html");
     std::fs::write(&path, r#"<body style="background:rgb(50,60,80)">
+        <script>onmessage=()=>document.body.style.background='rgb(90,60,80)'</script>
         <button autofocus onclick="window.open('child.html','_blank','popup,width=600,height=400')">Popup</button>"#).unwrap();
     std::fs::write(
         dir.path().join("child.html"),
-        r#"<body style="background:rgb(180,50,80)">Child"#,
+        r#"<body style="background:rgb(180,50,80)">Child<script>opener.postMessage('started','*')</script>"#,
     )
     .unwrap();
     let (menu, browser) = build_dashboard(false).unwrap();
@@ -928,19 +929,21 @@ fn chrome_window_confirmation() {
             let pixel = pixels.as_slice()[650 * 1280 + 20];
 
             let pending = web.get_pending() != 0;
+            // The child posts a message on load. The opener is red=50 until that
+            // happens, red=32 under Chrome's pause overlay and red=90 afterwards.
             match (step, pixel.r, pending, web.get_allow()) {
                 (0, 50, false, _) => press(&menu, Key::Return),
-                (1, 50, true, false) => {
+                (1, 32 | 50, true, false) => {
                     snapshot(&menu, "chrome-window-confirm");
                     press(&menu, Key::Return);
                 }
                 (2, 50, false, _) => press(&menu, Key::Return),
-                (3, 50, true, false) => press(&menu, Key::RightArrow),
-                (4, 50, true, true) => press(&menu, Key::Return),
+                (3, 32 | 50, true, false) => press(&menu, Key::RightArrow),
+                (4, 32 | 50, true, true) => press(&menu, Key::Return),
                 (5, 180, false, _) => web.invoke_key("w".into(), true, false, false),
-                (6, 50, false, _) => web.invoke_key("n".into(), true, false, false),
-                (7, 50, true, false) => press(&menu, Key::Escape),
-                (8, 50, false, _) => {
+                (6, 90, false, _) => web.invoke_key("n".into(), true, false, false),
+                (7, 90, true, false) => press(&menu, Key::Escape),
+                (8, 90, false, _) => {
                     web.invoke_close();
                     done.set(true);
                     slint::quit_event_loop().unwrap();

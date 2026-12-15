@@ -61,7 +61,7 @@ impl Drop for Process {
 fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Output>) -> Result<()> {
     std::fs::create_dir_all(profile)?;
     let display = display::Display::new()?;
-    let mut chrome = Process(focus::launch(
+    let (child, mut pages) = focus::launch(
         Command::new("/usr/bin/google-chrome-stable")
             .env("DISPLAY", &display.name)
             .env("LANGUAGE", crate::i18n::chrome_locale().0)
@@ -84,11 +84,14 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
             .arg(url)
             .stdin(Stdio::null())
             .stdout(Stdio::null()),
-    )?);
+    )?;
+    let mut chrome = Process(child);
+    pages.start()?;
     let mut input = input::Input::new(&display.connection)?;
     let mut started = false;
     let mut windows = display::Windows::default();
     let mut prompt = None;
+    let mut requested = None;
     let start = Instant::now();
     loop {
         if let Some(status) = chrome.0.try_wait()? {
@@ -103,12 +106,26 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
         if !started && start.elapsed() > Duration::from_secs(18) {
             return Err(t("chrome.timeout").into());
         }
+        pages.poll()?;
         let dirty = display.changed(&mut started, &mut windows)?;
-        if windows.pending != prompt {
-            prompt = windows.pending;
-            output.lock().unwrap().prompt = Some(prompt.unwrap_or_default());
+        // The native map request and the DevTools page arrive independently.
+        // Moving an existing tab into a window may not create a new page.
+        if windows.pending.is_some() {
+            let since = requested.get_or_insert_with(Instant::now);
+            if prompt != windows.pending
+                && (pages.waiting() || since.elapsed() >= Duration::from_secs(1))
+            {
+                prompt = windows.pending;
+                output.lock().unwrap().prompt = prompt;
+            }
+        } else {
+            requested = None;
+            if prompt.take().is_some() {
+                pages.answer(false)?;
+                output.lock().unwrap().prompt = Some(0);
+            }
         }
-        if dirty && started {
+        if dirty && started && windows.pending.is_none() {
             let frame = display.capture()?;
             output.lock().unwrap().frame = Some(frame);
         }
@@ -117,7 +134,12 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
-                Ok(Event::Answer(id, allow)) => windows.answer(&display.connection, id, allow)?,
+                Ok(Event::Answer(id, allow)) if windows.pending == Some(id) => {
+                    prompt = None;
+                    requested = None;
+                    pages.answer(allow)?;
+                    windows.answer(&display.connection, id, allow)?;
+                }
                 Ok(event) if started && windows.pending.is_none() => input.send(event)?,
                 Ok(event @ Event::Pointer(_, _, -3..=-1, _)) => input.send(event)?,
                 _ => {}
