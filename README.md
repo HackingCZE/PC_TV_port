@@ -24,7 +24,8 @@ Při otevření z klávesnice se ukáže také lišta pro ovladač. Myší ji vy
 | Ovládání | Akce |
 |---|---|
 | Podržet Zpět / Esc po 0,6 s | Vyvolat TV lištu odkudkoliv na stránce i z nastavení Chromu |
-| Krátké Zpět / Esc | Zavřít nabídku Chromu nebo skrýt TV lištu |
+| Krátké Zpět / Esc | Zavřít našeptávač, rozbalovací nabídku nebo TV lištu |
+| ↓ nebo ↑ hned po krátkém Esc na stránce | Přesunout výběr na další nebo předchozí prvek v pořadí klávesy Tab. Další stisky šipek už zpracuje stránka. |
 | ↑ na liště | Přesunout výběr na horní řádek karet, zvýrazněný oranžovým rámečkem |
 | ← / → na kartách | Přepínat otevřené karty rovnou, bez potvrzování |
 | OK na kartách | Vrátit ovládání aktuální stránce |

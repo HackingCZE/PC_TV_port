@@ -151,6 +151,7 @@ impl Browser {
         web.set_area(WebArea::Page);
         web.set_selected(2);
         web.set_back_held(false);
+        web.set_after_escape(false);
         let (tx, rx) = mpsc::channel();
         let output = Arc::new(Mutex::new(Output::default()));
         let target = output.clone();

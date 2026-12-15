@@ -29,6 +29,16 @@ export component MenuWindow inherits Window {
         width: 1920px * Ui.s; height: 1080px * Ui.s;
         key-pressed(event) => {
             if Ui.page == Page.browser && !Ui.demo {
+                // A dismissed combobox can consume arrows and reopen its suggestions.
+                // Use Chrome's normal focus order for just the next vertical move.
+                if Web.after-escape {
+                    Web.after-escape = false;
+                    if Web.area == WebArea.page && !event.modifiers.control && !event.modifiers.alt
+                        && !event.modifiers.shift && (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                        Web.key(Key.Tab, false, event.text == Key.UpArrow, false);
+                        return accept;
+                    }
+                }
                 if event.text == Key.Escape && !event.modifiers.control && !event.modifiers.alt {
                     if Web.back-held { return accept; }
                     if Web.area == WebArea.page && Web.ready {
@@ -48,12 +58,13 @@ export component MenuWindow inherits Window {
                 Web.back-held = false;
                 if Ui.page == Page.browser && !Ui.demo && Web.area == WebArea.page {
                     Web.key(event.text, false, false, false);
+                    Web.after-escape = true;
                 }
                 return accept;
             }
             return reject;
         }
-        changed has-focus => { if !self.has-focus { Web.back-held = false; } }
+        changed has-focus => { if !self.has-focus { Web.back-held = false; Web.after-escape = false; } }
         if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power: Home {}
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.panel: Panel {}

@@ -630,6 +630,98 @@ fn chrome_arrows() {
 }
 
 #[test]
+#[ignore = "Needs WSLg, Xvfb and Google Chrome, only uses a local test file"]
+fn chrome_escape_leaves_dropdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fields.html");
+    std::fs::write(&path, r#"<!doctype html><meta charset=utf-8><title>PC TV · Formulář</title>
+        <style>body{background:#172438;color:white;font:28px sans-serif;margin:50px}
+        input,select,aside{display:block;width:550px;box-sizing:border-box;font:26px sans-serif;padding:16px;margin:12px 0}
+        aside{position:absolute;background:#fff;color:#222;display:none}
+        :focus{outline:4px solid orange}</style>
+        Vyhledávání<input id="query" autofocus role="combobox" autocomplete="off">
+        <aside id="options">První návrh<br>Druhý návrh</aside>
+        Kategorie<select id="category"><option>Filmy</option><option>Seriály</option></select>
+        Název<input id="title">
+        <script>
+        const query = document.querySelector('#query'), list = document.querySelector('#options');
+        function mark(red) { document.body.style.background = 'rgb('+red+',50,70)'; }
+        function suggest() { list.style.display='block'; mark(80); }
+        query.onfocus=()=>mark(50);
+        query.oninput=suggest;
+        query.onkeydown=e=>{
+            if(e.key==='Escape'){ list.style.display='none'; mark(110); }
+            if(e.key==='ArrowDown'){ e.preventDefault(); suggest(); }
+        };
+        const category=document.querySelector('#category');
+        category.onfocus=()=>mark(140);
+        document.querySelector('#title').onfocus=()=>mark(category.selectedIndex===0 && query.value==='kino' ? 170 : 190);
+        </script>"#).unwrap();
+    let (menu, browser) = build_dashboard(false).unwrap();
+    menu.show().unwrap();
+    browser.open_profile(
+        &menu,
+        &format!("file://{}", path.display()),
+        dir.path().join("profile"),
+    );
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let result = Rc::new(Cell::new(false));
+    let done = result.clone();
+    let start = std::time::Instant::now();
+    let mut step = 0;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(450),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            if start.elapsed() > Duration::from_secs(12) {
+                eprintln!("Dropdown navigation stopped at {step}");
+                snapshot(&menu, "chrome-dropdown-error");
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            let Some(pixels) = web.get_frame().to_rgba8_premultiplied() else {
+                return;
+            };
+            if web.get_area() != WebArea::Page {
+                return;
+            }
+            let pixel = pixels.as_slice()[650 * 1280 + 20];
+            match (step, pixel.r) {
+                (0, 50) => menu.window().dispatch_event(WindowEvent::KeyPressed {
+                    text: "kino".into(),
+                }),
+                (1, 80) => press(&menu, Key::Escape),
+                (2, 110) => press(&menu, Key::DownArrow),
+                (3, 140) => press(&menu, Key::Return),
+                (4, 140) => {
+                    snapshot(&menu, "chrome-dropdown");
+                    press(&menu, Key::Escape);
+                }
+                (5, 140) => press(&menu, Key::DownArrow),
+                (6, 170) => {
+                    snapshot(&menu, "chrome-next-field");
+                    press(&menu, Key::Escape);
+                }
+                (7, 170) => press(&menu, Key::UpArrow),
+                (8, 140) => {
+                    web.invoke_close();
+                    done.set(true);
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => return,
+            }
+            step += 1;
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}
+
+#[test]
 #[ignore = "Needs WSLg with Linux device counters"]
 fn render_device_and_timeline() {
     let menu = dashboard(false).unwrap();

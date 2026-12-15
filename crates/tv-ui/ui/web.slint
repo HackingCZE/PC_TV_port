@@ -8,6 +8,8 @@ export global Web {
     in-out property <bool> ready;
     in-out property <WebArea> area;
     in-out property <bool> back-held;
+    in-out property <bool> after-escape;
+    changed area => { self.after-escape = false; }
     in-out property <int> selected;
     callback shortcut(int);
     in-out property <string> status;
@@ -84,11 +86,12 @@ export component WebPage inherits Rectangle {
             else if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
                 Web.area = WebArea.page;
                 Web.back-held = false;
+                Web.after-escape = false;
                 let button = event.button == PointerEventButton.left ? 1 : event.button == PointerEventButton.right ? 3 : 2;
                 Web.pointer(self.px,self.py,event.kind == PointerEventKind.down ? button : -button,0);
             }
         }
-        scroll-event(event) => { Web.pointer(self.px,self.py,0,-event.delta-y / 1px); return accept; }
+        scroll-event(event) => { Web.after-escape = false; Web.pointer(self.px,self.py,0,-event.delta-y / 1px); return accept; }
     }
     if Web.ready: Rectangle {
         x: parent.width - 64px * Ui.s; y: 6px * Ui.s;
