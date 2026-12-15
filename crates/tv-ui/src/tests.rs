@@ -1224,7 +1224,11 @@ fn chrome_video_controls_and_native_frames() {
         canvas.width=640; canvas.height=360;
         const bar = document.querySelector('div');
         document.querySelector('video').srcObject=canvas.captureStream(25);
-        setInterval(()=>{ctx.fillStyle='rgb(112,60,130)';ctx.fillRect(0,0,640,360)},40);
+        let frame=0;
+        setInterval(()=>{
+            ctx.fillStyle='rgb(112,60,130)';ctx.fillRect(0,0,640,360);
+            ctx.fillStyle='white';ctx.fillRect(16+frame++%560,225,48,20);
+        },40);
         onkeydown = e => {
             if(e.key==='f') document.querySelector('section').requestFullscreen();
             if(e.key==='h') bar.style.opacity=0;
@@ -1237,6 +1241,7 @@ fn chrome_video_controls_and_native_frames() {
     let (menu, browser) = build_dashboard(false).unwrap();
     menu.global::<Ui>().set_chrome_clock(true);
     menu.show().unwrap();
+    menu.window().set_maximized(true);
     browser.open_profile(
         &menu,
         &format!("file://{}", path.display()),
@@ -1267,6 +1272,7 @@ fn chrome_video_controls_and_native_frames() {
             }
             match step {
                 0 if web.get_ready() && start.elapsed() > Duration::from_secs(2) => {
+                    eprintln!("Maximized {:?}", menu.window().size());
                     web.invoke_key("f".into(), false, false, false)
                 }
                 1 if web.get_clock_visible() => web.invoke_key("h".into(), false, false, false),
@@ -1274,6 +1280,7 @@ fn chrome_video_controls_and_native_frames() {
                     && !web.get_clock_visible()
                     && matches!(chrome_surface_color(&menu), Some(108..=116)) =>
                 {
+                    eprintln!("Fullscreen {:?}", menu.window().size());
                     web.invoke_pointer(0.35, 0.64, 0, 0.)
                 }
                 3 if web.get_clock_visible() && chrome_surface_color(&menu).is_none() => {
@@ -1283,6 +1290,7 @@ fn chrome_video_controls_and_native_frames() {
                 5 if !web.get_clock_visible() => press(&menu, Key::RightArrow),
                 6 if web.get_clock_visible() => press(&menu, Key::Escape),
                 7 if !web.get_fullscreen() && !web.get_clock_visible() => {
+                    eprintln!("Restored {:?}", menu.window().size());
                     done.set(true);
                     web.invoke_close();
                     slint::quit_event_loop().unwrap();
