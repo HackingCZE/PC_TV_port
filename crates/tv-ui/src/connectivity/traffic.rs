@@ -59,6 +59,102 @@ fn ping() -> Option<String> {
     Some(format!("{ms:.0} ms"))
 }
 
+// These transfers run only after an explicit button press. The upload is
+// synthetic, and curl reads no user configuration, credentials or local files.
+fn transfer(base: &str, upload: bool, bytes: usize) -> Option<String> {
+    use std::{io::Write, process::Stdio};
+    let mut cmd = Command::new("curl");
+    cmd.env("LC_ALL", "C")
+        .args([
+            "-q",
+            "--silent",
+            "--fail",
+            "--connect-timeout",
+            "5",
+            "--max-time",
+            "20",
+            "--max-filesize",
+            &bytes.to_string(),
+            "-o",
+            "/dev/null",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    if upload {
+        cmd.args([
+            "--data-binary",
+            "@-",
+            "-H",
+            "Content-Type: application/octet-stream",
+            "-w",
+            "%{size_upload} %{speed_upload}",
+            &format!("{base}/__up"),
+        ])
+        .stdin(Stdio::piped());
+    } else {
+        cmd.args([
+            "-w",
+            "%{size_download} %{speed_download}",
+            &format!("{base}/__down?bytes={bytes}"),
+        ]);
+    }
+    let mut child = cmd.spawn().ok()?;
+    if let Some(mut input) = child.stdin.take() {
+        let _ = input.write_all(&vec![0; bytes]);
+    }
+    let output = child.wait_with_output().ok()?;
+    let text = std::str::from_utf8(&output.stdout).ok()?;
+    let (size, bps) = text.split_once(' ')?;
+    if !output.status.success() || size.parse::<usize>().ok()? != bytes {
+        return None;
+    }
+    Some(rate(bps.parse().ok()?, 1.))
+}
+
+pub fn speed_test() -> [String; 3] {
+    let base = "https://speed.cloudflare.com";
+    let latency = ping();
+    let down = transfer(base, false, 8_000_000);
+    let up = transfer(base, true, 2_000_000);
+    [down, up, latency].map(|v| v.unwrap_or_else(|| "—".into()))
+}
+
+#[test]
+fn network_manual_speed_transfers_use_only_synthetic_bytes() {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for upload in [false, true] {
+            let (mut client, _) = listener.accept().unwrap();
+            let mut headers = Vec::new();
+            while !headers.ends_with(b"\r\n\r\n") {
+                let mut byte = [0];
+                client.read_exact(&mut byte).unwrap();
+                headers.push(byte[0]);
+            }
+            if upload {
+                assert!(headers.starts_with(b"POST /__up "));
+                let mut body = [1; 4096];
+                client.read_exact(&mut body).unwrap();
+                assert!(body.iter().all(|v| *v == 0));
+            } else {
+                assert!(headers.starts_with(b"GET /__down?bytes=4096 "));
+            }
+            let size = if upload { 0 } else { 4096 };
+            write!(client, "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\n\r\n").unwrap();
+            client.write_all(&vec![0; size]).unwrap();
+        }
+    });
+    for upload in [false, true] {
+        assert!(transfer(&base, upload, 4096).is_some());
+    }
+    server.join().unwrap();
+}
+
 impl Traffic {
     fn rates(&mut self, name: &str, data: [u64; 2], now: Instant) -> [String; 2] {
         let last = self.previous.replace((name.to_owned(), data, now));
@@ -81,7 +177,7 @@ impl Traffic {
         // UDP connect selects a local address without sending a datagram.
         socket.connect("1.1.1.1:53").ok()?;
         let address = format!("{name}  ·  {}", socket.local_addr().ok()?.ip());
-        Some([down, up, ping().unwrap_or_else(|| "—".into()), address])
+        Some([down, up, "—".into(), address])
     }
 }
 

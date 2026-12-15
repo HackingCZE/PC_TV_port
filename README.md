@@ -19,12 +19,17 @@ Use the arrow keys to select a menu item and press Enter or Space, or click the 
 
 ### Network and Bluetooth
 
-Open **Settings → Network** for live download and upload rates on the default IPv4 interface. While this page is open, PC TV samples the byte counters and pings 1.1.1.1 about once a second. These rates show current use. They do not measure the maximum speed of the connection. A dash means the sample is unavailable, for example when ICMP is blocked. The Ethernet link speed is a separate adapter reading.
+Open **Settings → Network** for live download and upload rates on the default IPv4 interface. In WSL these figures cover Linux traffic. They show current use and can be near zero when the network is idle.
 
-- **WSL 2** shows traffic inside Linux. The Wi-Fi and Bluetooth tabs query Windows for the adapters, connection status and paired devices. Select **Open Windows settings** to join a network or manage pairing. Windows permissions can limit which details are available.
-- **Native Linux** uses [NetworkManager](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html) and BlueZ. Use **Scan again**, select a Wi-Fi network and enter the password with a keyboard or the remote. Leave it blank for an open network or a saved connection. On the Bluetooth tab, select a device to connect or disconnect. Devices requiring a pairing confirmation or PIN may need to be paired in the system first.
+Press **Test network** to measure latency and estimate download and upload speeds. From a network tab, press Up to reach the button. Only this action sends a ping to 1.1.1.1 and transfers 8 MB down and 2 MB of generated data up through [Cloudflare’s speed test endpoints](https://github.com/cloudflare/speedtest). No personal files are uploaded. Results stay in the top cards while live traffic continues below. A dash means no reading is available. Short transfers can underestimate the capacity of fast connections.
 
-Install `iputils-ping` for latency readings. The native Linux controls also need `network-manager`, `bluez`, running services and a desktop session authorized to manage the radios.
+- **Wi-Fi** lists nearby networks and their advertised security. Select a network, then press Up to reach **Security**. Left and Right cycle between Automatic, Open, WPA-PSK, WPA2-PSK and WPA3-SAE. The selection checks compatibility with the network. The operating system negotiates the connection. Enter the password with the physical or on-screen keyboard, or leave it blank for an open or saved network. Select **Connect** to see progress and the result.
+- **Bluetooth** lists paired and discoverable devices. Put the device into pairing mode and select **Scan again**. Choose a device, then select **Pair device**. If the system requests a PIN or confirmation, respond in its prompt. Windows manages connections to previously paired devices. Linux uses BlueZ for connection and disconnection.
+- **Ethernet** shows physical ports and link status. On Windows select the port to open Ethernet settings. On Linux select a disconnected port to activate its NetworkManager connection. Link speed describes the cable connection, not internet throughput.
+
+Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover devices, request Wi-Fi connections and initiate pairing. Windows can require [location consent for Wi-Fi access](https://learn.microsoft.com/en-us/uwp/api/windows.devices.wifi.wifiadapter.connectasync). **Open Windows settings** is available for advanced configuration. Native Linux uses [NetworkManager](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html) and BlueZ. Availability depends on drivers, adapter capabilities and session permissions.
+
+Install `curl` and `iputils-ping` for the manual test. Native Linux controls also need `network-manager`, `bluez` and their services.
 
 ### Appearance and language
 

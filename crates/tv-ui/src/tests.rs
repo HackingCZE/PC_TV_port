@@ -1583,17 +1583,26 @@ fn network_navigation_and_password_cleanup() {
     net.set_devices(ModelRc::from(
         &[RadioItem {
             name: "Test Wi-Fi".into(),
-            secure: true,
+            security: "WPA2".into(),
             ..Default::default()
         }][..],
     ));
+    assert_eq!(connectivity::navigate(&menu, 10, 0, -1), 9);
+    assert_eq!(connectivity::navigate(&menu, 9, 0, 1), 10);
     assert_eq!(connectivity::navigate(&menu, 10, 1, 0), 11);
-    assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 13);
-    assert_eq!(connectivity::navigate(&menu, 13, 0, 1), 14);
+    assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 14);
+    assert_eq!(connectivity::navigate(&menu, 13, 0, 1), 15);
     ui.set_section(5);
-    connectivity::activate(&menu, 14);
-    assert_eq!(ui.get_page(), Page::Wifi);
+    connectivity::activate(&menu, 15);
+    assert_eq!(ui.get_page(), Page::Connection);
     assert_eq!(ui.get_focus_id(), 0);
+    press(&menu, Key::UpArrow);
+    assert_eq!(ui.get_focus_id(), 46);
+    press(&menu, Key::RightArrow);
+    assert_eq!(net.get_security(), 1);
+    ui.invoke_activate(1);
+    assert_eq!(net.get_progress(), t("net.mismatch"));
+    press(&menu, Key::LeftArrow);
     ui.invoke_activate(23); // uppercase keyboard
     ui.invoke_activate(13);
     assert_eq!(net.get_passphrase(), "Q");
@@ -1607,6 +1616,20 @@ fn network_navigation_and_password_cleanup() {
     assert_eq!(ui.get_page(), Page::Settings);
     assert_eq!(net.get_passphrase(), "");
     assert_eq!(net.get_mask(), "");
+    net.set_tab(1);
+    net.set_devices(ModelRc::from(
+        &[RadioItem {
+            name: "Test headphones".into(),
+            ..Default::default()
+        }][..],
+    ));
+    connectivity::activate(&menu, 15);
+    assert_eq!(ui.get_page(), Page::Connection);
+    assert_eq!(ui.get_focus_id(), 0);
+    press(&menu, Key::RightArrow);
+    press(&menu, Key::Return);
+    assert_eq!(net.get_progress(), t("net.pairing"));
+    assert_eq!(ui.get_focus_id(), 0);
 }
 
 #[test]
@@ -1619,6 +1642,7 @@ fn network_wsl_adapters() {
     assert!(net.get_host());
     crate::i18n::use_language(1);
     ui.set_language(1);
+    clock(&ui);
     ui.set_section(5);
     ui.set_text_size(2);
     navigation::go(&ui, Page::Settings, 10);
@@ -1646,18 +1670,15 @@ fn network_wsl_adapters() {
             {
                 return;
             }
+            let tab = net.get_tab() as usize;
+            let missing = net.get_adapter() == t(["net.no_wifi", "net.no_bt", "net.no_lan"][tab]);
             eprintln!(
-                "{} detected={} down={} up={} ping={}",
-                if net.get_bluetooth() {
-                    "Bluetooth"
-                } else {
-                    "Wi-Fi"
-                },
-                net.get_adapter() != t("net.unavailable"),
-                values.row_data(0).unwrap(),
-                values.row_data(1).unwrap(),
-                values.row_data(2).unwrap()
+                "Tab {tab}, adapter={} rows={}",
+                !missing,
+                net.get_devices().row_count()
             );
+            assert_eq!(values.row_data(2).unwrap(), "—");
+            assert_eq!(net.get_results().row_count(), 0);
             // Redact addresses, network names and paired devices in test screenshots.
             net.set_values(ModelRc::from(
                 &[
@@ -1667,20 +1688,34 @@ fn network_wsl_adapters() {
                     "eth0  ·  192.0.2.1".into(),
                 ][..],
             ));
-            net.set_devices(ModelRc::default());
-            if !net.get_bluetooth() {
-                if net.get_adapter() != t("net.unavailable") {
-                    net.set_adapter("Wi-Fi".into());
-                    net.set_detail("Wi-Fi  ·  Ethernet".into());
-                }
-                snapshot(&menu, "network-wifi");
+            let redacted: Vec<_> = net
+                .get_devices()
+                .iter()
+                .enumerate()
+                .map(|(i, device)| RadioItem {
+                    name: format!("{} {}", ["Wi-Fi", "Bluetooth", "Ethernet"][tab], i + 1).into(),
+                    connected: device.connected,
+                    detail: if device.connected {
+                        t("connected").into()
+                    } else {
+                        "".into()
+                    },
+                    ..Default::default()
+                })
+                .collect();
+            net.set_devices(ModelRc::from(redacted.as_slice()));
+            if !missing {
+                net.set_adapter(["Wi-Fi", "Bluetooth", "Ethernet"][tab].into());
+                net.set_detail("".into());
+            }
+            snapshot(
+                &menu,
+                ["network-wifi", "network-bluetooth", "network-lan"][tab],
+            );
+            if tab < 2 {
                 press(&menu, Key::RightArrow);
                 press(&menu, Key::Return);
             } else {
-                if net.get_adapter() != t("net.unavailable") {
-                    net.set_adapter("Bluetooth".into());
-                }
-                snapshot(&menu, "network-bluetooth");
                 done.set(true);
                 slint::quit_event_loop().unwrap();
             }
@@ -1688,4 +1723,54 @@ fn network_wsl_adapters() {
     );
     slint::run_event_loop().unwrap();
     assert!(result.get());
+}
+
+#[test]
+#[ignore = "Render local Wi-Fi and Bluetooth connection fixtures without touching hardware"]
+fn network_connection_preview() {
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(300), move || {
+        let menu = weak.unwrap();
+        let net = menu.global::<Net>();
+        let ui = menu.global::<Ui>();
+        ui.set_text_size(2);
+        crate::i18n::select(&menu, 1);
+        for (tab, name) in [(0, "Wi-Fi"), (1, "Bluetooth")] {
+            net.set_tab(tab);
+            net.set_devices(ModelRc::from(
+                &[RadioItem {
+                    name: format!("Example {name}").into(),
+                    security: if tab == 0 { "WPA2".into() } else { "".into() },
+                    detail: t("net.nearby").into(),
+                    ..Default::default()
+                }][..],
+            ));
+            connectivity::activate(&menu, 15);
+            if tab == 0 {
+                net.set_security(3);
+                connectivity::password_text(&menu, "example123");
+                snapshot(&menu, "wifi-join");
+            } else {
+                snapshot(&menu, "bluetooth-pair");
+            }
+            ui.invoke_activate(1);
+            net.set_busy(true);
+            snapshot(
+                &menu,
+                if tab == 0 {
+                    "wifi-progress"
+                } else {
+                    "bluetooth-progress"
+                },
+            );
+            net.set_busy(false);
+            ui.invoke_activate(0);
+        }
+        slint::quit_event_loop().unwrap();
+    });
+    slint::run_event_loop().unwrap();
+    let net = menu.global::<Net>();
+    assert!(net.get_mask().is_empty() && net.get_passphrase().is_empty());
 }

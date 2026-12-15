@@ -100,7 +100,9 @@ The `chrome/focus.rs` module uses inherited Chrome DevTools pipes to register th
 
 ### Network and radio settings
 
-The Network page schedules counter samples once a second and adapter updates every 12 seconds. The timers are destroyed with the page. A bounded worker reads Linux interface counters and measures latency separately from the slower radio queries. The first reading and a route change start a fresh measurement interval. Under WSL the radio query runs a fixed PowerShell script on Windows. The app delegates Wi-Fi changes and pairing to Windows Settings. On Linux the UI sends user actions to NetworkManager or BlueZ outside the UI thread. PC TV passes Wi-Fi passwords through standard input and clears the entry field on submit or cancellation.
+The Network page uses separate workers for passive byte counters, hardware discovery, and the optional speed test. A one-second timer reads Linux interface counters while the page is open. The first reading and a route change start a fresh measurement interval. **Test network** explicitly starts the ping and bounded HTTPS transfers. The automated test exercises both directions on loopback with synthetic data.
+
+On WSL a fixed PowerShell script accepts JSON on standard input and reads Windows adapters through NetAdapter and WinRT. It can submit a selected Wi-Fi network or start system Bluetooth pairing. Device IDs associate actions with the selected scan result. The host manages Ethernet settings and paired Bluetooth profiles. On Linux the UI sends requests to NetworkManager or BlueZ outside the UI thread. PC TV passes credentials through standard input and clears its password field on submit or cancellation. The operating system may save a connection profile.
 
 ### Device metrics
 

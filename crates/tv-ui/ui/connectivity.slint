@@ -1,10 +1,19 @@
 import { Ui } from "state.slint";
 import { Label, Button, Row, Heading, Hints } from "widgets.slint";
 
-export struct RadioItem { name: string, id: string, detail: string, connected: bool, secure: bool }
+export struct RadioItem { name: string, id: string, detail: string, connected: bool, security: string, paired: bool }
 export global Net {
     in-out property <bool> host;
-    in-out property <bool> bluetooth;
+    in-out property <int> tab;
+    in-out property <bool> testing;
+    in-out property <[string]> results;
+    in-out property <int> security;
+    in-out property <RadioItem> selected-device;
+    in-out property <string> progress;
+    in-out property <bool> finished;
+    out property <bool> wifi: tab == 0 && !selected-device.connected;
+    out property <bool> system-settings: host && (tab == 2 || (tab == 1 && selected-device.paired) || selected-device.connected);
+    out property <[string]> modes: [Ui.t("net.auto"), Ui.t("net.open"), "WPA-PSK", "WPA2-PSK", "WPA3-SAE"];
     in-out property <bool> busy;
     in-out property <bool> available;
     in-out property <bool> powered;
@@ -12,7 +21,6 @@ export global Net {
     in-out property <string> detail;
     in-out property <[RadioItem]> devices;
     in-out property <[string]> values: ["—","—","—","—"];
-    in-out property <string> selected;
     in-out property <string> passphrase;
     in-out property <string> mask;
     in-out property <int> key-set;
@@ -21,68 +29,86 @@ export global Net {
 }
 
 export component Connections inherits Rectangle {
-    init => { Net.sample(true); Net.refresh(); }
+    init => { Net.results = []; Net.sample(true); Net.refresh(); }
     Timer { interval: 1s; running: true; triggered => { Net.sample(false); } }
-    Timer { interval: 12s; running: true; triggered => { Net.refresh(); } }
+    Timer { interval: 12s; running: !Net.host || Net.devices.length == 0 || Net.tab == 2; triggered => { Net.refresh(); } }
     for title[i] in [Ui.t("net.down"),Ui.t("net.up"),Ui.t("net.ping")]: Rectangle {
         x: i * 430px * Ui.s; y: 0; width: 412px * Ui.s; height: 136px * Ui.s;
         background: Ui.card; border-radius: 26px * Ui.s;
         Label { x: 26px * Ui.s; y: 16px * Ui.s; text: title; size: 26; color: Ui.muted; }
-        Label { x: 26px * Ui.s; y: 59px * Ui.s; text: Net.values[i]; size: 42; weight: 700;
+        Label { x: 26px * Ui.s; y: 59px * Ui.s; text: Net.results.length == 3 ? Net.results[i] : Net.values[i]; size: 38; weight: 700;
             color: [#81BFFF,#7CDAB3,#FFDC73][i]; }
     }
-    Label { x: 0; y: 152px * Ui.s; text: Net.values[3]; size: 25; }
-    Label { x: parent.width - self.width; y: 152px * Ui.s; size: 24; color: Ui.muted;
-        text: Net.host ? Ui.t("net.wsl") : Ui.t("net.traffic"); }
-    for title[i] in ["Wi-Fi","Bluetooth"]: Button {
-        x: i * 646px * Ui.s; y: 212px * Ui.s; width: 626px * Ui.s;
-        caption: title; target: i + 10; has-icon: Net.bluetooth == (i == 1); icon: @image-url("art/check.svg");
-        fill: Net.bluetooth == (i == 1) ? Ui.raised : Ui.card;
+    Label { x: 0; y: 145px * Ui.s; width: 850px * Ui.s; height: 40px * Ui.s; size: 25;
+        text: Net.values[3] + (Net.results.length == 3 ? "   ↓ " + Net.values[0] + "   ↑ " + Net.values[1] : ""); }
+    Label { x: 0; y: 185px * Ui.s; height: 34px * Ui.s; size: 22; color: Ui.muted;
+        text: Net.results.length == 3 ? Ui.t("net.last") : (Net.host ? Ui.t("net.wsl") : Ui.t("net.traffic")) + "  ·  " + Ui.t("net.cost"); }
+    Button { x: 862px * Ui.s; y: 148px * Ui.s; width: 410px * Ui.s; height: 74px * Ui.s; target: 9;
+        caption: Net.testing ? Ui.t("net.testing") : Ui.t("net.test"); fill: #0E5B50; }
+    for title[i] in ["Wi-Fi","Bluetooth","Ethernet"]: Button {
+        x: i * 430px * Ui.s; y: 240px * Ui.s; width: 412px * Ui.s; height: 66px * Ui.s;
+        caption: title; target: i + 10; has-icon: Net.tab == i; icon: @image-url("art/check.svg");
+        fill: Net.tab == i ? Ui.raised : Ui.card;
     }
     Label { x: 0; y: 314px * Ui.s; width: parent.width; height: 46px * Ui.s; size: 31;
         overflow: elide; text: Net.adapter == "" ? Ui.t("loading") : Net.adapter; }
     Label { x: 0; y: 364px * Ui.s; width: parent.width; height: 42px * Ui.s; size: 26;
         overflow: elide; color: Ui.muted; text: Net.detail; }
-    Button { x: 0; y: 426px * Ui.s; width: 626px * Ui.s; target: 12;
-        caption: Net.busy ? Ui.t("loading") : Net.host ? Ui.t("net.refresh") : Ui.t("net.scan"); }
+    Button { x: 0; y: 426px * Ui.s; width: 626px * Ui.s; target: 13;
+        caption: Net.busy ? Ui.t("loading") : Net.tab == 2 ? Ui.t("net.refresh") : Ui.t("net.scan"); }
     if Net.host || Net.available: Button {
-        x: 646px * Ui.s; y: 426px * Ui.s; width: 626px * Ui.s; target: 13;
+        x: 646px * Ui.s; y: 426px * Ui.s; width: 626px * Ui.s; target: 14;
         caption: Net.host ? Ui.t("net.windows") : Net.powered ? Ui.t("net.off") : Ui.t("net.on");
     }
     Flickable {
         y: 528px * Ui.s; height: 236px * Ui.s; width: parent.width;
         content-height: max(236px * Ui.s, Net.devices.length * 82px * Ui.s);
-        content-y: -max(0, Ui.focus-id - 16) * 82px * Ui.s;
+        content-y: -max(0, Ui.focus-id - 17) * 82px * Ui.s;
         for device[i] in Net.devices: Row {
-            y: i * 82px * Ui.s; height: 72px * Ui.s; target: 14 + i;
+            y: i * 82px * Ui.s; height: 72px * Ui.s; target: 15 + i;
             caption: device.name; detail: device.detail; checked: device.connected;
         }
     }
     if Net.devices.length == 0: Label {
         x: 0; y: 554px * Ui.s; width: parent.width; color: Ui.muted; size: 26; wrap: word-wrap;
-        text: Ui.t("net.hint");
+        text: Net.busy ? Ui.t("loading") : Net.adapter == [Ui.t("net.no_wifi"), Ui.t("net.no_bt"), Ui.t("net.no_lan")][Net.tab] ? Ui.t("net.plug") : Net.tab == 2 ? Ui.t("net.lan_hint") : Net.tab == 1 ? Ui.t("net.bt_hint") : Ui.t("net.wifi_hint");
     }
 }
 
-export component WifiPassword inherits Rectangle {
-    Heading { text: "Wi-Fi"; }
-    Label { x: 96px * Ui.s; y: 185px * Ui.s; size: 36; text: Net.selected; }
+export component Connection inherits Rectangle {
+    Heading { text: ["Wi-Fi", "Bluetooth", "Ethernet"][Net.tab]; }
+    Label { x: 96px * Ui.s; y: 156px * Ui.s; width: 1100px * Ui.s; height: 70px * Ui.s;
+        size: 36; text: Net.selected-device.name; overflow: elide; }
+    if Net.wifi && !Net.busy && !Net.finished: Button {
+        x: 1224px * Ui.s; y: 145px * Ui.s; width: 600px * Ui.s; target: 46;
+        caption: Ui.t("net.security") + "  ·  " + Net.modes[Net.security];
+    }
     Rectangle {
         x: 96px * Ui.s; y: 255px * Ui.s; width: 1728px * Ui.s; height: 98px * Ui.s;
         background: Ui.card; border-radius: 22px * Ui.s;
-        Label { x: 26px * Ui.s; size: 32; width: parent.width - 52px * Ui.s; overflow: elide;
-            text: Net.mask == "" ? Ui.t("net.password") : Net.mask; }
+        Label { x: 26px * Ui.s; size: 30; width: parent.width - 52px * Ui.s; overflow: elide;
+            text: Net.progress != "" ? Net.progress : Net.wifi ?
+                (Net.selected-device.security == "" ? Ui.t("net.open") : Net.mask == "" ? Ui.t("net.password") : Net.mask)
+                : Net.selected-device.detail; }
     }
-    Button { x: 96px * Ui.s; y: 380px * Ui.s; width: 850px * Ui.s; caption: Ui.t("cancel"); target: 0; }
-    Button { x: 974px * Ui.s; y: 380px * Ui.s; width: 850px * Ui.s; caption: Ui.t("connect"); target: 1; }
-    for key[i] in Ui.letters: Button {
-        x: 96px * Ui.s + mod(i, 10) * 144px * Ui.s; y: 498px * Ui.s + floor(i / 10) * 100px * Ui.s;
-        width: 132px * Ui.s; height: 88px * Ui.s; caption: key; size: 36;
-        target: 2 + i + floor(i / 10); radius: 20px * Ui.s;
+    Button { x: 96px * Ui.s; y: 380px * Ui.s; width: 850px * Ui.s; caption: Net.busy || Net.finished ? Ui.t("back") : Ui.t("cancel"); target: 0; }
+    if !Net.busy && !Net.finished: Button {
+        x: 974px * Ui.s; y: 380px * Ui.s; width: 850px * Ui.s; target: 1;
+        caption: Net.system-settings ? Ui.t("net.windows") : Net.selected-device.connected ? Ui.t("net.disconnect") :
+            Net.tab == 1 && !Net.selected-device.paired ? Ui.t("net.pair") : Ui.t("connect");
     }
-    for item[i] in [Ui.t("delete"), "Aa", "#+=", Ui.t("space")]: Button {
-        x: 1536px * Ui.s; y: 498px * Ui.s + i * 100px * Ui.s; width: 288px * Ui.s; height: 88px * Ui.s;
-        caption: item; target: 12 + i * 11; radius: 20px * Ui.s; fill: Ui.raised;
+    if Net.tab == 1: Label { x: 96px * Ui.s; y: 510px * Ui.s; width: 1728px * Ui.s; wrap: word-wrap;
+        text: Ui.t("net.confirm"); color: Ui.muted; }
+    if Net.wifi && Net.selected-device.security != "" && !Net.busy && !Net.finished: Rectangle {
+        for key[i] in Ui.letters: Button {
+            x: 96px * Ui.s + mod(i, 10) * 144px * Ui.s; y: 498px * Ui.s + floor(i / 10) * 100px * Ui.s;
+            width: 132px * Ui.s; height: 88px * Ui.s; caption: key; size: 36;
+            target: 2 + i + floor(i / 10); radius: 20px * Ui.s;
+        }
+        for item[i] in [Ui.t("delete"), "Aa", "#+=", Ui.t("space")]: Button {
+            x: 1536px * Ui.s; y: 498px * Ui.s + i * 100px * Ui.s; width: 288px * Ui.s; height: 88px * Ui.s;
+            caption: item; target: 12 + i * 11; radius: 20px * Ui.s; fill: Ui.raised;
+        }
     }
-    Hints { items: [{key: "OK", caption: Ui.t("type")}, {key: Ui.t("back"), caption: Ui.t("cancel")}]; }
+    Hints { items: [{key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("cancel")}]; }
 }

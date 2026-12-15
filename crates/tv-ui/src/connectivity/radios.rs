@@ -29,106 +29,134 @@ fn run(name: &str, args: &[&str]) -> Option<String> {
     })
 }
 
-#[derive(Deserialize)]
-struct Paired {
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Endpoint {
     name: String,
+    id: String,
+    detail: String,
+    security: String,
+    paired: bool,
     connected: bool,
 }
+
 #[derive(Deserialize)]
 struct Host {
-    wifi: String,
-    associated: bool,
-    ssid: String,
-    bars: u8,
-    ethernet: String,
-    bluetooth: String,
-    paired: Option<Vec<Paired>>,
+    adapter: String,
+    status: String,
+    detail: String,
+    items: Vec<Endpoint>,
 }
 
-fn windows(bluetooth: bool) -> Option<Radio> {
-    let json = run(
-        "powershell.exe",
-        &[
+fn windows(request: serde_json::Value) -> Option<Vec<u8>> {
+    // The script is fixed. SSIDs, device IDs and secrets are data on stdin.
+    let mut child = Command::new("powershell.exe")
+        .args([
             "-NoProfile",
             "-NonInteractive",
             "-WindowStyle",
             "Hidden",
             "-Command",
-            if bluetooth {
-                include_str!("windows.ps1")
-            } else {
-                concat!("$wifiOnly = $true\n", include_str!("windows.ps1"))
-            },
-        ],
-    )?;
-    let host: Host = serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()?;
-    Some(host_radio(host, bluetooth))
+            include_str!("windows.ps1"),
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    if let Some(input) = child.stdin.take() {
+        let _ = serde_json::to_writer(input, &request);
+    }
+    let out = child.wait_with_output().ok()?;
+    out.status.success().then_some(out.stdout)
 }
 
-fn host_radio(host: Host, bluetooth: bool) -> Radio {
-    if bluetooth {
-        let mut devices = Vec::<RadioItem>::new();
-        let detail = t(if host.paired.is_some() {
-            "net.windows_bt"
-        } else {
-            "net.windows_bt_unknown"
-        })
-        .to_owned();
-        for device in host.paired.unwrap_or_default() {
-            if let Some(item) = devices.iter_mut().find(|d| d.name.as_str() == device.name) {
-                if device.connected {
-                    item.connected = true;
-                    item.detail = t("connected").into();
-                }
-                continue;
-            }
-            devices.push(RadioItem {
-                name: device.name.into(),
-                connected: device.connected,
-                detail: t(if device.connected {
-                    "connected"
+pub fn missing(tab: i32) -> &'static str {
+    t(match tab {
+        1 => "net.no_bt",
+        2 => "net.no_lan",
+        _ => "net.no_wifi",
+    })
+}
+
+fn host_radio(host: Host, tab: i32) -> Radio {
+    let label = if host.adapter.is_empty() {
+        missing(tab).into()
+    } else {
+        host.adapter
+    };
+    let status = match host.status.as_str() {
+        "connected" => t("connected"),
+        "off" => t("off"),
+        "on" => t("on"),
+        "cable" => t("net.cable"),
+        "disconnected" => t("net.disconnected"),
+        "access" => t("net.access"),
+        "bt_access" => t("net.bt_access"),
+        _ => "",
+    };
+    let detail = if host.detail.is_empty() {
+        status.into()
+    } else {
+        format!("{status}  ·  {}", host.detail)
+    };
+    let mut devices = Vec::<RadioItem>::new();
+    for item in host.items {
+        let security = match item.security.as_str() {
+            "Open80211" | "Open" => "",
+            "WpaPsk" => "WPA",
+            "RsnaPsk" => "WPA2",
+            "Wpa3Sae" => "WPA3",
+            s => s,
+        };
+        let details = match tab {
+            0 => format!(
+                "{}  ·  {}",
+                item.detail,
+                if security.is_empty() {
+                    t("net.open")
                 } else {
-                    "paired"
-                })
-                .into(),
-                ..Default::default()
-            });
-        }
-        let label = if host.bluetooth.is_empty() {
-            t("net.unavailable").to_owned()
+                    security
+                }
+            ),
+            1 => t(if item.connected {
+                "connected"
+            } else if item.paired {
+                "paired"
+            } else {
+                "net.nearby"
+            })
+            .into(),
+            _ if !item.connected => t("net.cable").into(),
+            _ => item.detail,
+        };
+        let device = RadioItem {
+            name: item.name.into(),
+            id: item.id.into(),
+            detail: details.into(),
+            connected: item.connected,
+            paired: item.paired,
+            security: security.into(),
+        };
+        if tab == 0
+            && let Some(old) = devices
+                .iter_mut()
+                .find(|d| d.name == device.name && d.security == device.security)
+        {
+            if device.connected {
+                *old = device;
+            }
         } else {
-            host.bluetooth
-        };
-        return Radio {
-            label,
-            detail,
-            enabled: None,
-            devices,
-        };
-    }
-    let label = if host.wifi.is_empty() {
-        t("net.unavailable").to_owned()
-    } else {
-        host.wifi
-    };
-    let mut detail = if !host.associated {
-        t("net.disconnected").to_owned()
-    } else if host.ssid.is_empty() {
-        t("connected").to_owned()
-    } else {
-        format!("{}  ·  {}/5", host.ssid, host.bars)
-    };
-    if !host.ethernet.is_empty() {
-        detail.push_str(&format!("  ·  Ethernet {}", host.ethernet));
+            devices.push(device);
+        }
     }
     Radio {
         label,
         detail,
         enabled: None,
-        devices: Vec::new(),
+        devices,
     }
 }
-
 fn wifi_list(text: &str) -> Vec<RadioItem> {
     let mut rows = Vec::<RadioItem>::new();
     for line in text.lines() {
@@ -147,7 +175,8 @@ fn wifi_list(text: &str) -> Vec<RadioItem> {
             id: ssid.into(),
             connected: active == "*",
             detail: format!("{signal} %  ·  {security}").into(),
-            secure: !matches!(security, "" | "--"),
+            security: if security == "--" { "" } else { security }.into(),
+            paired: false,
         };
         if let Some(old) = rows.iter_mut().find(|r| r.name == item.name) {
             if item.connected {
@@ -225,6 +254,7 @@ fn linux_bluetooth(scan: bool) -> Option<Radio> {
                 name: name.into(),
                 id: id.into(),
                 connected: active,
+                paired: paired.contains(id),
                 detail: t(detail).into(),
                 ..Default::default()
             });
@@ -238,51 +268,112 @@ fn linux_bluetooth(scan: bool) -> Option<Radio> {
     })
 }
 
-pub(super) fn read(bluetooth: bool, scan: bool) -> Option<Radio> {
+fn ethernet() -> Option<Radio> {
+    let mut devices = Vec::new();
+    for line in run(
+        "nmcli",
+        &["-t", "-f", "DEVICE,TYPE,STATE", "device", "status"],
+    )?
+    .lines()
+    {
+        let mut fields = line.split(':');
+        let Some(port) = fields.next() else { continue };
+        if fields.next() != Some("ethernet") {
+            continue;
+        }
+        let active = fields.next() == Some("connected");
+        let carrier =
+            std::fs::read_to_string(format!("/sys/class/net/{port}/carrier")).unwrap_or_default();
+        let info = if active {
+            t("connected")
+        } else if carrier.trim() == "1" {
+            t("connect")
+        } else {
+            t("net.cable")
+        };
+        devices.push(RadioItem {
+            name: port.into(),
+            id: port.into(),
+            connected: active,
+            detail: info.into(),
+            ..Default::default()
+        });
+    }
+    if devices.is_empty() {
+        return None;
+    }
+    Some(Radio {
+        label: "Ethernet".into(),
+        detail: t("net.dhcp").into(),
+        enabled: None,
+        devices,
+    })
+}
+
+pub(super) fn read(tab: i32, scan: bool) -> Option<Radio> {
     if wsl() {
-        windows(bluetooth)
-    } else if bluetooth {
-        linux_bluetooth(scan)
-    } else {
-        linux_wifi(scan)
+        let bytes = windows(serde_json::json!({"tab":tab,"scan":scan}))?;
+        let host = serde_json::from_slice(&bytes).ok()?;
+        return Some(host_radio(host, tab));
+    }
+    match tab {
+        1 => linux_bluetooth(scan),
+        2 => ethernet(),
+        _ => linux_wifi(scan),
     }
 }
 
 pub(super) enum Action {
     Refresh(bool),
     Power(bool),
-    Connect(String, String),
-    Disconnect(String),
+    Connect(RadioItem, String),
     Settings,
 }
 
-pub(super) fn execute(bluetooth: bool, action: Action) -> bool {
+pub(super) fn execute(tab: i32, action: Action) -> bool {
+    if wsl() {
+        return match action {
+            Action::Refresh(_)=>true,
+            Action::Settings => Command::new("explorer.exe").arg(match tab {
+                1=>"ms-settings:bluetooth",2=>"ms-settings:network-ethernet",_=>"ms-settings:network-wifi"
+            }).status().is_ok(),
+            Action::Connect(device, password)=>windows(serde_json::json!({
+                "tab":tab,"join":true,"id":device.id.as_str(),"name":device.name.as_str(),"password":password
+            })).is_some(),
+            _=>false,
+        };
+    }
     match action {
         Action::Refresh(_) => true,
-        Action::Settings if wsl() => Command::new("explorer.exe")
-            .arg(if bluetooth {
-                "ms-settings:bluetooth"
-            } else {
-                "ms-settings:network-wifi"
-            })
-            .status()
-            .is_ok(),
-        _ if wsl() => false,
+        Action::Settings => false,
         Action::Power(enable) => {
             let state = if enable { "on" } else { "off" };
-            if bluetooth {
+            if tab == 1 {
                 run("bluetoothctl", &["power", state]).is_some()
             } else {
                 run("nmcli", &["radio", "wifi", state]).is_some()
             }
         }
-        Action::Connect(id, _) if bluetooth => {
-            run("bluetoothctl", &["--timeout", "15", "connect", &id])
+        Action::Connect(device, _) if tab == 2 => run(
+            "nmcli",
+            &["--wait", "25", "device", "connect", device.id.as_str()],
+        )
+        .is_some(),
+        Action::Connect(device, _) if tab == 1 => {
+            let id = device.id.as_str();
+            if device.connected {
+                return run("bluetoothctl", &["disconnect", id])
+                    .is_some_and(|s| s.to_lowercase().contains("successful"));
+            }
+            if !device.paired {
+                return run("bluetoothctl", &["--timeout", "40", "pair", id])
+                    .is_some_and(|s| s.contains("Pairing successful"));
+            }
+            run("bluetoothctl", &["--timeout", "15", "connect", id])
                 .is_some_and(|s| s.contains("Connection successful"))
         }
-        Action::Disconnect(id) if bluetooth => run("bluetoothctl", &["disconnect", &id])
-            .is_some_and(|s| s.contains("Successful") || s.contains("successful")),
-        Action::Connect(ssid, password) => {
+        Action::Connect(device, password) => {
+            let ssid = device.name.as_str();
             // Keep the passphrase out of process arguments, files and logs.
             let mut cmd = Command::new("nmcli");
             cmd.args(["--wait", "25"]);
@@ -305,7 +396,6 @@ pub(super) fn execute(bluetooth: bool, action: Action) -> bool {
             }
             child.wait().is_ok_and(|s| s.success())
         }
-        _ => false,
     }
 }
 
@@ -314,37 +404,31 @@ fn network_wifi_names_and_duplicate_radios() {
     let rows = wifi_list(":90:WPA2:Home:5G\n*:83:WPA2:Home:5G\n:40::Cafe\n:42:WPA2:");
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].name, "Home:5G");
-    assert!(rows[0].connected && rows[0].secure);
-    assert!(!rows[1].secure);
+    assert!(rows[0].connected && rows[0].security == "WPA2");
+    assert!(rows[1].security.is_empty());
 }
 
 #[test]
 fn network_windows_status_with_and_without_radios() {
     let host = || Host {
-        wifi: "USB Wi-Fi".into(),
-        associated: true,
-        ssid: "Test AP".into(),
-        bars: 4,
-        ethernet: String::new(),
-        bluetooth: "USB Bluetooth".into(),
-        paired: Some(vec![Paired {
-            name: "Test headset".into(),
+        adapter: "USB".into(),
+        status: "connected".into(),
+        detail: String::new(),
+        items: vec![Endpoint {
+            name: "Test AP".into(),
+            security: "RsnaPsk".into(),
             connected: true,
-        }]),
+            ..Default::default()
+        }],
     };
-    let wifi = host_radio(host(), false);
-    assert_eq!(wifi.label, "USB Wi-Fi");
-    assert!(wifi.detail.contains("Test AP") && wifi.detail.contains("4/5"));
-    let bt = host_radio(host(), true);
-    assert_eq!(bt.label, "USB Bluetooth");
-    assert!(bt.devices[0].connected);
-    let absent = Host {
-        wifi: String::new(),
-        associated: false,
-        ethernet: "100 Mbps".into(),
-        ..host()
-    };
-    let wifi = host_radio(absent, false);
-    assert_eq!(wifi.label, t("net.unavailable"));
-    assert!(wifi.detail.contains("100 Mbps") && !wifi.detail.contains("Test AP"));
+    assert_eq!(host_radio(host(), 0).devices[0].security, "WPA2");
+    assert!(host_radio(host(), 1).devices[0].connected);
+    for tab in 0..=2 {
+        let absent = Host {
+            adapter: String::new(),
+            items: vec![],
+            ..host()
+        };
+        assert_eq!(host_radio(absent, tab).label, missing(tab));
+    }
 }

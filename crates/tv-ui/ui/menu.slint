@@ -5,7 +5,7 @@ import { Mobile } from "mobile.slint";
 import { Alert, Pairing } from "dialogs.slint";
 import { Files, Player, Browser } from "media.slint";
 import { Panel, Switcher, Favorite } from "panels.slint";
-import { Net, RadioItem, WifiPassword } from "connectivity.slint";
+import { Net, RadioItem, Connection } from "connectivity.slint";
 import { Settings } from "settings.slint";
 import "fonts/Inter.ttf";
 import { Ui, Page, Site } from "state.slint";
@@ -86,7 +86,7 @@ export component MenuWindow inherits Window {
         changed has-focus => { if !self.has-focus { Web.back-held = false; Web.after-escape = false; } }
         if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power: Home {}
         if Ui.page == Page.settings: Settings {}
-        if Ui.page == Page.wifi: WifiPassword {}
+        if Ui.page == Page.connection: Connection {}
         if Ui.page == Page.panel: Panel {}
         if Ui.page == Page.switcher: Switcher {}
         if Ui.page == Page.favorite: Favorite {}

@@ -234,7 +234,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
             _ => {}
         },
         Page::Settings => setting(window, id),
-        Page::Wifi => crate::connectivity::password_action(window, id),
+        Page::Connection => crate::connectivity::password_action(window, id),
         Page::Ram if id == 1 => settings(&ui, 6),
         Page::Ram if id == 2 => {
             active_app(window, -1, true);
@@ -256,7 +256,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
 }
 
 // Rows have different lengths. Vertical movement preserves relative horizontal position.
-fn grid(id: i32, rows: &[i32], dx: i32, dy: i32) -> i32 {
+pub(crate) fn grid(id: i32, rows: &[i32], dx: i32, dy: i32) -> i32 {
     let mut start = 0;
     for (r, &len) in rows.iter().enumerate() {
         if id < start + len {
@@ -371,7 +371,7 @@ pub fn key(window: &MenuWindow, text: &str) {
     let id = ui.get_focus_id();
     let page = ui.get_page();
     let Some(c) = text.chars().next() else { return };
-    if page == Page::Wifi {
+    if page == Page::Connection {
         if c == char::from(Key::Escape) || c == char::from(Key::Home) {
             crate::connectivity::password_action(window, 0);
             if c == char::from(Key::Home) {
@@ -459,7 +459,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         Page::Panel => grid(id, &[3, 1, 1, 1, 1, 3], dx, dy),
         Page::Settings => settings_move(window, id, dx, dy),
-        Page::Wifi => grid(id, &[2, 11, 11, 11, 11], dx, dy),
+        Page::Connection => crate::connectivity::move_connection(window, id, dx, dy),
         Page::Favorite => favorite_move(id, dx, dy),
         Page::Switcher if ui.get_demo() => grid(id, &[n, n, 1], dx, dy),
         Page::Switcher if ui.get_chrome_paused() => grid(id, &[n, 1], dx, dy),
