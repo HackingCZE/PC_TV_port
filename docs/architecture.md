@@ -70,7 +70,7 @@ crates/
     src/main.rs              connect Slint to the service
     tests/                   integration tests that launch the built application
     ui/                      layout and styling in .slint files
-    ui/scenes/               SVG backgrounds shared by Home and Settings
+    ui/scenes/               PNG backgrounds shared by Home and Settings, with SVG sources
 ```
 
 ### Service protocol
