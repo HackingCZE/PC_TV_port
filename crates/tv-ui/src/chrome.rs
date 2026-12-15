@@ -15,8 +15,27 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-const WIDTH: u16 = 1280;
-const HEIGHT: u16 = 720;
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Size {
+    width: u16,
+    height: u16,
+}
+
+impl Size {
+    // Xvfb limits RandR modes to its startup dimensions.
+    const MAX: Self = Self {
+        width: 4096,
+        height: 2304,
+    };
+
+    fn of(window: &MenuWindow) -> Self {
+        let size = window.window().size();
+        Self {
+            width: size.width.clamp(640, Self::MAX.width.into()) as u16,
+            height: size.height.clamp(360, Self::MAX.height.into()) as u16,
+        }
+    }
+}
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
@@ -24,6 +43,7 @@ enum Event {
     Pointer(f32, f32, i32, f32),
     Key(String, bool, bool, bool),
     Answer(u32, bool),
+    Resize(Size),
     Stop,
 }
 #[derive(Default)]
@@ -59,9 +79,16 @@ impl Drop for Process {
     }
 }
 
-fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Output>) -> Result<()> {
+fn run(
+    profile: &Path,
+    url: &str,
+    mut size: Size,
+    rx: mpsc::Receiver<Event>,
+    output: &Mutex<Output>,
+) -> Result<()> {
     std::fs::create_dir_all(profile)?;
     let display = display::Display::new()?;
+    display.resize(size, &[])?;
     let (child, mut pages) = focus::launch(
         Command::new("/usr/bin/google-chrome-stable")
             .env("DISPLAY", &display.name)
@@ -79,8 +106,12 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
                 "--enable-spatial-navigation",
                 "--force-device-scale-factor=1.125",
                 "--window-position=0,0",
-                "--window-size=1138,640",
             ])
+            .arg(format!(
+                "--window-size={:.0},{:.0}",
+                f64::from(size.width) / 1.125,
+                f64::from(size.height) / 1.125
+            ))
             .arg(format!("--user-data-dir={}", profile.display()))
             .arg(url)
             .stdin(Stdio::null())
@@ -116,7 +147,7 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
             return Err(t("chrome.timeout").into());
         }
         pages.poll()?;
-        dirty |= display.changed(&mut started, &mut windows)?;
+        dirty |= display.changed(&mut started, &mut windows, size)?;
         if windows.is_fullscreen() != fullscreen {
             fullscreen = windows.is_fullscreen();
             output.lock().unwrap().fullscreen = Some(fullscreen);
@@ -146,7 +177,7 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
         }
         let blocked = pages.checking() || windows.pending.is_some() || prompt.is_some();
         if dirty && started && !blocked {
-            let frame = display.capture()?;
+            let frame = display.capture(size)?;
             output.lock().unwrap().frame = Some(frame);
             dirty = false;
         }
@@ -155,6 +186,11 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
+                Ok(Event::Resize(next)) if size != next => {
+                    display.resize(next, &windows.open)?;
+                    size = next;
+                    dirty = true;
+                }
                 Ok(Event::Answer(id, allow)) if id == ticket && prompt.is_some() => {
                     requested = None;
                     pages.answer(allow)?;
@@ -162,8 +198,8 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
                         windows.answer(&display.connection, window, allow)?;
                     }
                 }
-                Ok(event) if started && !blocked => input.send(event)?,
-                Ok(event @ Event::Pointer(_, _, -3..=-1, _)) => input.send(event)?,
+                Ok(event) if started && !blocked => input.send(event, size)?,
+                Ok(event @ Event::Pointer(_, _, -3..=-1, _)) => input.send(event, size)?,
                 _ => {}
             }
             if Instant::now() >= deadline {
@@ -177,6 +213,8 @@ struct Chrome {
     tx: mpsc::Sender<Event>,
     output: Arc<Mutex<Output>>,
     worker: Option<thread::JoinHandle<()>>,
+    size: Size,
+    last_resize: Instant,
 }
 impl Drop for Chrome {
     fn drop(&mut self) {
@@ -218,9 +256,10 @@ impl Browser {
         let target = output.clone();
         let url = address.to_owned();
         let language = crate::i18n::current();
+        let size = Size::of(window);
         let worker = thread::spawn(move || {
             crate::i18n::use_language(language);
-            if let Err(e) = run(&profile, &url, rx, &target) {
+            if let Err(e) = run(&profile, &url, size, rx, &target) {
                 eprintln!("Chrome: {e}");
                 target.lock().unwrap().error = Some(format!("{} · {e}", t("chrome.error")));
             }
@@ -229,6 +268,8 @@ impl Browser {
             tx,
             output,
             worker: Some(worker),
+            size,
+            last_resize: Instant::now(),
         }));
         navigation::go(&window.global::<Ui>(), Page::Browser, 0);
     }
@@ -263,12 +304,16 @@ impl Browser {
         web.on_tick(move || {
             let window = weak.unwrap();
             let web = window.global::<Web>();
-            let Some(mut out) = state
-                .0
-                .borrow()
-                .as_ref()
-                .map(|chrome| std::mem::take(&mut *chrome.output.lock().unwrap()))
-            else {
+            let Some(mut out) = state.0.borrow_mut().as_mut().map(|chrome| {
+                let size = Size::of(&window);
+                if chrome.size != size && chrome.last_resize.elapsed() >= Duration::from_millis(100)
+                {
+                    chrome.last_resize = Instant::now();
+                    chrome.size = size;
+                    let _ = chrome.tx.send(Event::Resize(size));
+                }
+                std::mem::take(&mut *chrome.output.lock().unwrap())
+            }) else {
                 return;
             };
             if out.closed {

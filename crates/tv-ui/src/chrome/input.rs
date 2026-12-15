@@ -1,4 +1,4 @@
-use super::{Event, HEIGHT, Result, WIDTH};
+use super::{Event, Result, Size};
 use slint::platform::Key;
 use std::collections::HashMap;
 use x11rb::connection::Connection;
@@ -75,7 +75,7 @@ impl<'a> Input<'a> {
         Ok(())
     }
 
-    pub fn send(&mut self, event: Event) -> Result<()> {
+    pub fn send(&mut self, event: Event, size: Size) -> Result<()> {
         match event {
             Event::Pointer(x, y, button, scroll) => {
                 let coord = |v: f32, max: u16| (v * max as f32).clamp(0., (max - 1) as f32) as i16;
@@ -84,8 +84,8 @@ impl<'a> Input<'a> {
                     0,
                     0,
                     self.c.setup().roots[0].root,
-                    coord(x, WIDTH),
-                    coord(y, HEIGHT),
+                    coord(x, size.width),
+                    coord(y, size.height),
                     0,
                 )?;
                 if scroll != 0. {
@@ -136,7 +136,7 @@ impl<'a> Input<'a> {
                     }
                 }
             }
-            Event::Stop | Event::Answer(..) => {}
+            Event::Resize(_) | Event::Stop | Event::Answer(..) => {}
         }
         self.c.flush()?;
         Ok(())

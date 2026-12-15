@@ -34,7 +34,9 @@ export component MenuWindow inherits Window {
     }
     forward-focus: keys;
     keys := FocusScope {
-        width: 1920px * Ui.s; height: 1080px * Ui.s;
+        property <bool> live-browser: Ui.page == Page.browser && !Ui.demo;
+        width: live-browser ? root.width : 1920px * Ui.s;
+        height: live-browser ? root.height : 1080px * Ui.s;
         key-pressed(event) => {
             if Ui.page == Page.browser && !Ui.demo {
                 if Web.pending != 0 {

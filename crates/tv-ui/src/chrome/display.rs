@@ -1,4 +1,4 @@
-use super::{HEIGHT, Pixels, Process, Result, WIDTH};
+use super::{Pixels, Process, Result, Size};
 use crate::i18n::t;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::linux::net::SocketAddrExt;
@@ -15,7 +15,7 @@ use x11rb::rust_connection::{DefaultStream, RustConnection};
 
 #[derive(Default)]
 pub(super) struct Windows {
-    open: Vec<Window>,
+    pub open: Vec<Window>,
     fullscreen: std::collections::HashSet<Window>,
     pub pending: Option<Window>,
 }
@@ -139,7 +139,7 @@ impl Display {
                     "1",
                     "-screen",
                     "0",
-                    &format!("{WIDTH}x{HEIGHT}x24"),
+                    &format!("{}x{}x24", Size::MAX.width, Size::MAX.height),
                     "-nolisten",
                     "tcp",
                     // WSLg mounts /tmp/.X11-unix read-only. Use Linux abstract sockets.
@@ -198,7 +198,103 @@ impl Display {
         })
     }
 
-    pub fn changed(&self, started: &mut bool, windows: &mut Windows) -> Result<bool> {
+    fn fit(&self, window: Window, size: Size) -> Result<()> {
+        self.connection.configure_window(
+            window,
+            &ConfigureWindowAux::new()
+                .x(0)
+                .y(0)
+                .width(u32::from(size.width))
+                .height(u32::from(size.height)),
+        )?;
+        Ok(())
+    }
+
+    pub fn resize(&self, size: Size, windows: &[Window]) -> Result<()> {
+        use x11rb::protocol::randr::{ConnectionExt as _, ModeInfo, Rotation, SetConfig};
+        let c = &self.connection;
+        c.randr_query_version(1, 3)?.reply()?;
+        let resources = c.randr_get_screen_resources_current(self.root)?.reply()?;
+        let crtc = *resources.crtcs.first().ok_or("Xvfb CRTC")?;
+        let output = *resources.outputs.first().ok_or("Xvfb output")?;
+        let previous = c
+            .randr_get_crtc_info(crtc, resources.config_timestamp)?
+            .reply()?
+            .mode;
+        let Size { width, height } = size;
+        let next = if let Some(mode) = resources
+            .modes
+            .iter()
+            .find(|m| m.width == width && m.height == height)
+        {
+            mode.id
+        } else {
+            let name = format!("{width}x{height}");
+            let mode = c
+                .randr_create_mode(
+                    self.root,
+                    ModeInfo {
+                        width,
+                        height,
+                        hsync_start: width,
+                        hsync_end: width,
+                        htotal: width,
+                        vsync_start: height,
+                        vsync_end: height,
+                        vtotal: height,
+                        dot_clock: u32::from(width) * u32::from(height) * 60,
+                        name_len: name.len() as u16,
+                        ..Default::default()
+                    },
+                    name.as_bytes(),
+                )?
+                .reply()?
+                .mode;
+            c.randr_add_output_mode(output, mode)?.check()?;
+            mode
+        };
+        // Disable scanout before shrinking the framebuffer. All Chrome windows
+        // share this display, including windows hidden by an active popup.
+        let switch = |mode, outputs: &[u32]| -> Result<()> {
+            let reply = c
+                .randr_set_crtc_config(
+                    crtc,
+                    0,
+                    resources.config_timestamp,
+                    0,
+                    0,
+                    mode,
+                    Rotation::ROTATE0,
+                    outputs,
+                )?
+                .reply()?;
+            if reply.status != SetConfig::SUCCESS {
+                return Err(format!("RandR: {:?}", reply.status).into());
+            }
+            Ok(())
+        };
+        switch(0, &[])?;
+        let mm = |px| (u32::from(px) * 254 / 1000).max(1);
+        c.randr_set_screen_size(self.root, width, height, mm(width), mm(height))?
+            .check()?;
+        switch(next, &[output])?;
+        // Release temporary modes rather than accumulating one per drag event.
+        if previous != next
+            && resources.modes.iter().any(|m| {
+                m.id == previous && (m.width, m.height) != (Size::MAX.width, Size::MAX.height)
+            })
+        {
+            c.randr_delete_output_mode(output, previous)?.check()?;
+            c.randr_destroy_mode(previous)?.check()?;
+        }
+        for &window in windows {
+            self.fit(window, size)?;
+        }
+        c.flush()?;
+        Ok(())
+    }
+
+    pub fn changed(&self, started: &mut bool, windows: &mut Windows, size: Size) -> Result<bool> {
         let c = &self.connection;
         let mut dirty = false;
         while let Some(event) = c.poll_for_event()? {
@@ -243,14 +339,7 @@ impl Display {
                         continue;
                     }
                     if windows.open.contains(&map.window) {
-                        c.configure_window(
-                            map.window,
-                            &ConfigureWindowAux::new()
-                                .x(0)
-                                .y(0)
-                                .width(u32::from(WIDTH))
-                                .height(u32::from(HEIGHT)),
-                        )?;
+                        self.fit(map.window, size)?;
                         *started = true;
                     }
                     c.set_input_focus(InputFocus::PARENT, map.window, x11rb::CURRENT_TIME)?;
@@ -263,7 +352,7 @@ impl Display {
         Ok(dirty)
     }
 
-    pub fn capture(&self) -> Result<Pixels> {
+    pub fn capture(&self, size: Size) -> Result<Pixels> {
         let image = self
             .connection
             .get_image(
@@ -271,15 +360,16 @@ impl Display {
                 self.root,
                 0,
                 0,
-                WIDTH,
-                HEIGHT,
+                size.width,
+                size.height,
                 u32::MAX,
             )?
             .reply()?;
-        if image.data.len() != WIDTH as usize * HEIGHT as usize * 4 {
+        if image.data.len() != size.width as usize * size.height as usize * 4 {
             return Err(t("chrome.frame").into());
         }
-        let mut frame = Pixels::clone_from_slice(&image.data, WIDTH.into(), HEIGHT.into());
+        let mut frame =
+            Pixels::clone_from_slice(&image.data, size.width.into(), size.height.into());
         for pixel in frame.make_mut_slice() {
             std::mem::swap(&mut pixel.r, &mut pixel.b);
             pixel.a = 255;

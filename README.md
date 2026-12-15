@@ -86,7 +86,7 @@ Ve VS Code vyber **Tasks: Run Task → PC TV: náhled designu** nebo spusť `car
 
 Změny vzhledu platí jen do ukončení menu. Systémová nastavení, přehrávač v náhledu, souborové operace v náhledu, telefon, QR kód, PIN a odpočty jsou vizuální prototypy. Zvuk, síť ani napájení notebooku se nemění.
 
-Slint načítá společné prvky z [widgets.slint](crates/tv-ui/ui/widgets.slint), barvy a stav z [state.slint](crates/tv-ui/ui/state.slint). [menu.slint](crates/tv-ui/ui/menu.slint) skládá stránky do plochy 16∶9. SVG pocházejí z dodaného návrhu, písmo [Inter](https://github.com/google/fonts/tree/main/ofl/inter) má [licenci OFL](crates/tv-ui/ui/fonts/OFL.txt). Pro kontrolní snímky do `target/` spusť ve WSLg `cargo test -p tv-ui render_design -- --ignored`.
+Slint načítá společné prvky z [widgets.slint](crates/tv-ui/ui/widgets.slint), barvy a stav z [state.slint](crates/tv-ui/ui/state.slint). [menu.slint](crates/tv-ui/ui/menu.slint) skládá stránky do plochy 16∶9. Živý Chrome využívá celou plochu okna a při změně velikosti překreslí obsah v novém rozlišení. SVG pocházejí z dodaného návrhu, písmo [Inter](https://github.com/google/fonts/tree/main/ofl/inter) má [licenci OFL](crates/tv-ui/ui/fonts/OFL.txt). Pro kontrolní snímky do `target/` spusť ve WSLg `cargo test -p tv-ui render_design -- --ignored`.
 
 Totéž z terminálu v kořeni projektu
 

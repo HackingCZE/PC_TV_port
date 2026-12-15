@@ -1200,3 +1200,89 @@ fn measure_resize() {
     slint::run_event_loop().unwrap();
     assert_eq!(verified.get(), 2);
 }
+
+#[test]
+#[ignore = "Needs WSLg and Chrome. Check native resolution and input across a live resize"]
+fn chrome_native_resize() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("size.html");
+    std::fs::write(&path, r#"<!doctype html>
+        <style>body{background:rgb(24,60,90)}button{position:fixed;right:0;bottom:0;width:40px;height:40px}</style>
+        <button onclick="document.body.style.background='rgb(130,70,80)'">OK</button>
+        <script>window.onresize=()=>document.body.style.background=innerWidth*devicePixelRatio>1800?'rgb(95,40,90)':'rgb(24,60,90)'</script>"#).unwrap();
+    let (menu, browser) = build_dashboard(false).unwrap();
+    menu.show().unwrap();
+    browser.open_profile(
+        &menu,
+        &format!("file://{}", path.display()),
+        dir.path().join("profile"),
+    );
+    let timer = slint::Timer::default();
+    let weak = menu.as_weak();
+    let result = Rc::new(Cell::new(false));
+    let done = result.clone();
+    let start = std::time::Instant::now();
+    let mut step = 0;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(450),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            let size = menu.window().size();
+            if start.elapsed() > Duration::from_secs(12) {
+                eprintln!(
+                    "Resize timed out at {step}, window {size:?}, Chrome {:?}",
+                    web.get_frame().size()
+                );
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            let Some(pixels) = web.get_frame().to_rgba8_premultiplied() else {
+                return;
+            };
+            let w = pixels.width();
+            let h = pixels.height();
+            if (w, h) != (size.width, size.height) {
+                return;
+            }
+            let red = pixels.as_slice()[((h - 60) * w + 20) as usize].r;
+            eprintln!("resize {step}: {w}x{h}, marker {red}");
+            match step {
+                0 if red == 24 => menu.window().set_size(slint::PhysicalSize::new(1920, 1080)),
+                1 if red == 95 && w == 1920 && h == 1080 => menu.window().set_maximized(true),
+                2 if red == 95 && w > 1920 && w * 9 != h * 16 => {
+                    let shot = menu.window().take_snapshot().unwrap();
+                    if ![1, w - 2]
+                        .iter()
+                        .all(|x| shot.as_slice()[(h / 2 * w + x) as usize].r == 95)
+                    {
+                        return;
+                    }
+                    snapshot(&menu, "chrome-native-max");
+                    let position = LogicalPosition::new(
+                        (w - 18) as f32 / menu.window().scale_factor(),
+                        (h - 18) as f32 / menu.window().scale_factor(),
+                    );
+                    let button = PointerEventButton::Left;
+                    menu.window()
+                        .dispatch_event(WindowEvent::PointerPressed { position, button });
+                    menu.window()
+                        .dispatch_event(WindowEvent::PointerReleased { position, button });
+                }
+                3 if red == 130 => menu.window().set_maximized(false),
+                4 if w == 1920 => menu.window().set_size(slint::PhysicalSize::new(960, 540)),
+                5 if w == 960 && h == 540 && red == 24 => {
+                    done.set(true);
+                    web.invoke_close();
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => return,
+            }
+            step += 1;
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}
