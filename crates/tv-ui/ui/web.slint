@@ -4,11 +4,53 @@ import { Label } from "widgets.slint";
 export global Web {
     in-out property <image> frame;
     in-out property <bool> ready;
+    in-out property <bool> tools;
+    in-out property <int> selected;
+    callback shortcut(int);
     in-out property <string> status;
     callback pointer(float, float, int, float);
     callback key(string, bool, bool, bool);
     callback close();
     callback tick();
+}
+
+component TvBar inherits Rectangle {
+    x: 24px * Ui.s; y: 162px * Ui.s;
+    width: 1872px * Ui.s; height: 224px * Ui.s;
+    background: Ui.panel; border-radius: 30px * Ui.s;
+    border-color: Ui.raised; border-width: 2px * Ui.s;
+    drop-shadow-color: #0007; drop-shadow-blur: 24px * Ui.s;
+    TouchArea {}
+    for action[i] in [
+        {name:"Domů", icon:@image-url("art/home.svg")},
+        {name:"Zpět", icon:@image-url("art/back.svg")},
+        {name:"Adresa", icon:@image-url("art/search.svg")},
+        {name:"Předchozí", icon:@image-url("art/left.svg")},
+        {name:"Další", icon:@image-url("art/right.svg")},
+        {name:"Nová karta", icon:@image-url("art/plus.svg")},
+        {name:"Zavřít kartu", icon:@image-url("art/close.svg")},
+        {name:"Účet", icon:@image-url("art/account.svg")},
+        {name:"Nabídka", icon:@image-url("art/more.svg")}
+    ]: Rectangle {
+        property <bool> active: Web.selected == i;
+        x: (24 + i * 204) * 1px * Ui.s; y: 24px * Ui.s;
+        width: 192px * Ui.s; height: 124px * Ui.s;
+        border-radius: 20px * Ui.s; background: active ? white : Ui.card;
+        Image {
+            y: 16px * Ui.s; width: 46px * Ui.s; height: self.width;
+            source: action.icon; colorize: parent.active ? Ui.dark : white;
+        }
+        Label {
+            y: 72px * Ui.s; text: action.name; size: 26;
+            color: parent.active ? Ui.dark : white;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(event) => { if event.kind == PointerEventKind.move { Web.selected = i; } }
+            clicked => { Web.shortcut(i); }
+        }
+    }
+    Label { y: 169px * Ui.s; text: "← →   Vybrat          OK   Potvrdit          ↓   Na stránku          Zpět / Esc   Skrýt lištu"; color: Ui.muted; size: 25; }
 }
 
 export component WebPage inherits Rectangle {
@@ -20,12 +62,21 @@ export component WebPage inherits Rectangle {
         pointer-event(event) => {
             if event.kind == PointerEventKind.move { Web.pointer(self.px,self.py,0,0); }
             else if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
+                Web.tools = false;
                 let button = event.button == PointerEventButton.left ? 1 : event.button == PointerEventButton.right ? 3 : 2;
                 Web.pointer(self.px,self.py,event.kind == PointerEventKind.down ? button : -button,0);
             }
         }
         scroll-event(event) => { Web.pointer(self.px,self.py,0,-event.delta-y / 1px); return accept; }
     }
+    if Web.ready: Rectangle {
+        x: parent.width - 64px * Ui.s; y: 6px * Ui.s;
+        width: 54px * Ui.s; height: self.width; border-radius: 17px * Ui.s;
+        background: toggle.has-hover || Web.tools ? Ui.accent : Ui.raised;
+        Image { width: 32px * Ui.s; height: self.width; source: @image-url("art/monitor.svg"); colorize: toggle.has-hover || Web.tools ? Ui.dark : white; }
+        toggle := TouchArea { mouse-cursor: pointer; clicked => { Web.tools = !Web.tools; } }
+    }
+    if Web.ready && Web.tools: TvBar {}
     if !Web.ready: Label { text: Web.status; size: 32; }
     if !Web.ready: Rectangle {
         x: 28px * Ui.s; y: 24px * Ui.s; width: 76px * Ui.s; height: 72px * Ui.s;

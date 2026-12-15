@@ -32,6 +32,7 @@ export component MenuWindow inherits Window {
                 Web.key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt);
             } else {
                 Ui.key(event.text);
+                if Ui.page == Page.browser && !Ui.demo { Web.tools = true; }
             }
             return accept;
         }

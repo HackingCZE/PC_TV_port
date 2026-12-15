@@ -410,24 +410,52 @@ fn chrome_in_window() {
                 }
                 1 if typed => {
                     snapshot(&menu, "chrome");
-                    web.invoke_key("t".into(), true, false, false);
+                    press(&menu, Key::Escape);
+                    for _ in 0..3 {
+                        press(&menu, Key::RightArrow);
+                    }
+                    snapshot(&menu, "chrome-tools");
+                    press(&menu, Key::Return);
                 }
                 2 if !typed => {
                     snapshot(&menu, "chrome-tabs");
-                    web.invoke_key("f".into(), false, false, true);
+                    press(&menu, Key::Escape);
+                    press(&menu, Key::LeftArrow);
+                    press(&menu, Key::LeftArrow);
+                    press(&menu, Key::Return);
                 }
-                3 => {
+                3 if typed => {
+                    snapshot(&menu, "chrome-switch");
+                    press(&menu, Key::Escape);
+                    press(&menu, Key::RightArrow);
+                    press(&menu, Key::Return);
+                }
+                4 if !typed => {
+                    press(&menu, Key::Escape);
+                    for _ in 0..4 {
+                        press(&menu, Key::RightArrow);
+                    }
+                    press(&menu, Key::Return);
+                }
+                5 => press(&menu, Key::DownArrow),
+                6 => {
                     snapshot(&menu, "chrome-menu");
                     press(&menu, Key::Escape);
-                    web.invoke_key("m".into(), true, true, false);
+                    press(&menu, Key::LeftArrow);
+                    press(&menu, Key::Return);
                 }
-                4 => {
+                7 => {
                     snapshot(&menu, "chrome-profile");
                     press(&menu, Key::Escape);
-                    web.invoke_key("w".into(), true, false, false);
+                    press(&menu, Key::LeftArrow);
+                    press(&menu, Key::Return);
                 }
-                5 if typed => {
-                    press(&menu, Key::Home);
+                8 if typed => {
+                    press(&menu, Key::Escape);
+                    for _ in 0..3 {
+                        press(&menu, Key::RightArrow);
+                    }
+                    press(&menu, Key::Return);
                     done.set(menu.global::<Ui>().get_page() == Page::Home);
                     slint::quit_event_loop().unwrap();
                 }
@@ -435,6 +463,80 @@ fn chrome_in_window() {
             }
             step += 1;
             next = std::time::Instant::now() + Duration::from_millis(800);
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}
+
+#[test]
+#[ignore = "Needs WSLg, Xvfb and Google Chrome, only uses a local test file"]
+fn chrome_arrows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("remote.html");
+    std::fs::write(&path, r#"<!doctype html><meta charset=utf-8><title>PC TV · Ovladač</title>
+        <style>body{background:#123d68;color:white;font:36px sans-serif;margin:50px}
+        button,input{font:32px sans-serif;padding:20px;margin:12px}
+        :focus{outline:6px solid orange}</style>
+        <h1>Ovládání šipkami</h1>
+        <button autofocus>První</button><button onclick="document.body.style.background='#146745'">Druhé</button>
+        <br><input placeholder="Napište do pole" oninput="if(this.value==='OK')document.body.style.background='#854040'">"#).unwrap();
+    let (menu, browser) = build_dashboard(false).unwrap();
+    menu.show().unwrap();
+    browser.open_profile(
+        &menu,
+        &format!("file://{}", path.display()),
+        dir.path().join("profile"),
+    );
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let result = Rc::new(Cell::new(false));
+    let done = result.clone();
+    let start = std::time::Instant::now();
+    let mut next = start;
+    let mut step = 0;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(100),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            if start.elapsed() > Duration::from_secs(10) {
+                eprintln!("Navigation stopped at {step}");
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            if !web.get_ready() || std::time::Instant::now() < next {
+                return;
+            }
+            let Some(pixels) = web.get_frame().to_rgba8_premultiplied() else {
+                return;
+            };
+            let pixel = pixels.as_slice()[650 * 1280 + 20];
+            match step {
+                0 if pixel.b > 90 && pixel.r < 50 => press(&menu, Key::RightArrow),
+                1 => {
+                    snapshot(&menu, "chrome-right");
+                    press(&menu, Key::Return);
+                }
+                2 if pixel.g > 90 && pixel.b < 90 => press(&menu, Key::DownArrow),
+                3 => {
+                    snapshot(&menu, "chrome-down");
+                    press(&menu, Key::Return);
+                }
+                4 => menu
+                    .window()
+                    .dispatch_event(WindowEvent::KeyPressed { text: "OK".into() }),
+                5 if pixel.r > 110 && pixel.g < 80 => {
+                    snapshot(&menu, "chrome-input");
+                    press(&menu, Key::Home);
+                    done.set(menu.global::<Ui>().get_page() == Page::Home);
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => return,
+            }
+            step += 1;
+            next = std::time::Instant::now() + Duration::from_millis(500);
         },
     );
     slint::run_event_loop().unwrap();

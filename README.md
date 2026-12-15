@@ -17,7 +17,18 @@ V menu vyber položku šipkami a potvrď Enterem, mezerníkem nebo kliknutím. �
 
 ### Chrome
 
-Dlaždice i uložené odkazy otevřou skutečný Chrome ve stejném okně PC TV. Karty, adresní řádek, nabídka pod třemi tečkami, nastavení i profil pocházejí z Chromu. Home vrací do PC TV a ukončí prohlížeč. Esc zavře otevřenou nabídku. Profil PC TV je oddělený od běžného profilu v počítači a ukládá se do `$XDG_DATA_HOME/pc-tv-port/chrome`, obvykle `~/.local/share/pc-tv-port/chrome`.
+Dlaždice i uložené odkazy otevřou skutečný Chrome ve stejném okně PC TV. Karty, adresní řádek, nabídka pod třemi tečkami, nastavení i profil pocházejí z Chromu. Profil PC TV je oddělený od běžného profilu v počítači a ukládá se do `$XDG_DATA_HOME/pc-tv-port/chrome`, obvykle `~/.local/share/pc-tv-port/chrome`.
+
+Při otevření z klávesnice se ukáže také lišta pro ovladač. Myší ji vyvoláš ikonou TV vpravo nahoře. Zkratky na liště otevírají přímo ovládací prvky Chromu.
+
+| Ovládání | Akce |
+|---|---|
+| Zpět / Esc | Zavřít nabídku Chromu a ukázat lištu ovladače, dalším stiskem lištu skrýt |
+| ← / → a OK na liště | Vybrat a potvrdit akci, například novou kartu, přepnutí karet, účet nebo nabídku |
+| ↓ na liště | Přejít na stránku |
+| Šipky a OK na stránce | Vybrat blízký odkaz, tlačítko nebo pole a aktivovat ho |
+| Tab / Shift+Tab | Další nebo předchozí prvek, pokud si stránka šipky zpracovává sama |
+| Domů / Home | Zavřít Chrome a vrátit se do hlavního menu PC TV |
 
 Pro prohlížeč je kromě Google Chrome potřeba balíček `xvfb` (`sudo apt install xvfb`). Plynulost videa a přehrávání chráněného obsahu je potřeba ověřit na cílovém notebooku.
 
