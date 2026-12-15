@@ -136,6 +136,12 @@ Odpočet se vztahuje na naši správu aplikací. Při náhlém vyčerpání pam�
 
 Kandidáty jsou Slint pro UI, lehký kompozitor Wayland pro okna, PipeWire s WirePlumberem pro zvuk a NetworkManager pro síť. Před výběrem kompozitoru ověříme zejména návrat z celé obrazovky, přepínání oken a předávání vstupu z telefonu do Chromu.
 
+## K pozdějšímu ověření · Hodiny při webovém videu
+
+- Prozkoumat, jak u aktivní karty Chromu rozpoznat přehrávané video přes celou obrazovku. Ověřit i vložené přehrávače, ztlumené video a případ, kdy zvuk patří jiné kartě.
+- Vyzkoušet volbu, při které se hodiny ukážou až s ovládáním přehrávače, například při pohybu myši nebo stisku ovladače. Po skrytí ovládání by měly opět zmizet.
+- Ponechat samostatné nastavení pro zobrazení hodin v Chromu. Automatiku zatím neimplementovat.
+
 ## Protokol měření
 
 Ve WSL 2 testujeme pravidla a běžící linuxové aplikace. VirtualBox slouží k ověření celé instalace, startu služeb, správy oken a práce s omezenou pamětí. HDMI, probuzení, příkon a časy změříme na cílovém notebooku s připojenou TV a zavřeným víkem. Žádné měření zatím neproběhlo.

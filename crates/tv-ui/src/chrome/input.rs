@@ -136,7 +136,11 @@ impl<'a> Input<'a> {
                     }
                 }
             }
-            Event::Resize(_) | Event::Stop | Event::Answer(..) => {}
+            Event::Pause
+            | Event::Resume(_)
+            | Event::Resize(_)
+            | Event::Stop
+            | Event::Answer(..) => {}
         }
         self.c.flush()?;
         Ok(())

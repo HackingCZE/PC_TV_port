@@ -1286,3 +1286,86 @@ fn chrome_native_resize() {
     slint::run_event_loop().unwrap();
     assert!(result.get());
 }
+
+#[test]
+#[ignore = "Needs WSLg and Chrome. Home freezes the session and preserves both tabs"]
+fn chrome_home_resumes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("draft.html");
+    std::fs::write(
+        &path,
+        r#"<body style="background:rgb(40,70,90)"><input style="width:400px;height:120px" autofocus>
+        <script>let n=80;setInterval(()=>{if(document.querySelector('input').value==='a')
+        document.body.style.background='rgb('+(++n)+',70,90)'},100)</script>"#,
+    )
+    .unwrap();
+    let (menu, browser) = build_dashboard(false).unwrap();
+    menu.show().unwrap();
+    browser.open_profile(
+        &menu,
+        &format!("file://{}", path.display()),
+        dir.path().join("profile"),
+    );
+    let timer = slint::Timer::default();
+    let weak = menu.as_weak();
+    let result = Rc::new(Cell::new(false));
+    let done = result.clone();
+    let start = std::time::Instant::now();
+    let mut step = 0;
+    let mut marker = 0;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(450),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            let ui = menu.global::<Ui>();
+            if start.elapsed() > Duration::from_secs(16) {
+                eprintln!("Home timed out at {step}");
+                snapshot(&menu, "home-timeout");
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            if step == 14
+                && !ui.get_chrome_paused()
+                && ui.get_page() == Page::Home
+                && web.get_frame().size().width == 0
+            {
+                done.set(true);
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            let Some(pixels) = web.get_frame().to_rgba8_premultiplied() else {
+                return;
+            };
+            let r = pixels.as_slice()[650 * 1280 + 20].r;
+            match step {
+                0 if r == 40 => {
+                    web.invoke_pointer(0.1, 0.22, 1, 0.);
+                    web.invoke_pointer(0.1, 0.22, -1, 0.);
+                    web.invoke_key("a".into(), false, false, false);
+                }
+                1 if r > 80 => web.invoke_shortcut(5),
+                2 if r < 80 => web.invoke_shortcut(3),
+                3 if r > 80 => {
+                    marker = r;
+                    press(&menu, Key::Home);
+                }
+                4..=7 if ui.get_page() == Page::Home && ui.get_chrome_paused() => {}
+                8 => ui.invoke_activate(3),
+                9 if ui.get_page() == Page::Browser && r > marker && r - marker < 14 => {
+                    web.invoke_shortcut(4)
+                }
+                10 if r < 80 => web.invoke_shortcut(0),
+                11 if ui.get_chrome_paused() => ui.invoke_activate(0),
+                12 if ui.get_page() == Page::Switcher => press(&menu, Key::DownArrow),
+                13 => press(&menu, Key::Return),
+                _ => return,
+            }
+            step += 1;
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}

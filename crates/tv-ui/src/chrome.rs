@@ -8,6 +8,7 @@ use crate::i18n::t;
 use crate::{MenuWindow, Page, Ui, Web, WebArea, navigation};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, platform::Key};
 use std::cell::RefCell;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
@@ -43,6 +44,8 @@ enum Event {
     Pointer(f32, f32, i32, f32),
     Key(String, bool, bool, bool),
     Answer(u32, bool),
+    Pause,
+    Resume(Option<String>),
     Resize(Size),
     Stop,
 }
@@ -91,6 +94,7 @@ fn run(
     display.resize(size, &[])?;
     let (child, mut pages) = focus::launch(
         Command::new("/usr/bin/google-chrome-stable")
+            .process_group(0)
             .env("DISPLAY", &display.name)
             .env("LANGUAGE", crate::i18n::chrome_locale().0)
             .env("LANG", format!("{}.UTF-8", crate::i18n::chrome_locale().1))
@@ -186,6 +190,28 @@ fn run(
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
+                Ok(Event::Pause) => {
+                    // Only this Chrome instance is in the group. The UI and the
+                    // private display stay responsive. Always thaw before shutdown.
+                    use rustix::process::{Pid, Signal, kill_process_group};
+                    let group = Pid::from_raw(chrome.0.id() as i32).ok_or("Chrome PID")?;
+                    kill_process_group(group, Signal::STOP)?;
+                    let action = loop {
+                        match rx.recv() {
+                            Ok(Event::Resume(url)) => break Some(url),
+                            Ok(Event::Stop) | Err(_) => break None,
+                            _ => {}
+                        }
+                    };
+                    kill_process_group(group, Signal::CONT)?;
+                    match action {
+                        Some(Some(url)) => pages.open(&url)?,
+                        Some(None) => {}
+                        None => return Ok(()),
+                    }
+                    dirty = true;
+                    break;
+                }
                 Ok(Event::Resize(next)) if size != next => {
                     display.resize(next, &windows.open)?;
                     size = next;
@@ -229,7 +255,15 @@ impl Drop for Chrome {
 pub struct Browser(Rc<RefCell<Option<Chrome>>>);
 
 impl Browser {
-    pub fn open(&self, window: &MenuWindow, address: &str) {
+    pub fn open(&self, window: &MenuWindow, address: Option<&str>) {
+        let ui = window.global::<Ui>();
+        if ui.get_chrome_paused() {
+            ui.set_chrome_paused(false);
+            self.send(Event::Resume(address.map(str::to_owned)));
+            navigation::go(&ui, Page::Browser, 0);
+            return;
+        }
+        let address = address.unwrap_or("https://www.google.com/");
         let root = std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
@@ -285,9 +319,29 @@ impl Browser {
         let web = window.global::<Web>();
         let state = browser.clone();
         let weak = window.as_weak();
+        web.on_home(move || {
+            let window = weak.unwrap();
+            let web = window.global::<Web>();
+            if !web.get_ready() {
+                return web.invoke_close();
+            }
+            state.send(Event::Pause);
+            web.set_area(WebArea::Page);
+            web.set_back_held(false);
+            web.set_after_escape(false);
+            let ui = window.global::<Ui>();
+            ui.set_chrome_paused(true);
+            crate::status(&ui, [2, 1, 1, 1]);
+            navigation::go(&ui, Page::Home, 3);
+        });
+        let state = browser.clone();
+        let weak = window.as_weak();
         web.on_close(move || {
             state.0.take();
             let window = weak.unwrap();
+            let ui = window.global::<Ui>();
+            ui.set_chrome_paused(false);
+            crate::status(&ui, [1; 4]);
             window.global::<Web>().set_frame(Image::default());
             navigation::go(&window.global::<Ui>(), Page::Home, 3);
         });
@@ -356,7 +410,7 @@ impl Browser {
             web.set_selected(id);
             // Use Chrome's native commands so focus and popups stay in the browser.
             let event = match id {
-                0 => return web.invoke_close(),
+                0 => return web.invoke_home(),
                 1 => Event::Key(char::from(Key::LeftArrow).into(), false, false, true),
                 2 => Event::Key("l".into(), true, false, false),
                 3 | 4 => switch_tab(id == 3),
@@ -374,7 +428,9 @@ impl Browser {
             let window = weak.unwrap();
             let web = window.global::<Web>();
             let is = |k: Key| text.starts_with(char::from(k));
-            if is(Key::Home) || (!web.get_ready() && is(Key::Escape)) {
+            if is(Key::Home) {
+                web.invoke_home();
+            } else if !web.get_ready() && is(Key::Escape) {
                 web.invoke_close();
             } else if web.get_area() == WebArea::Tabs && !ctrl && !alt {
                 if is(Key::LeftArrow) || is(Key::RightArrow) {

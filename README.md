@@ -25,6 +25,8 @@ Další překlad přidáš zkopírováním [en.json](crates/tv-ui/locales/en.jso
 
 ### Chrome
 
+Po návratu domů zůstane Chrome v paměti. Dlaždice Chrome a přepínač aplikací obnoví stejnou relaci. Vybraná oblíbená stránka se otevře v další kartě. Pro úplné ukončení použij **Spuštěné aplikace → Chrome → Zavřít**. Pozastavená relace trvá do zavření PC TV.
+
 Při přepnutí Chromu na celou obrazovku (F11, video, prezentace) se skryje ikona PC TV vpravo nahoře. Po ukončení tohoto režimu se vrátí. Maximalizace samotného okna PC TV ji ponechá viditelnou.
 
 Když web otevírá stránku na nové kartě nebo v novém okně, PC TV čeká na potvrzení. Platí to i pro `target="_blank"`, `window.open()` a odkazy na jinou doménu. Předvolené **Ne** nebo Esc požadavek odmítne. Šipka doprava a OK povolí jen tento jeden přechod. Odkazy ve stejné kartě a ruční otevření prázdné karty přes Ctrl+T nebo tlačítko Nová karta fungují bez dotazu.
@@ -47,7 +49,7 @@ Při otevření z klávesnice se ukáže také lišta pro ovladač. Myší ji vy
 | Podržet ↑ nebo ↓ na stránce | Plynule posouvat stránku podle chování webu |
 | Šipky a OK na stránce | Vybrat blízký odkaz, tlačítko nebo pole a aktivovat ho |
 | Tab / Shift+Tab | Další nebo předchozí prvek, pokud si stránka šipky zpracovává sama |
-| Domů / Home | Zavřít Chrome a vrátit se do hlavního menu PC TV |
+| Domů / Home | Pozastavit Chrome se všemi kartami a vrátit se do hlavního menu PC TV |
 
 Na webových stránkách ukazuje oranžový rámeček aktuálně vybraný prvek. V našeptávači zvýrazní aktivní návrh, pokud ho stránka označuje přes ARIA. Systémové nabídky Chromu a vnitřní stránky `chrome://` si ponechávají vlastní vzhled.
 

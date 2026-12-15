@@ -51,10 +51,10 @@ export component Switcher inherits Rectangle {
                 }
                 Label { x: 28px * Ui.s; y: 326px * Ui.s; size: 36; text: Ui.apps[app]; }
                 Label { x: 28px * Ui.s; y: 384px * Ui.s; size: 26; color: Ui.muted; weight: 400;
-                    text: Ui.demo ? [Ui.t("demo.active"), Ui.t("demo.paused"), "", Ui.t("demo.idle")][app] : Ui.t("running"); }
+                    text: Ui.demo ? [Ui.t("demo.active"), Ui.t("demo.paused"), "", Ui.t("demo.idle")][app] : Ui.chrome-paused && app == 0 ? Ui.t("paused") : Ui.t("running"); }
             }
         }
-        if Ui.demo: Button { y: 476px * Ui.s; target: Ui.active.length + i; width: parent.width; caption: Ui.t("close"); icon: @image-url("art/close.svg"); has-icon: true; }
+        if Ui.demo || (Ui.chrome-paused && app == 0): Button { y: 476px * Ui.s; target: Ui.active.length + i; width: parent.width; caption: Ui.t("close"); icon: @image-url("art/close.svg"); has-icon: true; }
     }
     if Ui.demo: Button { x: 96px * Ui.s; y: 838px * Ui.s; width: 360px * Ui.s; target: Ui.active.length * 2; caption: Ui.t("close.all"); }
     Label { x: Ui.demo ? 500px * Ui.s : 96px * Ui.s; y: 838px * Ui.s; height: 80px * Ui.s; text: Ui.t("memory.label") + Ui.percentage + (Ui.demo ? Ui.t("video.auto") : Ui.t("switch.hint")); size: 28; }

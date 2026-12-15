@@ -39,7 +39,10 @@ fn clock(ui: &Ui) {
     );
 }
 
-fn status(ui: &Ui, state: [u8; 4]) {
+fn status(ui: &Ui, mut state: [u8; 4]) {
+    if ui.get_chrome_paused() {
+        state[0] = 2;
+    }
     let active: Vec<_> = (0..4).filter(|&i| state[i as usize] == 2).collect();
     ui.set_active(ModelRc::from(active.as_slice()));
     ui.set_running(ModelRc::from(&state.map(|s| s == 2)[..]));
@@ -87,7 +90,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     let launcher = session.clone();
     let weak = window.as_weak();
     window.on_launch(move |index| match index {
-        0 => launch_browser.open(&weak.unwrap(), "https://www.google.com/"),
+        0 => launch_browser.open(&weak.unwrap(), None),
         1..=3 => launcher.borrow_mut().open(&weak.unwrap(), index),
         _ => {}
     });
@@ -112,7 +115,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
             } else if demo {
                 navigation::go(&ui, Page::Browser, 0)
             } else if let Some(url) = bookmarks.borrow().get(index).and_then(|b| b.website()) {
-                pages.open(&window, url.address());
+                pages.open(&window, Some(url.address()));
             } else {
                 window.set_message(t("site.invalid").into())
             }

@@ -223,6 +223,9 @@ pub fn activate(window: &MenuWindow, id: i32) {
             _ => {}
         },
         Page::Switcher if id < n => active_app(window, id, false),
+        Page::Switcher if ui.get_chrome_paused() && id == n => {
+            window.global::<crate::Web>().invoke_close()
+        }
         Page::Switcher if ui.get_demo() => {
             active_app(window, if id == 2 * n { -1 } else { id - n }, true)
         }
@@ -444,6 +447,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Settings => settings_move(window, id, dx, dy),
         Page::Favorite => favorite_move(id, dx, dy),
         Page::Switcher if ui.get_demo() => grid(id, &[n, n, 1], dx, dy),
+        Page::Switcher if ui.get_chrome_paused() => grid(id, &[n, 1], dx, dy),
         Page::Switcher => grid(id, &[n], dx, dy),
         Page::Ram => grid(id, &[3], dx, dy),
         Page::Power | Page::Photos => grid(id, &[4], dx, dy),

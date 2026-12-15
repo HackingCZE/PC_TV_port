@@ -81,6 +81,10 @@ impl Pages {
         self.writer.write_all(&bytes)
     }
 
+    pub fn open(&mut self, url: &str) -> io::Result<()> {
+        self.send(json!({"method":"Target.createTarget","params":{"url":url}}))
+    }
+
     pub fn start(&mut self) -> io::Result<()> {
         self.send(json!({
             "method": "Target.setAutoAttach",
