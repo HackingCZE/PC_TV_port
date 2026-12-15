@@ -1,10 +1,13 @@
 import { Ui } from "state.slint";
 import { Label } from "widgets.slint";
 
+export enum WebArea { page, toolbar, tabs }
+
 export global Web {
     in-out property <image> frame;
     in-out property <bool> ready;
-    in-out property <bool> tools;
+    in-out property <WebArea> area;
+    in-out property <bool> back-held;
     in-out property <int> selected;
     callback shortcut(int);
     in-out property <string> status;
@@ -50,19 +53,37 @@ component TvBar inherits Rectangle {
             clicked => { Web.shortcut(i); }
         }
     }
-    Label { y: 169px * Ui.s; text: "← →   Vybrat          OK   Potvrdit          ↓   Na stránku          Zpět / Esc   Skrýt lištu"; color: Ui.muted; size: 25; }
+    Label { y: 169px * Ui.s; text: "↑   Karty        ← →   Vybrat        OK   Potvrdit        ↓   Na stránku        Podržet Zpět / Esc   Na lištu"; color: Ui.muted; size: 25; }
 }
 
 export component WebPage inherits Rectangle {
     background: Ui.panel;
     if Web.ready: Image { source: Web.frame; width: parent.width; height: parent.height; image-fit: fill; }
+    if Web.ready && Web.area == WebArea.tabs: Rectangle {
+        y: 0; width: parent.width; height: 68px * Ui.s;
+        border-width: 5px * Ui.s; border-color: Ui.accent; border-radius: 12px * Ui.s;
+        Rectangle {
+            y: 164px * Ui.s; width: hint.preferred-width + 68px * Ui.s; height: 74px * Ui.s;
+            background: Ui.panel; border-radius: 24px * Ui.s;
+            hint := Label { text: "← →   Přepnout kartu       ↓   Lišta       OK   Na stránku"; size: 28; }
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: Web.ready && Web.back-held && Web.area == WebArea.page;
+        triggered => {
+            Web.key(Key.Escape, false, false, false);
+            Web.area = WebArea.toolbar;
+        }
+    }
     if Web.ready: TouchArea {
         property <float> px: self.mouse-x / self.width;
         property <float> py: self.mouse-y / self.height;
         pointer-event(event) => {
             if event.kind == PointerEventKind.move { Web.pointer(self.px,self.py,0,0); }
             else if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
-                Web.tools = false;
+                Web.area = WebArea.page;
+                Web.back-held = false;
                 let button = event.button == PointerEventButton.left ? 1 : event.button == PointerEventButton.right ? 3 : 2;
                 Web.pointer(self.px,self.py,event.kind == PointerEventKind.down ? button : -button,0);
             }
@@ -72,11 +93,11 @@ export component WebPage inherits Rectangle {
     if Web.ready: Rectangle {
         x: parent.width - 64px * Ui.s; y: 6px * Ui.s;
         width: 54px * Ui.s; height: self.width; border-radius: 17px * Ui.s;
-        background: toggle.has-hover || Web.tools ? Ui.accent : Ui.raised;
-        Image { width: 32px * Ui.s; height: self.width; source: @image-url("art/monitor.svg"); colorize: toggle.has-hover || Web.tools ? Ui.dark : white; }
-        toggle := TouchArea { mouse-cursor: pointer; clicked => { Web.tools = !Web.tools; } }
+        background: toggle.has-hover || Web.area != WebArea.page ? Ui.accent : Ui.raised;
+        Image { width: 32px * Ui.s; height: self.width; source: @image-url("art/monitor.svg"); colorize: toggle.has-hover || Web.area != WebArea.page ? Ui.dark : white; }
+        toggle := TouchArea { mouse-cursor: pointer; clicked => { Web.area = Web.area == WebArea.toolbar ? WebArea.page : WebArea.toolbar; } }
     }
-    if Web.ready && Web.tools: TvBar {}
+    if Web.ready && Web.area == WebArea.toolbar: TvBar {}
     if !Web.ready: Label { text: Web.status; size: 32; }
     if !Web.ready: Rectangle {
         x: 28px * Ui.s; y: 24px * Ui.s; width: 76px * Ui.s; height: 72px * Ui.s;

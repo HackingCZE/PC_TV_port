@@ -1,4 +1,4 @@
-import { WebPage, Web } from "web.slint";
+import { WebPage, Web, WebArea } from "web.slint";
 import { Device, Task } from "device.slint";
 import { Library, Media, FileItem } from "library.slint";
 import { Mobile } from "mobile.slint";
@@ -10,7 +10,7 @@ import "fonts/Inter.ttf";
 import { Ui, Page, Site } from "state.slint";
 import { Label } from "widgets.slint";
 import { Home } from "home.slint";
-export { Web, Device, Task, Ui, Page, Site, Media, FileItem }
+export { Web, WebArea, Device, Task, Ui, Page, Site, Media, FileItem }
 
 export component MenuWindow inherits Window {
     title: Ui.demo ? "PC TV · Náhled návrhu" : "PC TV";
@@ -29,13 +29,31 @@ export component MenuWindow inherits Window {
         width: 1920px * Ui.s; height: 1080px * Ui.s;
         key-pressed(event) => {
             if Ui.page == Page.browser && !Ui.demo {
+                if event.text == Key.Escape && !event.modifiers.control && !event.modifiers.alt {
+                    if Web.back-held { return accept; }
+                    if Web.area == WebArea.page && Web.ready {
+                        Web.back-held = true;
+                        return accept;
+                    }
+                }
                 Web.key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt);
             } else {
                 Ui.key(event.text);
-                if Ui.page == Page.browser && !Ui.demo { Web.tools = true; }
+                if Ui.page == Page.browser && !Ui.demo { Web.area = WebArea.toolbar; }
             }
             return accept;
         }
+        key-released(event) => {
+            if event.text == Key.Escape && Web.back-held {
+                Web.back-held = false;
+                if Ui.page == Page.browser && !Ui.demo && Web.area == WebArea.page {
+                    Web.key(event.text, false, false, false);
+                }
+                return accept;
+            }
+            return reject;
+        }
+        changed has-focus => { if !self.has-focus { Web.back-held = false; } }
         if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power: Home {}
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.panel: Panel {}

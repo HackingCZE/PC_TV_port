@@ -23,9 +23,15 @@ Při otevření z klávesnice se ukáže také lišta pro ovladač. Myší ji vy
 
 | Ovládání | Akce |
 |---|---|
-| Zpět / Esc | Zavřít nabídku Chromu a ukázat lištu ovladače, dalším stiskem lištu skrýt |
+| Podržet Zpět / Esc po 0,6 s | Vyvolat TV lištu odkudkoliv na stránce i z nastavení Chromu |
+| Krátké Zpět / Esc | Zavřít nabídku Chromu nebo skrýt TV lištu |
+| ↑ na liště | Přesunout výběr na horní řádek karet, zvýrazněný oranžovým rámečkem |
+| ← / → na kartách | Přepínat otevřené karty rovnou, bez potvrzování |
+| OK na kartách | Vrátit ovládání aktuální stránce |
+| ↓ na kartách | Vrátit se k poslednímu tlačítku TV lišty |
 | ← / → a OK na liště | Vybrat a potvrdit akci, například novou kartu, přepnutí karet, účet nebo nabídku |
 | ↓ na liště | Přejít na stránku |
+| Podržet ↑ nebo ↓ na stránce | Plynule posouvat stránku podle chování webu |
 | Šipky a OK na stránce | Vybrat blízký odkaz, tlačítko nebo pole a aktivovat ho |
 | Tab / Shift+Tab | Další nebo předchozí prvek, pokud si stránka šipky zpracovává sama |
 | Domů / Home | Zavřít Chrome a vrátit se do hlavního menu PC TV |

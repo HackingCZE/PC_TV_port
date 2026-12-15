@@ -370,6 +370,7 @@ fn chrome_in_window() {
     let done = result.clone();
     let started = std::time::Instant::now();
     let mut step = 0;
+    let mut holding = false;
     let mut next = started;
     timer.start(
         slint::TimerMode::Repeated,
@@ -377,7 +378,7 @@ fn chrome_in_window() {
         move || {
             let menu = weak.unwrap();
             let web = menu.global::<Web>();
-            if started.elapsed() > Duration::from_secs(18) {
+            if started.elapsed() > Duration::from_secs(26) {
                 eprintln!("Chrome timeout at {step}: {}", web.get_status());
                 web.invoke_close();
                 slint::quit_event_loop().unwrap();
@@ -391,6 +392,39 @@ fn chrome_in_window() {
             };
             let pixel = pixels.as_slice()[650 * 1280 + 20];
             let typed = pixel.g > 90 && pixel.b < 90;
+            // Exercise a real press/release interval instead of setting toolbar state.
+            if matches!(step, 1 | 2 | 6 | 7 | 8) && !holding {
+                if (step == 1 || step == 8) && !typed || step == 2 && typed {
+                    return;
+                }
+                if step == 1 {
+                    snapshot(&menu, "chrome");
+                }
+                if step == 2 {
+                    snapshot(&menu, "chrome-tabs");
+                }
+                if step == 6 {
+                    snapshot(&menu, "chrome-menu");
+                }
+                if step == 7 {
+                    snapshot(&menu, "chrome-profile");
+                }
+                menu.window().dispatch_event(WindowEvent::KeyPressed {
+                    text: Key::Escape.into(),
+                });
+                holding = true;
+                next = std::time::Instant::now() + Duration::from_millis(800);
+                return;
+            }
+            if holding {
+                if web.get_area() != WebArea::Toolbar {
+                    return;
+                }
+                menu.window().dispatch_event(WindowEvent::KeyReleased {
+                    text: Key::Escape.into(),
+                });
+                holding = false;
+            }
             match step {
                 0 if pixel.b > 90 && pixel.r < 50 => {
                     // Move focus from the address bar back to the page before typing.
@@ -409,8 +443,6 @@ fn chrome_in_window() {
                     });
                 }
                 1 if typed => {
-                    snapshot(&menu, "chrome");
-                    press(&menu, Key::Escape);
                     for _ in 0..3 {
                         press(&menu, Key::RightArrow);
                     }
@@ -418,40 +450,30 @@ fn chrome_in_window() {
                     press(&menu, Key::Return);
                 }
                 2 if !typed => {
-                    snapshot(&menu, "chrome-tabs");
-                    press(&menu, Key::Escape);
+                    press(&menu, Key::UpArrow);
                     press(&menu, Key::LeftArrow);
-                    press(&menu, Key::LeftArrow);
-                    press(&menu, Key::Return);
                 }
-                3 if typed => {
+                3 if typed && web.get_area() == WebArea::Tabs => {
                     snapshot(&menu, "chrome-switch");
-                    press(&menu, Key::Escape);
                     press(&menu, Key::RightArrow);
-                    press(&menu, Key::Return);
                 }
-                4 if !typed => {
-                    press(&menu, Key::Escape);
-                    for _ in 0..4 {
+                4 if !typed && web.get_area() == WebArea::Tabs => {
+                    press(&menu, Key::DownArrow);
+                    for _ in 0..3 {
                         press(&menu, Key::RightArrow);
                     }
                     press(&menu, Key::Return);
                 }
                 5 => press(&menu, Key::DownArrow),
                 6 => {
-                    snapshot(&menu, "chrome-menu");
-                    press(&menu, Key::Escape);
                     press(&menu, Key::LeftArrow);
                     press(&menu, Key::Return);
                 }
                 7 => {
-                    snapshot(&menu, "chrome-profile");
-                    press(&menu, Key::Escape);
                     press(&menu, Key::LeftArrow);
                     press(&menu, Key::Return);
                 }
                 8 if typed => {
-                    press(&menu, Key::Escape);
                     for _ in 0..3 {
                         press(&menu, Key::RightArrow);
                     }
@@ -480,7 +502,8 @@ fn chrome_arrows() {
         :focus{outline:6px solid orange}</style>
         <h1>Ovládání šipkami</h1>
         <button autofocus>První</button><button onclick="document.body.style.background='#146745'">Druhé</button>
-        <br><input placeholder="Napište do pole" oninput="if(this.value==='OK')document.body.style.background='#854040'">"#).unwrap();
+        <br><input placeholder="Napište do pole" oninput="if(this.value==='OK'){setTimeout(()=>{let end=document.querySelector('footer');end.focus();end.scrollIntoView()},150)}">
+        <footer tabindex="-1" style="background:#854040;height:100vh;margin:200vh -50px -50px;display:grid;place-items:center">Konec stránky</footer>"#).unwrap();
     let (menu, browser) = build_dashboard(false).unwrap();
     menu.show().unwrap();
     browser.open_profile(
@@ -495,14 +518,17 @@ fn chrome_arrows() {
     let start = std::time::Instant::now();
     let mut next = start;
     let mut step = 0;
+    let mut repeats = 0u32;
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(100),
         move || {
             let menu = weak.unwrap();
             let web = menu.global::<Web>();
-            if start.elapsed() > Duration::from_secs(10) {
-                eprintln!("Navigation stopped at {step}");
+            if start.elapsed() > Duration::from_secs(20) {
+                eprintln!("Navigation stopped at {step}, repeat {repeats}");
+                snapshot(&menu, "chrome-remote-timeout");
+                web.invoke_close();
                 slint::quit_event_loop().unwrap();
                 return;
             }
@@ -513,6 +539,30 @@ fn chrome_arrows() {
                 return;
             };
             let pixel = pixels.as_slice()[650 * 1280 + 20];
+            // Simulate key repeat longer than the Back hold threshold. The green
+            // page above the red footer must come into view before we scroll back.
+            if step == 5 && repeats < 20 {
+                if web.get_area() != WebArea::Page || (repeats == 0 && pixel.r <= 110) {
+                    return;
+                }
+                if repeats == 10 && pixels.as_slice()[180 * 1280 + 20].g < 90 {
+                    return;
+                }
+                let key = if repeats < 10 {
+                    Key::UpArrow
+                } else {
+                    Key::DownArrow
+                };
+                menu.window()
+                    .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+                repeats += 1;
+                if repeats.is_multiple_of(10) {
+                    menu.window()
+                        .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+                    next = std::time::Instant::now() + Duration::from_millis(400);
+                }
+                return;
+            }
             match step {
                 0 if pixel.b > 90 && pixel.r < 50 => press(&menu, Key::RightArrow),
                 1 => {
@@ -528,7 +578,43 @@ fn chrome_arrows() {
                     .window()
                     .dispatch_event(WindowEvent::KeyPressed { text: "OK".into() }),
                 5 if pixel.r > 110 && pixel.g < 80 => {
-                    snapshot(&menu, "chrome-input");
+                    menu.window().dispatch_event(WindowEvent::KeyPressed {
+                        text: Key::Escape.into(),
+                    });
+                }
+                6 if web.get_area() == WebArea::Toolbar && pixel.r > 110 && pixel.g < 80 => {
+                    snapshot(&menu, "chrome-bottom");
+                    menu.window().dispatch_event(WindowEvent::KeyReleased {
+                        text: Key::Escape.into(),
+                    });
+                    // The initial toolbar action is the address bar.
+                    press(&menu, Key::Return);
+                }
+                7 => {
+                    menu.window().dispatch_event(WindowEvent::KeyPressed {
+                        text: "chrome://settings/".into(),
+                    });
+                    press(&menu, Key::Return);
+                }
+                8 if pixel.r < 80 => {
+                    menu.window().dispatch_event(WindowEvent::KeyPressed {
+                        text: Key::Escape.into(),
+                    });
+                }
+                9 if web.get_area() == WebArea::Toolbar => {
+                    // A repeating key must not skip the toolbar.
+                    menu.window().dispatch_event(WindowEvent::KeyPressed {
+                        text: Key::Escape.into(),
+                    });
+                    menu.window().dispatch_event(WindowEvent::KeyReleased {
+                        text: Key::Escape.into(),
+                    });
+                    snapshot(&menu, "chrome-settings-tools");
+                }
+                10 if web.get_area() == WebArea::Toolbar => press(&menu, Key::UpArrow),
+                11 if web.get_area() == WebArea::Tabs => press(&menu, Key::Return),
+                12 if web.get_area() == WebArea::Page => press(&menu, Key::Escape),
+                13 if web.get_area() == WebArea::Page => {
                     press(&menu, Key::Home);
                     done.set(menu.global::<Ui>().get_page() == Page::Home);
                     slint::quit_event_loop().unwrap();

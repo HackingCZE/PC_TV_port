@@ -3,7 +3,7 @@
 mod display;
 mod input;
 
-use crate::{MenuWindow, Page, Ui, Web, navigation};
+use crate::{MenuWindow, Page, Ui, Web, WebArea, navigation};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, platform::Key};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -28,6 +28,11 @@ struct Output {
     frame: Option<Pixels>,
     error: Option<String>,
     closed: bool,
+}
+
+fn switch_tab(previous: bool) -> Event {
+    let key = if previous { Key::PageUp } else { Key::PageDown };
+    Event::Key(char::from(key).into(), true, false, false)
 }
 
 struct Process(Child);
@@ -143,8 +148,9 @@ impl Browser {
         let web = window.global::<Web>();
         web.set_status("Spouštím Chrome…".into());
         web.set_ready(false);
-        web.set_tools(false);
+        web.set_area(WebArea::Page);
         web.set_selected(2);
+        web.set_back_held(false);
         let (tx, rx) = mpsc::channel();
         let output = Arc::new(Mutex::new(Output::default()));
         let target = output.clone();
@@ -215,15 +221,14 @@ impl Browser {
         web.on_shortcut(move |id| {
             let window = weak.unwrap();
             let web = window.global::<Web>();
-            web.set_tools(false);
+            web.set_area(WebArea::Page);
             web.set_selected(id);
             // Use Chrome's native commands so focus and popups stay in the browser.
             let event = match id {
                 0 => return web.invoke_close(),
                 1 => Event::Key(char::from(Key::LeftArrow).into(), false, false, true),
                 2 => Event::Key("l".into(), true, false, false),
-                3 => Event::Key(char::from(Key::PageUp).into(), true, false, false),
-                4 => Event::Key(char::from(Key::PageDown).into(), true, false, false),
+                3 | 4 => switch_tab(id == 3),
                 5 => Event::Key("t".into(), true, false, false),
                 6 => Event::Key("w".into(), true, false, false),
                 7 => Event::Key("m".into(), true, true, false),
@@ -240,17 +245,27 @@ impl Browser {
             let is = |k: Key| text.starts_with(char::from(k));
             if is(Key::Home) || (!web.get_ready() && is(Key::Escape)) {
                 web.invoke_close();
-            } else if web.get_tools() && !ctrl && !alt {
-                let i = web.get_selected();
+            } else if web.get_area() == WebArea::Tabs && !ctrl && !alt {
                 if is(Key::LeftArrow) || is(Key::RightArrow) {
+                    state.send(switch_tab(is(Key::LeftArrow)));
+                } else if is(Key::DownArrow) || is(Key::Escape) {
+                    web.set_area(WebArea::Toolbar);
+                } else if is(Key::Return) || text == " " {
+                    web.set_area(WebArea::Page);
+                }
+            } else if web.get_area() == WebArea::Toolbar && !ctrl && !alt {
+                let i = web.get_selected();
+                if is(Key::UpArrow) {
+                    web.set_area(WebArea::Tabs);
+                } else if is(Key::LeftArrow) || is(Key::RightArrow) {
                     web.set_selected((i + if is(Key::LeftArrow) { 8 } else { 1 }) % 9);
                 } else if is(Key::Return) || text == " " {
                     web.invoke_shortcut(i);
                 } else if is(Key::DownArrow) || is(Key::Escape) {
-                    web.set_tools(false);
+                    web.set_area(WebArea::Page);
                 }
             } else {
-                web.set_tools(is(Key::Escape));
+                web.set_area(WebArea::Page);
                 state.send(Event::Key(text.into(), ctrl, shift, alt));
             }
         });
