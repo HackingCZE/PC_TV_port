@@ -6,6 +6,7 @@ export enum WebArea { page, toolbar, tabs }
 export global Web {
     in-out property <image> frame;
     in-out property <bool> ready;
+    in-out property <bool> fullscreen;
     in-out property <WebArea> area;
     in-out property <bool> back-held;
     in-out property <bool> after-escape;
@@ -118,7 +119,7 @@ export component WebPage inherits Rectangle {
         }
         scroll-event(event) => { Web.after-escape = false; Web.pointer(self.px,self.py,0,-event.delta-y / 1px); return accept; }
     }
-    if Web.ready: Rectangle {
+    if Web.ready && !Web.fullscreen: Rectangle {
         x: parent.width - 64px * Ui.s; y: 6px * Ui.s;
         width: 54px * Ui.s; height: self.width; border-radius: 17px * Ui.s;
         background: toggle.has-hover || Web.area != WebArea.page ? Ui.accent : Ui.raised;

@@ -3,6 +3,7 @@ use crate::i18n::t;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixStream};
+use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use x11rb::connection::Connection;
 use x11rb::protocol::{
@@ -15,10 +16,17 @@ use x11rb::rust_connection::{DefaultStream, RustConnection};
 #[derive(Default)]
 pub(super) struct Windows {
     open: Vec<Window>,
+    fullscreen: std::collections::HashSet<Window>,
     pub pending: Option<Window>,
 }
 
 impl Windows {
+    pub fn is_fullscreen(&self) -> bool {
+        self.open
+            .last()
+            .is_some_and(|id| self.fullscreen.contains(id))
+    }
+
     fn reject(c: &RustConnection, window: Window) -> Result<()> {
         let atom = |name: &[u8]| -> Result<Atom> { Ok(c.intern_atom(false, name)?.reply()?.atom) };
         let message = ClientMessageEvent::new(
@@ -74,6 +82,7 @@ impl Windows {
             self.pending = None;
         }
         let current = self.open.last() == Some(&window);
+        self.fullscreen.remove(&window);
         self.open.retain(|&w| w != window);
         if current && let Some(&parent) = self.open.last() {
             c.set_input_focus(InputFocus::PARENT, parent, x11rb::CURRENT_TIME)?;
@@ -88,12 +97,14 @@ pub(super) struct Display {
     pub auth: tempfile::NamedTempFile,
     root: Window,
     damage: u32,
+    wm_state: Atom,
+    wm_fullscreen: Atom,
     _server: Process,
 }
 
 impl Display {
     pub fn new() -> Result<Self> {
-        // FamilyWild and empty display number let Xvfb pick a free display using -displayfd.
+        // FamilyWild and an empty display number work with the private display below.
         // Only this instance and Chrome receive the private authority file.
         let mut auth = tempfile::NamedTempFile::new()?;
         let mut cookie = [0; 16];
@@ -104,8 +115,25 @@ impl Display {
             auth.write_all(&(bytes.len() as u16).to_be_bytes())?;
             auth.write_all(bytes)?;
         }
+        // WSLg owns :0 on a filesystem socket but Xvfb would shadow it on
+        // an abstract socket. Keep private displays out of the desktop range.
+        let mut command = Command::new("Xvfb");
+        let parent = std::process::id();
+        // SAFETY: only async-signal-safe syscalls run between fork and exec.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::getppid() as u32 != parent {
+                    return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
+                }
+                Ok(())
+            });
+        }
         let mut server = Process(
-            Command::new("Xvfb")
+            command
+                .arg(format!(":{}", 100 + parent % 50000))
                 .args([
                     "-displayfd",
                     "1",
@@ -150,7 +178,17 @@ impl Display {
         connection
             .damage_create(damage, root, ReportLevel::NON_EMPTY)?
             .check()?;
+        let wm_state = connection
+            .intern_atom(false, b"_NET_WM_STATE")?
+            .reply()?
+            .atom;
+        let wm_fullscreen = connection
+            .intern_atom(false, b"_NET_WM_STATE_FULLSCREEN")?
+            .reply()?
+            .atom;
         Ok(Self {
+            wm_state,
+            wm_fullscreen,
             connection,
             name: format!(":{number}"),
             auth,
@@ -165,6 +203,25 @@ impl Display {
         let mut dirty = false;
         while let Some(event) = c.poll_for_event()? {
             match event {
+                Event::ClientMessage(m) if m.type_ == self.wm_state && m.format == 32 => {
+                    let [action, first, second, ..] = m.data.as_data32();
+                    if [first, second].contains(&self.wm_fullscreen)
+                        && windows.open.contains(&m.window)
+                    {
+                        // EWMH _NET_WM_STATE: remove (0), add (1), toggle (2).
+                        let enable = match action {
+                            0 => false,
+                            1 => true,
+                            2 => !windows.fullscreen.contains(&m.window),
+                            _ => continue,
+                        };
+                        if enable {
+                            windows.fullscreen.insert(m.window);
+                        } else {
+                            windows.fullscreen.remove(&m.window);
+                        }
+                    }
+                }
                 Event::DamageNotify(_) => {
                     c.damage_subtract(self.damage, 0u32, 0u32)?;
                     dirty = true;

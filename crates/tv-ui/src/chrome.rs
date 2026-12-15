@@ -32,6 +32,7 @@ struct Output {
     error: Option<String>,
     closed: bool,
     prompt: Option<(u32, bool)>,
+    fullscreen: Option<bool>,
 }
 
 fn switch_tab(previous: bool) -> Event {
@@ -90,6 +91,7 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
     let mut input = input::Input::new(&display.connection)?;
     let mut started = false;
     let mut dirty = false;
+    let mut fullscreen = false;
     let mut windows = display::Windows::default();
     #[derive(PartialEq, Clone, Copy)]
     enum Request {
@@ -115,6 +117,10 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
         }
         pages.poll()?;
         dirty |= display.changed(&mut started, &mut windows)?;
+        if windows.is_fullscreen() != fullscreen {
+            fullscreen = windows.is_fullscreen();
+            output.lock().unwrap().fullscreen = Some(fullscreen);
+        }
         // The native map request and the DevTools page arrive independently.
         // Moving an existing tab into a window may not create a new page.
         let request = if let Some(tab) = pages.tab() {
@@ -200,6 +206,7 @@ impl Browser {
     pub(crate) fn open_profile(&self, window: &MenuWindow, address: &str, profile: PathBuf) {
         let web = window.global::<Web>();
         web.set_pending(0);
+        web.set_fullscreen(false);
         web.set_status(t("chrome.start").into());
         web.set_ready(false);
         web.set_area(WebArea::Page);
@@ -271,6 +278,12 @@ impl Browser {
             if let Some(frame) = out.frame.take() {
                 web.set_frame(Image::from_rgba8_premultiplied(frame));
                 web.set_ready(true);
+            }
+            if let Some(active) = out.fullscreen {
+                web.set_fullscreen(active);
+                if active {
+                    web.set_area(WebArea::Page);
+                }
             }
             if let Some((id, tab)) = out.prompt {
                 web.set_tab_prompt(tab);

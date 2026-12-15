@@ -6,6 +6,8 @@ Starší notebook se zavřeným víkem má fungovat jako TV box. Uživatel přep
 
 ## Spuštění ve VS Code a WSL 2
 
+Ve WSLg využívá Slint XWayland kvůli pádům Westonu při změnách velikosti a přesunech oken. Na již připraveném Ubuntu doinstaluj `sudo apt install libxkbcommon-x11-0`, pokud balíček chybí. Na cílovém Debianu zůstává podpora Waylandu.
+
 V Ubuntu s WSLg otevři složku projektu příkazem `code .` nebo použij ve VS Code příkaz **WSL: Reopen Folder in WSL**. Zkontroluj, že vlevo dole vidíš **WSL: Ubuntu**.
 
 1. **Ctrl+Shift+B** sestaví projekt a spustí službu i menu. Zavřením okna ukončíš také službu spuštěnou touto úlohou.
@@ -22,6 +24,8 @@ V **Nastavení → Jazyk** vyber češtinu nebo angličtinu. PC TV přepne texty
 Další překlad přidáš zkopírováním [en.json](crates/tv-ui/locales/en.json) například do `sk.json` ve stejné složce. Nastav `code` na `sk`, `name` na `Slovenčina` a `locale` na `sk_SK`. Přelož hodnoty ve `strings`, zachovej ID a značky jako `{day}`. Po restartu se jazyk objeví v nabídce. Chybějící texty se převezmou z angličtiny. Pro samostatně nasazenou aplikaci nastav `PC_TV_LOCALES_DIR` na adresář s překlady. Čeština i angličtina jsou také součástí programu.
 
 ### Chrome
+
+Při přepnutí Chromu na celou obrazovku (F11, video, prezentace) se skryje ikona PC TV vpravo nahoře. Po ukončení tohoto režimu se vrátí. Maximalizace samotného okna PC TV ji ponechá viditelnou.
 
 Když web otevírá stránku na nové kartě nebo v novém okně, PC TV čeká na potvrzení. Platí to i pro `target="_blank"`, `window.open()` a odkazy na jinou doménu. Předvolené **Ne** nebo Esc požadavek odmítne. Šipka doprava a OK povolí jen tento jeden přechod. Odkazy ve stejné kartě a ruční otevření prázdné karty přes Ctrl+T nebo tlačítko Nová karta fungují bez dotazu.
 
@@ -96,7 +100,7 @@ Pro novou instalaci Ubuntu 24.04 použij stabilní [Rust přes rustup](https://r
 
 ```bash
 sudo apt update
-sudo apt install build-essential pkg-config libxkbcommon-dev libfontconfig1-dev libwayland-dev fonts-dejavu-core
+sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libwayland-dev fonts-dejavu-core
 sudo apt install --no-install-recommends libmpv-dev
 rustup component add clippy rustfmt
 ```

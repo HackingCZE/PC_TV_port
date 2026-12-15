@@ -1068,3 +1068,135 @@ fn chrome_blank_target_confirmation() {
     slint::run_event_loop().unwrap();
     assert!(result.get());
 }
+
+#[test]
+#[ignore = "Needs WSLg and Chrome. Check the actual rendered overlay, including F11"]
+fn chrome_fullscreen_overlay() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("presentation.html");
+    std::fs::write(&path, r#"<!doctype html>
+        <style>body{background:rgb(22,72,120)}section:fullscreen{background:rgb(70,50,80)}</style>
+        <section><button autofocus onclick="this.parentNode.requestFullscreen()">Present</button></section>"#).unwrap();
+    let (menu, browser) = build_dashboard(false).unwrap();
+    menu.show().unwrap();
+    browser.open_profile(
+        &menu,
+        &format!("file://{}", path.display()),
+        dir.path().join("profile"),
+    );
+    let timer = slint::Timer::default();
+    let weak = menu.as_weak();
+    let done = Rc::new(Cell::new(false));
+    let result = done.clone();
+    let start = std::time::Instant::now();
+    let mut step = 0;
+    let mut overlay = Vec::new();
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(850),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            if start.elapsed() > Duration::from_secs(17) {
+                eprintln!("fullscreen timeout at {step}");
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            let Some(pixels) = web.get_frame().to_rgba8_premultiplied() else {
+                return;
+            };
+            let page = pixels.as_slice()[650 * 1280 + 20].r;
+            let top = pixels.as_slice()[12 * 1280 + 300].r;
+            if !match step {
+                0 | 2 | 4 => page == 22 && top != 22,
+                1 => page == 70,
+                3 => top == 22,
+                _ => false,
+            } {
+                return;
+            }
+            let shot = menu.window().take_snapshot().unwrap();
+            let w = shot.width() as usize;
+            let white = (0..45)
+                .flat_map(|y| y * w + w - 45..y * w + w)
+                .any(|i| shot.as_slice()[i].r > 210);
+            overlay.push(white);
+            snapshot(&menu, &format!("fullscreen-{step}"));
+            match step {
+                0 => press(&menu, Key::Return),
+                1 => press(&menu, Key::Escape),
+                2 | 3 => press(&menu, Key::F11),
+                _ => {
+                    eprintln!("overlay visible {overlay:?}");
+                    done.set(overlay == [true, false, true, false, true]);
+                    web.invoke_close();
+                    slint::quit_event_loop().unwrap();
+                }
+            }
+            step += 1;
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}
+
+#[test]
+#[ignore = "Needs WSLg. Exercise resizing and maximizing a non-16:9 window"]
+fn measure_resize() {
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    let verified = Rc::new(Cell::new(0));
+    let checks = verified.clone();
+    let timer = slint::Timer::default();
+    let mut samples = Vec::new();
+    let mut last = std::time::Instant::now();
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(16),
+        move || {
+            let menu = weak.unwrap();
+            let now = std::time::Instant::now();
+            samples.push(now.duration_since(last).as_millis());
+            last = now;
+            let n = samples.len();
+            if matches!(n, 66 | 95) {
+                let shot = menu.window().take_snapshot().unwrap();
+                let (w, h) = (shot.width() as usize, shot.height() as usize);
+                let is_dark = |i: usize| shot.as_slice()[i].r < 100;
+                let scale = (w as f32 / 1920.).min(h as f32 / 1080.);
+                // Check the actual client area after maximize and restore.
+                if (menu.global::<Ui>().get_s() - scale).abs() < 0.001
+                    && (0..w).all(|x| is_dark(x) && is_dark((h - 1) * w + x))
+                    && (0..h).all(|y| is_dark(y * w) && is_dark(y * w + w - 1))
+                {
+                    checks.set(checks.get() + 1);
+                }
+            }
+            if n < 51 {
+                menu.window()
+                    .set_size(LogicalSize::new(980. + n as f32 * 9., 640. + n as f32 * 2.));
+            } else if n == 51 {
+                let measured = &mut samples[6..];
+                measured.sort_unstable();
+                eprintln!("resize median {} ms, p95 {} ms", measured[22], measured[42]);
+                snapshot(&menu, "resized");
+                menu.window().set_maximized(true);
+            } else if n == 66 {
+                eprintln!("maximized {:?}", menu.window().size());
+                snapshot(&menu, "maximized");
+                menu.window().set_maximized(false);
+            } else if n < 95 && n > 78 {
+                menu.window()
+                    .set_position(LogicalPosition::new(40. + 10. * (n - 78) as f32, 80.));
+            } else if n == 95 {
+                eprintln!("moved to {:?}", menu.window().position());
+                snapshot(&menu, "restored");
+                slint::quit_event_loop().unwrap();
+            }
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert_eq!(verified.get(), 2);
+}

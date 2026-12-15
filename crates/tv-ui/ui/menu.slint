@@ -23,7 +23,15 @@ export component MenuWindow inherits Window {
     callback launch(int);
     private property <float> factor: min(self.width / 1920px, self.height / 1080px);
     init => { Ui.s = factor; }
-    changed factor => { Ui.s = factor; }
+    // Coalesce small resize events without delaying maximize or restore.
+    changed factor => {
+        if abs(factor - Ui.s) > 0.08 { Ui.s = factor; }
+    }
+    Timer {
+        interval: 80ms;
+        running: Ui.s != root.factor;
+        triggered => { Ui.s = root.factor; }
+    }
     forward-focus: keys;
     keys := FocusScope {
         width: 1920px * Ui.s; height: 1080px * Ui.s;
