@@ -23,7 +23,7 @@ Další překlad přidáš zkopírováním [en.json](crates/tv-ui/locales/en.jso
 
 ### Chrome
 
-Před zobrazením dalšího okna Chromu včetně vyskakovacího okna se PC TV zeptá. Výchozí volba je **Ne**. Šipkou doprava a OK povolíš jedno okno. Esc nebo Zpět ho odmítne. Běžné karty, nabídky a výběr souboru zůstávají bez dotazu.
+Když web otevírá stránku na nové kartě nebo v novém okně, PC TV čeká na potvrzení. Platí to i pro `target="_blank"`, `window.open()` a odkazy na jinou doménu. Předvolené **Ne** nebo Esc požadavek odmítne. Šipka doprava a OK povolí jen tento jeden přechod. Odkazy ve stejné kartě a ruční otevření prázdné karty přes Ctrl+T nebo tlačítko Nová karta fungují bez dotazu.
 
 Dlaždice i uložené odkazy otevřou skutečný Chrome ve stejném okně PC TV. Karty, adresní řádek, nabídka pod třemi tečkami, nastavení i profil pocházejí z Chromu. Profil PC TV je oddělený od běžného profilu v počítači a ukládá se do `$XDG_DATA_HOME/pc-tv-port/chrome`, obvykle `~/.local/share/pc-tv-port/chrome`.
 

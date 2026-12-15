@@ -956,3 +956,115 @@ fn chrome_window_confirmation() {
     slint::run_event_loop().unwrap();
     assert!(result.get());
 }
+
+#[test]
+#[ignore = "Needs WSLg, Xvfb and Google Chrome, uses two HTTP origins on loopback"]
+fn chrome_blank_target_confirmation() {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let url = format!("http://127.0.0.1:{port}/");
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        for mut socket in server.incoming().flatten() {
+            let _ = socket.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut request = [0; 1024];
+            if socket.read(&mut request).unwrap_or_default() == 0 {
+                continue;
+            }
+            let body = if request.starts_with(b"GET /child ") {
+                let _ = tx.send(());
+                "<body style='background:rgb(180,50,80)'>Child".to_string()
+            } else if request.starts_with(b"GET / ") {
+                format!(
+                    r#"<body style="background:rgb(50,60,80);font:32px sans-serif">
+                    <a autofocus target="_blank" rel="noopener noreferrer" href="http://localhost:{port}/child">Open link</a>
+                    <button onclick="window.open('http://localhost:{port}/child','_blank')">Open via script</button>
+                    <a href="/same">Same tab</a>"#
+                )
+            } else {
+                "<body style='background:rgb(100,50,80)'>Same tab".to_string()
+            };
+            let _ = write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let (menu, browser) = build_dashboard(false).unwrap();
+    menu.show().unwrap();
+    browser.open_profile(&menu, &url, dir.path().join("profile"));
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let result = Rc::new(Cell::new(false));
+    let done = result.clone();
+    let start = std::time::Instant::now();
+    let mut step = 0;
+    let mut requests = 0;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(450),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            if start.elapsed() > Duration::from_secs(16) {
+                eprintln!("Tab confirmation stopped at {step}");
+                snapshot(&menu, "chrome-tab-error");
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            let Some(pixels) = web.get_frame().to_rgba8_premultiplied() else {
+                return;
+            };
+            if web.get_area() != WebArea::Page {
+                return;
+            }
+            let pixel = pixels.as_slice()[650 * 1280 + 20];
+
+            let pending = web.get_pending() != 0;
+
+            // Neither rejecting an ordinary _blank link nor rejecting window.open
+            // should contact the destination. Only step 6 grants permission.
+            requests += rx.try_iter().count();
+            if requests > usize::from(step > 6) {
+                eprintln!("Unexpected destination request at step {step}");
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            match (step, pixel.r, pending, web.get_allow()) {
+                (0, 50, false, _) => web.invoke_shortcut(5),
+                (1, r, false, _) if r != 50 => web.invoke_shortcut(6),
+                (2, 50, false, _) => press(&menu, Key::Return),
+                (3, _, true, false) if web.get_tab_prompt() => {
+                    snapshot(&menu, "chrome-tab-confirm");
+                    press(&menu, Key::Return);
+                }
+                (4, 50, false, _) => press(&menu, Key::Return),
+                (5, _, true, false) => press(&menu, Key::RightArrow),
+                (6, _, true, true) => press(&menu, Key::Return),
+                (7, 180, false, _) if requests == 1 => web.invoke_shortcut(6),
+                (8, 50, false, _) => press(&menu, Key::Tab),
+                (9, 50, false, _) => press(&menu, Key::Return),
+                (10, _, true, false) => press(&menu, Key::Escape),
+                (11, 50, false, _) => press(&menu, Key::Tab),
+                (12, 50, false, _) => press(&menu, Key::Return),
+                (13, 100, false, _) => {
+                    web.invoke_close();
+                    done.set(true);
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => return,
+            }
+            step += 1;
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}

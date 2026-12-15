@@ -1,7 +1,7 @@
-//! Install the built-in TV focus helper in Chrome's isolated script world.
+//! Gate newly created pages and install TV focus in Chrome's isolated script world.
 //! The DevTools transport is a private pair of inherited pipes, never a TCP port.
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::{fd::AsRawFd, unix::process::CommandExt};
 use std::process::{Child, Command};
@@ -44,19 +44,32 @@ pub(super) fn launch(command: &mut Command) -> io::Result<(Child, Pages)> {
         writer,
         id: 0,
         known: HashSet::new(),
+        checking: HashMap::new(),
         pending: None,
     };
     Ok((child, pages))
 }
 
-// DevTools window IDs differ from X11 IDs. Wait on the first page of a new
-// browser window. Further tabs in an admitted window can run immediately.
+struct Target {
+    session: Value,
+    id: Value,
+    blank: bool,
+}
+
+struct Pending {
+    target: Target,
+    window: i64,
+    tab: bool,
+    ticket: u64,
+}
+
 pub(super) struct Pages {
     rx: mpsc::Receiver<Value>,
     writer: io::PipeWriter,
     id: u64,
     known: HashSet<i64>,
-    pending: Option<(i64, Value)>,
+    checking: HashMap<u64, Target>,
+    pending: Option<Pending>,
 }
 
 impl Pages {
@@ -84,31 +97,82 @@ impl Pages {
         self.pending.is_some()
     }
 
-    fn cancel(&mut self, session: &Value) -> io::Result<()> {
-        // Release Chrome's paused opener only after cancelling the navigation.
-        self.send(json!({"sessionId":session, "method":"Page.stopLoading"}))?;
-        self.resume(session)
+    pub fn tab(&self) -> Option<u64> {
+        self.pending.as_ref().filter(|p| p.tab).map(|p| p.ticket)
+    }
+
+    pub fn checking(&self) -> bool {
+        !self.checking.is_empty()
+    }
+
+    fn cancel(&mut self, target: &Target, tab: bool) -> io::Result<()> {
+        self.send(json!({"sessionId":target.session, "method":"Page.stopLoading"}))?;
+        if tab {
+            // Close the paused target by ID before resuming the opener. Reversing
+            // this order can send the request even after a user rejects the tab.
+            self.send(json!({"method":"Target.closeTarget", "params":{"targetId":target.id}}))?;
+        }
+        // window.open can leave the opener paused until we release the child.
+        self.resume(&target.session)
     }
 
     pub fn answer(&mut self, allow: bool) -> io::Result<()> {
-        if let Some((id, session)) = self.pending.take() {
-            if allow {
-                self.known.insert(id);
-            } else {
-                return self.cancel(&session);
+        if let Some(page) = self.pending.take() {
+            if !allow {
+                return self.cancel(&page.target, page.tab);
             }
-            self.resume(&session)?;
+            self.known.insert(page.window);
+            self.resume(&page.target.session)?;
         }
         Ok(())
+    }
+
+    fn check(&mut self, target: Target, ticket: u64, window: Option<i64>) -> io::Result<()> {
+        let Some(window) = window else {
+            return self.cancel(&target, true);
+        };
+        let tab = self.known.contains(&window);
+        if self.known.is_empty() || (tab && target.blank) {
+            self.known.insert(window);
+            self.resume(&target.session)
+        } else if self.pending.is_some() {
+            self.cancel(&target, tab)
+        } else {
+            self.pending = Some(Pending {
+                target,
+                window,
+                tab,
+                ticket,
+            });
+            Ok(())
+        }
     }
 
     pub fn poll(&mut self) -> io::Result<()> {
         while let Ok(message) = self.rx.try_recv() {
             let session = &message["sessionId"];
+            if let Some(ticket) = message["id"].as_u64()
+                && let Some(target) = self.checking.remove(&ticket)
+            {
+                self.check(target, ticket, message["result"]["windowId"].as_i64())?;
+                continue;
+            }
             if message["method"] == "Target.attachedToTarget" {
                 let session = &message["params"]["sessionId"];
-                if message["params"]["targetInfo"]["type"] == "page" {
+                let info = &message["params"]["targetInfo"];
+                if info["type"] == "page" {
+                    // A link with rel=noopener can have an empty URL at attach time.
+                    // Only Chrome's own empty tab bypasses the prompt.
+                    let blank = info["openerId"].is_null() && info["url"] == "chrome://newtab/";
                     self.send(json!({"sessionId":session, "method":"Browser.getWindowForTarget"}))?;
+                    self.checking.insert(
+                        self.id,
+                        Target {
+                            session: session.clone(),
+                            id: info["targetId"].clone(),
+                            blank,
+                        },
+                    );
                 } else {
                     self.resume(session)?;
                 }
@@ -121,21 +185,14 @@ impl Pages {
                 // The first page may already be loaded before the pipe connects.
                 self.send(json!({"sessionId": session, "method":"Page.getFrameTree"}))?;
             } else if message["method"] == "Target.detachedFromTarget" {
+                let detached = &message["params"]["sessionId"];
+                self.checking.retain(|_, t| t.session != *detached);
                 if self
                     .pending
                     .as_ref()
-                    .is_some_and(|(_, id)| id == &message["params"]["sessionId"])
+                    .is_some_and(|p| p.target.session == *detached)
                 {
                     self.pending = None;
-                }
-            } else if let Some(win) = message["result"]["windowId"].as_i64() {
-                if self.known.is_empty() || self.known.contains(&win) {
-                    self.known.insert(win);
-                    self.resume(session)?;
-                } else if self.pending.is_none() {
-                    self.pending = Some((win, session.clone()));
-                } else {
-                    self.cancel(session)?;
                 }
             } else if let Some(frame) = message["result"]["frameTree"]["frame"]["id"].as_str() {
                 self.send(

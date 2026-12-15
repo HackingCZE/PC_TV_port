@@ -12,6 +12,7 @@ export global Web {
     changed area => { self.after-escape = false; }
     in-out property <int> selected;
     in-out property <int> pending;
+    in-out property <bool> tab-prompt;
     in-out property <bool> allow;
     callback answer(bool);
     callback shortcut(int);
@@ -68,7 +69,7 @@ component WindowPrompt inherits Rectangle {
         width: 900px * Ui.s; height: 330px * Ui.s;
         background: Ui.panel; border-radius: 32px * Ui.s;
         border-color: Ui.raised; border-width: 2px * Ui.s;
-        Label { y: 62px * Ui.s; text: Ui.t("window.confirm"); size: 44; }
+        Label { y: 62px * Ui.s; text: Web.tab-prompt ? Ui.t("tab.confirm") : Ui.t("window.confirm"); size: 44; }
         for option[i] in [Ui.t("no"), Ui.t("yes")]: Rectangle {
             property <bool> selected: Web.allow == (i == 1);
             x: (52 + 412 * i) * 1px * Ui.s; y: 168px * Ui.s;

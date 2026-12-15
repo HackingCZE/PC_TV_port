@@ -31,7 +31,7 @@ struct Output {
     frame: Option<Pixels>,
     error: Option<String>,
     closed: bool,
-    prompt: Option<u32>,
+    prompt: Option<(u32, bool)>,
 }
 
 fn switch_tab(previous: bool) -> Event {
@@ -89,7 +89,14 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
     pages.start()?;
     let mut input = input::Input::new(&display.connection)?;
     let mut started = false;
+    let mut dirty = false;
     let mut windows = display::Windows::default();
+    #[derive(PartialEq, Clone, Copy)]
+    enum Request {
+        Tab(u64),
+        Window(u32),
+    }
+    let mut ticket = 0u32;
     let mut prompt = None;
     let mut requested = None;
     let start = Instant::now();
@@ -107,40 +114,49 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
             return Err(t("chrome.timeout").into());
         }
         pages.poll()?;
-        let dirty = display.changed(&mut started, &mut windows)?;
+        dirty |= display.changed(&mut started, &mut windows)?;
         // The native map request and the DevTools page arrive independently.
         // Moving an existing tab into a window may not create a new page.
-        if windows.pending.is_some() {
+        let request = if let Some(tab) = pages.tab() {
+            Some(Request::Tab(tab))
+        } else if let Some(id) = windows.pending {
             let since = requested.get_or_insert_with(Instant::now);
-            if prompt != windows.pending
-                && (pages.waiting() || since.elapsed() >= Duration::from_secs(1))
-            {
-                prompt = windows.pending;
-                output.lock().unwrap().prompt = prompt;
-            }
+            (pages.waiting() || since.elapsed() >= Duration::from_secs(1))
+                .then_some(Request::Window(id))
         } else {
             requested = None;
-            if prompt.take().is_some() {
+            if matches!(prompt, Some(Request::Window(_))) {
                 pages.answer(false)?;
-                output.lock().unwrap().prompt = Some(0);
             }
+            None
+        };
+        if request != prompt {
+            prompt = request;
+            ticket = ticket.wrapping_add(1).max(1);
+            output.lock().unwrap().prompt = Some((
+                if prompt.is_some() { ticket } else { 0 },
+                matches!(prompt, Some(Request::Tab(_))),
+            ));
         }
-        if dirty && started && windows.pending.is_none() {
+        let blocked = pages.checking() || windows.pending.is_some() || prompt.is_some();
+        if dirty && started && !blocked {
             let frame = display.capture()?;
             output.lock().unwrap().frame = Some(frame);
+            dirty = false;
         }
         let deadline = Instant::now() + Duration::from_millis(16);
         loop {
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
-                Ok(Event::Answer(id, allow)) if windows.pending == Some(id) => {
-                    prompt = None;
+                Ok(Event::Answer(id, allow)) if id == ticket && prompt.is_some() => {
                     requested = None;
                     pages.answer(allow)?;
-                    windows.answer(&display.connection, id, allow)?;
+                    if let Some(Request::Window(window)) = prompt.take() {
+                        windows.answer(&display.connection, window, allow)?;
+                    }
                 }
-                Ok(event) if started && windows.pending.is_none() => input.send(event)?,
+                Ok(event) if started && !blocked => input.send(event)?,
                 Ok(event @ Event::Pointer(_, _, -3..=-1, _)) => input.send(event)?,
                 _ => {}
             }
@@ -256,7 +272,8 @@ impl Browser {
                 web.set_frame(Image::from_rgba8_premultiplied(frame));
                 web.set_ready(true);
             }
-            if let Some(id) = out.prompt {
+            if let Some((id, tab)) = out.prompt {
+                web.set_tab_prompt(tab);
                 web.set_pending(id as i32);
                 web.set_allow(false);
                 web.set_after_escape(false);

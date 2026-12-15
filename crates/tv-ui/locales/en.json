@@ -281,6 +281,7 @@
     "account": "Account",
     "menu": "Menu",
     "bar.hint": "↑   Tabs        ← →   Select        OK   Confirm        ↓   Page        Hold Back / Esc   Toolbar",
+    "tab.confirm": "Open this page in a new tab?",
     "window.confirm": "Really open a new window?",
     "no": "No",
     "yes": "Yes",

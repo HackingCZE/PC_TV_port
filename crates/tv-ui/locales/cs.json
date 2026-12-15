@@ -281,6 +281,7 @@
     "account": "Účet",
     "menu": "Nabídka",
     "bar.hint": "↑   Karty        ← →   Vybrat        OK   Potvrdit        ↓   Na stránku        Podržet Zpět / Esc   Na lištu",
+    "tab.confirm": "Otevřít stránku na nové kartě?",
     "window.confirm": "Opravdu otevřít nové okno?",
     "no": "Ne",
     "yes": "Ano",
