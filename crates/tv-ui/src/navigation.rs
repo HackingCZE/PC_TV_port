@@ -28,7 +28,7 @@ pub fn new_favorite(ui: &Ui, address: &str, name: &str, field: i32) {
     go(ui, Page::Favorite, field);
 }
 
-fn keyboard(ui: &Ui, alt: bool) {
+pub(crate) fn keyboard(ui: &Ui, alt: bool) {
     ui.set_diacritics(alt);
     let chars = if alt {
         "ěščřžýáíéůúťďňóĚŠČŘŽÝÁÍÉÚŮŤĎŇÓ@_?!#,=+%&"
@@ -186,6 +186,7 @@ fn setting(window: &MenuWindow, id: i32) {
         (3, _) if option < languages + 2 => ui.set_keyboard(option - languages),
         (3, _) => ui.set_format(option - languages - 2),
         (4, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
+        (5, _) if !ui.get_demo() => return crate::connectivity::activate(window, id),
         (6, _) => {
             crate::device::activate(window, id);
             return;
@@ -233,6 +234,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
             _ => {}
         },
         Page::Settings => setting(window, id),
+        Page::Wifi => crate::connectivity::password_action(window, id),
         Page::Ram if id == 1 => settings(&ui, 6),
         Page::Ram if id == 2 => {
             active_app(window, -1, true);
@@ -308,6 +310,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         }
         4 if ui.get_demo() => &[1, 2, 2, 2],
         5 if ui.get_demo() => &[1, 1, 1, 1, 1],
+        5 => return crate::connectivity::navigate(window, id, dx, dy),
         6 => {
             return if dx < 0 && id == 10 {
                 section
@@ -368,6 +371,21 @@ pub fn key(window: &MenuWindow, text: &str) {
     let id = ui.get_focus_id();
     let page = ui.get_page();
     let Some(c) = text.chars().next() else { return };
+    if page == Page::Wifi {
+        if c == char::from(Key::Escape) || c == char::from(Key::Home) {
+            crate::connectivity::password_action(window, 0);
+            if c == char::from(Key::Home) {
+                go(&ui, Page::Home, 3);
+            }
+            return;
+        }
+        if c == char::from(Key::Backspace) {
+            return crate::connectivity::password_text(window, "");
+        }
+        if !c.is_control() && !('\u{e000}'..='\u{f8ff}').contains(&c) {
+            return crate::connectivity::password_text(window, text);
+        }
+    }
     if page == Page::Sleep {
         go(&ui, Page::Home, 3);
         return;
@@ -441,6 +459,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         Page::Panel => grid(id, &[3, 1, 1, 1, 1, 3], dx, dy),
         Page::Settings => settings_move(window, id, dx, dy),
+        Page::Wifi => grid(id, &[2, 11, 11, 11, 11], dx, dy),
         Page::Favorite => favorite_move(id, dx, dy),
         Page::Switcher if ui.get_demo() => grid(id, &[n, n, 1], dx, dy),
         Page::Switcher if ui.get_chrome_paused() => grid(id, &[n, 1], dx, dy),

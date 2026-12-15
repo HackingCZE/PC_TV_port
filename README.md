@@ -17,6 +17,15 @@ Use the arrow keys to select a menu item and press Enter or Space, or click the 
 
 **Settings → Device** refreshes the color-coded RAM breakdown, CPU and GPU load, disk usage and process list every second. Sort processes by memory or CPU usage. In WSL, RAM, processes, CPU and disk figures describe the Linux environment. GPU load may include Windows activity on the same graphics card. A dash means the reading is unavailable.
 
+### Network and Bluetooth
+
+Open **Settings → Network** for live download and upload rates on the default IPv4 interface. While this page is open, PC TV samples the byte counters and pings 1.1.1.1 about once a second. These rates show current use. They do not measure the maximum speed of the connection. A dash means the sample is unavailable, for example when ICMP is blocked. The Ethernet link speed is a separate adapter reading.
+
+- **WSL 2** shows traffic inside Linux. The Wi-Fi and Bluetooth tabs query Windows for the adapters, connection status and paired devices. Select **Open Windows settings** to join a network or manage pairing. Windows permissions can limit which details are available.
+- **Native Linux** uses [NetworkManager](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html) and BlueZ. Use **Scan again**, select a Wi-Fi network and enter the password with a keyboard or the remote. Leave it blank for an open network or a saved connection. On the Bluetooth tab, select a device to connect or disconnect. Devices requiring a pairing confirmation or PIN may need to be paired in the system first.
+
+Install `iputils-ping` for latency readings. The native Linux controls also need `network-manager`, `bluez`, running services and a desktop session authorized to manage the radios.
+
 ### Appearance and language
 
 In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest or No image), an accent color (Apricot, Blue, Green or Yellow) and a text size (Small, Normal or Large). Normal is the default.

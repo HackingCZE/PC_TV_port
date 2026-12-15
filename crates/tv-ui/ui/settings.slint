@@ -1,4 +1,5 @@
 import { Wallpaper } from "wallpaper.slint";
+import { Connections } from "connectivity.slint";
 import { Monitor } from "device.slint";
 import { Ui } from "state.slint";
 import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit } from "widgets.slint";
@@ -133,8 +134,8 @@ component Phones inherits Rectangle {
 }
 
 component Network inherits Rectangle {
-    Subtitle { y: 0; text: "Wi-Fi"; }
-    if !Ui.demo: Note { y: 76px * Ui.s; text: Ui.t("network.unavailable"); }
+    if Ui.demo: Subtitle { y: 0; text: "Wi-Fi"; }
+    if !Ui.demo: Connections {}
     if Ui.demo: Rectangle {
         for network[i] in [Ui.t("demo.home"), Ui.t("demo.wifi"), Ui.t("demo.neighbor")]: Row {
             y: 64px * Ui.s + i * 110px * Ui.s; caption: network; target: 10 + i;
@@ -208,7 +209,7 @@ export component Settings inherits Rectangle {
     }
     Heading { x: 552px * Ui.s; text: Ui.sections[Ui.section]; }
     Clock {}
-    if !Ui.demo && Ui.section != 2 && Ui.section != 3 && Ui.section != 6: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
+    if !Ui.demo && Ui.section != 2 && Ui.section != 3 && Ui.section != 5 && Ui.section != 6: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
     Rectangle {
         x: 552px * Ui.s; y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
         if Ui.section == 0: Sound {}

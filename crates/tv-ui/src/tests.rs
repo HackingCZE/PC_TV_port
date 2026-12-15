@@ -1563,3 +1563,121 @@ fn render_preferences() {
     assert_eq!(ui.get_text_size(), 2);
     assert!(ui.get_media_clock() && ui.get_chrome_clock());
 }
+
+#[test]
+fn network_navigation_and_password_cleanup() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    let net = menu.global::<Net>();
+    let ui = menu.global::<Ui>();
+    net.set_host(false);
+    net.set_available(true);
+    net.set_devices(ModelRc::from(
+        &[RadioItem {
+            name: "Test Wi-Fi".into(),
+            secure: true,
+            ..Default::default()
+        }][..],
+    ));
+    assert_eq!(connectivity::navigate(&menu, 10, 1, 0), 11);
+    assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 13);
+    assert_eq!(connectivity::navigate(&menu, 13, 0, 1), 14);
+    ui.set_section(5);
+    connectivity::activate(&menu, 14);
+    assert_eq!(ui.get_page(), Page::Wifi);
+    assert_eq!(ui.get_focus_id(), 0);
+    ui.invoke_activate(23); // uppercase keyboard
+    ui.invoke_activate(13);
+    assert_eq!(net.get_passphrase(), "Q");
+    assert_eq!(net.get_mask(), "•");
+    press(&menu, Key::Backspace);
+    assert_eq!(net.get_mask(), "");
+    ui.invoke_activate(34); // symbols
+    ui.invoke_activate(2);
+    assert_eq!(net.get_passphrase(), "!");
+    press(&menu, Key::Escape);
+    assert_eq!(ui.get_page(), Page::Settings);
+    assert_eq!(net.get_passphrase(), "");
+    assert_eq!(net.get_mask(), "");
+}
+
+#[test]
+#[ignore = "Read the Windows radios and active WSL traffic without changing connections"]
+fn network_wsl_adapters() {
+    let menu = dashboard(false).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let net = menu.global::<Net>();
+    assert!(net.get_host());
+    crate::i18n::use_language(1);
+    ui.set_language(1);
+    ui.set_section(5);
+    ui.set_text_size(2);
+    navigation::go(&ui, Page::Settings, 10);
+    let timer = slint::Timer::default();
+    let weak = menu.as_weak();
+    let done = Rc::new(Cell::new(false));
+    let result = done.clone();
+    let start = std::time::Instant::now();
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(400),
+        move || {
+            let menu = weak.unwrap();
+            let net = menu.global::<Net>();
+            if start.elapsed() > Duration::from_secs(22) {
+                eprintln!("Windows radio or traffic sample unavailable");
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            let values = net.get_values();
+            if net.get_busy()
+                || net.get_adapter().is_empty()
+                || net.get_detail() == t("net.windows_missing")
+                || values.row_data(0).unwrap() == "—"
+            {
+                return;
+            }
+            eprintln!(
+                "{} detected={} down={} up={} ping={}",
+                if net.get_bluetooth() {
+                    "Bluetooth"
+                } else {
+                    "Wi-Fi"
+                },
+                net.get_adapter() != t("net.unavailable"),
+                values.row_data(0).unwrap(),
+                values.row_data(1).unwrap(),
+                values.row_data(2).unwrap()
+            );
+            // Redact addresses, network names and paired devices in test screenshots.
+            net.set_values(ModelRc::from(
+                &[
+                    values.row_data(0).unwrap(),
+                    values.row_data(1).unwrap(),
+                    values.row_data(2).unwrap(),
+                    "eth0  ·  192.0.2.1".into(),
+                ][..],
+            ));
+            net.set_devices(ModelRc::default());
+            if !net.get_bluetooth() {
+                if net.get_adapter() != t("net.unavailable") {
+                    net.set_adapter("Wi-Fi".into());
+                    net.set_detail("Wi-Fi  ·  Ethernet".into());
+                }
+                snapshot(&menu, "network-wifi");
+                press(&menu, Key::RightArrow);
+                press(&menu, Key::Return);
+            } else {
+                if net.get_adapter() != t("net.unavailable") {
+                    net.set_adapter("Bluetooth".into());
+                }
+                snapshot(&menu, "network-bluetooth");
+                done.set(true);
+                slint::quit_event_loop().unwrap();
+            }
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}

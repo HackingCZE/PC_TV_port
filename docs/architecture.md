@@ -65,6 +65,7 @@ crates/
     src/preferences.rs       load and save PC TV preferences
     src/chrome.rs            Chrome process, display capture and input
     src/device.rs            resource usage and process list
+    src/connectivity/        live network traffic, Wi-Fi and Bluetooth
     src/media/               files, photos and video playback
     src/main.rs              connect Slint to the service
     tests/                   integration tests that launch the built application
@@ -96,6 +97,10 @@ The isolated [player script](../crates/tv-ui/src/chrome/player.js) reports only 
 On the private display, PC TV intercepts `MapRequest` for Chrome windows with the role `browser` or `pop-up`. The first main window appears immediately. Each subsequent window waits for a decision in Slint. PC TV rejects simultaneous requests. Chrome DevTools pauses new pages. PC TV uses the `Browser.getWindowForTarget` response to distinguish a separate window from a tab. After the first page, automatic approval applies only to blank Chrome tabs with no opener in a known window. This check covers all sites without scanning DOM links. On denial, PC TV stops navigation, releases the original page and closes the specific tab by `targetId` or window by X11 ID. The prompt does not filter network traffic.
 
 The `chrome/focus.rs` module uses inherited Chrome DevTools pipes to register the local `focus.js` script in an isolated context in each tab. It opens no network port. The script highlights the selected element and tracks the active suggestion. It draws the outline in a separate layer with the HTML Popover API to prevent clipping by the tab container. The layer passes input through and recalculates its position on scroll or layout changes. After Esc, the first vertical arrow key searches the page layout for a visible control above or below the search field. If none is available, Chrome handles Tab or Shift+Tab. The script leaves form field values unread.
+
+### Network and radio settings
+
+The Network page schedules counter samples once a second and adapter updates every 12 seconds. The timers are destroyed with the page. A bounded worker reads Linux interface counters and measures latency separately from the slower radio queries. The first reading and a route change start a fresh measurement interval. Under WSL the radio query runs a fixed PowerShell script on Windows. The app delegates Wi-Fi changes and pairing to Windows Settings. On Linux the UI sends user actions to NetworkManager or BlueZ outside the UI thread. PC TV passes Wi-Fi passwords through standard input and clears the entry field on submit or cancellation.
 
 ### Device metrics
 

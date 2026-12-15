@@ -1,4 +1,5 @@
 mod chrome;
+mod connectivity;
 mod device;
 mod i18n;
 mod media;
@@ -98,6 +99,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         ui.set_details(t("memory.wait").into());
     }
     device::attach(&window);
+    connectivity::attach(&window);
     let browser = chrome::Browser::attach(&window);
     let launch_browser = browser.clone();
     let pages = browser.clone();
