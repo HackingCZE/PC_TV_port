@@ -9,6 +9,7 @@ use x11rb::connection::Connection;
 use x11rb::protocol::{
     Event,
     damage::{ConnectionExt as _, ReportLevel},
+    shm::ConnectionExt as _,
     xproto::*,
 };
 use x11rb::rust_connection::{DefaultStream, RustConnection};
@@ -91,12 +92,31 @@ impl Windows {
     }
 }
 
+/// Xvfb writes captured frames into this mapping, so no pixels cross the socket.
+struct Segment {
+    id: u32,
+    map: *mut libc::c_void,
+    bytes: usize,
+    size: Size,
+}
+
+impl Drop for Segment {
+    fn drop(&mut self) {
+        // SAFETY: the mapping came from mmap with this length and nothing borrows it.
+        unsafe { libc::munmap(self.map, self.bytes) };
+    }
+}
+
 pub(super) struct Display {
     pub connection: RustConnection,
     pub name: String,
     pub auth: tempfile::NamedTempFile,
     pub(super) root: Window,
     damage: u32,
+    // Input borrows the connection, so capture state changes behind `&self`.
+    segment: std::cell::RefCell<Option<Segment>>,
+    // Fall back to socket transfers when the server refuses shared memory.
+    shared: std::cell::Cell<bool>,
     wm_state: Atom,
     wm_fullscreen: Atom,
     _server: Process,
@@ -194,6 +214,8 @@ impl Display {
             auth,
             root,
             damage,
+            segment: None.into(),
+            shared: true.into(),
             _server: server,
         })
     }
@@ -207,6 +229,40 @@ impl Display {
                 .width(u32::from(size.width))
                 .height(u32::from(size.height)),
         )?;
+        Ok(())
+    }
+
+    /// Keep a browser window on the whole screen and tell Chrome so. An
+    /// unchanged window produces no event, and Chrome would then draw at the
+    /// size it asked for or assumed.
+    pub fn pin(&self, window: Window, size: Size) -> Result<()> {
+        self.fit(window, size)?;
+        let actual = ConfigureNotifyEvent {
+            response_type: CONFIGURE_NOTIFY_EVENT,
+            sequence: 0,
+            event: window,
+            window,
+            above_sibling: x11rb::NONE,
+            x: 0,
+            y: 0,
+            width: size.width,
+            height: size.height,
+            border_width: 0,
+            override_redirect: false,
+        };
+        self.connection
+            .send_event(false, window, EventMask::STRUCTURE_NOTIFY, actual)?;
+        Ok(())
+    }
+
+    pub fn pin_changed(&self, windows: &[Window], size: Size) -> Result<()> {
+        for &window in windows {
+            if let Ok(g) = self.connection.get_geometry(window)?.reply()
+                && (g.x, g.y, g.width, g.height) != (0, 0, size.width, size.height)
+            {
+                self.pin(window, size)?;
+            }
+        }
         Ok(())
     }
 
@@ -316,17 +372,32 @@ impl Display {
                         } else {
                             windows.fullscreen.remove(&m.window);
                         }
+                        // Chrome assumes its old size on the way out of
+                        // fullscreen without asking. Tell it the real one.
+                        self.pin(m.window, size)?;
                     }
                 }
                 Event::DamageNotify(_) => {
                     c.damage_subtract(self.damage, 0u32, 0u32)?;
                     dirty = true;
                 }
+                // Browser windows always fill the screen. Chrome would otherwise
+                // restore, move or resize itself inside the TV window.
+                Event::ConfigureRequest(req) if windows.open.contains(&req.window) => {
+                    self.pin(req.window, size)?;
+                }
                 Event::ConfigureRequest(req) => {
                     c.configure_window(
                         req.window,
                         &ConfigureWindowAux::from_configure_request(&req),
                     )?;
+                }
+                // Catch any move or resize that did not arrive as a request.
+                Event::ConfigureNotify(e)
+                    if windows.open.contains(&e.window)
+                        && (e.x, e.y, e.width, e.height) != (0, 0, size.width, size.height) =>
+                {
+                    self.pin(e.window, size)?;
                 }
                 Event::MapRequest(req) => windows.request(c, req.window)?,
                 Event::DestroyNotify(e) => windows.remove(c, e.window)?,
@@ -352,7 +423,80 @@ impl Display {
         Ok(dirty)
     }
 
+    fn attach(&self, size: Size) -> Result<Segment> {
+        use std::os::fd::AsRawFd;
+        let id = self.connection.generate_id()?;
+        let bytes = usize::from(size.width) * usize::from(size.height) * 4;
+        let fd = self
+            .connection
+            .shm_create_segment(id, bytes as u32, false)?
+            .reply()?
+            .shm_fd;
+        // SAFETY: a fresh shared read-only mapping of the server's segment.
+        let map = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                bytes,
+                libc::PROT_READ,
+                libc::MAP_SHARED,
+                fd.as_raw_fd(),
+                0,
+            )
+        };
+        if map == libc::MAP_FAILED {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        Ok(Segment {
+            id,
+            map,
+            bytes,
+            size,
+        })
+    }
+
+    fn fill(frame: &mut Pixels, bgrx: &[u8]) {
+        let pixels = frame.make_mut_slice().iter_mut();
+        for (pixel, &[b, g, r, _]) in pixels.zip(bgrx.as_chunks::<4>().0) {
+            *pixel = slint::Rgb8Pixel::new(r, g, b);
+        }
+    }
+
     pub fn capture(&self, size: Size) -> Result<Pixels> {
+        let mut frame = Pixels::new(size.width.into(), size.height.into());
+        let mut segment = self.segment.borrow_mut();
+        if self.shared.get() && segment.as_ref().is_none_or(|s| s.size != size) {
+            if let Some(old) = segment.take() {
+                self.connection.shm_detach(old.id)?;
+            }
+            match self.attach(size) {
+                Ok(new) => *segment = Some(new),
+                Err(e) => {
+                    eprintln!("Copying Chrome frames through the socket: {e}");
+                    self.shared.set(false);
+                }
+            }
+        }
+        if let Some(segment) = segment.as_ref() {
+            // The reply arrives after the server has written the whole frame.
+            self.connection
+                .shm_get_image(
+                    self.root,
+                    0,
+                    0,
+                    size.width,
+                    size.height,
+                    u32::MAX,
+                    ImageFormat::Z_PIXMAP.into(),
+                    segment.id,
+                    0,
+                )?
+                .reply()?;
+            // SAFETY: the mapping holds `bytes` readable bytes and the server
+            // only writes to it while answering the request above.
+            let bgrx = unsafe { std::slice::from_raw_parts(segment.map.cast(), segment.bytes) };
+            Self::fill(&mut frame, bgrx);
+            return Ok(frame);
+        }
         let image = self
             .connection
             .get_image(
@@ -368,12 +512,7 @@ impl Display {
         if image.data.len() != size.width as usize * size.height as usize * 4 {
             return Err(t("chrome.frame").into());
         }
-        let mut frame =
-            Pixels::clone_from_slice(&image.data, size.width.into(), size.height.into());
-        for pixel in frame.make_mut_slice() {
-            std::mem::swap(&mut pixel.r, &mut pixel.b);
-            pixel.a = 255;
-        }
+        Self::fill(&mut frame, &image.data);
         Ok(frame)
     }
 }

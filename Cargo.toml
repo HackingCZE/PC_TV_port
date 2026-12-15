@@ -15,7 +15,7 @@ debug = 1
 
 # Keep workspace code debuggable, optimize the CPU-heavy pixel loops in WSLg.
 [profile.dev.package.tv-ui]
-opt-level = 1
+opt-level = 3
 
 [profile.dev.package.i-slint-backend-winit]
 opt-level = 3
@@ -26,6 +26,12 @@ opt-level = 3
 [profile.dev.package.i-slint-renderer-software]
 opt-level = 3
 debug-assertions = false
+
+[profile.dev.package.i-slint-renderer-femtovg]
+opt-level = 3
+
+[profile.dev.package.femtovg]
+opt-level = 3
 
 [profile.dev.package.i-slint-core]
 opt-level = 3

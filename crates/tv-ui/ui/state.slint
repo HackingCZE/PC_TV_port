@@ -27,6 +27,10 @@ export global Ui {
     in-out property <int> format;
     in-out property <int> text-size: 1;
     out property <float> text-scale: [0.88, 1.0, 1.12][text-size];
+    // Development readout of redraws per second, filled in from Rust.
+    in-out property <bool> fps-on;
+    in-out property <string> fps;
+    callback read-fps() -> string;
     in-out property <bool> media-clock;
     in-out property <bool> chrome-clock;
     in-out property <bool> auto-update: true;

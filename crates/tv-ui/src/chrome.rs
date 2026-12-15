@@ -7,7 +7,7 @@ pub(crate) mod surface;
 
 use crate::i18n::t;
 use crate::{MenuWindow, Page, Ui, Web, WebArea, navigation};
-use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, platform::Key};
+use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer, platform::Key};
 use std::cell::RefCell;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -39,7 +39,8 @@ impl Size {
     }
 }
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-type Pixels = SharedPixelBuffer<Rgba8Pixel>;
+// Opaque pixels let Slint copy Chrome frames without blending.
+type Pixels = SharedPixelBuffer<Rgb8Pixel>;
 
 enum Event {
     Pointer(f32, f32, i32, f32),
@@ -119,6 +120,12 @@ fn run(
                 f64::from(size.width) / 1.125,
                 f64::from(size.height) / 1.125
             ))
+            // Extra switches for tuning on a given machine, such as --disable-gpu.
+            .args(
+                std::env::var("PC_TV_CHROME_FLAGS")
+                    .unwrap_or_default()
+                    .split_whitespace(),
+            )
             .arg(format!("--user-data-dir={}", profile.display()))
             .arg(url)
             .stdin(Stdio::null())
@@ -128,12 +135,16 @@ fn run(
     pages.start()?;
     let mut input = input::Input::new(&display.connection)?;
     let mut started = false;
+    let mut shown = false;
+    let mut pinned = Instant::now();
     let mut dirty = false;
     let mut surface = surface::Presentation::new(None);
     let mut direct = false;
     let mut fullscreen = false;
     let mut controls_hidden = false;
     let mut windows = display::Windows::default();
+    // Since when, how many and how long: frames presented without Slint.
+    let mut meter = (Instant::now(), 0u32, Duration::ZERO);
     #[derive(PartialEq, Clone, Copy)]
     enum Request {
         Tab(u64),
@@ -154,11 +165,21 @@ fn run(
                 .replace("{status}", &status.to_string())
                 .into());
         }
-        if !started && start.elapsed() > Duration::from_secs(18) {
+        // A cold start on a slow single core takes far longer than a warm one.
+        if !started && start.elapsed() > Duration::from_secs(60) {
             return Err(t("chrome.timeout").into());
         }
         pages.poll()?;
+        // A last guard against a browser window that shrank some other way.
+        if pinned.elapsed() >= Duration::from_secs(1) {
+            pinned = Instant::now();
+            display.pin_changed(&windows.open, size)?;
+        }
+        let waiting = !started;
         dirty |= display.changed(&mut started, &mut windows, size)?;
+        if waiting && started {
+            eprintln!("Chrome window after {:.1} s", start.elapsed().as_secs_f32());
+        }
         if windows.is_fullscreen() != fullscreen {
             fullscreen = windows.is_fullscreen();
             output.lock().unwrap().fullscreen = Some(fullscreen);
@@ -197,9 +218,29 @@ fn run(
             dirty |= surface.hide();
         }
         if (dirty || surface.exposed()) && started && !blocked {
-            if !visible || !surface.present(&display, size) {
+            if !std::mem::replace(&mut shown, true) {
+                eprintln!(
+                    "Chrome picture after {:.1} s",
+                    start.elapsed().as_secs_f32()
+                );
+            }
+            let presenting = Instant::now();
+            if visible && surface.present(&display, size) {
+                meter.1 += 1;
+                meter.2 += presenting.elapsed();
+            } else {
                 let frame = display.capture(size)?;
                 output.lock().unwrap().frame = Some(frame);
+            }
+            if meter.0.elapsed() >= Duration::from_secs(1) {
+                if meter.1 > 0 && crate::fps_on() {
+                    crate::chrome_reading(format!(
+                        "{:.0} fps · {:.1} ms · Chrome",
+                        meter.1 as f32 / meter.0.elapsed().as_secs_f32(),
+                        meter.2.as_secs_f32() * 1000. / meter.1 as f32
+                    ));
+                }
+                meter = (Instant::now(), 0, Duration::ZERO);
             }
             dirty = false;
         }
@@ -429,7 +470,7 @@ impl Browser {
                 return;
             }
             if let Some(frame) = out.frame.take() {
-                web.set_frame(Image::from_rgba8_premultiplied(frame));
+                web.set_frame(Image::from_rgb8(frame));
                 web.set_ready(true);
             }
             if let Some(active) = out.fullscreen {

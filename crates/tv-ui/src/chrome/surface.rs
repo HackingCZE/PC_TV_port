@@ -143,6 +143,35 @@ impl Surface {
             &[],
         )?
         .check()?;
+        if crate::fps_on() {
+            // Leave the corner with the frame readout uncovered.
+            let scale = (f32::from(width) / 1920.).min(f32::from(height) / 1080.);
+            let (w, h) = ((400. * scale) as u16, (64. * scale) as u16);
+            let visible = [
+                Rectangle {
+                    x: w as i16,
+                    y: 0,
+                    width: width.saturating_sub(w),
+                    height: h,
+                },
+                Rectangle {
+                    x: 0,
+                    y: h as i16,
+                    width,
+                    height: height.saturating_sub(h),
+                },
+            ];
+            host.shape_rectangles(
+                SO::SET,
+                SK::BOUNDING,
+                ClipOrdering::UNSORTED,
+                window,
+                0,
+                0,
+                &visible,
+            )?
+            .check()?;
+        }
         host.create_gc(gc, window, &CreateGCAux::new())?.check()?;
         let source = display.connection.generate_id()?;
         let dest = host.generate_id()?;

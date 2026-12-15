@@ -12,7 +12,8 @@ use chrono::{Datelike, Local};
 use i18n::t;
 use slint::{Model, ModelRc};
 use std::path::PathBuf;
-use std::{cell::RefCell, rc::Rc, thread, time::Duration};
+use std::time::{Duration, Instant};
+use std::{cell::RefCell, rc::Rc, thread};
 use tv_core::protocol;
 use view_model::MemoryView;
 
@@ -68,10 +69,132 @@ fn dashboard(demo: bool) -> Result<MenuWindow, slint::PlatformError> {
     build_dashboard(demo).map(|(window, _)| window)
 }
 
+/// Graphics drivers of virtual machines. They expose a render device but draw
+/// OpenGL on the CPU, which measured 15 times slower than the software renderer.
+const VIRTUAL_GPUS: [&str; 6] = [
+    "vmwgfx",
+    "virtio_gpu",
+    "vboxvideo",
+    "bochs-drm",
+    "qxl",
+    "hyperv_drm",
+];
+
+/// Draw with the GPU when the kernel exposes a real one, otherwise on the CPU.
+/// `SLINT_BACKEND=winit-software` or `winit-femtovg` overrides the choice.
+// ponytail: a driver name only suggests a usable GPU. Query the GL renderer
+// string if a real card without a working driver turns up.
+fn select_renderer() {
+    let mut selector = slint::BackendSelector::new();
+    if std::env::var_os("SLINT_BACKEND").is_none() {
+        let gpu = std::fs::read_dir("/sys/class/drm").is_ok_and(|nodes| {
+            nodes.flatten().any(|node| {
+                node.file_name().as_encoded_bytes().starts_with(b"renderD")
+                    && std::fs::read_link(node.path().join("device/driver"))
+                        .is_ok_and(|driver| !VIRTUAL_GPUS.iter().any(|v| driver.ends_with(v)))
+            })
+        });
+        selector = selector.renderer_name(if gpu { "femtovg" } else { "software" }.into());
+    }
+    if fps_on() {
+        selector = selector.with_winit_custom_application_handler(FrameMeter::default());
+    }
+    // Fails once a platform exists, as in tests and for later windows.
+    let _ = selector.select();
+}
+
+/// `PC_TV_FPS=1` shows redraws per second and the time each one took in the
+/// window title and in a corner of the screen. It covers what Slint draws, so native fullscreen Chrome
+/// frames are not counted. An idle screen keeps its last reading.
+// The text and, for fullscreen Chrome frames that bypass Slint, when it was set.
+static FRAME_READING: std::sync::Mutex<(String, Option<Instant>)> =
+    std::sync::Mutex::new((String::new(), None));
+
+pub(crate) fn fps_on() -> bool {
+    std::env::var_os("PC_TV_FPS").is_some_and(|v| v != "0")
+}
+
+/// Frames that Chrome presents directly take precedence over Slint redraws.
+pub(crate) fn chrome_reading(text: String) {
+    *FRAME_READING.lock().unwrap() = (text, Some(Instant::now()));
+}
+
+#[derive(Default)]
+struct FrameMeter {
+    drawing: Option<Instant>,
+    last: Option<Instant>,
+    since: Option<Instant>,
+    frames: u32,
+    busy: Duration,
+}
+
+impl slint::winit_030::CustomApplicationHandler for FrameMeter {
+    fn window_event(
+        &mut self,
+        _: &slint::winit_030::winit::event_loop::ActiveEventLoop,
+        _: slint::winit_030::winit::window::WindowId,
+        window: Option<&slint::winit_030::winit::window::Window>,
+        _: Option<&slint::Window>,
+        event: &slint::winit_030::winit::event::WindowEvent,
+    ) -> slint::winit_030::EventResult {
+        use slint::winit_030::winit::event::WindowEvent;
+        if matches!(event, WindowEvent::RedrawRequested) {
+            let now = Instant::now();
+            // Idle time would dilute the rate, so a pause starts a new sample.
+            if self
+                .last
+                .is_some_and(|last| now.duration_since(last) > Duration::from_millis(500))
+            {
+                (self.since, self.frames, self.busy) = (None, 0, Duration::ZERO);
+            }
+            self.last = Some(now);
+            let since = *self.since.get_or_insert(now);
+            let elapsed = now.duration_since(since);
+            if elapsed >= Duration::from_secs(1) {
+                if self.frames > 0 {
+                    let reading = format!(
+                        "{:.0} fps · {:.1} ms",
+                        self.frames as f32 / elapsed.as_secs_f32(),
+                        self.busy.as_secs_f32() * 1000. / self.frames as f32
+                    );
+                    if let Some(window) = window {
+                        window.set_title(&format!("PC TV · {reading}"));
+                    }
+                    let mut shown = FRAME_READING.lock().unwrap();
+                    if shown
+                        .1
+                        .is_none_or(|at| at.elapsed() > Duration::from_millis(1500))
+                    {
+                        *shown = (reading, None);
+                    }
+                }
+                (self.since, self.frames, self.busy) = (Some(now), 0, Duration::ZERO);
+            }
+            self.frames += 1;
+            self.drawing = Some(now);
+        }
+        slint::winit_030::EventResult::Propagate
+    }
+
+    // Slint has drawn and presented by the time the loop goes back to sleep.
+    fn about_to_wait(
+        &mut self,
+        _: &slint::winit_030::winit::event_loop::ActiveEventLoop,
+    ) -> slint::winit_030::EventResult {
+        if let Some(start) = self.drawing.take() {
+            self.busy += start.elapsed();
+        }
+        slint::winit_030::EventResult::Propagate
+    }
+}
+
 fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::PlatformError> {
+    select_renderer();
     let window = MenuWindow::new()?;
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
+    ui.set_fps_on(fps_on());
+    ui.on_read_fps(|| FRAME_READING.lock().unwrap().0.as_str().into());
     preferences::load(&ui);
     i18n::attach(&ui);
     let bookmarks = if demo {
