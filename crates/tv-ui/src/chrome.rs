@@ -22,6 +22,7 @@ type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 enum Event {
     Pointer(f32, f32, i32, f32),
     Key(String, bool, bool, bool),
+    Answer(u32, bool),
     Stop,
 }
 #[derive(Default)]
@@ -29,6 +30,7 @@ struct Output {
     frame: Option<Pixels>,
     error: Option<String>,
     closed: bool,
+    prompt: Option<u32>,
 }
 
 fn switch_tab(previous: bool) -> Event {
@@ -83,6 +85,8 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
     )?);
     let mut input = input::Input::new(&display.connection)?;
     let mut started = false;
+    let mut windows = display::Windows::default();
+    let mut prompt = None;
     let start = Instant::now();
     loop {
         if let Some(status) = chrome.0.try_wait()? {
@@ -95,7 +99,12 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
         if !started && start.elapsed() > Duration::from_secs(18) {
             return Err("Čekání na okno Chromu vypršelo".into());
         }
-        if display.changed(&mut started)? && started {
+        let dirty = display.changed(&mut started, &mut windows)?;
+        if windows.pending != prompt {
+            prompt = windows.pending;
+            output.lock().unwrap().prompt = Some(prompt.unwrap_or_default());
+        }
+        if dirty && started {
             let frame = display.capture()?;
             output.lock().unwrap().frame = Some(frame);
         }
@@ -104,7 +113,9 @@ fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Outp
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
-                Ok(event) if started => input.send(event)?,
+                Ok(Event::Answer(id, allow)) => windows.answer(&display.connection, id, allow)?,
+                Ok(event) if started && windows.pending.is_none() => input.send(event)?,
+                Ok(event @ Event::Pointer(_, _, -3..=-1, _)) => input.send(event)?,
                 _ => {}
             }
             if Instant::now() >= deadline {
@@ -146,6 +157,7 @@ impl Browser {
 
     pub(crate) fn open_profile(&self, window: &MenuWindow, address: &str, profile: PathBuf) {
         let web = window.global::<Web>();
+        web.set_pending(0);
         web.set_status("Spouštím Chrome…".into());
         web.set_ready(false);
         web.set_area(WebArea::Page);
@@ -189,6 +201,14 @@ impl Browser {
         });
         let state = browser.clone();
         let weak = window.as_weak();
+        web.on_answer(move |allow| {
+            let window = weak.unwrap();
+            let web = window.global::<Web>();
+            state.send(Event::Answer(web.get_pending() as u32, allow));
+            web.set_pending(0);
+        });
+        let state = browser.clone();
+        let weak = window.as_weak();
         web.on_tick(move || {
             let window = weak.unwrap();
             let web = window.global::<Web>();
@@ -208,7 +228,14 @@ impl Browser {
                 web.set_frame(Image::from_rgba8_premultiplied(frame));
                 web.set_ready(true);
             }
+            if let Some(id) = out.prompt {
+                web.set_pending(id as i32);
+                web.set_allow(false);
+                web.set_after_escape(false);
+                web.set_back_held(false);
+            }
             if let Some(e) = out.error.take() {
+                web.set_pending(0);
                 web.set_ready(false);
                 web.set_status(e.into());
             }

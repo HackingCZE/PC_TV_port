@@ -29,6 +29,14 @@ export component MenuWindow inherits Window {
         width: 1920px * Ui.s; height: 1080px * Ui.s;
         key-pressed(event) => {
             if Ui.page == Page.browser && !Ui.demo {
+                if Web.pending != 0 {
+                    if event.text == Key.Escape || event.text == Key.Backspace { Web.answer(false); }
+                    else if event.text == Key.LeftArrow { Web.allow = false; }
+                    else if event.text == Key.RightArrow { Web.allow = true; }
+                    else if event.text == Key.Tab { Web.allow = !Web.allow; }
+                    else if event.text == Key.Return || event.text == " " { Web.answer(Web.allow); }
+                    return accept;
+                }
                 // A dismissed combobox can consume arrows and reopen its suggestions.
                 // Use Chrome's normal focus order for just the next vertical move.
                 if Web.after-escape {

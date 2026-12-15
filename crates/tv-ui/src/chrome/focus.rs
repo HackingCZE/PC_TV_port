@@ -50,6 +50,8 @@ fn install(reader: io::PipeReader, mut writer: io::PipeWriter) -> io::Result<()>
         let session = &message["sessionId"];
         if message["method"] == "Target.attachedToTarget" {
             let session = &message["params"]["sessionId"];
+            // Chrome can pause the opener for a popup even with waitForDebuggerOnStart=false.
+            send(json!({"sessionId":session, "method":"Runtime.runIfWaitingForDebugger"}))?;
             send(json!({"sessionId":session, "method":"Page.enable"}))?;
             send(json!({
                 "sessionId":session,

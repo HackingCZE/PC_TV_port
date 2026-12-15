@@ -846,3 +846,76 @@ fn render_design() {
     });
     slint::run_event_loop().unwrap();
 }
+
+#[test]
+#[ignore = "Needs WSLg, Xvfb and Google Chrome, only uses local test files"]
+fn chrome_window_confirmation() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("parent.html");
+    std::fs::write(&path, r#"<body style="background:rgb(50,60,80)">
+        <button autofocus onclick="window.open('child.html','_blank','popup,width=600,height=400')">Popup</button>"#).unwrap();
+    std::fs::write(
+        dir.path().join("child.html"),
+        r#"<body style="background:rgb(180,50,80)">Child"#,
+    )
+    .unwrap();
+    let (menu, browser) = build_dashboard(false).unwrap();
+    menu.show().unwrap();
+    browser.open_profile(
+        &menu,
+        &format!("file://{}", path.display()),
+        dir.path().join("profile"),
+    );
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let result = Rc::new(Cell::new(false));
+    let done = result.clone();
+    let start = std::time::Instant::now();
+    let mut step = 0;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(450),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            if start.elapsed() > Duration::from_secs(16) {
+                eprintln!("Window confirmation stopped at {step}");
+                snapshot(&menu, "chrome-window-error");
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            let Some(pixels) = web.get_frame().to_rgba8_premultiplied() else {
+                return;
+            };
+            if web.get_area() != WebArea::Page {
+                return;
+            }
+            let pixel = pixels.as_slice()[650 * 1280 + 20];
+
+            let pending = web.get_pending() != 0;
+            match (step, pixel.r, pending, web.get_allow()) {
+                (0, 50, false, _) => press(&menu, Key::Return),
+                (1, 50, true, false) => {
+                    snapshot(&menu, "chrome-window-confirm");
+                    press(&menu, Key::Return);
+                }
+                (2, 50, false, _) => press(&menu, Key::Return),
+                (3, 50, true, false) => press(&menu, Key::RightArrow),
+                (4, 50, true, true) => press(&menu, Key::Return),
+                (5, 180, false, _) => web.invoke_key("w".into(), true, false, false),
+                (6, 50, false, _) => web.invoke_key("n".into(), true, false, false),
+                (7, 50, true, false) => press(&menu, Key::Escape),
+                (8, 50, false, _) => {
+                    web.invoke_close();
+                    done.set(true);
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => return,
+            }
+            step += 1;
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}

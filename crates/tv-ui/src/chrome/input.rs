@@ -136,7 +136,7 @@ impl<'a> Input<'a> {
                     }
                 }
             }
-            Event::Stop => {}
+            Event::Stop | Event::Answer(..) => {}
         }
         self.c.flush()?;
         Ok(())
