@@ -12,11 +12,160 @@ fn press(menu: &MenuWindow, key: Key) {
         .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
 }
 
+// PC_TV_TEST_SIZE=1920x1080 measures a larger window than the default.
+fn resize(menu: &MenuWindow) {
+    let size = std::env::var("PC_TV_TEST_SIZE").ok().and_then(|s| {
+        let (w, h) = s.split_once('x')?;
+        Some(slint::PhysicalSize::new(w.parse().ok()?, h.parse().ok()?))
+    });
+    if let Some(size) = size {
+        menu.window().set_size(size);
+    }
+}
+
+#[test]
+#[ignore = "Measure WSLg frame intervals during local playback, needs PC_TV_MEDIA_ROOT"]
+fn measure_video_playback() {
+    let menu = dashboard(false).unwrap();
+    resize(&menu);
+    menu.show().unwrap();
+    menu.invoke_launch(1);
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let samples = RefCell::new(Vec::new());
+    let last = Cell::new(std::time::Instant::now());
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(16),
+        move || {
+            let menu = weak.unwrap();
+            let ui = menu.global::<Ui>();
+            let media = menu.global::<Media>();
+            let now = std::time::Instant::now();
+            let interval = now.duration_since(last.replace(now)).as_millis();
+            if ui.get_page() != Page::Video {
+                if media.get_count() > 0 {
+                    ui.invoke_activate(20);
+                }
+                return;
+            }
+            if !media.get_ready() {
+                return;
+            }
+            let mut intervals = samples.borrow_mut();
+            intervals.push(interval);
+            if intervals.len() >= 65 {
+                let measured = &mut intervals[5..];
+                measured.sort_unstable();
+                println!(
+                    "60 UI ticks during playback at {:?}, median {} ms, p95 {} ms",
+                    menu.window().size(),
+                    measured[30],
+                    measured[57]
+                );
+                slint::quit_event_loop().unwrap();
+            }
+        },
+    );
+    slint::run_event_loop().unwrap();
+}
+
+#[test]
+#[ignore = "Measure WSLg frame delivery for a full-page animation in Chrome"]
+fn measure_chrome_playback() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("motion.html");
+    std::fs::write(
+        &path,
+        r#"<!doctype html><style>*{margin:0}canvas{width:100vw;height:100vh;display:block}</style>
+        <canvas width=640 height=360></canvas><script>
+        const ctx = document.querySelector('canvas').getContext('2d');
+        let n = 0;
+        (function draw() {
+            ctx.fillStyle = `hsl(${n % 360} 60% 40%)`; ctx.fillRect(0, 0, 640, 360);
+            ctx.fillStyle = 'white'; ctx.fillRect(n++ * 7 % 600, 160, 40, 40);
+            requestAnimationFrame(draw);
+        })();
+        onkeydown = e => { if (e.key === 'f') document.documentElement.requestFullscreen(); };
+        </script>"#,
+    )
+    .unwrap();
+    let (menu, browser) = build_dashboard(false).unwrap();
+    // The optional clock keeps fullscreen frames on the Slint path.
+    let clock = std::env::var_os("PC_TV_TEST_CLOCK").is_some();
+    menu.global::<Ui>().set_chrome_clock(clock);
+    resize(&menu);
+    menu.show().unwrap();
+    browser.open_profile(
+        &menu,
+        &format!("file://{}", path.display()),
+        dir.path().join("profile"),
+    );
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let mut ready = None;
+    let mut last = std::time::Instant::now();
+    let mut shown = slint::Image::default();
+    let mut intervals = Vec::new();
+    let mut frames = 0;
+    let mut fullscreen = false;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(16),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            let now = std::time::Instant::now();
+            let interval = now
+                .duration_since(std::mem::replace(&mut last, now))
+                .as_millis();
+            if !web.get_ready() {
+                return;
+            }
+            // Let the page and each window mode settle before sampling.
+            let since = *ready.get_or_insert(now);
+            if now.duration_since(since) < Duration::from_secs(2) {
+                return;
+            }
+            intervals.push(interval);
+            let frame = web.get_frame();
+            frames += usize::from(frame != shown);
+            shown = frame;
+            if intervals.len() < 125 {
+                return;
+            }
+            let seconds = intervals.iter().sum::<u128>() as f32 / 1000.;
+            intervals.sort_unstable();
+            println!(
+                "Chrome {} at {:?}: UI tick median {} ms, p95 {} ms, {:.0} Slint frames per second",
+                if fullscreen { "fullscreen" } else { "windowed" },
+                menu.window().size(),
+                intervals[62],
+                intervals[118],
+                frames as f32 / seconds
+            );
+            if fullscreen {
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            fullscreen = true;
+            ready = None;
+            intervals.clear();
+            frames = 0;
+            web.invoke_key("f".into(), false, false, false);
+        },
+    );
+    slint::run_event_loop().unwrap();
+}
+
 #[test]
 #[ignore = "Measure WSLg frame intervals while moving between home tiles"]
 fn measure_pointer_response() {
     let menu = dashboard(true).unwrap();
+    resize(&menu);
     menu.show().unwrap();
+    let scale = menu.window().size().width as f32 / 1280.;
     let weak = menu.as_weak();
     let timer = slint::Timer::default();
     let samples = RefCell::new(Vec::new());
@@ -41,7 +190,10 @@ fn measure_pointer_response() {
                 return;
             }
             menu.window().dispatch_event(WindowEvent::PointerMoved {
-                position: LogicalPosition::new(200. + (n / 5 % 4) as f32 * 293., 250.),
+                position: LogicalPosition::new(
+                    (200. + (n / 5 % 4) as f32 * 293.) * scale,
+                    250. * scale,
+                ),
             });
         },
     );
