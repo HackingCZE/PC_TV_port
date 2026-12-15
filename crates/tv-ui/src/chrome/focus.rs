@@ -6,6 +6,9 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::os::{fd::AsRawFd, unix::process::CommandExt};
 use std::process::{Child, Command};
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+const SCRIPT: &str = concat!(include_str!("focus.js"), "\n", include_str!("player.js"));
 
 pub(super) fn launch(command: &mut Command) -> io::Result<(Child, Pages)> {
     let (to_chrome, writer) = io::pipe()?;
@@ -46,6 +49,7 @@ pub(super) fn launch(command: &mut Command) -> io::Result<(Child, Pages)> {
         known: HashSet::new(),
         checking: HashMap::new(),
         pending: None,
+        hidden_controls: None,
     };
     Ok((child, pages))
 }
@@ -70,6 +74,7 @@ pub(super) struct Pages {
     known: HashSet<i64>,
     checking: HashMap<u64, Target>,
     pending: Option<Pending>,
+    hidden_controls: Option<Instant>,
 }
 
 impl Pages {
@@ -152,6 +157,12 @@ impl Pages {
         }
     }
 
+    // A destroyed iframe cannot send its final visibility event.
+    pub fn controls_hidden(&self) -> bool {
+        self.hidden_controls
+            .is_some_and(|last| last.elapsed() < Duration::from_secs(2))
+    }
+
     pub fn poll(&mut self) -> io::Result<()> {
         while let Ok(message) = self.rx.try_recv() {
             let session = &message["sessionId"];
@@ -161,7 +172,12 @@ impl Pages {
                 self.check(target, ticket, message["result"]["windowId"].as_i64())?;
                 continue;
             }
-            if message["method"] == "Target.attachedToTarget" {
+            if message["method"] == "Runtime.bindingCalled"
+                && message["params"]["name"] == "pcTvControls"
+            {
+                self.hidden_controls =
+                    (message["params"]["payload"] == "hidden").then(Instant::now);
+            } else if message["method"] == "Target.attachedToTarget" {
                 let session = &message["params"]["sessionId"];
                 let info = &message["params"]["targetInfo"];
                 if info["type"] == "page" {
@@ -181,10 +197,13 @@ impl Pages {
                     self.resume(session)?;
                 }
                 self.send(json!({"sessionId":session, "method":"Page.enable"}))?;
+                self.send(json!({"sessionId":session, "method":"Runtime.enable"}))?;
+                self.send(json!({"sessionId":session, "method":"Runtime.addBinding",
+                    "params":{"name":"pcTvControls","executionContextName":"PC TV focus"}}))?;
                 self.send(json!({
                     "sessionId":session,
                     "method":"Page.addScriptToEvaluateOnNewDocument",
-                    "params":{"source":include_str!("focus.js"),"worldName":"PC TV focus","runImmediately":true}
+                    "params":{"source":SCRIPT,"worldName":"PC TV focus","runImmediately":true}
                 }))?;
                 // The first page may already be loaded before the pipe connects.
                 self.send(json!({"sessionId": session, "method":"Page.getFrameTree"}))?;
@@ -205,7 +224,7 @@ impl Pages {
                 )?;
             } else if let Some(context) = message["result"]["executionContextId"].as_u64() {
                 self.send(json!({"sessionId":session,"method":"Runtime.evaluate",
-                "params":{"contextId":context,"expression":include_str!("focus.js")}}))?;
+                "params":{"contextId":context,"expression":SCRIPT}}))?;
             } else if let Some(error) =
                 message["result"]["exceptionDetails"]["exception"]["description"].as_str()
             {

@@ -138,6 +138,7 @@ impl<'a> Input<'a> {
             }
             Event::Pause
             | Event::Resume(_)
+            | Event::Direct(_)
             | Event::Resize(_)
             | Event::Stop
             | Event::Answer(..) => {}

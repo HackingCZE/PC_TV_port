@@ -1073,6 +1073,47 @@ fn chrome_blank_target_confirmation() {
     assert!(result.get());
 }
 
+fn chrome_surface_color(menu: &MenuWindow) -> Option<u8> {
+    use x11rb::protocol::xproto::*;
+    let parent = chrome::surface::parent(menu)?;
+    let (host, _) = x11rb::connect(None).ok()?;
+    let size = menu.window().size();
+    for window in host.query_tree(parent).ok()?.reply().ok()?.children {
+        let g = host.get_geometry(window).ok()?.reply().ok()?;
+        if u32::from(g.width) == size.width
+            && u32::from(g.height) == size.height
+            && host
+                .get_window_attributes(window)
+                .ok()?
+                .reply()
+                .ok()?
+                .map_state
+                == MapState::VIEWABLE
+        {
+            let pixel = |x| {
+                host.get_image(
+                    ImageFormat::Z_PIXMAP,
+                    window,
+                    x,
+                    (g.height / 2) as i16,
+                    1,
+                    1,
+                    u32::MAX,
+                )
+                .ok()?
+                .reply()
+                .ok()?
+                .data
+                .get(2)
+                .copied()
+            };
+            let left = pixel(2)?;
+            return (pixel(g.width as i16 - 3)? == left).then_some(left);
+        }
+    }
+    None
+}
+
 #[test]
 #[ignore = "Needs WSLg and Chrome. Check the actual rendered overlay, including F11"]
 fn chrome_fullscreen_overlay() {
@@ -1112,11 +1153,15 @@ fn chrome_fullscreen_overlay() {
             let Some(pixels) = web.get_frame().to_rgba8_premultiplied() else {
                 return;
             };
-            let page = pixels.as_slice()[650 * 1280 + 20].r;
-            let top = pixels.as_slice()[12 * 1280 + 300].r;
+            let width = pixels.width() as usize;
+            let height = pixels.height() as usize;
+            let page = pixels.as_slice()[(height - 70) * width + 20].r;
+            let top = pixels.as_slice()[12 * width + 300].r;
             if !match step {
                 0 | 2 | 4 => page == 22 && top != 22,
-                1 => page == 70,
+                1 => {
+                    web.get_fullscreen() && (page == 70 || chrome_surface_color(&menu) == Some(70))
+                }
                 3 => top == 22,
                 _ => false,
             } {
@@ -1124,15 +1169,17 @@ fn chrome_fullscreen_overlay() {
             }
             let shot = menu.window().take_snapshot().unwrap();
             let w = shot.width() as usize;
-            let white = (0..45)
-                .flat_map(|y| y * w + w - 45..y * w + w)
+            let scale = menu.global::<Ui>().get_s() as f64;
+            let px = |value: f64| (value * scale) as usize;
+            let white = (0..px(60.))
+                .flat_map(|y| y * w + w - px(60.)..y * w + w)
                 .any(|i| shot.as_slice()[i].r > 210);
             overlay.push(white);
             if step == 1 || step == 3 {
                 // In-page presentation with the clock off, then Chrome F11 with it on.
                 clock_visible.push(
-                    (26..68)
-                        .flat_map(|y| y * w + w - 180..y * w + w - 46)
+                    (px(39.)..px(102.))
+                        .flat_map(|y| y * w + w - px(270.)..y * w + w - px(69.))
                         .any(|i| shot.as_slice()[i].r > 215),
                 );
             }
@@ -1153,6 +1200,94 @@ fn chrome_fullscreen_overlay() {
                     web.invoke_close();
                     slint::quit_event_loop().unwrap();
                 }
+            }
+            step += 1;
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}
+
+#[test]
+#[ignore = "Needs Chrome and an X11 host with MIT-SHM"]
+fn chrome_video_controls_and_native_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("player.html");
+    std::fs::write(
+        &path,
+        r#"<!doctype html>
+        <style>body{background:rgb(23,40,50)}video{width:100%;height:100%}
+        .ytp-chrome-bottom{position:absolute;bottom:0;width:100%;height:55px;background:red}</style>
+        <section><video muted autoplay></video><div class="ytp-chrome-bottom"></div></section>
+        <script>
+        const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+        canvas.width=640; canvas.height=360;
+        const bar = document.querySelector('div');
+        document.querySelector('video').srcObject=canvas.captureStream(25);
+        setInterval(()=>{ctx.fillStyle='rgb(112,60,130)';ctx.fillRect(0,0,640,360)},40);
+        onkeydown = e => {
+            if(e.key==='f') document.querySelector('section').requestFullscreen();
+            if(e.key==='h') bar.style.opacity=0;
+            if(e.key==='ArrowRight') bar.style.opacity=1;
+        };
+        onpointermove=()=>bar.style.opacity=1;
+        </script>"#,
+    )
+    .unwrap();
+    let (menu, browser) = build_dashboard(false).unwrap();
+    menu.global::<Ui>().set_chrome_clock(true);
+    menu.show().unwrap();
+    browser.open_profile(
+        &menu,
+        &format!("file://{}", path.display()),
+        dir.path().join("profile"),
+    );
+    let done = Rc::new(Cell::new(false));
+    let result = done.clone();
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let start = std::time::Instant::now();
+    let mut step = 0;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(450),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            if start.elapsed() > Duration::from_secs(16) {
+                eprintln!(
+                    "player timeout at {step}, hidden={}, native={:?}, size={:?}",
+                    web.get_controls_hidden(),
+                    chrome_surface_color(&menu),
+                    menu.window().size()
+                );
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            match step {
+                0 if web.get_ready() && start.elapsed() > Duration::from_secs(2) => {
+                    web.invoke_key("f".into(), false, false, false)
+                }
+                1 if web.get_clock_visible() => web.invoke_key("h".into(), false, false, false),
+                2 if web.get_controls_hidden()
+                    && !web.get_clock_visible()
+                    && matches!(chrome_surface_color(&menu), Some(108..=116)) =>
+                {
+                    web.invoke_pointer(0.35, 0.64, 0, 0.)
+                }
+                3 if web.get_clock_visible() && chrome_surface_color(&menu).is_none() => {
+                    web.invoke_key("h".into(), false, false, false)
+                }
+                4 if web.get_controls_hidden() => press(&menu, Key::LeftArrow),
+                5 if !web.get_clock_visible() => press(&menu, Key::RightArrow),
+                6 if web.get_clock_visible() => press(&menu, Key::Escape),
+                7 if !web.get_fullscreen() && !web.get_clock_visible() => {
+                    done.set(true);
+                    web.invoke_close();
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => return,
             }
             step += 1;
         },

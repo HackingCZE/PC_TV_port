@@ -3741,6 +3741,7 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "vtable",
 ]
@@ -4334,6 +4335,7 @@ dependencies = [
  "libmpv2-sys",
  "nvml-wrapper",
  "png",
+ "raw-window-handle",
  "rustix 1.1.6",
  "serde",
  "serde_json",

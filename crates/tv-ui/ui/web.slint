@@ -7,6 +7,8 @@ export global Web {
     in-out property <image> frame;
     in-out property <bool> ready;
     in-out property <bool> fullscreen;
+    in-out property <bool> controls-hidden;
+    out property <bool> clock-visible: Ui.chrome-clock && ready && fullscreen && !controls-hidden && pending == 0 && area == WebArea.page;
     in-out property <WebArea> area;
     in-out property <bool> back-held;
     in-out property <bool> after-escape;

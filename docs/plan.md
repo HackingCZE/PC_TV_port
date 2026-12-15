@@ -136,11 +136,9 @@ The countdown applies to our app management policy. If memory runs out suddenly,
 
 Candidates include Slint for the UI, a lightweight Wayland compositor for windows, PipeWire with WirePlumber for audio and NetworkManager for networking. Before choosing a compositor, test leaving fullscreen mode, switching windows and forwarding phone input to Chrome.
 
-## Deferred investigation · Clock during web video playback
+## Fullscreen video clock
 
-- Investigate how to detect a fullscreen video playing in the active Chrome tab. Include embedded players, muted video and cases where another tab supplies the audio.
-- Try an option to show the clock only when the player controls appear, for example on mouse movement or a remote button press. Hide the clock again when the controls disappear.
-- Keep the separate fullscreen Chrome clock setting. Defer automatic playback detection and visibility changes for now.
+The optional Chrome clock now follows visible fullscreen video controls, including muted playback. For inaccessible controls the fallback uses input activity and the player cursor. Check embedded players and live services on the target laptop. Audio from another tab does not control the clock.
 
 ## Measurement protocol
 

@@ -3,6 +3,7 @@
 mod display;
 mod focus;
 mod input;
+pub(crate) mod surface;
 
 use crate::i18n::t;
 use crate::{MenuWindow, Page, Ui, Web, WebArea, navigation};
@@ -47,6 +48,7 @@ enum Event {
     Pause,
     Resume(Option<String>),
     Resize(Size),
+    Direct(Option<u32>),
     Stop,
 }
 #[derive(Default)]
@@ -56,6 +58,7 @@ struct Output {
     closed: bool,
     prompt: Option<(u32, bool)>,
     fullscreen: Option<bool>,
+    controls_hidden: Option<bool>,
 }
 
 fn switch_tab(previous: bool) -> Event {
@@ -126,7 +129,10 @@ fn run(
     let mut input = input::Input::new(&display.connection)?;
     let mut started = false;
     let mut dirty = false;
+    let mut surface = surface::Presentation::new(None);
+    let mut direct = false;
     let mut fullscreen = false;
+    let mut controls_hidden = false;
     let mut windows = display::Windows::default();
     #[derive(PartialEq, Clone, Copy)]
     enum Request {
@@ -138,6 +144,7 @@ fn run(
     let mut requested = None;
     let start = Instant::now();
     loop {
+        let deadline = Instant::now() + Duration::from_millis(16);
         if let Some(status) = chrome.0.try_wait()? {
             if started && status.success() {
                 output.lock().unwrap().closed = true;
@@ -155,6 +162,11 @@ fn run(
         if windows.is_fullscreen() != fullscreen {
             fullscreen = windows.is_fullscreen();
             output.lock().unwrap().fullscreen = Some(fullscreen);
+        }
+        let hidden = fullscreen && pages.controls_hidden();
+        if controls_hidden != hidden {
+            controls_hidden = hidden;
+            output.lock().unwrap().controls_hidden = Some(hidden);
         }
         // The native map request and the DevTools page arrive independently.
         // Moving an existing tab into a window may not create a new page.
@@ -180,17 +192,30 @@ fn run(
             ));
         }
         let blocked = pages.checking() || windows.pending.is_some() || prompt.is_some();
-        if dirty && started && !blocked {
-            let frame = display.capture(size)?;
-            output.lock().unwrap().frame = Some(frame);
+        let visible = direct && fullscreen && !blocked && started;
+        if !visible {
+            dirty |= surface.hide();
+        }
+        if (dirty || surface.exposed()) && started && !blocked {
+            if !visible || !surface.present(&display, size) {
+                let frame = display.capture(size)?;
+                output.lock().unwrap().frame = Some(frame);
+            }
             dirty = false;
         }
-        let deadline = Instant::now() + Duration::from_millis(16);
         loop {
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
+                Ok(Event::Direct(parent)) => {
+                    direct = parent.is_some();
+                    if direct {
+                        surface.parent = parent;
+                    }
+                    dirty = true;
+                }
                 Ok(Event::Pause) => {
+                    surface.hide();
                     // Only this Chrome instance is in the group. The UI and the
                     // private display stay responsive. Always thaw before shutdown.
                     use rustix::process::{Pid, Signal, kill_process_group};
@@ -241,6 +266,8 @@ struct Chrome {
     worker: Option<thread::JoinHandle<()>>,
     size: Size,
     last_resize: Instant,
+    direct: bool,
+    restore_maximized: Option<bool>,
 }
 impl Drop for Chrome {
     fn drop(&mut self) {
@@ -259,6 +286,7 @@ impl Browser {
         let ui = window.global::<Ui>();
         if ui.get_chrome_paused() {
             ui.set_chrome_paused(false);
+            self.fullscreen(window, window.global::<Web>().get_fullscreen());
             self.send(Event::Resume(address.map(str::to_owned)));
             navigation::go(&ui, Page::Browser, 0);
             return;
@@ -279,6 +307,7 @@ impl Browser {
         let web = window.global::<Web>();
         web.set_pending(0);
         web.set_fullscreen(false);
+        web.set_controls_hidden(false);
         web.set_status(t("chrome.start").into());
         web.set_ready(false);
         web.set_area(WebArea::Page);
@@ -304,8 +333,31 @@ impl Browser {
             worker: Some(worker),
             size,
             last_resize: Instant::now(),
+            direct: false,
+            restore_maximized: None,
         }));
         navigation::go(&window.global::<Ui>(), Page::Browser, 0);
+    }
+
+    // Only undo fullscreen when Chrome requested it. The TV session itself
+    // may already be fullscreen before the browser opens.
+    fn fullscreen(&self, window: &MenuWindow, active: bool) {
+        let mut current = self.0.borrow_mut();
+        let Some(chrome) = current.as_mut() else {
+            return;
+        };
+        let host = window.window();
+        if active {
+            if chrome.restore_maximized.is_none() && !host.is_fullscreen() {
+                chrome.restore_maximized = Some(host.is_maximized());
+                host.set_fullscreen(true);
+            }
+        } else if let Some(maximized) = chrome.restore_maximized.take() {
+            host.set_fullscreen(false);
+            if maximized {
+                host.set_maximized(true);
+            }
+        }
     }
 
     fn send(&self, event: Event) {
@@ -326,6 +378,7 @@ impl Browser {
                 return web.invoke_close();
             }
             state.send(Event::Pause);
+            state.fullscreen(&window, false);
             web.set_area(WebArea::Page);
             web.set_back_held(false);
             web.set_after_escape(false);
@@ -337,8 +390,9 @@ impl Browser {
         let state = browser.clone();
         let weak = window.as_weak();
         web.on_close(move || {
-            state.0.take();
             let window = weak.unwrap();
+            state.fullscreen(&window, false);
+            state.0.take();
             let ui = window.global::<Ui>();
             ui.set_chrome_paused(false);
             crate::status(&ui, [1; 4]);
@@ -379,10 +433,14 @@ impl Browser {
                 web.set_ready(true);
             }
             if let Some(active) = out.fullscreen {
+                state.fullscreen(&window, active);
                 web.set_fullscreen(active);
                 if active {
                     web.set_area(WebArea::Page);
                 }
+            }
+            if let Some(hidden) = out.controls_hidden {
+                web.set_controls_hidden(hidden);
             }
             if let Some((id, tab)) = out.prompt {
                 web.set_tab_prompt(tab);
@@ -394,7 +452,24 @@ impl Browser {
             if let Some(e) = out.error.take() {
                 web.set_pending(0);
                 web.set_ready(false);
+                state.fullscreen(&window, false);
+                web.set_fullscreen(false);
                 web.set_status(e.into());
+            }
+            let direct = web.get_fullscreen()
+                && web.get_area() == WebArea::Page
+                && web.get_pending() == 0
+                && !web.get_clock_visible();
+            if let Some(chrome) = state.0.borrow_mut().as_mut()
+                && chrome.direct != direct
+            {
+                chrome.direct = direct;
+                let parent = if direct {
+                    surface::parent(&window)
+                } else {
+                    None
+                };
+                let _ = chrome.tx.send(Event::Direct(parent));
             }
         });
         let state = browser.clone();

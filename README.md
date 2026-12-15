@@ -21,7 +21,7 @@ Use the arrow keys to select a menu item and press Enter or Space, or click the 
 
 In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest or No image), an accent color (Apricot, Blue, Green or Yellow) and a text size (Small, Normal or Large). Normal is the default.
 
-Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time whenever Chrome is in fullscreen mode. Both clocks are off by default.
+Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time in fullscreen mode. During video playback it follows visible player controls. For players that hide their controls from the page, PC TV uses the cursor and a three-second idle timeout. Both clocks are off by default.
 
 In **Settings → Language**, choose Czech or English, a 12-hour or 24-hour clock, and a QWERTZ or QWERTY layout for the PC TV on-screen keyboard. The physical keyboard layout stays unchanged. PC TV applies the language immediately and passes it to Chrome at launch. Web pages, file names and saved bookmark titles retain their own content.
 
@@ -37,7 +37,7 @@ The Chrome tile and saved links open Google Chrome inside the PC TV window. Chro
 
 Going Home pauses Chrome and keeps it in memory. The Chrome tile and app switcher resume the same session. Selecting a favorite opens another tab. To quit Chrome, choose **Running apps → Chrome → Close**. Otherwise the paused session lasts until you exit PC TV.
 
-When Chrome enters fullscreen mode (F11, video or a presentation), the PC TV icon in the upper-right corner disappears. It returns when Chrome leaves fullscreen mode. Maximizing the PC TV window keeps the icon visible.
+When Chrome enters fullscreen mode (F11, video or a presentation), PC TV also requests fullscreen for its outer window and hides its icon. Leaving fullscreen or returning Home restores the previous window mode. Videos keep their original aspect ratio, so different formats may still have borders. Maximizing the PC TV window keeps the icon visible.
 
 PC TV asks for confirmation when a site opens a page in a new tab or window. This includes `target="_blank"`, `window.open()` and links to other domains that open a new tab or window. The default **No** or Esc denies the request. Press Right, then OK to allow it once. Links in the current tab and blank tabs you open with Ctrl+T or **New tab** need no confirmation.
 

@@ -95,7 +95,7 @@ pub(super) struct Display {
     pub connection: RustConnection,
     pub name: String,
     pub auth: tempfile::NamedTempFile,
-    root: Window,
+    pub(super) root: Window,
     damage: u32,
     wm_state: Atom,
     wm_fullscreen: Atom,
