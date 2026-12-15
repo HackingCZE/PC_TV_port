@@ -1,3 +1,4 @@
+import { Monitor } from "device.slint";
 import { Ui } from "state.slint";
 import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit } from "widgets.slint";
 
@@ -132,30 +133,6 @@ component Network inherits Rectangle {
     }
 }
 
-component Memory inherits Rectangle {
-    Rectangle {
-        y: 0; height: 210px * Ui.s; background: Ui.card; border-radius: 28px * Ui.s;
-        Label { x: 32px * Ui.s; y: 20px * Ui.s; text: Ui.percentage + (Ui.online ? " zaplněno" : ""); size: 40; }
-        Meter { x: 32px * Ui.s; y: 96px * Ui.s; width: parent.width - 64px * Ui.s; fraction: Ui.usage; fill: Ui.above-limit ? #FF826A : Ui.accent; }
-        Note { x: 32px * Ui.s; y: 144px * Ui.s; text: Ui.details; }
-        Label { x: 920px * Ui.s; y: 144px * Ui.s; size: 26; color: Ui.muted; text: "Upozornění od 75 %"; }
-    }
-    Subtitle { y: 250px * Ui.s; text: "Spuštěné aplikace"; }
-    for app[i] in Ui.active: Rectangle {
-        y: 310px * Ui.s + 104px * Ui.s * i; height: 92px * Ui.s; border-radius: 28px * Ui.s; background: Ui.card;
-        Rectangle {
-            x: 12px * Ui.s; height: 68px * Ui.s; width: 100px * Ui.s; border-radius: 16px * Ui.s; clip: true; background: Ui.tiles[app];
-            Image { source: Ui.art[app]; width: parent.width; height: parent.height; }
-        }
-        Label { x: 144px * Ui.s; text: Ui.apps[app]; size: 32; }
-        if Ui.demo: Label { x: 502px * Ui.s; color: Ui.muted; size: 26; text: ["Právě používané", "Pozastaveno", "", "Před 25 minutami"][app]; }
-        if Ui.demo: Label { x: 900px * Ui.s; size: 28; text: ["1,4 GB", "0,4 GB", "", "0,1 GB"][app]; }
-        Button { x: 1050px * Ui.s; width: 210px * Ui.s; height: 68px * Ui.s; fill: Ui.raised; radius: 16px * Ui.s; target: 10 + i; caption: Ui.demo ? "Zavřít" : "Otevřít"; }
-    }
-    if Ui.active.length == 0: Note { y: 324px * Ui.s; text: "Žádné spuštěné aplikace."; }
-    if Ui.demo: Note { y: 670px * Ui.s; text: "Nad hranicí se po 30 sekundách zavře nejdéle nepoužitá aplikace. Přehrávání a kopírování zůstane."; }
-}
-
 component Updates inherits Rectangle {
     if !Ui.demo: Note { y: 0; text: "Kontrola aktualizací zatím není k dispozici."; }
     if Ui.demo: Rectangle {
@@ -226,7 +203,7 @@ export component Settings inherits Rectangle {
         if Ui.section == 3: Language {}
         if Ui.section == 4: Phones {}
         if Ui.section == 5: Network {}
-        if Ui.section == 6: Memory {}
+        if Ui.section == 6: Monitor {}
         if Ui.section == 7: Updates {}
         if Ui.section == 8: Power {}
     }

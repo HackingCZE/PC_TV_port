@@ -1,5 +1,5 @@
 use tv_core::memory::Memory;
-use tv_core::protocol::{App, LaunchResult};
+use tv_core::protocol::App;
 
 pub fn app_name(app: App) -> &'static str {
     match app {
@@ -7,16 +7,6 @@ pub fn app_name(app: App) -> &'static str {
         App::Video => "Video",
         App::Photos => "Fotky",
         App::Files => "Soubory",
-    }
-}
-
-pub fn launch_message(app: App, result: std::io::Result<LaunchResult>) -> String {
-    let name = app_name(app);
-    match result {
-        Ok(LaunchResult::Started) => format!("{name} · Zpět do menu přes Alt + Tab"),
-        Ok(LaunchResult::Unavailable) => format!("{name} · Aplikace není nainstalovaná"),
-        Ok(LaunchResult::Failed) => format!("{name} · Spuštění se nezdařilo"),
-        Err(_) => "Služba neodpovídá. Zkus to znovu.".into(),
     }
 }
 

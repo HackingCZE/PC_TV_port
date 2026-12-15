@@ -1,0 +1,74 @@
+import { Ui } from "state.slint";
+import { Label, Button, Meter } from "widgets.slint";
+
+export struct Task { name: string, pid: int, load: string, ram: string, fraction: float }
+export global Device {
+    in-out property <[Task]> tasks;
+    in-out property <bool> by-cpu;
+    in-out property <int> start;
+    in-out property <[float]> split: [0,0,0,1];
+    in-out property <[string]> values: ["—","—","—","—"];
+    in-out property <string> summary: "Načítám…";
+    in-out property <float> cpu: -1;
+    in-out property <float> graphics: -1;
+    in-out property <float> disk: -1;
+    in-out property <string> card-name;
+    in-out property <string> storage;
+    callback refresh();
+}
+
+component Gauge inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <float> percent;
+    in property <color> tint;
+    width: 412px * Ui.s; height: 156px * Ui.s; border-radius: 26px * Ui.s; background: Ui.card;
+    Label { x: 24px * Ui.s; y: 16px * Ui.s; size: 30; text: root.title; }
+    Label { x: parent.width - self.width - 24px * Ui.s; y: 14px * Ui.s; size: 34; text: root.percent < 0 ? "—" : round(root.percent) + " %"; color: root.tint; }
+    Meter { x: 24px * Ui.s; y: 76px * Ui.s; width: 364px * Ui.s; height: 12px * Ui.s; fill: root.tint; fraction: root.percent / 100; }
+    Label { x: 24px * Ui.s; width: 364px * Ui.s; y: 102px * Ui.s; text: root.detail; size: 22; weight: 400; color: Ui.muted; overflow: elide; }
+}
+
+export component Monitor inherits Rectangle {
+    init => { Device.refresh(); }
+    Timer { interval: 1s; running: true; triggered => { Device.refresh(); } }
+    property <[color]> palette: [#80BDFF,#BE9DFF,#FFB37A,#4A776F];
+    Rectangle {
+        y: 0; height: 174px * Ui.s; background: Ui.card; border-radius: 28px * Ui.s;
+        Label { x: 28px * Ui.s; y: 20px * Ui.s; text: "Operační paměť"; size: 32; }
+        Label { x: parent.width - self.width - 28px * Ui.s; y: 20px * Ui.s; text: Device.summary; size: 32; }
+        Rectangle {
+            y: 80px * Ui.s; width: 1216px * Ui.s; height: 22px * Ui.s; border-radius: 11px * Ui.s; clip: true;
+            for part[i] in Device.split: Rectangle {
+                x: parent.width * [0,Device.split[0],Device.split[0]+Device.split[1],1-Device.split[3]][i];
+                width: parent.width * part; background: root.palette[i];
+            }
+        }
+        for item[i] in ["Aplikace","Jádro","Ostatní","Dostupné"]: Rectangle {
+            x: 28px * Ui.s + i*300px * Ui.s; y: 116px * Ui.s; width: 300px * Ui.s; height: 38px * Ui.s;
+            Rectangle { x: 0; width: 16px * Ui.s; height: self.width; border-radius: 8px * Ui.s; background: root.palette[i]; }
+            Label { x: 28px * Ui.s; size: 23; text: item + "  " + Device.values[i] + " GiB"; }
+        }
+    }
+    Gauge { x: 0; y: 192px * Ui.s; title: "CPU"; detail: "Celkové využití procesoru"; percent: Device.cpu; tint: #80BDFF; }
+    Gauge { x: 430px * Ui.s; y: 192px * Ui.s; title: "GPU"; detail: Device.card-name; percent: Device.graphics; tint: #7CDAB3; }
+    Gauge { x: 860px * Ui.s; y: 192px * Ui.s; title: "Disk  /"; detail: Device.storage; percent: Device.disk; tint: Ui.accent; }
+    Label { x: 0; y: 370px * Ui.s; height: 68px * Ui.s; text: "Procesy  ·  " + Device.tasks.length; size: 32; }
+    for item[i] in ["RAM", "CPU", "◀", "▶"]: Button {
+        x: 660px * Ui.s + i * 156px * Ui.s; y: 370px * Ui.s; width: 144px * Ui.s; height: 68px * Ui.s;
+        target: 10+i; size: 24; radius: 20px * Ui.s; caption: item + (i == (Device.by-cpu ? 1 : 0) ? " ↓" : "");
+        fill: i == (Device.by-cpu ? 1 : 0) ? Ui.raised : Ui.card;
+    }
+    for title[i] in ["Název", "PID", "CPU", "RAM (RSS)"]: Label {
+        x: [24px * Ui.s,548px * Ui.s,756px * Ui.s,986px * Ui.s][i]; y: 456px * Ui.s; size: 22; text: title; color: Ui.muted;
+    }
+    for i in min(4,max(0,Device.tasks.length - Device.start)): Rectangle {
+        property <Task> item: Device.tasks[Device.start+i];
+        y: 494px * Ui.s + i * 66px * Ui.s; height: 60px * Ui.s; background: Ui.card; border-radius: 16px * Ui.s; clip: true;
+        Rectangle { x: 0; width: min(1,parent.item.fraction) * parent.width; background: #315275; }
+        Label { x: 24px * Ui.s; width: 490px * Ui.s; text: parent.item.name; size: 26; overflow: elide; }
+        Label { x: 548px * Ui.s; text: parent.item.pid; size: 24; color: Ui.muted; }
+        Label { x: 756px * Ui.s; text: parent.item.load; size: 25; color: #7CDAB3; }
+        Label { x: 986px * Ui.s; text: parent.item.ram; size: 25; color: #A7D3FF; }
+    }
+}

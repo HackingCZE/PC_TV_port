@@ -55,8 +55,9 @@ export global Ui {
     out property <[color]> colors: [#A32A2A, #1E5FA8, #9A3412, #0F6A7A, #5B6B1C];
     out property <[color]> tiles: [#1F4FA8, #8C2E1F, #8A5A12, #0E5B50];
     out property <[image]> art: [@image-url("art/globe.svg"), @image-url("art/movie.svg"), @image-url("art/photo.svg"), @image-url("art/folder.svg")];
-    out property <[string]> sections: ["Zvuk", "Spánek", "Vzhled", "Jazyk", "Telefony", "Síť", "Paměť", "Aktualizace", "Napájení"];
+    out property <[string]> sections: ["Zvuk", "Spánek", "Vzhled", "Jazyk", "Telefony", "Síť", "Zařízení", "Aktualizace", "Napájení"];
     out property <[image]> symbols: [@image-url("art/volume.svg"), @image-url("art/moon.svg"), @image-url("art/palette.svg"), @image-url("art/language.svg"), @image-url("art/phone.svg"), @image-url("art/wifi.svg"), @image-url("art/memory.svg"), @image-url("art/updates.svg"), @image-url("art/power.svg")];
+    callback pointer-activity();
     callback activate(int);
     callback key(string);
 }

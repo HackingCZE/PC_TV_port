@@ -1,3 +1,6 @@
+mod chrome;
+mod device;
+mod media;
 mod navigation;
 mod sites;
 mod view_model;
@@ -5,8 +8,8 @@ mod view_model;
 use chrono::{Datelike, Local};
 use slint::{Model, ModelRc};
 use std::{cell::RefCell, rc::Rc, thread, time::Duration};
-use tv_core::protocol::{self, App, Website};
-use view_model::{MemoryView, app_name, launch_message};
+use tv_core::protocol::{self, App};
+use view_model::{MemoryView, app_name};
 
 slint::include_modules!();
 
@@ -46,27 +49,11 @@ fn status(ui: &Ui, state: [u8; 4]) {
     ui.set_missing(ModelRc::from(&state.map(|s| s == 0)[..]));
 }
 
-fn launch(window: &MenuWindow, app: App, site: Option<Website>) {
-    if window.get_launching() {
-        return;
-    }
-    window.set_launching(true);
-    window.set_message(format!("Spouštím {}…", app_name(app)).into());
-    let weak = window.as_weak();
-    thread::spawn(move || {
-        let result = match site {
-            Some(url) => protocol::open(url),
-            None => protocol::launch(app),
-        };
-        let message = launch_message(app, result);
-        let _ = weak.upgrade_in_event_loop(move |window| {
-            window.set_launching(false);
-            window.set_message(message.into());
-        });
-    });
+fn dashboard(demo: bool) -> Result<MenuWindow, slint::PlatformError> {
+    build_dashboard(demo).map(|(window, _)| window)
 }
 
-fn dashboard(demo: bool) -> Result<MenuWindow, slint::PlatformError> {
+fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::PlatformError> {
     let window = MenuWindow::new()?;
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
@@ -99,17 +86,26 @@ fn dashboard(demo: bool) -> Result<MenuWindow, slint::PlatformError> {
         ui.set_percentage("—".into());
         ui.set_details("Čekám na službu tv-service…".into());
     }
+    device::attach(&window);
+    let browser = chrome::Browser::attach(&window);
+    let launch_browser = browser.clone();
+    let pages = browser.clone();
+    let session = media::attach(&window);
+    let launcher = session.clone();
     let weak = window.as_weak();
-    window.on_launch(move |index| {
-        if let Some(&app) = App::ALL.get(index as usize) {
-            launch(&weak.unwrap(), app, None);
-        }
+    window.on_launch(move |index| match index {
+        0 => launch_browser.open(&weak.unwrap(), "https://www.google.com/"),
+        1..=3 => launcher.borrow_mut().open(&weak.unwrap(), index),
+        _ => {}
     });
+    let actions = session.clone();
     let weak = window.as_weak();
     ui.on_activate(move |id| {
         let window = weak.unwrap();
         let ui = window.global::<Ui>();
-        if demo && ui.get_page() == Page::Browser {
+        if media::handles(&ui) {
+            actions.borrow_mut().activate(&window, id);
+        } else if demo && ui.get_page() == Page::Browser {
             navigation::new_favorite(&ui, "recepty.example/svickova", "Svíčková na smetaně", 1);
         } else if ui.get_page() == Page::Home && id >= 7 {
             let index = (id - 7) as usize;
@@ -123,7 +119,7 @@ fn dashboard(demo: bool) -> Result<MenuWindow, slint::PlatformError> {
             } else if demo {
                 navigation::go(&ui, Page::Browser, 0)
             } else if let Some(url) = bookmarks.borrow().get(index).and_then(|b| b.website()) {
-                launch(&window, App::Chrome, Some(url));
+                pages.open(&window, url.address());
             } else {
                 window.set_message("Neplatná adresa stránky.".into())
             }
@@ -141,8 +137,15 @@ fn dashboard(demo: bool) -> Result<MenuWindow, slint::PlatformError> {
         }
     });
     let weak = window.as_weak();
-    ui.on_key(move |key| navigation::key(&weak.unwrap(), key.as_str()));
-    Ok(window)
+    ui.on_key(move |key| {
+        let window = weak.unwrap();
+        if media::handles(&window.global::<Ui>()) {
+            session.borrow_mut().key(&window, key.as_str());
+        } else {
+            navigation::key(&window, key.as_str());
+        }
+    });
+    Ok((window, browser))
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -154,7 +157,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let mut last = None;
             loop {
                 let view = MemoryView::from_sample(protocol::read_memory().ok());
-                let state = protocol::status().unwrap_or([1; 4]);
+                let [chrome, ..] = protocol::status().unwrap_or([1; 4]);
+                let state = [chrome, 1, 1, 1];
                 let changed = last != Some(state);
                 last = Some(state);
                 if weak

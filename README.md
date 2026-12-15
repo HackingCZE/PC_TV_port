@@ -2,7 +2,7 @@
 
 Starší notebook se zavřeným víkem má fungovat jako TV box. Uživatel přepne televizi na HDMI a během několika sekund může vybírat aplikace. Když notebook nepoužívá, má se sám uspat.
 
-**Vývojová verze** · Z menu lze spustit Chrome, mpv, gThumb a Thunar. Přehled RAM se aktualizuje jednou za sekundu. Automatické zavírání aplikací a přepínání oken v cílové grafické relaci jsou další etapy. Viz [plán](docs/plan.md) a [architektura](docs/architektura.md).
+**Vývojová verze** · Chrome, Video, Fotky a Soubory sdílejí jedno okno Slintu. Viz [plán](docs/plan.md) a [architektura](docs/architektura.md).
 
 ## Spuštění ve VS Code a WSL 2
 
@@ -11,11 +11,42 @@ V Ubuntu s WSLg otevři složku projektu příkazem `code .` nebo použij ve VS 
 1. **Ctrl+Shift+B** sestaví projekt a spustí službu i menu. Zavřením okna ukončíš také službu spuštěnou touto úlohou.
 2. **Tasks: Run Test Task** spustí testy celého workspace.
 
-V menu vyber položku šipkami a potvrď Enterem, mezerníkem nebo kliknutím. Esc nebo Home tě vrátí na první dlaždici. V nastavení přejdeš do levé nabídky šipkou vlevo, z hlasitosti šipkou nahoru. Video otevře mpv, do kterého můžeš přetáhnout soubor. Z jiné aplikace se ve WSLg vrátíš přes Alt + Tab nebo zavřením jejího okna.
+V menu vyber položku šipkami a potvrď Enterem, mezerníkem nebo kliknutím. Čas vpravo nahoře otevře rychlý panel. V nastavení přejdeš do levé nabídky šipkou vlevo, z hlasitosti šipkou nahoru.
 
-Čas vpravo nahoře otevře rychlý panel. **Nastavení → Paměť** ukazuje využití RAM. Štítek „Spuštěno“ sleduje živé procesy spuštěné službou od jejího startu. Nezachytí předání požadavku jiné běžící instanci. Opětovné otevření může vytvořit nové okno.
+**Nastavení → Zařízení** každou sekundu obnoví barevný rozpis RAM, vytížení CPU a GPU, obsazení disku a seznam procesů. Procesy lze řadit podle paměti nebo CPU. Ve WSL jsou RAM, procesy, CPU a disk údaje linuxového prostředí. GPU může ukazovat zátěž celé grafické karty včetně Windows. Pomlčka znamená nedostupný údaj.
+
+### Chrome
+
+Dlaždice i uložené odkazy otevřou skutečný Chrome ve stejném okně PC TV. Karty, adresní řádek, nabídka pod třemi tečkami, nastavení i profil pocházejí z Chromu. Home vrací do PC TV a ukončí prohlížeč. Esc zavře otevřenou nabídku. Profil PC TV je oddělený od běžného profilu v počítači a ukládá se do `$XDG_DATA_HOME/pc-tv-port/chrome`, obvykle `~/.local/share/pc-tv-port/chrome`.
+
+Pro prohlížeč je kromě Google Chrome potřeba balíček `xvfb` (`sudo apt install xvfb`). Plynulost videa a přehrávání chráněného obsahu je potřeba ověřit na cílovém notebooku.
 
 **Přidat stránku** přijímá adresy HTTP a HTTPS. Bez schématu použije HTTPS. Piš na obrazovce nebo fyzickou klávesnicí, Tab přepíná pole a Backspace maže. Oblíbené stránky se ukládají do `$XDG_CONFIG_HOME/pc-tv-port/sites.json`, standardně do `~/.config/pc-tv-port/sites.json`.
+
+### Místní média
+
+**Video** a **Fotky** otevřou odpovídající složku. **Soubory** začnou v domovském adresáři. Ve WSL jsou dostupné i složky z `/mnt/c/Users/$USER`, pokud máš stejné uživatelské jméno. Výchozí adresář můžeš změnit nastavením `PC_TV_MEDIA_ROOT` na absolutní cestu. Prohlížeč umožňuje čtení souborů a vstup do složek včetně již připojených disků. Kopírování, přesuny a mazání zatím nejsou zapojené.
+
+| Ovládání | Akce |
+|---|---|
+| Esc nebo Backspace | Zpět do stejné složky a na původní položku, v prohlížeči krok zpět |
+| Home | Do hlavního menu |
+| Page Up / Page Down | Předchozí nebo další stránka po osmi položkách |
+| Mezerník | Pauza, pokračování nebo promítání fotek po pěti sekundách |
+| ← / → pod videem | Výběr tlačítka, OK provede jeho akci |
+| ↑ ve videu | Přechod na časovou osu, kulička se zvětší |
+| ← / → na ose | Posun videa o 10 sekund |
+| ↓ nebo OK na ose | Návrat na poslední vybrané tlačítko |
+| Kliknutí nebo tažení na ose | Přechod na vybraný čas |
+| ← / → u fotek | Předchozí nebo další fotka |
+
+Po třech sekundách bez vstupu ovládání plynule zmizí. Pohyb myši, kliknutí nebo první OK ho znovu ukáže. Další OK na tlačítku pauzy pozastaví video a ponechá ovládání na obrazovce. Mezerník funguje přímo i při skrytém ovládání. Při promítání se ovládání s každou novou fotkou neobjevuje.
+
+Úloha **PC TV: testovací média** používá lokální `target/test-media`. Pro opakování grafického testu ulož [klip MDN](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4) jako `Videos/Květina.mp4` a [tři fotografie ze scikit-image](https://github.com/scikit-image/scikit-image/tree/v0.24.0/skimage/data) do `Pictures` pod tímto adresářem. Média jsou mimo Git.
+
+```bash
+PC_TV_MEDIA_ROOT="$PWD/target/test-media" cargo test -p tv-ui play_local_media_in_one_window -- --ignored
+```
 
 ### Náhled designu
 
@@ -38,7 +69,7 @@ Pro novou instalaci Ubuntu 24.04 použij stabilní [Rust přes rustup](https://r
 ```bash
 sudo apt update
 sudo apt install build-essential pkg-config libxkbcommon-dev libfontconfig1-dev libwayland-dev fonts-dejavu-core
-sudo apt install --no-install-recommends mpv gthumb thunar
+sudo apt install --no-install-recommends libmpv-dev
 rustup component add clippy rustfmt
 ```
 

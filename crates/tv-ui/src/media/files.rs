@@ -1,0 +1,145 @@
+use image::{ImageDecoder, ImageReader};
+use slint::{Rgb8Pixel, SharedPixelBuffer};
+use std::path::{Path, PathBuf};
+use std::{env, fs, io};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Directory,
+    Photo,
+    Video,
+    Other,
+}
+
+pub struct Entry {
+    pub path: PathBuf,
+    pub name: String,
+    pub detail: String,
+    pub kind: Kind,
+}
+
+pub fn places() -> Vec<(String, PathBuf)> {
+    let home = env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/"));
+    let windows = Path::new("/mnt/c/Users").join(env::var_os("USER").unwrap_or_default());
+    let root = env::var_os("PC_TV_MEDIA_ROOT")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_dir());
+    let base = root.as_ref().unwrap_or(&home);
+    let mut places = Vec::new();
+    for (name, folder) in [
+        ("Videa", "Videos"),
+        ("Fotky", "Pictures"),
+        ("Stažené", "Downloads"),
+        ("Dokumenty", "Documents"),
+    ] {
+        let path = [base.join(folder), base.join(name), windows.join(folder)]
+            .into_iter()
+            .take(if root.is_some() { 2 } else { 3 })
+            .find(|p| p.is_dir())
+            .unwrap_or_else(|| base.clone());
+        places.push((name.into(), path));
+    }
+    places.push(("Domov".into(), base.clone()));
+    if windows.is_dir() {
+        places.push(("Windows".into(), windows));
+    }
+    for (name, path) in [("Disky", "/mnt"), ("USB", "/media")] {
+        if Path::new(path).is_dir() {
+            places.push((name.into(), PathBuf::from(path)))
+        }
+    }
+    places
+}
+
+pub fn read(path: &Path) -> io::Result<Vec<Entry>> {
+    let mut entries = Vec::new();
+    for item in fs::read_dir(path)?.flatten() {
+        let name = item.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = item.path();
+        let Ok(meta) = path.metadata() else { continue };
+        if !meta.is_file() && !meta.is_dir() {
+            continue;
+        }
+        let extension = path
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase();
+        let kind = if meta.is_dir() {
+            Kind::Directory
+        } else {
+            match extension.as_str() {
+                "jpg" | "jpeg" | "png" | "webp" | "bmp" | "gif" => Kind::Photo,
+                "mp4" | "m4v" | "mkv" | "avi" | "mov" | "webm" | "mpeg" | "mpg" | "ts" | "m2ts"
+                | "ogv" | "wmv" => Kind::Video,
+                _ => Kind::Other,
+            }
+        };
+        let detail = if kind == Kind::Directory {
+            "Složka".into()
+        } else if meta.len() < 1_048_576 {
+            format!("{} kB", meta.len().div_ceil(1024))
+        } else {
+            format!("{:.1} MB", meta.len() as f64 / 1_048_576.).replace('.', ",")
+        };
+        entries.push(Entry {
+            path,
+            name,
+            kind,
+            detail,
+        });
+    }
+    entries.sort_by_cached_key(|e| (e.kind != Kind::Directory, e.name.to_lowercase()));
+    Ok(entries)
+}
+
+pub fn photo(path: &Path, w: u32, h: u32) -> image::ImageResult<SharedPixelBuffer<Rgb8Pixel>> {
+    let mut reader = ImageReader::open(path)?.with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(256 * 1024 * 1024);
+    limits.max_image_width = Some(16000);
+    limits.max_image_height = Some(16000);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder()?;
+    let orientation = decoder.orientation().ok();
+    let mut image = image::DynamicImage::from_decoder(decoder)?;
+    if let Some(o) = orientation {
+        image.apply_orientation(o);
+    }
+    if image.width() > w || image.height() > h {
+        image = image.thumbnail(w, h)
+    }
+    let rgb = image.to_rgb8();
+    Ok(SharedPixelBuffer::clone_from_slice(
+        rgb.as_raw(),
+        rgb.width(),
+        rgb.height(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_first_hidden_files_skipped_and_extensions_case_insensitive() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        fs::create_dir(path.join("Zima")).unwrap();
+        for file in ["Kavárna.JPG", "a.Mp4", ".skrytý.png", "text.txt"] {
+            fs::write(path.join(file), []).unwrap();
+        }
+        let entries = read(path).unwrap();
+        assert_eq!(
+            entries.iter().map(|e| e.kind).collect::<Vec<_>>(),
+            [Kind::Directory, Kind::Video, Kind::Photo, Kind::Other]
+        );
+        assert!(photo(&entries[2].path, 320, 192).is_err());
+        assert!(read(&path.join("missing")).is_err());
+    }
+}

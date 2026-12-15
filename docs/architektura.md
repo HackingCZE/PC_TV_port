@@ -60,16 +60,23 @@ crates/
     src/main.rs              obsluha místního spojení
   tv-ui/                     aplikace zobrazovaná na TV
     src/view_model.rs        stav obrazovky a akce bez typů Slintu
+    src/chrome.rs            proces Chrome, přenos obrazu a vstupů
+    src/device.rs            měření zátěže a výpis procesů
+    src/media/               soubory, fotografie a přehrávání videa
     src/main.rs              propojení se Slintem a službou
     ui/                      vzhled v souborech .slint
 ```
 
-Menu komunikuje se službou přes místní unixový socket `pc-tv-port.<uid>.v2` v abstraktním jmenném prostoru Linuxu. Obě strany kontrolují totožnost uživatele protistrany. Každé spojení přenese jeden jednobajtový požadavek a jednu odpověď.
+Menu komunikuje se službou přes místní unixový socket `pc-tv-port.<uid>.v2` v abstraktním jmenném prostoru Linuxu. Obě strany kontrolují totožnost uživatele protistrany. Každé spojení přenese jeden požadavek s jednobajtovým kódem a jednu odpověď.
 
 - Povel 0 vrací celkovou a dostupnou RAM v KiB jako dvě čísla `u64` v pořadí little-endian. Menu se dotazuje každou sekundu. Spojení se po restartu služby obnoví samo.
-- Povely 1 až 4 spouštějí Chrome, mpv, gThumb a Thunar. Cestu a argumenty vybírá služba z pevného seznamu. Odpověď rozlišuje vytvoření procesu, chybějící program a chybu spuštění. Otevření okna nebo pozdější pád aplikace se zatím nesleduje.
+- Povel 5 vrací stav čtyř dlaždic. Služba zachovává povely 1 a 6 pro externí Chrome kvůli kompatibilitě. Menu je nepoužívá. Staré povely 2 až 4 vracejí stav nedostupnosti.
 
-Při vývoji ve WSLg spravuje okna hostitel. Aktivaci již otevřeného okna a návrat tlačítkem Domů ověříme v samostatné grafické relaci Debianu.
+Modul `tv-ui/src/media` drží historii složek, výběr a přehrávání. Prohlížeč a přehrávač využívají stejný `MenuWindow`. Čtení adresářů a dekódování obrázků probíhá mimo vlákno Slintu. Video dekóduje libmpv v režimu softwarového vykreslování. Na překreslení čeká nejvýše jeden snímek RGB. Po odchodu z přehrávače se uzavře řídicí kanál, vlákno uvolní vykreslovací kontext a pak přehrávač. Výkon na konkrétním notebooku ještě vyžaduje měření.
+
+Modul `chrome` spouští běžný Chrome se samostatným profilem na privátním virtuálním displeji Xvfb 1280 × 720. Xvfb přijímá lokální připojení přes abstraktní unixový socket s dočasným autorizačním souborem. TCP je vypnuté. Vstupy předává XTEST. Po oznámení změny přes XDamage převezme pracovní vlákno obraz včetně všech nabídek a předá poslední snímek Slintu. Návrat domů ukončí Chrome i virtuální displej. Přenos snímků má režii, zejména u videa.
+
+Panel Zařízení žádá o vzorky jen po dobu zobrazení. Pracovní vlákno čte `/proc`, využití souborového systému `/` a podle dostupnosti NVIDIA NVML nebo `gpu_busy_percent` z DRM. Podíl CPU vychází z rozdílu dvou vzorků vůči součtu časů všech jader. V grafu RAM odhadujeme paměť aplikací podle `AnonPages` a část jádra součtem `SUnreclaim`, `KernelStack` a `PageTables`. Zbytek obsazené paměti patří do ostatních, dostupnou část udává `MemAvailable`. RSS jednotlivých procesů může opakovaně zahrnovat sdílené stránky.
 
 | Příklad s RAM | Odpovědnost |
 |---|---|

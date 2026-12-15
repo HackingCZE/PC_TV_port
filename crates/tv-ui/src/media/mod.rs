@@ -1,0 +1,644 @@
+mod files;
+mod video;
+
+use crate::{FileItem, Media, MenuWindow, Page, Ui, navigation::go};
+use files::{Entry, Kind};
+use slint::{ComponentHandle, Image, Model, ModelRc, VecModel, platform::Key};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+use std::{cell::RefCell, rc::Rc, thread};
+use video::{Control, Frame, Playback, Update};
+
+const PAGE_SIZE: usize = 8;
+const FIRST_FILE: i32 = 20;
+
+enum Load {
+    Directory(std::io::Result<Vec<Entry>>),
+    Photo(Result<Frame, String>),
+    Thumbnail(usize, Frame),
+}
+
+struct Location {
+    path: PathBuf,
+    place: i32,
+    index: usize,
+}
+
+pub struct Session {
+    places: Vec<(String, PathBuf)>,
+    location: Location,
+    history: Vec<Location>,
+    entries: Vec<Entry>,
+    list: bool,
+    origin: i32,
+    pending: Option<Receiver<Load>>,
+    playback: Option<Playback>,
+    last_input: Instant,
+    last_photo: Instant,
+}
+
+pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
+    let places = files::places();
+    let media = window.global::<Media>();
+    media.on_format_time(|seconds| timestamp(seconds.into()).into());
+    if window.global::<Ui>().get_demo() {
+        set_time(&media, 1720., 4320.);
+    }
+    let labels: Vec<slint::SharedString> = places
+        .iter()
+        .map(|(name, _)| name.as_str().into())
+        .collect();
+    media.set_places(ModelRc::from(labels.as_slice()));
+    let session = Rc::new(RefCell::new(Session {
+        places,
+        location: Location {
+            path: PathBuf::new(),
+            place: 0,
+            index: 0,
+        },
+        history: Vec::new(),
+        entries: Vec::new(),
+        list: false,
+        origin: 6,
+        pending: None,
+        playback: None,
+        last_input: Instant::now(),
+        last_photo: Instant::now(),
+    }));
+    let weak = window.as_weak();
+    let state = session.clone();
+    media.on_tick(move || state.borrow_mut().tick(&weak.unwrap()));
+    let state = session.clone();
+    let weak = window.as_weak();
+    window.global::<Ui>().on_pointer_activity(move || {
+        let window = weak.unwrap();
+        if matches!(window.global::<Ui>().get_page(), Page::Photos | Page::Video) {
+            state.borrow_mut().wake(&window);
+        }
+    });
+    let state = session.clone();
+    let weak = window.as_weak();
+    media.on_seek(move |ratio| {
+        let window = weak.unwrap();
+        let media = window.global::<Media>();
+        state
+            .borrow()
+            .seek(&media, f64::from(ratio) * f64::from(media.get_seconds()));
+    });
+    session
+}
+
+pub fn handles(ui: &Ui) -> bool {
+    ui.get_page() == Page::Video
+        || (!ui.get_demo() && matches!(ui.get_page(), Page::Files | Page::List | Page::Photos))
+}
+
+fn set_time(media: &Media, pos: f64, len: f64) {
+    media.set_position(timestamp(pos).into());
+    media.set_seconds(len as f32);
+    media.set_duration(if len > 0. {
+        timestamp(len).into()
+    } else {
+        "--:--".into()
+    });
+    media.set_progress(if len > 0. { (pos / len) as f32 } else { 0. });
+}
+
+fn timestamp(seconds: f64) -> String {
+    let n = seconds.max(0.) as u64;
+    if n < 3600 {
+        format!("{:02}:{:02}", n / 60, n % 60)
+    } else {
+        format!("{}:{:02}:{:02}", n / 3600, n / 60 % 60, n % 60)
+    }
+}
+
+impl Session {
+    pub fn open(&mut self, window: &MenuWindow, app: i32) {
+        self.origin = 3 + app;
+        self.history.clear();
+        let place = match app {
+            1 => 0,
+            2 => 1,
+            _ => 4,
+        };
+        self.browse(
+            window,
+            Location {
+                path: self.places[place].1.clone(),
+                place: place as i32,
+                index: 0,
+            },
+            false,
+        );
+    }
+
+    fn home(&mut self, window: &MenuWindow) {
+        self.stop(window);
+        self.entries.clear();
+        self.history.clear();
+        window.global::<Media>().set_files(ModelRc::default());
+        go(&window.global::<Ui>(), Page::Home, self.origin);
+    }
+
+    fn stop(&mut self, window: &MenuWindow) {
+        // Disconnecting the command channel stops and releases libmpv.
+        self.playback = None;
+        self.pending = None;
+        let media = window.global::<Media>();
+        media.set_frame(Image::default());
+        media.set_ready(false);
+        window.global::<Ui>().set_playing(false);
+    }
+
+    fn wake(&mut self, window: &MenuWindow) {
+        self.last_input = Instant::now();
+        window.global::<Media>().set_controls(true);
+    }
+
+    fn browse(&mut self, window: &MenuWindow, mut next: Location, remember: bool) {
+        if !self
+            .places
+            .get(next.place as usize)
+            .is_some_and(|(_, path)| *path == next.path)
+            && let Some(place) = self.places.iter().position(|(_, path)| *path == next.path)
+        {
+            next.place = place as i32;
+        }
+        if remember && self.location.path == next.path && self.location.place == next.place {
+            return;
+        }
+        let old = std::mem::replace(&mut self.location, next);
+        if remember {
+            self.history.push(old)
+        }
+        self.entries.clear();
+        self.show_page(window, 0);
+        let media = window.global::<Media>();
+        let location = self.location.path.to_string_lossy();
+        let folder = self
+            .places
+            .get(self.location.place as usize)
+            .filter(|(_, p)| p == &self.location.path)
+            .map(|(name, _)| name.clone())
+            .unwrap_or_else(|| {
+                self.location
+                    .path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            });
+        media.set_directory(if folder.is_empty() {
+            "/".into()
+        } else {
+            folder.into()
+        });
+        let tail = location
+            .chars()
+            .rev()
+            .take(60)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect::<String>();
+        media.set_location(if tail.len() < location.len() {
+            format!("…{tail}").into()
+        } else {
+            tail.into()
+        });
+        media.set_place(self.location.place);
+        media.set_empty("Načítám složku…".into());
+        let path = self.location.path.clone();
+        let (tx, rx) = mpsc::channel();
+        self.pending = Some(rx);
+        thread::spawn(move || {
+            let _ = tx.send(Load::Directory(files::read(&path)));
+        });
+    }
+
+    fn back(&mut self, window: &MenuWindow) {
+        if matches!(window.global::<Ui>().get_page(), Page::Video | Page::Photos) {
+            self.stop(window);
+            self.show_page(window, self.location.index);
+        } else if let Some(location) = self.history.pop() {
+            self.browse(window, location, false)
+        } else {
+            self.home(window)
+        }
+    }
+
+    fn show_page(&mut self, window: &MenuWindow, index: usize) {
+        let index = index.min(self.entries.len().saturating_sub(1));
+        let offset = index / PAGE_SIZE * PAGE_SIZE;
+        let media = window.global::<Media>();
+        media.set_offset(offset as i32);
+        media.set_count(self.entries.len() as i32);
+        let mut thumbs = Vec::new();
+        let rows: Vec<_> = self
+            .entries
+            .iter()
+            .skip(offset)
+            .take(PAGE_SIZE)
+            .enumerate()
+            .map(|(i, e)| {
+                if e.kind == Kind::Photo {
+                    thumbs.push((i, e.path.clone()))
+                }
+                FileItem {
+                    name: e.name.as_str().into(),
+                    detail: e.detail.as_str().into(),
+                    kind: e.kind as i32,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let focus = if rows.is_empty() {
+            10
+        } else {
+            FIRST_FILE + (index - offset) as i32
+        };
+        media.set_files(ModelRc::new(VecModel::from(rows)));
+        go(
+            &window.global::<Ui>(),
+            if self.list { Page::List } else { Page::Files },
+            focus,
+        );
+        if !self.entries.is_empty() {
+            self.location.index = index;
+            self.pending = None;
+        }
+        if !thumbs.is_empty() {
+            let (tx, rx) = mpsc::channel();
+            self.pending = Some(rx);
+            thread::spawn(move || {
+                for (i, path) in thumbs {
+                    if let Ok(frame) = files::photo(&path, 320, 192)
+                        && tx.send(Load::Thumbnail(i, frame)).is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+        }
+    }
+
+    fn select(&mut self, window: &MenuWindow, index: usize) {
+        let Some(entry) = self.entries.get(index) else {
+            return;
+        };
+        let path = entry.path.clone();
+        let kind = entry.kind;
+        self.location.index = index;
+        if kind == Kind::Directory {
+            self.browse(
+                window,
+                Location {
+                    path,
+                    place: self.location.place,
+                    index: 0,
+                },
+                true,
+            );
+            return;
+        }
+        if kind == Kind::Other {
+            window.set_message("Otevřít lze video nebo fotografii.".into());
+            return;
+        }
+        let media = window.global::<Media>();
+        let ui = window.global::<Ui>();
+        let slideshow = ui.get_page() == Page::Photos && ui.get_playing();
+        media.set_title(entry.name.as_str().into());
+        if slideshow {
+            // Keep the last photo on screen while the next file decodes.
+            media.set_ready(false);
+        } else {
+            self.stop(window);
+            self.wake(window);
+        }
+        if kind == Kind::Photo {
+            let photos = |e: &&Entry| e.kind == Kind::Photo;
+            let number = self.entries[..=index].iter().filter(photos).count();
+            let count = self.entries.iter().filter(photos).count();
+            media.set_detail(format!("Fotka {number} z {count}").into());
+            ui.set_playing(slideshow);
+            go(&ui, Page::Photos, 0);
+            let (tx, rx) = mpsc::channel();
+            self.pending = Some(rx);
+            thread::spawn(move || {
+                let frame = files::photo(&path, 1920, 1080).map_err(|e| e.to_string());
+                let _ = tx.send(Load::Photo(frame));
+            });
+        } else {
+            set_time(&media, 0., 0.);
+            media.set_dragging(false);
+            ui.set_playing(true);
+            go(&ui, Page::Video, 0);
+            let width = (window.window().size().width.clamp(640, 1920) / 32) * 32;
+            self.playback = Some(video::start(path, (width, width * 9 / 16), ui.get_volume()));
+        }
+    }
+
+    fn next_photo(&mut self, window: &MenuWindow, step: i32) {
+        let len = self.entries.len() as i32;
+        for offset in 1..len {
+            let idx = (self.location.index as i32 + offset * step).rem_euclid(len) as usize;
+            if self.entries[idx].kind == Kind::Photo {
+                self.select(window, idx);
+                return;
+            }
+        }
+        window.global::<Ui>().set_playing(false);
+        window.set_message("Ve složce není další fotka.".into());
+    }
+
+    fn send(&self, cmd: Control) {
+        if let Some(player) = &self.playback {
+            let _ = player.commands.send(cmd);
+        }
+    }
+
+    fn seek(&self, media: &Media, seconds: f64) {
+        let duration = f64::from(media.get_seconds());
+        if duration > 0. {
+            let target = seconds.clamp(0., (duration - 0.05).max(0.));
+            set_time(media, target, duration);
+            self.send(Control::SeekTo(target));
+        }
+    }
+
+    fn skip(&self, media: &Media, direction: i32) {
+        let step = direction * 10;
+        if self.playback.is_some() {
+            self.send(Control::Seek(step));
+        } else {
+            let pos = media.get_progress() * media.get_seconds();
+            self.seek(media, f64::from(pos) + f64::from(step));
+        }
+    }
+
+    fn tick(&mut self, window: &MenuWindow) {
+        let ui = window.global::<Ui>();
+        let media = window.global::<Media>();
+        while let Some(load) = self.pending.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            match load {
+                Load::Directory(result) => {
+                    self.pending = None;
+                    match result {
+                        Ok(items) => {
+                            self.entries = items;
+                            media.set_empty("Tato složka je prázdná.".into());
+                            self.show_page(window, self.location.index);
+                        }
+                        Err(_) => media
+                            .set_empty("Složku se nepodařilo načíst. Zkuste jiné umístění.".into()),
+                    }
+                }
+                Load::Thumbnail(i, frame) => {
+                    let rows = media.get_files();
+                    if let Some(mut item) = rows.row_data(i) {
+                        item.preview = Image::from_rgb8(frame);
+                        item.loaded = true;
+                        rows.set_row_data(i, item);
+                    }
+                }
+                Load::Photo(result) => {
+                    self.pending = None;
+                    match result {
+                        Ok(frame) => {
+                            media.set_frame(Image::from_rgb8(frame));
+                            media.set_ready(true);
+                            self.last_photo = Instant::now();
+                        }
+                        Err(_) => {
+                            self.back(window);
+                            window.set_message("Fotografii se nepodařilo načíst.".into());
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(player) = &self.playback {
+            if let Ok(frame) = player.frames.try_recv() {
+                media.set_frame(Image::from_rgb8(frame));
+                media.set_ready(true);
+            }
+            for update in player.updates.try_iter() {
+                match update {
+                    #[cfg(test)]
+                    Update::AudioRate(_) => {}
+                    Update::Time(pos, len) => set_time(&media, pos, len),
+                    Update::End | Update::Error(_) => {
+                        if let Update::Error(reason) = update {
+                            eprintln!("libmpv: {reason}");
+                            window.set_message("Video se nepodařilo přehrát.".into());
+                        }
+                        self.back(window);
+                        return;
+                    }
+                }
+            }
+        }
+        if matches!(ui.get_page(), Page::Photos | Page::Video) {
+            if self.last_input.elapsed() > Duration::from_secs(3)
+                && !media.get_dragging()
+                && (ui.get_playing() || ui.get_page() == Page::Photos)
+            {
+                if ui.get_focus_id() == media.get_timeline_id() {
+                    ui.set_focus_id(media.get_last_button());
+                }
+                media.set_controls(false);
+            }
+            if ui.get_page() == Page::Photos
+                && media.get_ready()
+                && ui.get_playing()
+                && self.last_photo.elapsed() >= Duration::from_secs(5)
+            {
+                self.next_photo(window, 1);
+            }
+        }
+    }
+
+    pub fn activate(&mut self, window: &MenuWindow, id: i32) {
+        let ui = window.global::<Ui>();
+        let media = window.global::<Media>();
+        self.wake(window);
+        if matches!(ui.get_page(), Page::Video | Page::Photos) {
+            match (ui.get_page(), id) {
+                (_, 0) => {
+                    ui.set_playing(!ui.get_playing());
+                    self.last_photo = Instant::now();
+                    self.send(Control::Pause(!ui.get_playing()));
+                }
+                (Page::Photos, 1 | 2) => self.next_photo(window, if id == 1 { -1 } else { 1 }),
+                (Page::Video, 1 | 2) => self.skip(&media, if id == 1 { -1 } else { 1 }),
+                (Page::Video, id) if id == media.get_timeline_id() => {
+                    ui.set_focus_id(media.get_last_button())
+                }
+                (Page::Video, 3) => self.send(Control::Subtitle),
+                (Page::Video, 4 | 5) => {
+                    let volume = (ui.get_volume() + if id == 4 { -5 } else { 5 }).clamp(0, 100);
+                    ui.set_volume(volume);
+                    self.send(Control::Volume(volume));
+                }
+                _ if ui.get_demo() => go(&ui, Page::Home, 3),
+                _ => self.back(window),
+            }
+            return;
+        }
+        let offset = media.get_offset() as usize;
+        match id {
+            0..=7 => {
+                if let Some((_, path)) = self.places.get(id as usize) {
+                    self.browse(
+                        window,
+                        Location {
+                            path: path.clone(),
+                            place: id,
+                            index: 0,
+                        },
+                        true,
+                    )
+                }
+            }
+            8 => self.home(window),
+            10 => self.back(window),
+            11 => {
+                if let Some(parent) = self.location.path.parent() {
+                    self.browse(
+                        window,
+                        Location {
+                            path: parent.to_owned(),
+                            place: -1,
+                            index: 0,
+                        },
+                        true,
+                    );
+                }
+            }
+            12 | 13 => {
+                self.list = id == 13;
+                go(&ui, if self.list { Page::List } else { Page::Files }, id);
+            }
+            14 if offset > 0 => self.show_page(window, offset - PAGE_SIZE),
+            15 if offset + PAGE_SIZE < self.entries.len() => {
+                self.show_page(window, offset + PAGE_SIZE)
+            }
+            FIRST_FILE.. => self.select(window, offset + (id - FIRST_FILE) as usize),
+            _ => {}
+        }
+    }
+
+    pub fn key(&mut self, window: &MenuWindow, text: &str) {
+        let Some(c) = text.chars().next() else { return };
+        let ui = window.global::<Ui>();
+        let id = ui.get_focus_id();
+        let is = |key: Key| c == char::from(key);
+        let media = window.global::<Media>();
+        let hidden = !media.get_controls();
+        if ui.get_demo()
+            && (is(Key::Home)
+                || is(Key::Escape)
+                || is(Key::Backspace)
+                || [Key::F5, Key::F6, Key::F7, Key::F8, Key::F9]
+                    .into_iter()
+                    .any(is))
+        {
+            crate::navigation::key(window, text);
+            return;
+        }
+        self.wake(window);
+        if hidden && matches!(ui.get_page(), Page::Video | Page::Photos) && is(Key::Return) {
+            ui.set_focus_id(0);
+            return;
+        }
+        if is(Key::Escape) || is(Key::Backspace) {
+            self.back(window);
+            return;
+        }
+        if is(Key::Home) {
+            self.home(window);
+            return;
+        }
+        let player = matches!(ui.get_page(), Page::Video | Page::Photos);
+        if is(Key::Return) || c == ' ' {
+            self.activate(window, if player && c == ' ' { 0 } else { id });
+            return;
+        }
+        let dx = i32::from(is(Key::RightArrow)) - i32::from(is(Key::LeftArrow));
+        let dy = i32::from(is(Key::DownArrow)) - i32::from(is(Key::UpArrow));
+        if ui.get_page() == Page::Video {
+            let timeline = media.get_timeline_id();
+            if id == timeline {
+                if dy > 0 {
+                    ui.set_focus_id(media.get_last_button());
+                } else if dx != 0 {
+                    self.skip(&media, dx);
+                }
+            } else if dy < 0 {
+                media.set_last_button(id);
+                ui.set_focus_id(timeline);
+            } else if dx != 0 {
+                ui.set_focus_id((id + dx).clamp(0, timeline - 1));
+            }
+            return;
+        }
+        if ui.get_page() == Page::Photos {
+            if dx != 0 {
+                self.activate(window, if dx < 0 { 1 } else { 2 });
+            }
+            return;
+        }
+        if is(Key::PageUp) || is(Key::PageDown) {
+            self.activate(window, if is(Key::PageUp) { 14 } else { 15 });
+            return;
+        }
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        let len = media.get_files().row_count() as i32;
+        let cols = if self.list { 1 } else { 4 };
+        let last_place = self.places.len() as i32 - 1;
+        let next = match id {
+            0..=8 if dx > 0 => {
+                if len == 0 {
+                    10
+                } else {
+                    FIRST_FILE
+                }
+            }
+            8 if dy < 0 => last_place,
+            0..=8 if dy > 0 && id >= last_place => 8,
+            0..=8 => (id + dy).clamp(0, last_place),
+            10 if dx < 0 => self.location.place.max(0),
+            10..=13 if dy > 0 && len > 0 => FIRST_FILE,
+            10..=13 => (id + dx).clamp(10, 13),
+            FIRST_FILE.. => {
+                let local = id - FIRST_FILE;
+                if dx < 0 && local % cols == 0 {
+                    self.location.place.max(0)
+                } else if dy < 0 && local < cols && media.get_offset() == 0 {
+                    10
+                } else {
+                    let index = media.get_offset() + local + dx + cols * dy;
+                    let dest = index.clamp(0, media.get_count() - 1);
+                    if dest < media.get_offset() || dest >= media.get_offset() + len {
+                        self.show_page(window, dest as usize);
+                        return;
+                    }
+                    FIRST_FILE + dest - media.get_offset()
+                }
+            }
+            _ => {
+                if len > 0 {
+                    FIRST_FILE
+                } else {
+                    10
+                }
+            }
+        };
+        ui.set_focus_id(next);
+    }
+}

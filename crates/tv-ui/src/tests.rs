@@ -13,6 +13,81 @@ fn press(menu: &MenuWindow, key: Key) {
 }
 
 #[test]
+#[ignore = "Measure WSLg frame intervals while moving between home tiles"]
+fn measure_pointer_response() {
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let samples = RefCell::new(Vec::new());
+    let last = Cell::new(std::time::Instant::now());
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(16),
+        move || {
+            let menu = weak.unwrap();
+            let mut intervals = samples.borrow_mut();
+            let now = std::time::Instant::now();
+            intervals.push(now.duration_since(last.replace(now)).as_millis());
+            let n = intervals.len();
+            if n >= 45 {
+                let measured = &mut intervals[5..];
+                measured.sort_unstable();
+                println!(
+                    "40 UI ticks during pointer input, median {} ms, p95 {} ms",
+                    measured[20], measured[37]
+                );
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            menu.window().dispatch_event(WindowEvent::PointerMoved {
+                position: LogicalPosition::new(200. + (n / 5 % 4) as f32 * 293., 250.),
+            });
+        },
+    );
+    slint::run_event_loop().unwrap();
+}
+
+#[test]
+fn video_row_navigates_without_seeking_and_up_selects_timeline() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.window().set_size(LogicalSize::new(960., 540.));
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let media = menu.global::<Media>();
+    ui.invoke_activate(4);
+    assert_eq!(ui.get_page(), Page::Video);
+    let pos = media.get_progress();
+    for i in 1..=6 {
+        press(&menu, Key::RightArrow);
+        assert_eq!(ui.get_focus_id(), i);
+        assert_eq!(media.get_progress(), pos);
+    }
+    press(&menu, Key::LeftArrow);
+    press(&menu, Key::UpArrow);
+    assert_eq!(ui.get_focus_id(), media.get_timeline_id());
+    press(&menu, Key::RightArrow);
+    assert!(media.get_progress() > pos);
+    press(&menu, Key::DownArrow);
+    assert_eq!(ui.get_focus_id(), 5);
+    let button = PointerEventButton::Left;
+    menu.window().dispatch_event(WindowEvent::PointerPressed {
+        position: LogicalPosition::new(240., 423.),
+        button,
+    });
+    assert!(media.get_dragging());
+    let position = LogicalPosition::new(696., 423.);
+    menu.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    menu.window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    assert!(!media.get_dragging());
+    assert!((media.get_progress() - 0.75).abs() < 0.01);
+    menu.hide().unwrap();
+}
+
+#[test]
 fn keyboard_and_click() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(false).unwrap();
@@ -36,6 +111,23 @@ fn keyboard_and_click() {
     menu.window()
         .dispatch_event(WindowEvent::PointerReleased { position, button });
     assert_eq!(selected.get(), Some(0));
+    menu.hide().unwrap();
+}
+
+#[test]
+fn media_tiles_use_the_same_window_without_an_external_service() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(false).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    for (tile, place) in [(4, 0), (5, 1), (6, 4)] {
+        ui.invoke_activate(tile);
+        assert_eq!(ui.get_page(), Page::Files);
+        assert_eq!(menu.global::<Media>().get_place(), place);
+        assert!(!menu.get_launching());
+        press(&menu, Key::Home);
+        assert_eq!(ui.get_focus_id(), tile);
+    }
     menu.hide().unwrap();
 }
 
@@ -105,6 +197,285 @@ fn edit_and_save_a_favorite_in_preview() {
 }
 
 #[test]
+#[ignore = "Needs WSLg and PC_TV_MEDIA_ROOT with the test Videos and Pictures directories"]
+fn play_local_media_in_one_window() {
+    let root = std::env::var("PC_TV_MEDIA_ROOT").unwrap();
+    assert!(
+        std::path::Path::new(&root)
+            .join("Videos/Květina.mp4")
+            .exists()
+    );
+    let menu = dashboard(false).unwrap();
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let stage = Rc::new(Cell::new(0));
+    let current = stage.clone();
+    let started = std::time::Instant::now();
+    let transition = Cell::new(started);
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(100),
+        move || {
+            let menu = weak.unwrap();
+            let ui = menu.global::<Ui>();
+            let media = menu.global::<Media>();
+            if started.elapsed() > Duration::from_secs(30) {
+                eprintln!(
+                    "Stopped at step {} on {:?}: {}",
+                    current.get(),
+                    ui.get_page(),
+                    menu.get_message()
+                );
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            let step = current.get();
+            match step {
+                0 => ui.invoke_activate(6),
+                1 if ui.get_page() == Page::Files && media.get_count() >= 2 => {
+                    let i = media
+                        .get_files()
+                        .iter()
+                        .position(|f| f.name == "Pictures")
+                        .unwrap();
+                    ui.invoke_activate(20 + i as i32);
+                }
+                2 if media.get_count() == 3 && media.get_files().iter().all(|f| f.loaded) => {
+                    snapshot(&menu, "real-files");
+                    ui.invoke_activate(13);
+                    assert_eq!(ui.get_page(), Page::List);
+                    press(&menu, Key::DownArrow);
+                    press(&menu, Key::Return);
+                }
+                3 if ui.get_page() == Page::Photos && media.get_ready() => {
+                    snapshot(&menu, "real-photo");
+                    press(&menu, Key::RightArrow);
+                }
+                4 if media.get_ready() && media.get_detail() == "Fotka 2 z 3" => {
+                    press(&menu, Key::Escape);
+                    assert_eq!(ui.get_page(), Page::List);
+                    assert_eq!(ui.get_focus_id(), 21);
+                    press(&menu, Key::Home);
+                    ui.invoke_activate(4);
+                }
+                5 if media.get_count() > 0
+                    && media.get_files().iter().any(|f| f.name == "Květina.mp4") =>
+                {
+                    press(&menu, Key::Return);
+                }
+                6 if ui.get_page() == Page::Video && media.get_ready() && !media.get_controls() => {
+                    // Leave time for the software snapshot on a short test clip.
+                    media.invoke_seek(0.);
+                    transition.set(std::time::Instant::now());
+                }
+                7 if transition.get().elapsed() > Duration::from_millis(450) => {
+                    assert_eq!(ui.get_page(), Page::Video);
+                    assert!(ui.get_playing());
+                    snapshot(&menu, "real-video-hidden");
+                    press(&menu, Key::Return);
+                    assert!(media.get_controls());
+                    assert!(ui.get_playing());
+                    transition.set(std::time::Instant::now());
+                }
+                8 if transition.get().elapsed() > Duration::from_millis(220) => {
+                    assert_eq!(ui.get_page(), Page::Video);
+                    assert!(media.get_controls());
+                    assert_eq!(ui.get_focus_id(), 0);
+                    press(&menu, Key::Return);
+                    assert!(!ui.get_playing());
+                    snapshot(&menu, "real-video");
+                    transition.set(std::time::Instant::now());
+                }
+                9 if transition.get().elapsed() > Duration::from_millis(3400) => {
+                    assert!(media.get_controls());
+                    press(&menu, Key::Escape);
+                    assert_eq!(ui.get_page(), Page::List);
+                    assert_eq!(ui.get_focus_id(), 20);
+                    assert!(!media.get_ready());
+                    press(&menu, Key::Home);
+                    ui.invoke_activate(5);
+                }
+                10 if media.get_count() == 3 && ui.get_page() == Page::List => {
+                    press(&menu, Key::Return);
+                }
+                11 if media.get_ready() && ui.get_page() == Page::Photos => {
+                    press(&menu, Key::Return);
+                    assert!(ui.get_playing());
+                }
+                12 if media.get_ready() && media.get_detail() == "Fotka 2 z 3" => {
+                    assert!(!media.get_controls());
+                    menu.window().dispatch_event(WindowEvent::PointerMoved {
+                        position: LogicalPosition::new(280., 220.),
+                    });
+                    assert!(media.get_controls());
+                    press(&menu, Key::Home);
+                    assert_eq!(ui.get_page(), Page::Home);
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => return,
+            }
+            current.set(step + 1);
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert_eq!(stage.get(), 13);
+}
+
+pub(crate) fn snapshot(menu: &MenuWindow, name: &str) {
+    let image = menu.window().take_snapshot().unwrap();
+    let dir = std::path::Path::new("../../target");
+    std::fs::create_dir_all(dir).unwrap();
+    let file = std::fs::File::create(dir.join(format!("{name}.png"))).unwrap();
+    let mut encoder = png::Encoder::new(file, image.width(), image.height());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(image.as_bytes())
+        .unwrap();
+}
+
+#[test]
+#[ignore = "Needs WSLg and Google Chrome, only uses loopback test content"]
+fn chrome_in_window() {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+    };
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", server.local_addr().unwrap());
+    let profile = tempfile::tempdir().unwrap();
+    thread::spawn(move || {
+        for mut socket in server.incoming().flatten() {
+            let _ = socket.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut request = [0; 1024];
+            if socket.read(&mut request).is_err() {
+                continue;
+            }
+            let body = r#"<!doctype html><meta charset=utf-8><style>body{background:#123d68;color:white;font:36px sans-serif;margin:50px}input{font:36px sans-serif;width:550px;height:80px}</style><input placeholder="Napište do pole" oninput="if(this.value==='Český text')document.body.style.background='#146745'"><h1>PC TV · Chrome</h1>Test stránky v okně Slintu"#;
+            let _ = write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let (menu, browser) = build_dashboard(false).unwrap();
+    menu.show().unwrap();
+    browser.open_profile(&menu, &url, profile.path().to_path_buf());
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let result = Rc::new(Cell::new(false));
+    let done = result.clone();
+    let started = std::time::Instant::now();
+    let mut step = 0;
+    let mut next = started;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(100),
+        move || {
+            let menu = weak.unwrap();
+            let web = menu.global::<Web>();
+            if started.elapsed() > Duration::from_secs(18) {
+                eprintln!("Chrome timeout at {step}: {}", web.get_status());
+                web.invoke_close();
+                slint::quit_event_loop().unwrap();
+                return;
+            }
+            if !web.get_ready() || std::time::Instant::now() < next {
+                return;
+            }
+            let Some(pixels) = web.get_frame().to_rgba8_premultiplied() else {
+                return;
+            };
+            let pixel = pixels.as_slice()[650 * 1280 + 20];
+            let typed = pixel.g > 90 && pixel.b < 90;
+            match step {
+                0 if pixel.b > 90 && pixel.r < 50 => {
+                    // Move focus from the address bar back to the page before typing.
+                    for position in [
+                        LogicalPosition::new(500., 64.),
+                        LogicalPosition::new(192., 210.),
+                    ] {
+                        let button = PointerEventButton::Left;
+                        menu.window()
+                            .dispatch_event(WindowEvent::PointerPressed { position, button });
+                        menu.window()
+                            .dispatch_event(WindowEvent::PointerReleased { position, button });
+                    }
+                    menu.window().dispatch_event(WindowEvent::KeyPressed {
+                        text: "Český text".into(),
+                    });
+                }
+                1 if typed => {
+                    snapshot(&menu, "chrome");
+                    web.invoke_key("t".into(), true, false, false);
+                }
+                2 if !typed => {
+                    snapshot(&menu, "chrome-tabs");
+                    web.invoke_key("f".into(), false, false, true);
+                }
+                3 => {
+                    snapshot(&menu, "chrome-menu");
+                    press(&menu, Key::Escape);
+                    web.invoke_key("m".into(), true, true, false);
+                }
+                4 => {
+                    snapshot(&menu, "chrome-profile");
+                    press(&menu, Key::Escape);
+                    web.invoke_key("w".into(), true, false, false);
+                }
+                5 if typed => {
+                    press(&menu, Key::Home);
+                    done.set(menu.global::<Ui>().get_page() == Page::Home);
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => return,
+            }
+            step += 1;
+            next = std::time::Instant::now() + Duration::from_millis(800);
+        },
+    );
+    slint::run_event_loop().unwrap();
+    assert!(result.get());
+}
+
+#[test]
+#[ignore = "Needs WSLg with Linux device counters"]
+fn render_device_and_timeline() {
+    let menu = dashboard(false).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_section(6);
+    navigation::go(&ui, Page::Settings, 10);
+    let weak = menu.as_weak();
+    slint::Timer::single_shot(Duration::from_secs(3), move || {
+        let window = weak.unwrap();
+        let view = window.global::<Device>();
+        assert!(view.get_cpu() >= 0.);
+        assert!(view.get_tasks().row_count() > 0);
+        println!("GPU {} {}%", view.get_card_name(), view.get_graphics());
+        snapshot(&window, "device");
+        let ui = window.global::<Ui>();
+        ui.set_demo(true);
+        let media = window.global::<Media>();
+        media.set_progress(0.864);
+        media.set_position("44:36".into());
+        media.set_duration("51:38".into());
+        navigation::go(&ui, Page::Video, 1);
+        snapshot(&window, "timeline-small");
+        press(&window, Key::UpArrow);
+        let weak = window.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(240), move || {
+            snapshot(&weak.unwrap(), "timeline-large");
+            slint::quit_event_loop().unwrap();
+        });
+    });
+    slint::run_event_loop().unwrap();
+}
+
+#[test]
 #[ignore = "Requires a graphical session"]
 fn render_design() {
     let menu = dashboard(true).unwrap();
@@ -149,17 +520,7 @@ fn render_design() {
                 ui.invoke_activate(12);
             }
             navigation::go(&ui, page, id);
-            let image = menu.window().take_snapshot().unwrap();
-            let dir = std::path::Path::new("../../target");
-            std::fs::create_dir_all(dir).unwrap();
-            let file = std::fs::File::create(dir.join(format!("{name}.png"))).unwrap();
-            let mut encoder = png::Encoder::new(file, image.width(), image.height());
-            encoder.set_color(png::ColorType::Rgba);
-            encoder
-                .write_header()
-                .unwrap()
-                .write_image_data(image.as_bytes())
-                .unwrap();
+            snapshot(&menu, name);
         }
         slint::quit_event_loop().unwrap();
     });

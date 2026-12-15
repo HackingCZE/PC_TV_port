@@ -1,3 +1,6 @@
+import { WebPage, Web } from "web.slint";
+import { Device, Task } from "device.slint";
+import { Library, Media, FileItem } from "library.slint";
 import { Mobile } from "mobile.slint";
 import { Alert, Pairing } from "dialogs.slint";
 import { Files, Player, Browser } from "media.slint";
@@ -7,7 +10,7 @@ import "fonts/Inter.ttf";
 import { Ui, Page, Site } from "state.slint";
 import { Label } from "widgets.slint";
 import { Home } from "home.slint";
-export { Ui, Page, Site }
+export { Web, Device, Task, Ui, Page, Site, Media, FileItem }
 
 export component MenuWindow inherits Window {
     title: Ui.demo ? "PC TV · Náhled návrhu" : "PC TV";
@@ -24,7 +27,14 @@ export component MenuWindow inherits Window {
     forward-focus: keys;
     keys := FocusScope {
         width: 1920px * Ui.s; height: 1080px * Ui.s;
-        key-pressed(event) => { Ui.key(event.text); return accept; }
+        key-pressed(event) => {
+            if Ui.page == Page.browser && !Ui.demo {
+                Web.key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt);
+            } else {
+                Ui.key(event.text);
+            }
+            return accept;
+        }
         if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power: Home {}
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.panel: Panel {}
@@ -33,14 +43,21 @@ export component MenuWindow inherits Window {
         if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power: Alert {}
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.photos || Ui.page == Page.video: Player {}
-        if Ui.page == Page.files || Ui.page == Page.list: Files {}
-        if Ui.page == Page.browser: Browser {}
+        if (Ui.page == Page.files || Ui.page == Page.list) && Ui.demo: Files {}
+        if (Ui.page == Page.files || Ui.page == Page.list) && !Ui.demo: Library {}
+        if Ui.page == Page.browser && Ui.demo: Browser {}
+        if Ui.page == Page.browser && !Ui.demo: WebPage {}
         if Ui.page == Page.mobile: Mobile {}
         if root.message != "": Rectangle {
             y: 892px * Ui.s; height: 74px * Ui.s; width: msg.preferred-width + 64px * Ui.s;
             background: Ui.raised; border-radius: 24px * Ui.s;
             msg := Label { text: root.message; size: 28; }
         }
+    }
+    Timer {
+        interval: Ui.page == Page.video ? 16ms : 60ms;
+        running: !Ui.demo && (Ui.page == Page.files || Ui.page == Page.list || Ui.page == Page.video || Ui.page == Page.photos);
+        triggered => { Media.tick(); }
     }
     Timer { interval: 3800ms; running: root.message != "" && !root.launching;
         triggered => { root.message = ""; }

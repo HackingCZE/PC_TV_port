@@ -1,18 +1,55 @@
+import { Media } from "library.slint";
 import { Ui, Page } from "state.slint";
 import { Label, Clock, Button, Row, Meter, Heading, Hints, Hit } from "widgets.slint";
 
-export component Player inherits Rectangle {
-    property <bool> photos: Ui.page == Page.photos;
-    Image {
-        source: root.photos ? [@image-url("art/summer.svg"), @image-url("art/summer2.svg"), @image-url("art/summer3.svg")][Ui.photo] : @image-url("art/sunset.svg");
-        width: parent.width; height: parent.height; image-fit: cover;
+component Timeline inherits Rectangle {
+    height: 56px * Ui.s;
+    property <bool> active: Ui.focus-id == Media.timeline-id || track.pressed || track.has-hover;
+    property <float> pointer: clamp(track.mouse-x / track.width, 0, 1);
+    property <float> fraction: track.pressed ? pointer : clamp(Media.progress, 0, 1);
+    out property <string> elapsed: track.pressed ? Media.format-time(pointer * Media.seconds) : Media.position;
+    Meter {
+        height: 14px * Ui.s;
+        fraction: root.fraction;
     }
+    Rectangle {
+        x: root.width * root.fraction - self.width / 2;
+        width: (root.active ? 40px : 24px) * Ui.s;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.active ? white : Ui.accent;
+        border-width: 3px * Ui.s;
+        border-color: root.active ? Ui.accent : white;
+        animate width, background, border-color { duration: 130ms; easing: ease-out; }
+    }
+    track := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        pointer-event(event) => {
+            Ui.pointer-activity();
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                Media.dragging = true;
+            } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                if Media.dragging { Media.seek(root.pointer); }
+                Media.dragging = false;
+            } else if event.kind == PointerEventKind.cancel {
+                Media.dragging = false;
+            }
+        }
+    }
+}
+
+component TransportOverlay inherits Rectangle {
+    in property <bool> photos;
+    property <bool> shown: Ui.demo || Media.controls;
+    opacity: shown ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: shown ? 150ms : 340ms; easing: ease-in-out; }
     Rectangle { y: 0; height: 260px * Ui.s; background: @linear-gradient(180deg, #000000A8, transparent); }
     Rectangle { y: 600px * Ui.s; height: 480px * Ui.s; background: @linear-gradient(180deg, transparent, #000000EF); }
-    Clock {}
-    if photos: Rectangle {
-        Heading { y: 752px * Ui.s; text: "Léto na chalupě"; size: 48; }
-        Label { x: 96px * Ui.s; y: 842px * Ui.s; text: "Fotka " + (12 + Ui.photo) + " ze 48"; size: 28; }
+    if Ui.demo || !Ui.always-clock: Clock {}
+    if root.photos: Rectangle {
+        Heading { y: 752px * Ui.s; text: Ui.demo ? "Léto na chalupě" : Media.title; width: 1660px * Ui.s; overflow: elide; size: 48; }
+        Label { x: 96px * Ui.s; y: 842px * Ui.s; text: Ui.demo ? "Fotka " + (12 + Ui.photo) + " ze 48" : Media.detail; size: 28; }
         for item[i] in [@image-url("art/prev.svg"), @image-url("art/next.svg")]: Button {
             x: 96px * Ui.s + 116px * Ui.s * i; y: 930px * Ui.s; width: 96px * Ui.s; height: 96px * Ui.s;
             icon: item; has-icon: true; target: i + 1;
@@ -21,22 +58,46 @@ export component Player inherits Rectangle {
             caption: Ui.playing ? "Zastavit promítání" : "Spustit promítání";
             icon: Ui.playing ? @image-url("art/pause.svg") : @image-url("art/play.svg"); has-icon: true; }
         Label { x: 894px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: "Každých 5 s"; }
-        Label { x: 1180px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: "Náhodně: vypnuto"; }
+        if Ui.demo: Label { x: 1180px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: "Náhodně: vypnuto"; }
     }
-    if !photos: Rectangle {
-        Rectangle { width: 998px * Ui.s; height: 84px * Ui.s; y: 600px * Ui.s; background: #000000A8; border-radius: 10px * Ui.s;
+    if !root.photos: Rectangle {
+        if Ui.demo: Rectangle { width: 998px * Ui.s; height: 84px * Ui.s; y: 600px * Ui.s; background: #000000A8; border-radius: 10px * Ui.s;
             Label { text: "Počkej, až slunce zapadne za kopec."; size: 48; }
         }
-        Heading { y: 736px * Ui.s; size: 48; text: "Jezero večer"; }
-        Meter { x: 96px * Ui.s; y: 840px * Ui.s; height: 14px * Ui.s; width: 1728px * Ui.s; fraction: 0.398; }
-        Label { x: 96px * Ui.s; y: 868px * Ui.s; text: "28:40"; size: 26; }
-        Label { x: 1728px * Ui.s; y: 868px * Ui.s; text: "1:12:00"; size: 26; }
+        Heading { y: 736px * Ui.s; size: 48; text: Ui.demo ? "Jezero večer" : Media.title; width: 1660px * Ui.s; overflow: elide; }
+        timeline := Timeline { x: 96px * Ui.s; y: 819px * Ui.s; width: 1728px * Ui.s; }
+        Label { x: 96px * Ui.s; y: 874px * Ui.s; text: timeline.elapsed; size: 26; }
+        Label { x: 1824px * Ui.s - self.width; y: 874px * Ui.s; text: Media.duration; size: 26; }
         Button { x: 96px * Ui.s; y: 930px * Ui.s; width: 96px * Ui.s; height: 96px * Ui.s; target: 0; icon: Ui.playing ? @image-url("art/pause.svg") : @image-url("art/play.svg"); has-icon: true; }
-        Label { x: 246px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: "−10 s       +10 s"; }
-        Label { x: 692px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: "Titulky: čeština"; }
-        Label { x: 1160px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: "HDMI televize"; }
+        for action[i] in ["−10 s", "+10 s", "Titulky", "Tišeji", "Hlasitěji"]: Button {
+            x: 216px * Ui.s + i * 214px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s;
+            width: 194px * Ui.s; caption: action; target: i + 1;
+        }
+        Label { x: 1340px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: Ui.volume + " %"; }
     }
-    Button { x: 1580px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; width: 244px * Ui.s; caption: "Ukončit"; target: root.photos ? 3 : 1; }
+    Button { x: 1580px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; width: 244px * Ui.s; caption: "Ukončit"; target: root.photos ? 3 : 6; }
+}
+
+export component Player inherits Rectangle {
+    property <bool> photos: Ui.page == Page.photos;
+    Image {
+        source: !Ui.demo ? Media.frame : root.photos ? [@image-url("art/summer.svg"), @image-url("art/summer2.svg"), @image-url("art/summer3.svg")][Ui.photo] : @image-url("art/sunset.svg");
+        width: parent.width; height: parent.height; image-fit: Ui.demo ? ImageFit.cover : ImageFit.contain;
+    }
+    if !Ui.demo && !Media.ready && (!root.photos || !Ui.playing): Label { text: "Načítám…"; }
+    if !Ui.demo: TouchArea {
+        pointer-event(event) => { if event.kind == PointerEventKind.move { Ui.pointer-activity(); } }
+        clicked => { Ui.pointer-activity(); Ui.activate(0); }
+    }
+    TransportOverlay {
+        photos: root.photos;
+    }
+    if !Ui.demo && Ui.always-clock: Clock {}
+    // Absorb the first click even over a button that is fading out.
+    if !Ui.demo && !Media.controls: TouchArea {
+        pointer-event(event) => { if event.kind == PointerEventKind.move { Ui.pointer-activity(); } }
+        clicked => { Ui.pointer-activity(); }
+    }
 }
 
 export component Files inherits Rectangle {

@@ -1,0 +1,226 @@
+//! Chrome owns the whole browser UI, including its menus and account picker.
+//! A private X server keeps popups inside the Wayland window.
+mod display;
+mod input;
+
+use crate::{MenuWindow, Page, Ui, Web, navigation};
+use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, platform::Key};
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const WIDTH: u16 = 1280;
+const HEIGHT: u16 = 720;
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+type Pixels = SharedPixelBuffer<Rgba8Pixel>;
+
+enum Event {
+    Pointer(f32, f32, i32, f32),
+    Key(String, bool, bool, bool),
+    Stop,
+}
+#[derive(Default)]
+struct Output {
+    frame: Option<Pixels>,
+    error: Option<String>,
+    closed: bool,
+}
+
+struct Process(Child);
+impl Drop for Process {
+    fn drop(&mut self) {
+        if let Ok(None) = self.0.try_wait() {
+            if let Some(pid) = rustix::process::Pid::from_raw(self.0.id() as i32) {
+                let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
+            }
+            for _ in 0..50 {
+                if matches!(self.0.try_wait(), Ok(Some(_))) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            let _ = self.0.kill();
+        }
+        let _ = self.0.wait();
+    }
+}
+
+fn run(profile: &Path, url: &str, rx: mpsc::Receiver<Event>, output: &Mutex<Output>) -> Result<()> {
+    std::fs::create_dir_all(profile)?;
+    let display = display::Display::new()?;
+    let mut chrome = Process(
+        Command::new("/usr/bin/google-chrome-stable")
+            .env("DISPLAY", &display.name)
+            .env("LANGUAGE", "cs")
+            .env("LANG", "cs_CZ.UTF-8")
+            .env("XAUTHORITY", display.auth.path())
+            .env_remove("WAYLAND_DISPLAY")
+            .args([
+                "--ozone-platform=x11",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-background-mode",
+                "--force-dark-mode",
+                "--enable-spatial-navigation",
+                "--force-device-scale-factor=1.125",
+                "--window-position=0,0",
+                "--window-size=1138,640",
+            ])
+            .arg(format!("--user-data-dir={}", profile.display()))
+            .arg(url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()?,
+    );
+    let mut input = input::Input::new(&display.connection)?;
+    let mut started = false;
+    let start = Instant::now();
+    loop {
+        if let Some(status) = chrome.0.try_wait()? {
+            if started && status.success() {
+                output.lock().unwrap().closed = true;
+                return Ok(());
+            }
+            return Err(format!("Chrome skončil ({status})").into());
+        }
+        if !started && start.elapsed() > Duration::from_secs(18) {
+            return Err("Čekání na okno Chromu vypršelo".into());
+        }
+        if display.changed(&mut started)? && started {
+            let frame = display.capture()?;
+            output.lock().unwrap().frame = Some(frame);
+        }
+        let deadline = Instant::now() + Duration::from_millis(16);
+        loop {
+            match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
+                Err(mpsc::RecvTimeoutError::Timeout) => break,
+                Ok(event) if started => input.send(event)?,
+                _ => {}
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+        }
+    }
+}
+
+struct Chrome {
+    tx: mpsc::Sender<Event>,
+    output: Arc<Mutex<Output>>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+impl Drop for Chrome {
+    fn drop(&mut self) {
+        let _ = self.tx.send(Event::Stop);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Browser(Rc<RefCell<Option<Chrome>>>);
+
+impl Browser {
+    pub fn open(&self, window: &MenuWindow, address: &str) {
+        let root = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
+        let Some(root) = root else {
+            window.set_message("Chybí složka pro profil Chromu.".into());
+            return;
+        };
+        self.open_profile(window, address, root.join("pc-tv-port/chrome"));
+    }
+
+    pub(crate) fn open_profile(&self, window: &MenuWindow, address: &str, profile: PathBuf) {
+        let web = window.global::<Web>();
+        web.set_status("Spouštím Chrome…".into());
+        web.set_ready(false);
+        let (tx, rx) = mpsc::channel();
+        let output = Arc::new(Mutex::new(Output::default()));
+        let target = output.clone();
+        let url = address.to_owned();
+        let worker = thread::spawn(move || {
+            if let Err(e) = run(&profile, &url, rx, &target) {
+                eprintln!("Chrome: {e}");
+                target.lock().unwrap().error = Some(format!("Chrome nelze spustit · {e}"));
+            }
+        });
+        self.0.replace(Some(Chrome {
+            tx,
+            output,
+            worker: Some(worker),
+        }));
+        navigation::go(&window.global::<Ui>(), Page::Browser, 0);
+    }
+
+    fn send(&self, event: Event) {
+        if let Some(chrome) = self.0.borrow().as_ref() {
+            let _ = chrome.tx.send(event);
+        }
+    }
+
+    pub fn attach(window: &MenuWindow) -> Self {
+        let browser = Self::default();
+        let web = window.global::<Web>();
+        let state = browser.clone();
+        let weak = window.as_weak();
+        web.on_close(move || {
+            state.0.take();
+            let window = weak.unwrap();
+            window.global::<Web>().set_frame(Image::default());
+            navigation::go(&window.global::<Ui>(), Page::Home, 3);
+        });
+        let state = browser.clone();
+        let weak = window.as_weak();
+        web.on_tick(move || {
+            let window = weak.unwrap();
+            let web = window.global::<Web>();
+            let Some(mut out) = state
+                .0
+                .borrow()
+                .as_ref()
+                .map(|chrome| std::mem::take(&mut *chrome.output.lock().unwrap()))
+            else {
+                return;
+            };
+            if out.closed {
+                web.invoke_close();
+                return;
+            }
+            if let Some(frame) = out.frame.take() {
+                web.set_frame(Image::from_rgba8_premultiplied(frame));
+                web.set_ready(true);
+            }
+            if let Some(e) = out.error.take() {
+                web.set_ready(false);
+                web.set_status(e.into());
+            }
+        });
+        let state = browser.clone();
+        web.on_pointer(move |x, y, button, scroll| {
+            state.send(Event::Pointer(x, y, button, scroll))
+        });
+        let state = browser.clone();
+        let weak = window.as_weak();
+        web.on_key(move |text, ctrl, shift, alt| {
+            let window = weak.unwrap();
+            let web = window.global::<Web>();
+            if text.starts_with(char::from(Key::Home))
+                || (!web.get_ready() && text.starts_with(char::from(Key::Escape)))
+            {
+                web.invoke_close();
+            } else {
+                state.send(Event::Key(text.into(), ctrl, shift, alt));
+            }
+        });
+        browser
+    }
+}

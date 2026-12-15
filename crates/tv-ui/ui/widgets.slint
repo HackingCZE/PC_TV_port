@@ -12,7 +12,12 @@ export component Label inherits Text {
 export component Hit inherits TouchArea {
     in property <int> target;
     mouse-cursor: pointer;
-    moved => { Ui.focus-id = target; }
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.move {
+            Ui.focus-id = target;
+            Ui.pointer-activity();
+        }
+    }
     clicked => { Ui.focus-id = target; Ui.activate(target); }
 }
 

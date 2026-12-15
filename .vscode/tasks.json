@@ -10,6 +10,14 @@
             "problemMatcher": "$rustc"
         },
         {
+            "label": "PC TV: testovací média",
+            "type": "process",
+            "command": "bash",
+            "args": ["scripts/dev.sh"],
+            "options": { "env": { "PC_TV_MEDIA_ROOT": "${workspaceFolder}/target/test-media" } },
+            "problemMatcher": "$rustc"
+        },
+        {
             "label": "PC TV: náhled designu",
             "type": "process",
             "command": "bash",

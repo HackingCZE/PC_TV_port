@@ -1,0 +1,37 @@
+import { Ui } from "state.slint";
+import { Label } from "widgets.slint";
+
+export global Web {
+    in-out property <image> frame;
+    in-out property <bool> ready;
+    in-out property <string> status;
+    callback pointer(float, float, int, float);
+    callback key(string, bool, bool, bool);
+    callback close();
+    callback tick();
+}
+
+export component WebPage inherits Rectangle {
+    background: Ui.panel;
+    if Web.ready: Image { source: Web.frame; width: parent.width; height: parent.height; image-fit: fill; }
+    if Web.ready: TouchArea {
+        property <float> px: self.mouse-x / self.width;
+        property <float> py: self.mouse-y / self.height;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.move { Web.pointer(self.px,self.py,0,0); }
+            else if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
+                let button = event.button == PointerEventButton.left ? 1 : event.button == PointerEventButton.right ? 3 : 2;
+                Web.pointer(self.px,self.py,event.kind == PointerEventKind.down ? button : -button,0);
+            }
+        }
+        scroll-event(event) => { Web.pointer(self.px,self.py,0,-event.delta-y / 1px); return accept; }
+    }
+    if !Web.ready: Label { text: Web.status; size: 32; }
+    if !Web.ready: Rectangle {
+        x: 28px * Ui.s; y: 24px * Ui.s; width: 76px * Ui.s; height: 72px * Ui.s;
+        border-radius: 22px * Ui.s; background: touch.has-hover ? Ui.raised : Ui.card;
+        Image { width: 36px * Ui.s; height: self.width; source: @image-url("art/home.svg"); }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { Web.close(); } }
+    }
+    Timer { interval: 25ms; running: true; triggered => { Web.tick(); } }
+}

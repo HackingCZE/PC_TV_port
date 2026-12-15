@@ -188,7 +188,7 @@ fn setting(window: &MenuWindow, id: i32) {
         (3, 8..=9) => ui.set_format(option - 8),
         (4, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
         (6, _) => {
-            active_app(window, option, true);
+            crate::device::activate(window, id);
             return;
         }
         (7, 2) => ui.set_auto_update(!ui.get_auto_update()),
@@ -288,7 +288,6 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     if section == 0 && id == 13 && dy < 0 {
         return 10;
     }
-    let count = ui.get_active().row_count().max(1) as i32;
     let rows: &[i32] = match section {
         0 => &[3, 1, 1, 1],
         1 => &[5, 6],
@@ -297,10 +296,10 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         4 if ui.get_demo() => &[1, 2, 2, 2],
         5 if ui.get_demo() => &[1, 1, 1, 1, 1],
         6 => {
-            return if dx < 0 {
+            return if dx < 0 && id == 10 {
                 section
             } else {
-                (id + dy).clamp(10, 9 + count)
+                (id + dx + dy).clamp(10, 13)
             };
         }
         7 if ui.get_demo() => &[2, 1],
