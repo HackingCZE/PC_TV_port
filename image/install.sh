@@ -1,0 +1,50 @@
+#!/bin/bash
+# Runs once inside the freshly installed system. It makes the machine boot
+# straight into PC TV: no boot menu, no login screen and no desktop.
+set -e
+cd /opt/pctv
+chmod +x tv-ui tv-service session.sh
+
+# Chrome is not in Debian. A failed download leaves the rest of the system usable.
+if wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/chrome.deb || true
+fi
+rm -f /tmp/chrome.deb
+
+sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=0/; s/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"/' /etc/default/grub
+update-grub
+
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat > /etc/systemd/system/getty@tty1.service.d/autologin.conf <<'X'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin tv --noclear %I $TERM
+X
+
+home=/home/tv
+mkdir -p "$home/.config/openbox" "$home/Videos" "$home/Pictures"
+cp -rn media/Videos/. "$home/Videos/" 2>/dev/null || true
+cp -rn media/Pictures/. "$home/Pictures/" 2>/dev/null || true
+# Test switches, read at every start.
+cat > "$home/pctv.env" <<'X'
+# Screen size. Leave empty to keep what the display reports.
+RES=1920x1080
+# Empty picks the renderer automatically. Or: winit-software, winit-femtovg
+SLINT_BACKEND=
+# 1 shows redraws per second in the corner, 0 hides it.
+PC_TV_FPS=1
+# Extra Chrome switches, for example "--disable-gpu".
+PC_TV_CHROME_FLAGS=""
+X
+cat > "$home/.config/openbox/rc.xml" <<'X'
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <applications>
+    <application class="*" type="normal"><decor>no</decor><fullscreen>yes</fullscreen></application>
+  </applications>
+</openbox_config>
+X
+echo 'exec /opt/pctv/session.sh' > "$home/.xinitrc"
+# Only the first console starts the TV session, so SSH logins stay plain shells.
+echo '[ -z "$DISPLAY" ] && [ "$(tty)" = /dev/tty1 ] && exec startx >/dev/null 2>&1' > "$home/.bash_profile"
+chown -R tv:tv "$home"
