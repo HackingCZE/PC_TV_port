@@ -1,96 +1,114 @@
 # PC TV port
 
-Starší notebook se zavřeným víkem má fungovat jako TV box. Uživatel přepne televizi na HDMI a během několika sekund může vybírat aplikace. Když notebook nepoužívá, má se sám uspat.
+PC TV aims to turn an older laptop into a TV box that runs with the lid closed. Select its HDMI input on the TV, choose an app within seconds, and let the laptop go to sleep when idle.
 
-**Vývojová verze** · Chrome, Video, Fotky a Soubory sdílejí jedno okno Slintu. Viz [plán](docs/plan.md) a [architektura](docs/architektura.md).
+**Development build** · Chrome, Video, Photos and Files share one Slint window. See the [project plan](docs/plan.md) and [architecture guide](docs/architecture.md).
 
-## Spuštění ve VS Code a WSL 2
+## Run in VS Code and WSL 2
 
-Ve WSLg využívá Slint XWayland kvůli pádům Westonu při změnách velikosti a přesunech oken. Na již připraveném Ubuntu doinstaluj `sudo apt install libxkbcommon-x11-0`, pokud balíček chybí. Na cílovém Debianu zůstává podpora Waylandu.
+Under WSLg, Slint uses XWayland because Weston can crash when you move or resize windows. If you already have Ubuntu set up and lack the X11 keyboard library, run `sudo apt install libxkbcommon-x11-0`. The target Debian build still supports Wayland. For a fresh install, see [Ubuntu setup](#ubuntu-setup).
 
-V Ubuntu s WSLg otevři složku projektu příkazem `code .` nebo použij ve VS Code příkaz **WSL: Reopen Folder in WSL**. Zkontroluj, že vlevo dole vidíš **WSL: Ubuntu**.
+In Ubuntu with WSLg, open the project folder with `code .` or run **WSL: Reopen Folder in WSL** in VS Code. Check that the lower-left corner shows **WSL: Ubuntu**.
 
-1. **Ctrl+Shift+B** sestaví projekt a spustí službu i menu. Zavřením okna ukončíš také službu spuštěnou touto úlohou.
-2. **Tasks: Run Test Task** spustí testy celého workspace.
+1. Press **Ctrl+Shift+B** to build the project and run the service and menu. Closing the window also stops the service started by this task.
+2. Run **Tasks: Run Test Task** to test the entire workspace.
 
-V menu vyber položku šipkami a potvrď Enterem, mezerníkem nebo kliknutím. Čas vpravo nahoře otevře rychlý panel. V nastavení přejdeš do levé nabídky šipkou vlevo, z hlasitosti šipkou nahoru.
+Use the arrow keys to select a menu item and press Enter or Space, or click the item. Select the clock in the upper-right corner to open the quick panel. In Settings, press Left to return to the sidebar. From the volume control, press Up.
 
-**Nastavení → Zařízení** každou sekundu obnoví barevný rozpis RAM, vytížení CPU a GPU, obsazení disku a seznam procesů. Procesy lze řadit podle paměti nebo CPU. Ve WSL jsou RAM, procesy, CPU a disk údaje linuxového prostředí. GPU může ukazovat zátěž celé grafické karty včetně Windows. Pomlčka znamená nedostupný údaj.
+**Settings → Device** refreshes the color-coded RAM breakdown, CPU and GPU load, disk usage and process list every second. Sort processes by memory or CPU usage. In WSL, RAM, processes, CPU and disk figures describe the Linux environment. GPU load may include Windows activity on the same graphics card. A dash means the reading is unavailable.
 
-### Jazyk rozhraní
+### Appearance and language
 
-V **Nastavení → Jazyk** vyber češtinu nebo angličtinu. PC TV přepne texty ihned. Volba se ukládá do `$XDG_CONFIG_HOME/pc-tv-port/language` (obvykle `~/.config/pc-tv-port/language`). Náhled volbu neukládá. Chrome dostane vybraný jazyk při spuštění. Webové stránky, názvy souborů a uložených záložek mají vlastní obsah.
+In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest or No image), an accent color (Apricot, Blue, Green or Yellow) and a text size (Small, Normal or Large). Normal is the default. Enable **Animated background** for twinkling stars, sunlight on the water or drifting fireflies. Motion runs only on Home. **No image** always stays still.
 
-Další překlad přidáš zkopírováním [en.json](crates/tv-ui/locales/en.json) například do `sk.json` ve stejné složce. Nastav `code` na `sk`, `name` na `Slovenčina` a `locale` na `sk_SK`. Přelož hodnoty ve `strings`, zachovej ID a značky jako `{day}`. Po restartu se jazyk objeví v nabídce. Chybějící texty se převezmou z angličtiny. Pro samostatně nasazenou aplikaci nastav `PC_TV_LOCALES_DIR` na adresář s překlady. Čeština i angličtina jsou také součástí programu.
+Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time whenever Chrome is in fullscreen mode. Both clocks and the home screen animation are off by default.
+
+In **Settings → Language**, choose Czech or English, a 12-hour or 24-hour clock, and a QWERTZ or QWERTY layout for the PC TV on-screen keyboard. The physical keyboard layout stays unchanged. PC TV applies the language immediately and passes it to Chrome at launch. Web pages, file names and saved bookmark titles retain their own content.
+
+PC TV saves appearance, time format and keyboard preferences in `$XDG_CONFIG_HOME/pc-tv-port/preferences.json` (usually `~/.config/pc-tv-port/preferences.json`). It saves the language separately in `$XDG_CONFIG_HOME/pc-tv-port/language` (usually `~/.config/pc-tv-port/language`). Design preview (`--design`) saves neither.
+
+To add a language, copy [en.json](crates/tv-ui/locales/en.json) into the same directory under a new name. For Slovak, use `sk.json`, set `code` to `sk`, `name` to `Slovenčina` and `locale` to `sk_SK`. Translate the values in `strings`, keeping the IDs and placeholders such as `{day}`. Restart PC TV to see the language in the menu. Missing strings fall back to English. For a standalone deployment, point `PC_TV_LOCALES_DIR` at the translations directory. Czech and English are also built into the app.
 
 ### Chrome
 
-Po návratu domů zůstane Chrome v paměti. Dlaždice Chrome a přepínač aplikací obnoví stejnou relaci. Vybraná oblíbená stránka se otevře v další kartě. Pro úplné ukončení použij **Spuštěné aplikace → Chrome → Zavřít**. Pozastavená relace trvá do zavření PC TV.
+Install Google Chrome and Xvfb (`sudo apt install xvfb`). Video smoothness and protected content playback still need testing on the target laptop.
 
-Při přepnutí Chromu na celou obrazovku (F11, video, prezentace) se skryje ikona PC TV vpravo nahoře. Po ukončení tohoto režimu se vrátí. Maximalizace samotného okna PC TV ji ponechá viditelnou.
+The Chrome tile and saved links open Google Chrome inside the PC TV window. Chrome supplies the tabs, address bar, three-dot menu, settings and profile. PC TV keeps its own profile separate from your regular desktop profile in `$XDG_DATA_HOME/pc-tv-port/chrome` (usually `~/.local/share/pc-tv-port/chrome`).
 
-Když web otevírá stránku na nové kartě nebo v novém okně, PC TV čeká na potvrzení. Platí to i pro `target="_blank"`, `window.open()` a odkazy na jinou doménu. Předvolené **Ne** nebo Esc požadavek odmítne. Šipka doprava a OK povolí jen tento jeden přechod. Odkazy ve stejné kartě a ruční otevření prázdné karty přes Ctrl+T nebo tlačítko Nová karta fungují bez dotazu.
+Going Home pauses Chrome and keeps it in memory. The Chrome tile and app switcher resume the same session. Selecting a favorite opens another tab. To quit Chrome, choose **Running apps → Chrome → Close**. Otherwise the paused session lasts until you exit PC TV.
 
-Dlaždice i uložené odkazy otevřou skutečný Chrome ve stejném okně PC TV. Karty, adresní řádek, nabídka pod třemi tečkami, nastavení i profil pocházejí z Chromu. Profil PC TV je oddělený od běžného profilu v počítači a ukládá se do `$XDG_DATA_HOME/pc-tv-port/chrome`, obvykle `~/.local/share/pc-tv-port/chrome`.
+When Chrome enters fullscreen mode (F11, video or a presentation), the PC TV icon in the upper-right corner disappears. It returns when Chrome leaves fullscreen mode. Maximizing the PC TV window keeps the icon visible.
 
-Při otevření z klávesnice se ukáže také lišta pro ovladač. Myší ji vyvoláš ikonou TV vpravo nahoře. Zkratky na liště otevírají přímo ovládací prvky Chromu.
+PC TV asks for confirmation when a site opens a page in a new tab or window. This includes `target="_blank"`, `window.open()` and links to other domains that open a new tab or window. The default **No** or Esc denies the request. Press Right, then OK to allow it once. Links in the current tab and blank tabs you open with Ctrl+T or **New tab** need no confirmation.
 
-| Ovládání | Akce |
+Launching Chrome from the keyboard also opens the TV toolbar. With a mouse, click the TV icon in the upper-right corner. Toolbar shortcuts open Chrome's own controls.
+
+| Control | Action |
 |---|---|
-| Podržet Zpět / Esc po 0,6 s | Vyvolat TV lištu odkudkoliv na stránce i z nastavení Chromu |
-| Krátké Zpět / Esc | Zavřít našeptávač, rozbalovací nabídku nebo TV lištu |
-| ↓ nebo ↑ hned po krátkém Esc na stránce | Po zavření našeptávače vybrat prvek pod nebo nad polem. Pokud tam žádný není, použije se pořadí klávesy Tab. |
-| ↑ na liště | Přesunout výběr na horní řádek karet, zvýrazněný oranžovým rámečkem |
-| ← / → na kartách | Přepínat otevřené karty rovnou, bez potvrzování |
-| OK na kartách | Vrátit ovládání aktuální stránce |
-| ↓ na kartách | Vrátit se k poslednímu tlačítku TV lišty |
-| ← / → a OK na liště | Vybrat a potvrdit akci, například novou kartu, přepnutí karet, účet nebo nabídku |
-| ↓ na liště | Přejít na stránku |
-| Podržet ↑ nebo ↓ na stránce | Plynule posouvat stránku podle chování webu |
-| Šipky a OK na stránce | Vybrat blízký odkaz, tlačítko nebo pole a aktivovat ho |
-| Tab / Shift+Tab | Další nebo předchozí prvek, pokud si stránka šipky zpracovává sama |
-| Domů / Home | Pozastavit Chrome se všemi kartami a vrátit se do hlavního menu PC TV |
+| Hold Back or Esc for 0.6 seconds | Open the TV toolbar anywhere on a page or in Chrome settings. |
+| Tap Back or Esc | Close suggestions, a drop-down menu or the TV toolbar. |
+| ↓ or ↑ immediately after tapping Esc on a page | After dismissing suggestions, select a control below or above the field. Fall back to the tab order if none is available. |
+| ↑ on the toolbar | Select the top row of tabs, marked with an orange outline. |
+| ← / → on the tabs | Switch tabs immediately. |
+| OK on the tabs | Return control to the current page. |
+| ↓ on the tabs | Return to the last selected TV toolbar button. |
+| ← / → and OK on the toolbar | Choose and confirm an action such as opening a tab, switching tabs or opening the account controls or menu. |
+| ↓ on the toolbar | Move to the page. |
+| Hold ↑ or ↓ on a page | Scroll continuously, subject to the site's scrolling behavior. |
+| Arrow keys and OK on a page | Select and activate a nearby link, button or field. |
+| Tab / Shift+Tab | Move to the next or previous control when a site handles arrow keys itself. |
+| Home | Pause Chrome with all tabs open and return to the PC TV main menu. |
 
-Na webových stránkách ukazuje oranžový rámeček aktuálně vybraný prvek. V našeptávači zvýrazní aktivní návrh, pokud ho stránka označuje přes ARIA. Systémové nabídky Chromu a vnitřní stránky `chrome://` si ponechávají vlastní vzhled.
+An orange outline marks the selected element on web pages. It also highlights the active suggestion if the site identifies it through ARIA. Chrome's own menus and internal `chrome://` pages retain their native appearance.
 
-Pro prohlížeč je kromě Google Chrome potřeba balíček `xvfb` (`sudo apt install xvfb`). Plynulost videa a přehrávání chráněného obsahu je potřeba ověřit na cílovém notebooku.
+**Add website** accepts HTTP and HTTPS addresses and defaults to HTTPS if you omit the scheme. Use the on-screen or physical keyboard. Tab switches fields and Backspace deletes a character. PC TV saves favorites in `$XDG_CONFIG_HOME/pc-tv-port/sites.json` (usually `~/.config/pc-tv-port/sites.json`).
 
-**Přidat stránku** přijímá adresy HTTP a HTTPS. Bez schématu použije HTTPS. Piš na obrazovce nebo fyzickou klávesnicí, Tab přepíná pole a Backspace maže. Oblíbené stránky se ukládají do `$XDG_CONFIG_HOME/pc-tv-port/sites.json`, standardně do `~/.config/pc-tv-port/sites.json`.
+### Local media
 
-### Místní média
+**Video** and **Photos** open their respective folders. **Files** starts in your home directory. In WSL, folders under `/mnt/c/Users/$USER` are also available if your usernames match. Set `PC_TV_MEDIA_ROOT` to an absolute path to override the starting directory. You can browse folders and read files on local and already mounted drives. Copy, move and delete are still pending.
 
-**Video** a **Fotky** otevřou odpovídající složku. **Soubory** začnou v domovském adresáři. Ve WSL jsou dostupné i složky z `/mnt/c/Users/$USER`, pokud máš stejné uživatelské jméno. Výchozí adresář můžeš změnit nastavením `PC_TV_MEDIA_ROOT` na absolutní cestu. Prohlížeč umožňuje čtení souborů a vstup do složek včetně již připojených disků. Kopírování, přesuny a mazání zatím nejsou zapojené.
-
-| Ovládání | Akce |
+| Control | Action |
 |---|---|
-| Esc nebo Backspace | Zpět do stejné složky a na původní položku, v prohlížeči krok zpět |
-| Home | Do hlavního menu |
-| Page Up / Page Down | Předchozí nebo další stránka po osmi položkách |
-| Mezerník | Pauza, pokračování nebo promítání fotek po pěti sekundách |
-| ← / → pod videem | Výběr tlačítka, OK provede jeho akci |
-| ↑ ve videu | Přechod na časovou osu, kulička se zvětší |
-| ← / → na ose | Posun videa o 10 sekund |
-| ↓ nebo OK na ose | Návrat na poslední vybrané tlačítko |
-| Kliknutí nebo tažení na ose | Přechod na vybraný čas |
-| ← / → u fotek | Předchozí nebo další fotka |
+| Esc or Backspace | Return to the same folder and selection from the player, or go back one step in the file browser. |
+| Home | Return to the main menu. |
+| Page Up / Page Down | Move to the previous or next page of eight items. |
+| Space | Pause or resume playback, or toggle a slideshow with a five-second interval. |
+| ← / → below a video | Select a button. Press OK to activate it. |
+| ↑ in a video | Move to the timeline. The slider thumb grows. |
+| ← / → on the timeline | Seek backward or forward 10 seconds. |
+| ↓ or OK on the timeline | Return to the last selected button. |
+| Click or drag on the timeline | Seek to the selected time. |
+| ← / → in Photos | Show the previous or next photo. |
 
-Po třech sekundách bez vstupu ovládání plynule zmizí. Pohyb myši, kliknutí nebo první OK ho znovu ukáže. Další OK na tlačítku pauzy pozastaví video a ponechá ovládání na obrazovce. Mezerník funguje přímo i při skrytém ovládání. Při promítání se ovládání s každou novou fotkou neobjevuje.
+Controls fade out after three seconds without input. Move the mouse, click or press OK once to reveal them. Press OK again on the pause button to pause the video and keep the controls visible. Space works even when the controls are hidden. Advancing a slideshow does not bring the controls back.
 
-Úloha **PC TV: testovací média** používá lokální `target/test-media`. Pro opakování grafického testu ulož [klip MDN](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4) jako `Videos/Květina.mp4` a [tři fotografie ze scikit-image](https://github.com/scikit-image/scikit-image/tree/v0.24.0/skimage/data) do `Pictures` pod tímto adresářem. Média jsou mimo Git.
+The **PC TV: testovací média** (test media) task uses the local `target/test-media` directory. To repeat the graphical test, save the [MDN clip](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4) as `Videos/Květina.mp4` and [three photos from scikit-image](https://github.com/scikit-image/scikit-image/tree/v0.24.0/skimage/data) in `Pictures` under that directory. Git excludes these files.
 
 ```bash
 PC_TV_MEDIA_ROOT="$PWD/target/test-media" cargo test -p tv-ui play_local_media_in_one_window -- --ignored
 ```
 
-### Náhled designu
+### Design preview
 
-Ve VS Code vyber **Tasks: Run Task → PC TV: náhled designu** nebo spusť `cargo run --locked -p tv-ui -- --design`. Náhled používá ukázková data. Nespouští službu ani externí aplikace a neukládá stránky. Dlaždice zobrazí návrhy aplikací. F5 ukáže upozornění na RAM, F6 uspání, F7 vypnutí, F8 pět obrazovek telefonu (přepínej šipkami) a F9 párování.
+In VS Code, choose **Tasks: Run Task → PC TV: náhled designu** (design preview) or run `cargo run --locked -p tv-ui -- --design`. The preview uses sample data and shows app mockups when you select tiles. It skips the service and external apps and does not save websites. Press F5 for the RAM warning, F6 for sleep, F7 for shutdown, F8 for five phone screens (use the arrow keys to switch) and F9 for pairing.
 
-Změny vzhledu platí jen do ukončení menu. Systémová nastavení, přehrávač v náhledu, souborové operace v náhledu, telefon, QR kód, PIN a odpočty jsou vizuální prototypy. Zvuk, síť ani napájení notebooku se nemění.
+Appearance changes in preview last until you close the menu. System settings, the preview player, preview file operations, phone controls, the QR code, PIN and countdowns are visual prototypes. They leave the laptop's audio, network and power settings unchanged.
 
-Slint načítá společné prvky z [widgets.slint](crates/tv-ui/ui/widgets.slint), barvy a stav z [state.slint](crates/tv-ui/ui/state.slint). [menu.slint](crates/tv-ui/ui/menu.slint) skládá stránky do plochy 16∶9. Živý Chrome využívá celou plochu okna a při změně velikosti překreslí obsah v novém rozlišení. SVG pocházejí z dodaného návrhu, písmo [Inter](https://github.com/google/fonts/tree/main/ofl/inter) má [licenci OFL](crates/tv-ui/ui/fonts/OFL.txt). Pro kontrolní snímky do `target/` spusť ve WSLg `cargo test -p tv-ui render_design -- --ignored`.
+Slint loads shared components from [widgets.slint](crates/tv-ui/ui/widgets.slint) and colors and state from [state.slint](crates/tv-ui/ui/state.slint). [menu.slint](crates/tv-ui/ui/menu.slint) arranges the pages on a 16∶9 canvas. Live Chrome fills the window and redraws at the new resolution on resize. The UI combines icons from the supplied design with [original landscape scenes](crates/tv-ui/ui/scenes). [Inter](https://github.com/google/fonts/tree/main/ofl/inter) uses the [OFL license](crates/tv-ui/ui/fonts/OFL.txt). To capture screenshots in `target/`, run `cargo test -p tv-ui render_design -- --ignored` under WSLg.
 
-Totéž z terminálu v kořeni projektu
+### Test appearance changes
+
+The [integration test](crates/tv-ui/tests/appearance.rs) selects a background with the arrow keys, restarts PC TV and compares the rendered result. It uses a temporary profile and private display. Install `xvfb` and `xauth` in Linux first.
+
+```bash
+cargo test --locked -p tv-ui --test appearance -- --ignored
+```
+
+For visual checks under WSLg, run `cargo test --locked -p tv-ui --bin tv-ui render_preferences -- --ignored`. It saves large-text previews of the settings, backgrounds and media clocks in `target/`.
+
+### Run from a terminal
+
+From the project root, run the workspace tests and start the service and menu.
 
 ```bash
 export CARGO_TARGET_DIR="$HOME/.cache/pc-tv-port/target"
@@ -98,7 +116,9 @@ cargo test --workspace --locked
 bash scripts/dev.sh
 ```
 
-Pro novou instalaci Ubuntu 24.04 použij stabilní [Rust přes rustup](https://rustup.rs/) a doinstaluj závislosti v Ubuntu.
+### Ubuntu setup
+
+On a fresh Ubuntu 24.04 installation, install stable [Rust via rustup](https://rustup.rs/) and the following dependencies inside Ubuntu.
 
 ```bash
 sudo apt update
@@ -107,67 +127,69 @@ sudo apt install --no-install-recommends libmpv-dev
 rustup component add clippy rustfmt
 ```
 
-[Google Chrome pro Linux](https://www.google.com/chrome/) se instaluje zvlášť z balíčku DEB pro Ubuntu nebo Debian. Chybějící aplikaci menu oznámí při pokusu o spuštění. Sestavení probíhá v linuxové mezipaměti, takže projekt může zůstat na disku Windows. Údaj o RAM patří distribuci WSL.
+Install [Google Chrome for Linux](https://www.google.com/chrome/) separately using its Ubuntu or Debian DEB package. The menu reports missing apps when you try to launch them. Build artifacts go into the Linux cache, so the project can stay on the Windows drive. RAM readings refer to the WSL distribution.
 
-## Provozní podmínky
+## Operating assumptions
 
-- Notebook je trvale na adaptéru. Baterie je nespolehlivá, při výpadku napájení nelze počítat s uložením rozdělané práce.
-- Odhadem má alespoň 8 GB RAM. Přesný model notebooku, TV, grafiky a disku zatím neznáme.
-- Základem bude minimální Debian bez běžné pracovní plochy. Vlastní prostředí a logiku ovládání napíšeme v Rustu. Aplikace třetích stran poběží jako běžné linuxové programy.
-- Grafické menu a místní služba pro telefony poběží odděleně. Restart menu zachová spojení s telefony. První verze nabídne předinstalované aplikace. Instalaci dalších aplikací přímo z menu odkládáme.
-- První rozhraní bude svislý seznam tlačítek s viditelně označenou volbou. Dlaždice a vizuální úpravy přijdou později.
+- The laptop stays on AC power. The battery is unreliable, so a power outage may cause loss of unsaved work.
+- We expect at least 8 GB of RAM. The exact laptop, TV, graphics hardware and drive models are still unknown.
+- The target system is minimal Debian without a conventional desktop. Rust will provide the custom environment and control logic. Third-party apps will run as ordinary Linux programs.
+- The graphical menu and local phone service will run separately so restarting the menu preserves phone connections. The first release will include preinstalled apps. Installing additional apps from the menu is deferred.
+- The initial navigation design calls for a vertical list of buttons with a clear selection. Tiles and visual refinements are part of the target design.
 
-## Funkční požadavky
+## Functional requirements
 
-| ID | Požadavek | Jak poznáme splnění |
+These are acceptance criteria for the target system. Some features are still in development or available only in preview.
+
+| ID | Requirement | Acceptance criteria |
 |---|---|---|
-| F01 | Jeden místní účet s možností správy a automatickým přihlášením | Po zapnutí a restartu je na TV rovnou menu. Probuzení obnoví poslední aplikaci bez zámku či výběru uživatele. PIN se týká jen telefonu. |
-| F02 | Provoz na napájení se zavřeným víkem | TV přes HDMI zůstane funkční. Zavření víka samo nezamkne ani neuspí systém. Interní displej zůstane zhasnutý. |
-| F03 | Úsporný režim při nečinnosti | Výchozí prodleva je 15 minut. Vlastní dobu v hodinách, minutách a sekundách nebo volbu „Nikdy“ si systém pamatuje i po restartu. Přehrávání včetně Chromu, promítání fotek a přenos souborů brání automatickému uspání. |
-| F04 | Probuzení se zavřeným víkem | Přednost má výběr HDMI vstupu na TV, pokud ho sestava rozpozná a umí se probudit. Jinak musí stačit kliknutí myší. Obě cesty hodnotíme zvlášť. |
-| F05 | Ovladač TV podle vestavěné podpory HDMI-CEC | Využijeme dostupné šipky, OK, Zpět, Domů a Play/Pause. Hlasitost ovladačem řídí TV. Bez CEC použijeme myš a telefon, bez externího CEC adaptéru. |
-| F06 | Domovská obrazovka a souběh aplikací | Na TV je jedna aplikace přes celou obrazovku. Domů otevře menu se spuštěnými aplikacemi. Výběr běžící aplikace obnoví její okno. Zpět vrátí uživatele o krok. Ukončit aplikaci zavře. V cílové podobě budou v menu velké dlaždice čitelné z pohovky. |
-| F07 | Nastavení | Uživatel změní hlasitost, výstup zvuku a čas do uspání. Výchozí výstup je HDMI, později má přednost uložená ruční volba. Při ztrátě výstupu zvuk ztichne do jeho návratu nebo ruční volby jiného zařízení. V cílovém UI lze měnit i pozadí a barvy. |
-| F08 | Google Chrome | Otevře se skutečný Google Chrome, lze vyhledávat, psát a vrátit se do menu. |
-| F09 | Video | Otevření ze správce souborů, pauza, pokračování a ukončení. Plynulé Full HD 1080p pro MP4 a MKV (H.264/AAC) a YouTube v Chromu. Podpora externích titulků SRT. |
-| F10 | Fotografie a prezentace fotek | JPEG, PNG a WebP. Předchozí a další snímek, spuštění a zastavení promítání složky. Výchozí interval 5 s, řazení podle názvu a opakování. Lze změnit interval a zapnout náhodné pořadí. PPTX a PDF odkládáme. |
-| F11 | Správce souborů | Místní složky, USB flash disky a externí disky. Navigace, vícenásobný výběr, přetažení, kopírování, vyjmutí a vložení. Při shodě názvů přeskočit, přejmenovat nebo potvrdit nahrazení. Mazání vyžaduje potvrzení. Síťová úložiště odkládáme. |
-| F12 | Párování telefonu | Na domácí Wi-Fi lze otevřít stálou adresu z QR kódu na TV nebo zadat zobrazenou IP a port. Prohlížeč si po zadání jednorázového šestimístného PINu z TV zapamatuje přístup. Ten lze jednotlivě odebrat. Ovladač funguje bez internetu a instalace aplikace. V první verzi stačí dostupnost po probuzení. |
-| F13 | Režimy telefonu | Touchpad s kliknutím, směrová tlačítka a dva režimy klávesnice. Výchozí režim **Živě** ihned promítne každý znak, smazání i úpravu do vybraného pole na TV včetně Chromu. **Odeslat celý text** ponechá koncept na telefonu až do odeslání a vloží ho najednou. Každý telefon si pamatuje vlastní volbu. Před převzetím živé editace stejného pole dostane druhý telefon upozornění. Ostatní povely zůstávají dostupné. Náhled obrazovky je volitelný. |
-| F15 | Více telefonů | Spárované telefony současně ovládají společný kurzor a aktivní okno. Box zpracuje povely v pořadí přijetí. V nastavení je název a stav každého telefonu. Odebrání přístupu nebo odpojení jednoho neovlivní ostatní. |
-| F16 | Správa RAM | Při využití RAM nad 75 % zobrazit na TV upozornění se seznamem nejméně aktivních aplikací a 30sekundovým odpočtem. Po vypršení automaticky zavřít nejméně aktivní aplikace. Během odpočtu lze zásah zrušit, ručně vybrat aplikace k zavření nebo zavřít všechny uživatelské aplikace. |
-| F17 | Zotavení po pádu | Po pádu aplikace zobrazit menu. Pokud spadne menu, obnovit ho automaticky. Při opakovaných pádech zastavit smyčku restartů. |
-| F18 | Aktualizace | Dostupnost kontrolovat automaticky. Instalovat až po potvrzení uživatelem, bez samovolného restartu. |
-| F19 | Zapnutí bez otevření víka | Po řádném vypnutí má stačit odpojit a znovu připojit napájecí adaptér. Také po výpadku proudu má notebook sám nastartovat. Obě situace závisí na firmwaru a ověříme je zvlášť. Pokud připojení adaptéru notebook nezapne, výchozí akcí bude spánek. Před úplným vypnutím upozorníme na možné ruční zapnutí. |
+| F01 | One local account with administrative access and automatic login | Startup and restart go straight to the TV menu. Wake restores the last app without a lock screen or user selection. Only phone pairing requires a PIN. |
+| F02 | Run on AC power with the lid closed | The TV stays active over HDMI. Closing the lid alone neither locks the session nor puts the system to sleep. The internal display stays off. |
+| F03 | Sleep when idle | The default delay is 15 minutes. A custom delay in hours, minutes and seconds or **Never** survives restart. Playback (including Chrome), slideshows and file transfers prevent automatic sleep. |
+| F04 | Wake with the lid closed | Prefer selecting the laptop's HDMI input on the TV if the hardware can detect it and wake. Otherwise a mouse click must suffice. Evaluate both paths separately. |
+| F05 | TV remote via built-in HDMI-CEC | Use the available arrow, OK, Back, Home and Play/Pause buttons. The TV handles remote volume changes. Without CEC, use the mouse and phone. No external CEC adapter is planned. |
+| F06 | Home screen and concurrent apps | One app fills the TV at a time. Home shows the menu and running apps. Selecting a running app restores its window. Back goes one step back. Exit closes the app. The final menu uses large tiles readable from the couch. |
+| F07 | Settings | Users can change volume, audio output and sleep delay. HDMI is the initial default. A saved manual choice takes priority thereafter. If the output disconnects, mute audio until it returns or the user selects another device. The target UI also supports changing the background and colors. |
+| F08 | Google Chrome | Open Google Chrome, search, type and return to the menu. |
+| F09 | Video | Open videos from the file manager, pause, resume and exit. Play Full HD 1080p MP4 and MKV files (H.264/AAC) and YouTube in Chrome smoothly. Support external SRT subtitles. |
+| F10 | Photos and slideshows | Support JPEG, PNG and WebP. Move between photos and start or stop a folder slideshow. Default to five seconds per photo, sorted by name, on repeat. Allow interval changes and shuffle. Defer PPTX and PDF. |
+| F11 | File manager | Browse local folders, USB flash drives and external drives. Support multiple selection, drag and drop, copy, cut and paste. On name conflicts, offer skip, rename or confirmed replacement. Confirm deletion. Defer network storage. |
+| F12 | Phone pairing | On home Wi-Fi, scan a stable address from the TV's QR code or enter the displayed IP and port. The browser remembers access after entry of a one-time six-digit PIN from the TV. Revoke each browser's access independently. The remote works without internet access or an app installation. For the first release, availability after wake is enough. |
+| F13 | Phone controls | Offer a touchpad with click, directional buttons and two keyboard modes. **Live** (default) immediately mirrors every character, deletion and edit in the selected TV field, including Chrome. **Full text** keeps the draft on the phone until the user sends it all at once. Each phone remembers its mode. Warn a second phone before it takes over live editing of the same field. Other commands remain available. Screen preview is optional. |
+| F15 | Multiple phones | Paired phones simultaneously control a shared cursor and active window. The box processes commands in arrival order. Settings shows each phone's name and status. Disconnecting or revoking one phone leaves the rest connected. |
+| F16 | RAM management | Above 75% RAM usage, show a TV warning listing the least recently used apps with a 30-second countdown. When time runs out, close the least recently used apps automatically. During the countdown, users can cancel, choose apps to close or close all user apps. |
+| F17 | Crash recovery | Return to the menu after an app crash. Restart the menu automatically if it crashes. Stop the restart loop after repeated failures. |
+| F18 | Updates | Check automatically. Install only after user confirmation and never restart without permission. |
+| F19 | Power on with the lid closed | After a clean shutdown, disconnecting and reconnecting the AC adapter should start the laptop. It should also start when power returns after an outage. Test each behavior separately because both depend on firmware. If connecting AC cannot start the laptop, default to sleep and warn before shutdown that manual startup may be necessary. |
 
-### Postup při vysokém využití RAM (F16)
+### High RAM usage (F16)
 
-- Použijeme dostupnou paměť Linuxu včetně uvolnitelné části mezipaměti. Při poklesu na 75 % nebo méně odpočet skončí bez zásahu.
-- Po odpočtu postupně žádáme o zavření aplikací na pozadí od nejdéle nepoužité. Po každé přeměříme RAM. Automaticky vynecháme aktivní aplikaci, přehrávání i přenosy souborů.
-- Ruční výběr zastaví odpočet. Po zrušení upozornění se při trvajícím překročení limitu může objevit další nejdříve za 5 minut.
-- I při volbě „Zavřít všechny“ dostane uživatel možnost reagovat na výzvu k uložení práce. Aplikace násilně neukončujeme.
+- Use Linux's available memory figure, which includes reclaimable cache. Cancel the countdown without closing apps if usage falls to 75% or below.
+- When the countdown expires, ask background apps to close one at a time, starting with the least recently used. Recheck memory after each one. Always skip the active app, playback and file transfers during automatic cleanup.
+- Manual selection stops the countdown. After cancellation, wait at least five minutes before warning again if usage stays above the threshold.
+- Even with **Close all**, let users respond to save prompts. Never force-quit apps.
 
-### Pravidla uspávání a návratu (F01, F03, F04)
+### Sleep and resume (F01, F03, F04)
 
-- Po pauze nebo dokončení poslední úlohy bránící uspání začne běžet celý nastavený interval. Pozastavené video po probuzení zůstane na stejném místě, dokud uživatel nepokračuje.
-- Posledních 30 sekund se zobrazuje odpočet. Jakýkoliv uživatelský vstup ho zruší. Při kratší prodlevě se odpočet nezobrazuje.
-- Při spolehlivě zjištěném vypnutí TV nebo přepnutí na jiný vstup se média pozastaví. Dál platí běžná pravidla uspávání.
-- Odchod na Domů nebo do jiné aplikace pozastaví video. Přehrávání pokračuje až na pokyn uživatele.
-- Otevřený ovladač v telefonu nebrání spánku. Automatické obnovení spojení na pozadí se nepočítá jako aktivita. Nové načtení stránky je samostatná akce podle F14.
+- Start the full idle interval when the last activity preventing sleep pauses or ends. After wake, a paused video stays at the same position until the user resumes it.
+- Show a countdown for the final 30 seconds. Any user input cancels it. Skip the countdown for shorter delays.
+- If the system reliably detects that the TV turned off or switched inputs, pause media and apply the normal sleep rules.
+- Going Home or switching apps pauses video. Only the user can resume it.
+- Leaving a phone remote page open does not prevent sleep. Automatic background reconnection does not count as activity. Reloading the page is a separate action under F14.
 
-### Pozdější rozšíření
+### Deferred feature
 
-**F14 · Probuzení z telefonu.** Po uspání notebooku se na otevřené stránce ovladače zobrazí velké kulaté tlačítko **Probudit**. Otevření adresy nebo opětovné načtení stránky automaticky vyvolá stejnou akci jako stisk tlačítka. Po úspěchu se obnoví ovladač. Již běžící notebook zůstane zapnutý. Probuzení samo neuděluje oprávnění k ovládání. Vyzkoušíme už při testu hardwaru. Pokud to sestava neumí, pro první verzi stačí probuzení myší. Zapnutí po úplném vypnutí řeší F19.
+**F14 · Wake from a phone.** When the laptop sleeps, the open remote page should show a large round **Wake up** button. Opening the address or reloading the page should automatically trigger the same action. Restore the remote after wake. A laptop that is already awake stays on. Waking it grants no control privileges. Test this during hardware evaluation. If unsupported, mouse wake is sufficient for the first release. F19 covers startup after a full shutdown.
 
-## Nefunkční požadavky
+## Nonfunctional requirements
 
-| ID | Cíl | Ověření |
+| ID | Target | Verification |
 |---|---|---|
-| N01 | Probuzení za 1–3 s nebo rychleji | Od potvrzení vstupu HDMI po první viditelnou reakci na povel. Při náhradní cestě měřit i čas od kliknutí. |
-| N02 | Zapnutí z vypnutého stavu za 3–5 s nebo rychleji | Od připojení adaptéru po ovladatelné menu na již zapnuté TV. Zahrnout firmware notebooku. Čas od stisku vypínače měřit zvlášť pro srovnání. |
-| N03 | Restart za 3–5 s nebo rychleji | Od potvrzení restartu po ovladatelné menu, včetně ukončení původní relace. |
-| N04 | Nízký příkon při nečinnosti | Změřit průměrný příkon notebooku včetně adaptéru v zásuvce. Z dostupných režimů zvolit nejúspornější se spolehlivým probuzením do 3 s. |
-| N05 | Jednoduché ovládání na dálku | Vždy je vidět vybraná položka. Základní menu jde projít bez přesného míření kurzorem. |
-| N06 | Soukromé ovládání | Ovládání je dostupné jen v určené místní síti. Bez platného spárování nesmí telefon odesílat vstupy. Po chybném PINu se ovládání nezpřístupní. |
+| N01 | Wake in 1–3 seconds or less | Measure from confirming the HDMI input to the first visible response to a command. For the fallback path, also measure from the mouse click. |
+| N02 | Cold start in 3–5 seconds or less | Measure from connecting AC to an interactive menu on a TV that is already on. Include firmware time. Measure startup from the power button separately for comparison. |
+| N03 | Restart in 3–5 seconds or less | Measure from restart confirmation to an interactive menu, including shutdown of the previous session. |
+| N04 | Low idle power | Measure average laptop power at the wall, including the adapter. Choose the lowest-power mode that reliably wakes within three seconds. |
+| N05 | Simple remote control | The selection is always visible. Users can navigate the main menu without precise pointing. |
+| N06 | Private access | Limit remote control to the designated local network. Phones need a valid pairing to send input. An incorrect PIN must never grant access. |
 
-Probuzení do 3 s má přednost před úsporou energie. U zapnutí a restartu zůstává cíl 5 s, překročení kvůli firmwaru nebrání prvnímu vydání. Na konkrétní sestavě zatím neproběhlo měření. RAM a CPU budeme sledovat při startu, v menu a při přehrávání. Hranice 75 % RAM spouští postup F16.
+Waking within three seconds takes priority over energy savings. The five-second targets for startup and restart remain, but firmware delays alone will not block the first release. We have no measurements from the target hardware yet. We will track RAM and CPU use at startup, in the menu and during playback. RAM usage above 75% triggers F16.

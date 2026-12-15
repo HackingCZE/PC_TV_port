@@ -1,0 +1,132 @@
+# Architecture and development without reinstalling
+
+[Requirements](../README.md) · [Plan and open questions](plan.md)
+
+**Stage 0.** The project has two Rust programs, the menu and the service, and a shared library. The [quick start](../README.md#run-in-vs-code-and-wsl-2) uses VS Code with WSL 2.
+
+## Three development and test environments
+
+1. **VS Code and WSL 2.** The editor runs on Windows. The [WSL extension](https://code.visualstudio.com/docs/remote/wsl) runs Linux tools in the selected distribution, which also needs Rust and Cargo. [WSLg](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps) displays the Slint window on the Windows desktop. When built with both protocols, Slint uses X11 through XWayland under WSL because Weston can crash during window operations over Wayland. Develop the rules, service, menu and communication between them here. The VM will cover automatic login and management of the entire graphical session.
+2. **Debian in VirtualBox.** Once the WSL tests pass, install from an ISO onto a blank virtual disk. Test startup without the installation media, the entire session and memory management. Keep the installation and a baseline snapshot for repeat tests.
+3. **Laptop and TV.** Start by booting from USB, leaving Windows untouched. This is where we can assess HDMI, the TV remote, wake behavior, power and video performance on the target hardware.
+
+## How to test a change
+
+| Change | Where to check it | Steps to repeat |
+|---|---|---|
+| Color, layout, label or button size | Linux app window through WSLg | Save the `.slint` file. Live Preview reloads it when enabled. |
+| RAM, idle or app selection rules | Fast headless tests in WSL 2 | Run the relevant test. After changing Rust code, rebuild and relaunch the affected program. |
+| Chrome window switching, service or audio | Existing Debian VM in VirtualBox | Sync sources, build for Linux inside the VM and restart the changed process. Keep cached build artifacts. |
+| Wake, HDMI, temperature or video performance | Laptop with the lid closed | Copy a compatible Linux binary to the running Debian system and restart that program. Reboot for startup tests or kernel changes. |
+| Distribution contents or a clean boot from installation media | Fresh VM or test USB drive | Build and verify the image for a release or when testing a change to the image itself. |
+
+[Slint Live Preview](https://docs.slint.dev/latest/docs/slint/guide/tooling/live-preview/) can stay connected to running Rust code. Renaming a property or event that Rust uses may require a rebuild. Enable the preview only during development. [Cargo](https://doc.rust-lang.org/cargo/reference/profiles.html#incremental) can reuse previous build results, so measure the initial build with dependencies separately.
+
+### Testing RAM behavior without a separate simulator
+
+**In WSL 2**, pass memory readings, time and a list of apps to the same function used in production. For example, pass 75.1% usage at 0, 29 and 30 seconds. This gives immediate results without waiting, exhausting memory or terminating processes. The menu can show actual WSL memory usage. Development tests must never automatically close processes on the host or in the development distribution.
+
+**In VirtualBox**, use [Base Memory](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/working-with-vms.html) to limit RAM for the test Debian VM alone. For example, if you allocate 2 GiB and `MemTotal` is exactly 2 GiB, the countdown starts when `MemAvailable` falls below 512 MiB. Use the actual readings from the guest. Lowering the allocation alone may never trigger the threshold. Launch test apps under controlled conditions to verify the countdown and gradual closing of apps. A global [WSL 2 memory limit](https://learn.microsoft.com/en-us/windows/wsl/wsl-config) would affect other distributions too.
+
+For everyday development, use `bash scripts/dev.sh`. To work on the UI separately, run the service and menu in two Linux terminals in VS Code. The first Live Preview build compiles additional dependencies.
+
+```bash
+cargo test -p tv-core memory
+cargo run -p tv-service
+SLINT_LIVE_PREVIEW=1 cargo run -p tv-ui --features slint/live-preview
+```
+
+### What to measure
+
+- **Development time.** Measure the first build, a rebuild after one Rust change and the delay between saving a UI change and seeing it on screen. [Cargo build --timings](https://doc.rust-lang.org/cargo/commands/cargo-build.html#option-cargo-build---timings) reports compilation times per package. It excludes time spent waiting for the window to appear.
+- **App response time.** Measure from command receipt through the state change to the visible result. Measure phone and local input separately. Record the median and worst times across repeated runs.
+- **Laptop performance.** Measure memory, CPU, video frames, power draw and wake time on the target hardware using an optimized build with Live Preview disabled. The [measurement protocol](plan.md#measurement-protocol) defines timing for each scenario.
+
+## Responsibilities
+
+**MVC** separates the model, view and controller that handles input. **MVVM** places a view model between the view and model to prepare screen state and expose user actions. The menu uses a simple form of MVVM. Memory, sleep and process management belong outside the view model.
+
+The approved [Cargo workspace](https://doc.rust-lang.org/cargo/reference/workspaces.html) contains two executables and one library. Add directories as features need them.
+
+```text
+Cargo.toml
+crates/
+  tv-core/                   shared rules and types in pure Rust
+    src/memory.rs            decide which apps can close
+    src/protocol.rs          local messages for memory readings and app commands
+  tv-service/                long-running service that owns runtime state
+    src/linux.rs             read /proc/meminfo
+    src/apps.rs              launch allowed programs
+    src/main.rs              handle local connections
+  tv-ui/                     app shown on the TV
+    src/view_model.rs        screen state and actions independent of Slint types
+    locales/*.json           strings by ID and language names
+    src/i18n.rs              load translations and select a language
+    src/preferences.rs       load and save PC TV preferences
+    src/chrome.rs            Chrome process, display capture and input
+    src/device.rs            resource usage and process list
+    src/media/               files, photos and video playback
+    src/main.rs              connect Slint to the service
+    tests/                   integration tests that launch the built application
+    ui/                      layout and styling in .slint files
+    ui/scenes/               SVG backgrounds shared by Home and Settings
+```
+
+### Service protocol
+
+The menu communicates with the service over a local Unix socket named `pc-tv-port.<uid>.v2` in Linux's abstract namespace. Each side checks the peer's user identity. Each connection carries one request with a one-byte command code and one response.
+
+- Command 0 returns total and available RAM in KiB as two little-endian `u64` values. The menu polls once per second and reconnects automatically after a service restart.
+- Command 5 returns the status of the four tiles. The service retains commands 1 and 6 for compatibility with external Chrome launches. The menu leaves these unused. Legacy commands 2 through 4 return an unavailable status.
+
+### Local media and localization
+
+The `tv-ui/src/media` module tracks folder history, selection and playback. The file browser and player share the same `MenuWindow`. Directory reads and image decoding run off the Slint thread. libmpv decodes video with software rendering. At most one RGB frame waits for redraw. Leaving the player closes the control channel. The worker releases the rendering context and then the player. Performance on the target laptop still needs measurement.
+
+Slint retrieves strings through `Ui.t(id)`. A binding to the language index refreshes the open screen on a language change. Rust uses the same keys through `i18n::t`. Workers receive the language when an app opens or requests data. Storing the language code preserves the user's choice if the list order changes.
+
+### Chrome integration
+
+The `chrome` module runs standard Chrome with a dedicated profile on a private Xvfb display. RandR matches the PC TV window's physical pixel dimensions up to 4096 × 2304. While the user drags the window border, resolution changes at most once every 100 ms. Chrome redraws the page at the new size and XTEST uses the same dimensions for mouse coordinates. The virtual display number lies outside the usual range so its abstract socket cannot shadow WSLg display `:0`. Linux sends Xvfb SIGTERM if the parent crashes.
+
+The active Chrome window's `_NET_WM_STATE_FULLSCREEN` messages control the visibility of the PC TV icon. Xvfb accepts local connections through an abstract Unix socket with a temporary authorization file. TCP is disabled. XTEST forwards input. When XDamage reports a change, a worker captures the display including all menus and passes the latest frame to Slint. Home pauses Chrome's dedicated process group with SIGSTOP and the worker stops capturing frames. Resuming or quitting first wakes the group with SIGCONT. Frame transfer adds overhead, especially during video playback.
+
+On the private display, PC TV intercepts `MapRequest` for Chrome windows with the role `browser` or `pop-up`. The first main window appears immediately. Each subsequent window waits for a decision in Slint. PC TV rejects simultaneous requests. Chrome DevTools pauses new pages. PC TV uses the `Browser.getWindowForTarget` response to distinguish a separate window from a tab. After the first page, automatic approval applies only to blank Chrome tabs with no opener in a known window. This check covers all sites without scanning DOM links. On denial, PC TV stops navigation, releases the original page and closes the specific tab by `targetId` or window by X11 ID. The prompt does not filter network traffic.
+
+The `chrome/focus.rs` module uses inherited Chrome DevTools pipes to register the local `focus.js` script in an isolated context in each tab. It opens no network port. The script highlights the selected element and tracks the active suggestion. It draws the outline in a separate layer with the HTML Popover API to prevent clipping by the tab container. The layer passes input through and recalculates its position on scroll or layout changes. After Esc, the first vertical arrow key searches the page layout for a visible control above or below the search field. If none is available, Chrome handles Tab or Shift+Tab. The script leaves form field values unread.
+
+### Device metrics
+
+The Device panel requests samples only while visible. A worker reads `/proc`, disk usage for `/` and, when available, NVIDIA NVML or DRM's `gpu_busy_percent`. CPU usage comes from the difference between samples relative to the total time across all cores. The RAM chart estimates app memory from `AnonPages` and kernel memory from the sum of `SUnreclaim`, `KernelStack` and `PageTables`. It groups the remaining used memory under Other and reads available memory from `MemAvailable`. Per-process RSS can count shared pages more than once.
+
+### Example of how the RAM policy divides responsibilities
+
+| Example | Responsibility |
+|---|---|
+| Linux reports 81% usage and app activity times | The service reads the data and passes it to the rules. |
+| Usage above 75%, candidate selection and a 30-second deadline | The library decides based on the supplied data and time. The service tracks the deadline across menu restarts. |
+| “Chrome will close in 12 seconds,” the app list and available actions | The view model prepares the screen data. |
+| Size, color and highlighting of the Cancel button | Slint displays state and forwards the press. The service handles cancellation. |
+
+## Cost of changing technologies
+
+| Change | What stays | What to adapt and retest |
+|---|---|---|
+| Replace Slint with another UI library | Service, rules, messages and the Slint-independent view model | Rewrite visual components, action bindings, focus handling and any animations. |
+| Change Wayland compositors | Usually the UI and most of the service | Session startup, shortcuts, window activation and closing, phone input forwarding and returning from Chrome. |
+| Switch from Wayland to X11 | Rules and probably most of the Slint UI | Adapt window management, input, displays and app integration. Repeat full session tests. |
+
+[Wayland](https://wayland.freedesktop.org/architecture.html) is a protocol. The compositor manages how windows appear and receive input. [Slint through Winit](https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backend_winit/) supports Windows, Wayland and X11. This makes the menu easier to port. Controlling other apps' windows requires a separate test.
+
+**Check the separation.** Rule tests must pass without Slint or a graphical session. Changing the RAM threshold must never require editing a layout file. Changing the UI must never require rebuilding the service.
+
+## Evidence behind the design
+
+| Study | Findings and limitations | Implication for PC TV |
+|---|---|---|
+| [Parnas, 1972, Communications of the ACM](https://doi.org/10.1145/361598.361623) | Compares two ways of dividing a sample program and argues for hiding decisions likely to change. This is a design argument. | Isolate dependencies on Slint and the window manager in specific modules. |
+| [Kouroshfar et al., 2015, MSR](https://seal.ics.uci.edu/publications/2015MSR.pdf) | In the project histories studied, changes spanning modules correlated more strongly with defects than changes within a module. Correlation alone cannot establish cause. | Watch for simple changes that routinely require edits across many components. |
+| [Verdecchia, Malavolta and Lago, 2019, IEEE ICSA](https://doi.org/10.1109/ICSA.2019.00023) | Synthesizes research and experience with Android app architecture, including guidance on separating presentation from state management. | Give the service ownership of state and make screen preparation easy to test. |
+| [Wilson, Wedyan and Omari, 2022, IEEE IDSTA](https://doi.org/10.1109/IDSTA55301.2022.9923083) | MVVM scored better on some metrics, including test coverage, in a small C# example. One example and four tests per variant cannot support general conclusions about Rust. | Validate MVVM with a real menu change and a headless test. |
+
+None of these studies establishes an ideal package count for this TV box. Three packages match the two approved programs and their shared rules.
