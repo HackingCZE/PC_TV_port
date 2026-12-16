@@ -37,7 +37,7 @@ On first use, transfer the public `pc-tv-root.crt` from the PC to your phone ove
 
 WSL NAT requires Windows Rust with MSVC and the Windows SDK. Run `bash scripts/dev.sh --pair-phone` to build the Windows helper and open pairing. Allow only the helper on TCP 443 from your trusted local subnet in Windows Firewall. The script makes no firewall changes. Only one instance can pair on a given Windows LAN address at a time. `PC_TV_PHONE_PORT` controls the internal WSL listener. On native Linux the listener defaults to HTTPS on 8443 and the QR includes the port.
 
-Enter the four-digit PIN shown beside the two-minute countdown. **Set PIN** lets you choose 4–8 digits for one pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone. Each browser has a separate session that you can remove in Phones. Closing PC TV ends all sessions.
+Enter the four-digit PIN shown beside the two-minute countdown. A new random code appears automatically when the timer expires while pairing is open. After five wrong guesses, use **Reset PIN** on the TV to unlock pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone. Each browser has a separate session that you can remove in Phones. Closing PC TV ends all sessions.
 
 The mobile page provides arrows, a touchpad, two-finger scrolling and live or batch typing. The listener binds to a private IPv4 interface and checks the client subnet.
 

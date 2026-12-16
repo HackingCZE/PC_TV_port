@@ -64,7 +64,7 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
 <span id="connected" hidden>{{connected}}</span>
 <form id="pairing" hidden>
   <label for="pin">{{phone.pin}}</label>
-  <input id="pin" inputmode="none" autocomplete="one-time-code" pattern="[0-9]{4,8}" maxlength="8" required placeholder="PIN">
+  <input id="pin" inputmode="none" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" required placeholder="PIN">
   <div id="digits">
     <button type="button">1</button><button type="button">2</button><button type="button">3</button>
     <button type="button">4</button><button type="button">5</button><button type="button">6</button>
@@ -150,7 +150,7 @@ post("/status");
 
 const pin = $("pin");
 function checkPin() {
-  pin.value = pin.value.replace(/\D/g, "").slice(0,8);
+  pin.value = pin.value.replace(/\D/g, "").slice(0,4);
   $("connect").disabled = pin.value.length < 4;
 }
 pin.oninput = checkPin;

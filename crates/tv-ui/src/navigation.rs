@@ -563,17 +563,8 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         Page::Panel => grid(id, &[3, 1, 1, 1, 1, 3], dx, dy),
         Page::Settings => settings_move(window, id, dx, dy),
-        Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 4),
-        Page::PhoneEdit => grid(
-            id,
-            if ui.get_edit_pin() {
-                &[3, 10]
-            } else {
-                &[3, 10, 10, 10, 7]
-            },
-            dx,
-            dy,
-        ),
+        Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 3),
+        Page::PhoneEdit => grid(id, &[3, 10, 10, 10, 7], dx, dy),
         Page::Connection => crate::connectivity::move_connection(window, id, dx, dy),
         Page::Favorite => favorite_move(id, dx, dy),
         Page::Switcher if ui.get_demo() => grid(id, &[n, n, 1], dx, dy),

@@ -2160,19 +2160,17 @@ fn pairing_loopback_preview() {
         assert!(ui.get_phone_url().starts_with("pctv.local:"));
         assert_eq!(ui.get_reset_delay(), 20);
         let pin = ui.get_phone_pin();
-        ui.invoke_activate(3);
+        ui.invoke_activate(2);
         assert_eq!(ui.get_phone_pin(), pin);
+        ui.invoke_activate(3);
+        assert!(ui.get_qr_ip());
         ui.invoke_activate(1);
         ui.set_draft("living-room".into());
         ui.invoke_activate(2);
         let host = ui.get_phone_url();
         assert!(host.starts_with("living-room.local:"));
-        ui.invoke_activate(2);
-        for c in "0374".chars() {
-            ui.invoke_key(c.to_string().into());
-        }
-        ui.invoke_activate(2);
-        assert_eq!(ui.get_phone_pin(), "0374");
+        let pin = ui.get_phone_pin().to_string();
+        assert_eq!(pin.len(), 4);
         let ip = ui.get_phone_ip();
         let page = call(&ip, &host, "GET", "/", "", "");
         assert!(page.contains(t("phone.pin")) && !page.contains("{{"));
@@ -2180,12 +2178,12 @@ fn pairing_loopback_preview() {
         assert!(call(&ip, &host, "POST", "/key/home", "remote", "").contains("403 Forbidden"));
         assert!(page.contains(t("phone.auto_block")));
         assert!(call(&ip, &host, "POST", "/popups/block", "remote", "").contains("403 Forbidden"));
-        assert!(call(&ip, &host, "POST", "/pair", "1111", "").contains("403 Forbidden"));
+        assert!(call(&ip, &host, "POST", "/pair", "wrong", "").contains("403 Forbidden"));
         let weak = menu.as_weak();
         slint::Timer::single_shot(Duration::from_millis(400), move || {
             let menu = weak.unwrap();
             snapshot(&menu, "pairing-live");
-            let reply = call(&ip, &host, "POST", "/pair", "0374", "");
+            let reply = call(&ip, &host, "POST", "/pair", &pin, "");
             let cookie = reply
                 .lines()
                 .find_map(|s| s.strip_prefix("Set-Cookie: "))
@@ -2195,7 +2193,7 @@ fn pairing_loopback_preview() {
                 .unwrap()
                 .to_string();
             assert!(reply.contains("HttpOnly") && reply.contains("SameSite=Strict"));
-            assert!(call(&ip, &host, "POST", "/pair", "0374", "").contains("429"));
+            assert!(call(&ip, &host, "POST", "/pair", &pin, "").contains("429"));
             assert!(reply.ends_with("ask") && reply.contains("Secure"));
             for (path, expected) in [
                 ("/popups/block", "block"),

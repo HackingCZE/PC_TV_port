@@ -29,7 +29,10 @@ fn qr(url: &str) -> Image {
 }
 
 fn refresh(ui: &Ui, remote: &Remote) {
-    let state = remote.access.lock().unwrap();
+    let mut state = remote.access.lock().unwrap();
+    if let Some(pin) = state.renew_expired() {
+        ui.set_phone_pin(pin.into());
+    }
     ui.set_validity(state.remaining());
     ui.set_pin_locked(state.locked());
     ui.set_reset_delay(state.cooldown());
@@ -66,8 +69,7 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
         let ui = menu.global::<Ui>();
         let mut current = service.borrow_mut();
         let editing = ui.get_page() == Page::PhoneEdit;
-        let custom = editing && ui.get_edit_pin() && action == SAVE;
-        if editing && !ui.get_edit_pin() && action == SAVE {
+        if editing && action == SAVE {
             let name = ui.get_draft().to_ascii_lowercase();
             if !valid_name(&name) {
                 menu.set_message(t("pair.invalid").into());
@@ -101,20 +103,8 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             menu.set_message(t("pair.wait").into());
             return;
         }
-        if custom && !(4..=8).contains(&ui.get_draft().len()) {
-            menu.set_message(t("pair.digits").into());
-            return;
-        }
-        if fresh || custom || action == OPEN || action == RESET {
-            if custom {
-                state.cancel();
-            }
-            let pin = if custom {
-                ui.get_draft().to_string()
-            } else {
-                String::new()
-            };
-            let Some(pin) = state.issue(&pin) else {
+        if fresh || action == OPEN || action == RESET {
+            let Some(pin) = state.issue() else {
                 menu.set_message(t("pair.error").into());
                 return;
             };
@@ -152,30 +142,19 @@ pub fn action(ui: &Ui, id: i32) {
                 ui.set_section(4);
                 navigation::go(ui, Page::Settings, 10);
             }
-            1 | 2 => {
-                ui.set_edit_pin(id == 2);
-                ui.set_draft(if id == 2 {
-                    "".into()
-                } else {
-                    ui.get_host_name()
-                });
+            1 => {
+                ui.set_draft(ui.get_host_name());
                 navigation::keyboard(ui, false);
                 let keys = ui
                     .get_letters()
                     .iter()
-                    .filter(|v| {
-                        if id == 2 {
-                            v.as_bytes()[0].is_ascii_digit()
-                        } else {
-                            v.as_bytes()[0].is_ascii_alphanumeric() || v == "-"
-                        }
-                    })
+                    .filter(|v| v.as_bytes()[0].is_ascii_alphanumeric() || v == "-")
                     .collect::<Vec<_>>();
                 ui.set_letters(ModelRc::from(keys.as_slice()));
-                navigation::go(ui, Page::PhoneEdit, if id == 1 { 1 } else { 3 });
+                navigation::go(ui, Page::PhoneEdit, 1);
             }
-            3 => ui.invoke_manage_phone(RESET),
-            4 => {
+            2 => ui.invoke_manage_phone(RESET),
+            3 => {
                 ui.set_qr_ip(!ui.get_qr_ip());
                 let host = if ui.get_qr_ip() {
                     ui.get_phone_ip()
@@ -204,10 +183,8 @@ pub fn type_char(ui: &Ui, text: &str) {
     let mut value = ui.get_draft().to_string();
     if text.is_empty() {
         value.pop();
-    } else if value.len() + text.len() <= if ui.get_edit_pin() { 8 } else { 20 }
-        && text.bytes().all(|c| {
-            c.is_ascii_digit() || (!ui.get_edit_pin() && (c.is_ascii_alphabetic() || c == b'-'))
-        })
+    } else if value.len() + text.len() <= 20
+        && text.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
     {
         value.push_str(&text.to_ascii_lowercase());
     }

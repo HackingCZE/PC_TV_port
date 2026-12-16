@@ -32,21 +32,15 @@ pub struct Access {
 }
 
 impl Access {
-    pub fn issue(&mut self, custom: &str) -> Option<String> {
+    pub fn issue(&mut self) -> Option<String> {
         if self.cooldown() > 0 {
             return None;
         }
-        let pin = if custom.is_empty() {
-            loop {
-                let digits = format!("{:04}", getrandom::u32().ok()? % 10000);
-                if self.code.as_ref().is_none_or(|old| old.pin != digits) {
-                    break digits;
-                }
+        let pin = loop {
+            let digits = format!("{:04}", getrandom::u32().ok()? % 10000);
+            if self.code.as_ref().is_none_or(|old| old.pin != digits) {
+                break digits;
             }
-        } else if (4..=8).contains(&custom.len()) && custom.bytes().all(|b| b.is_ascii_digit()) {
-            custom.to_owned()
-        } else {
-            return None;
         };
         self.code = Some(Code {
             pin: pin.clone(),
@@ -56,6 +50,14 @@ impl Access {
         self.language = crate::i18n::current();
         Some(pin)
     }
+    // A consumed, cancelled or locked PIN must never restart pairing on a timer.
+    pub fn renew_expired(&mut self) -> Option<String> {
+        if self.code.as_ref()?.attempts == 0 || self.remaining() > 0 {
+            return None;
+        }
+        self.issue()
+    }
+
     pub fn cooldown(&self) -> i32 {
         self.code.as_ref().map_or(0, |c| {
             20u64.saturating_sub(c.issued.elapsed().as_secs()) as i32
@@ -543,24 +545,35 @@ fn input(menu: &MenuWindow, url: &str, text: &str) {
 #[test]
 fn phone_code_expiry_cooldown_and_revocation() {
     let mut a = Access::default();
-    assert!(a.issue("123").is_none());
-    assert_eq!(a.issue("0374").unwrap(), "0374");
-    assert!(a.issue("5678").is_none());
-    for _ in 0..4 {
+    let first = a.issue().unwrap();
+    assert_eq!(first.len(), 4);
+    assert!(first.bytes().all(|b| b.is_ascii_digit()));
+    assert!(a.issue().is_none());
+    assert!(a.renew_expired().is_none());
+    a.code.as_mut().unwrap().issued -= Duration::from_secs(LIFETIME);
+    assert!(a.pair(&first, "".into()).is_err());
+    let next = a.renew_expired().unwrap();
+    assert_ne!(first, next);
+    assert_eq!(a.remaining(), LIFETIME as i32);
+    assert_eq!(a.cooldown(), 20);
+    assert!(a.renew_expired().is_none());
+    assert_eq!(a.pair(&first, "".into()), Err(403));
+    for _ in 0..3 {
         assert_eq!(a.pair("bad", "".into()), Err(403));
     }
     assert_eq!(a.pair("bad", "".into()), Err(429));
-    assert!(a.pair("0374", "".into()).is_err());
-    a.code.as_mut().unwrap().issued -= Duration::from_secs(21);
-    a.issue("5678").unwrap();
-    let token = a.pair("5678", "test".into()).unwrap();
-    assert!(a.pair("5678", "test".into()).is_err());
+    a.code.as_mut().unwrap().issued -= Duration::from_secs(LIFETIME);
+    assert!(a.renew_expired().is_none());
+    assert!(a.pair(&next, "".into()).is_err());
+    let pin = a.issue().unwrap();
+    let token = a.pair(&pin, "test".into()).unwrap();
+    assert!(a.renew_expired().is_none());
+    assert!(a.pair(&pin, "test".into()).is_err());
     let cookie = format!("pctv_8080={token}");
     assert!(a.authorized(&cookie, 8080));
     a.remove(0);
     assert!(!a.authorized(&cookie, 8080));
-    let pin = a.issue("").unwrap();
-    assert_eq!(pin.len(), 4);
-    a.code.as_mut().unwrap().issued -= Duration::from_secs(LIFETIME);
-    assert!(a.pair(&pin, "test".into()).is_err());
+    a.issue().unwrap();
+    a.cancel();
+    assert!(a.renew_expired().is_none());
 }
