@@ -16,7 +16,10 @@
         box-shadow:0 0 0 1.5px #171717, inset 0 0 0 1.5px #171717 !important;
         background:transparent !important; transition:none !important;
     `;
-    let marked, anchor, pending, concealed = false;
+    // A favorite can switch the ring off for its site, as the default one for
+    // YouTube's television interface does. That page marks its own selection.
+    const quiet = (globalThis.pcTvRingOff || []).some(address => location.href.startsWith(address));
+    let marked, anchor, pending, concealed = quiet;
     function focused() {
         let el = document.activeElement;
         while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
@@ -68,7 +71,7 @@
         if (!pending) pending = requestAnimationFrame(draw);
     }
     // player.js hides the ring together with a fullscreen player's controls.
-    globalThis.pcTvRing = hide => { concealed = hide; schedule(); };
+    globalThis.pcTvRing = hide => { concealed = hide || quiet; schedule(); };
     const resize = new ResizeObserver(schedule);
     function mark(el) {
         if (el !== marked) {

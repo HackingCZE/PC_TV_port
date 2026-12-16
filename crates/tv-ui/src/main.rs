@@ -2,6 +2,7 @@ mod chrome;
 mod connectivity;
 mod device;
 mod i18n;
+mod icons;
 mod media;
 mod navigation;
 mod preferences;
@@ -210,6 +211,9 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         bookmarks.unwrap_or_else(|_| sites::defaults()),
     ));
     sites::show(&ui, &bookmarks.borrow());
+    if !demo {
+        sites::fetch_icons(&window, &bookmarks.borrow());
+    }
     if demo {
         status(&ui, [2, 2, 1, 2]);
         clock(&ui);
@@ -230,21 +234,66 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     let launcher = session.clone();
     let weak = window.as_weak();
     window.on_launch(move |index| match index {
-        0 => launch_browser.open(&weak.unwrap(), None),
+        0 => launch_browser.open(&weak.unwrap(), None, false),
         1..=3 => launcher.borrow_mut().open(&weak.unwrap(), index),
         _ => {}
     });
     let actions = session.clone();
     let weak = window.as_weak();
+    // OK held on a site picks it up for a place on the home screen. Back held
+    // opens it in the form.
+    let held = bookmarks.clone();
+    let holder = window.as_weak();
+    ui.on_hold(move |ok| {
+        let window = holder.unwrap();
+        let ui = window.global::<Ui>();
+        let sites = held.borrow();
+        let row = if ui.get_page() == Page::Sites {
+            Some(ui.get_focus_id() as usize)
+        } else {
+            sites::at(&sites, (ui.get_focus_id() - 7) as usize)
+        };
+        let Some(row) = row.filter(|row| *row < sites.len()) else {
+            return;
+        };
+        if ok {
+            ui.set_moving(row as i32);
+            navigation::go(&ui, Page::Home, 7 + sites[row].slot.unwrap_or(0) as i32);
+        } else {
+            sites::edit(&ui, &sites, row);
+        }
+    });
     ui.on_activate(move |id| {
         let window = weak.unwrap();
         let ui = window.global::<Ui>();
+        // A site picked up with a held OK goes into the chosen place.
+        if ui.get_moving() >= 0 {
+            let row = ui.get_moving() as usize;
+            ui.set_moving(-1);
+            if !writable {
+                return window.set_message(t("sites.error").into());
+            }
+            let slot = (id - 7).clamp(0, sites::SLOTS as i32 - 1) as usize;
+            if let Err(message) = sites::place(&ui, &mut bookmarks.borrow_mut(), row, slot) {
+                window.set_message(message.into());
+            }
+            return;
+        }
         if media::handles(&ui) {
             actions.borrow_mut().activate(&window, id);
         } else if demo && ui.get_page() == Page::Browser {
             navigation::new_favorite(&ui, "recepty.example/svickova", t("demo.beef"), 1);
-        } else if ui.get_page() == Page::Home && id >= 7 {
-            let index = (id - 7) as usize;
+        } else if (ui.get_page() == Page::Home && id >= 7) || ui.get_page() == Page::Sites {
+            // A place on the home screen or a row of "All sites". A free
+            // place and the last home tile lead to "All sites".
+            let index = if ui.get_page() == Page::Sites {
+                Some(id as usize)
+            } else {
+                sites::at(&bookmarks.borrow(), (id - 7) as usize)
+            };
+            let Some(index) = index else {
+                return navigation::go(&ui, Page::Sites, 0);
+            };
             if index == bookmarks.borrow().len() {
                 let (url, name) = if demo {
                     ("recepty.example", t("demo.recipes"))
@@ -254,18 +303,48 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
                 navigation::new_favorite(&ui, url, name, 0);
             } else if demo {
                 navigation::go(&ui, Page::Browser, 0)
-            } else if let Some(url) = bookmarks.borrow().get(index).and_then(|b| b.website()) {
-                pages.open(&window, Some(url.address()));
+            } else if let Some((url, tv)) = bookmarks
+                .borrow()
+                .get(index)
+                .and_then(|b| Some((b.website()?, b.tv)))
+            {
+                pages.open(&window, Some(url.address()), tv);
             } else {
                 window.set_message(t("site.invalid").into())
+            }
+        } else if ui.get_page() == Page::Favorite && id == 56 {
+            if !writable {
+                return window.set_message(t("sites.error").into());
+            }
+            match sites::remove(&ui, &mut bookmarks.borrow_mut()) {
+                Ok(()) => navigation::go(&ui, Page::Sites, 0),
+                Err(message) => window.set_message(message.into()),
+            }
+        } else if ui.get_page() == Page::Favorite && id == 55 {
+            if !ui.get_demo() {
+                sites::preview_icon(&window);
             }
         } else if ui.get_page() == Page::Favorite && id == 7 {
             if !writable {
                 window.set_message(t("sites.error").into());
                 return;
             }
+            // A bare domain is completed first, then this runs again.
+            if !ui.get_demo() && sites::complete_address(&window) {
+                return;
+            }
             match sites::add(&ui, &mut bookmarks.borrow_mut()) {
-                Ok(()) => navigation::go(&ui, Page::Home, 6 + ui.get_sites().row_count() as i32),
+                Ok(()) => {
+                    if !ui.get_demo() {
+                        sites::fetch_icons(&window, &bookmarks.borrow());
+                    }
+                    let row = if ui.get_editing() >= 0 {
+                        ui.get_editing()
+                    } else {
+                        ui.get_sites().row_count() as i32 - 1
+                    };
+                    navigation::go(&ui, Page::Sites, row)
+                }
                 Err(message) => window.set_message(message.into()),
             }
         } else {

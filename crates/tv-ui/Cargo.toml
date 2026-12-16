@@ -12,7 +12,7 @@ x11rb = { version = "0.13", features = ["damage", "xtest", "randr", "shm", "shap
 xkeysym = "0.2"
 nvml-wrapper = "0.12"
 rustix = { version = "1", features = ["fs", "process"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "ico"] }
 libmpv2-sys = "4.0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 serde = { version = "1", features = ["derive"] }

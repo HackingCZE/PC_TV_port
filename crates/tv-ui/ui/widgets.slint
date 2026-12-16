@@ -23,12 +23,13 @@ export component Hit inherits TouchArea {
 
 export component Ring inherits Rectangle {
     in property <length> radius: 32px * Ui.s;
+    in property <color> tint: white;
     Rectangle {
         x: -18px * Ui.s; y: -18px * Ui.s;
         width: parent.width + 36px * Ui.s; height: parent.height + 36px * Ui.s;
         border-width: 10px * Ui.s;
         border-radius: Ui.r * (root.radius + 18px * Ui.s);
-        border-color: white;
+        border-color: root.tint;
     }
 }
 

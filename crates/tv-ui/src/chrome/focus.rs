@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 const SCRIPT: &str = concat!(include_str!("focus.js"), "\n", include_str!("player.js"));
 
-pub(super) fn launch(command: &mut Command) -> io::Result<(Child, Pages)> {
+/// `quiet` lists the addresses of favorites that asked for no focus ring.
+pub(super) fn launch(command: &mut Command, quiet: &[String]) -> io::Result<(Child, Pages)> {
     let (to_chrome, writer) = io::pipe()?;
     let (reader, from_chrome) = io::pipe()?;
     // Raise both sources above Chrome's destination descriptors before dup2.
@@ -50,6 +51,10 @@ pub(super) fn launch(command: &mut Command) -> io::Result<(Child, Pages)> {
         checking: HashMap::new(),
         pending: None,
         hidden_controls: None,
+        script: format!(
+            "globalThis.pcTvRingOff = {};\n{SCRIPT}",
+            serde_json::to_string(quiet)?
+        ),
     };
     Ok((child, pages))
 }
@@ -75,6 +80,7 @@ pub(super) struct Pages {
     checking: HashMap<u64, Target>,
     pending: Option<Pending>,
     hidden_controls: Option<Instant>,
+    script: String,
 }
 
 impl Pages {
@@ -203,7 +209,7 @@ impl Pages {
                 self.send(json!({
                     "sessionId":session,
                     "method":"Page.addScriptToEvaluateOnNewDocument",
-                    "params":{"source":SCRIPT,"worldName":"PC TV focus","runImmediately":true}
+                    "params":{"source":self.script,"worldName":"PC TV focus","runImmediately":true}
                 }))?;
                 // The first page may already be loaded before the pipe connects.
                 self.send(json!({"sessionId": session, "method":"Page.getFrameTree"}))?;
@@ -224,7 +230,7 @@ impl Pages {
                 )?;
             } else if let Some(context) = message["result"]["executionContextId"].as_u64() {
                 self.send(json!({"sessionId":session,"method":"Runtime.evaluate",
-                "params":{"contextId":context,"expression":SCRIPT}}))?;
+                "params":{"contextId":context,"expression":self.script}}))?;
             } else if let Some(error) =
                 message["result"]["exceptionDetails"]["exception"]["description"].as_str()
             {

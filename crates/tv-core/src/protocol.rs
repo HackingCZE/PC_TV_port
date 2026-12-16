@@ -25,7 +25,7 @@ pub enum Request {
     Website(Website),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Website(url::Url);
 
 impl Website {
@@ -41,6 +41,15 @@ impl Website {
 
     pub fn address(&self) -> &str {
         self.0.as_str()
+    }
+
+    pub fn host(&self) -> &str {
+        self.0.host_str().unwrap_or_default()
+    }
+
+    /// The address a link on this page points to, if it is a website too.
+    pub fn join(&self, link: &str) -> Option<Self> {
+        Self::parse(self.0.join(link).ok()?.as_str())
     }
 }
 

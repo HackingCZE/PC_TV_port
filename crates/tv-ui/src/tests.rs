@@ -420,12 +420,48 @@ fn dashboard_sections_and_shared_volume() {
 }
 
 #[test]
+fn hold_places_edits_and_deletes_a_site() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let names = |ui: &Ui| -> Vec<String> { ui.get_home().iter().map(|s| s.name.into()).collect() };
+    assert_eq!(names(&ui), ["YouTube", "Netflix", "Disney+", "HBO Max", "ČT iVysílání"]);
+    // OK held on the fifth site of "All sites", then put into the first place:
+    // the two sites change places.
+    crate::navigation::go(&ui, Page::Sites, 4);
+    ui.invoke_hold(true);
+    assert_eq!((ui.get_page(), ui.get_focus_id(), ui.get_moving()), (Page::Home, 11, 4));
+    press(&menu, Key::UpArrow);
+    assert_eq!(ui.get_focus_id(), 11);
+    for _ in 0..6 {
+        press(&menu, Key::LeftArrow);
+    }
+    assert_eq!(ui.get_focus_id(), 7);
+    press(&menu, Key::Return);
+    assert_eq!(ui.get_moving(), -1);
+    assert_eq!(names(&ui), ["ČT iVysílání", "Netflix", "Disney+", "HBO Max", "YouTube"]);
+    // Back held on the second place opens the form on Netflix. Deleting
+    // leaves that place free.
+    crate::navigation::go(&ui, Page::Home, 8);
+    ui.invoke_hold(false);
+    assert_eq!((ui.get_page(), ui.get_name().as_str()), (Page::Favorite, "Netflix"));
+    ui.invoke_activate(56);
+    assert_eq!(ui.get_sites().row_count(), 4);
+    assert_eq!(names(&ui), ["ČT iVysílání", "", "Disney+", "HBO Max", "YouTube"]);
+    menu.hide().unwrap();
+}
+
+#[test]
 fn edit_and_save_a_favorite_in_preview() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
     menu.show().unwrap();
     let ui = menu.global::<Ui>();
+    // The last home tile leads to all sites, whose last tile adds one.
     ui.invoke_activate(12);
+    assert_eq!(ui.get_page(), Page::Sites);
+    ui.invoke_activate(5);
     assert_eq!(ui.get_page(), Page::Favorite);
     assert_eq!(ui.get_letters().row_count(), 40);
     ui.set_address("file:///tmp".into());
@@ -442,11 +478,13 @@ fn edit_and_save_a_favorite_in_preview() {
     ui.invoke_activate(9);
     assert_eq!(ui.get_name(), "Čaě");
     ui.invoke_activate(7);
-    assert_eq!(ui.get_page(), Page::Home);
+    assert_eq!(ui.get_page(), Page::Sites);
     assert_eq!(ui.get_sites().row_count(), 6);
     assert_eq!(ui.get_sites().row_data(5).unwrap().initials, "Č");
+    // The five places on the home screen were taken, so it stays off it.
+    assert!(ui.get_home().iter().all(|site| site.initials != "Č"));
     press(&menu, Key::RightArrow);
-    assert_eq!(ui.get_offset(), 1);
+    assert_eq!(ui.get_focus_id(), 6);
     press(&menu, Key::Return);
     assert_eq!(ui.get_page(), Page::Favorite);
     menu.hide().unwrap();

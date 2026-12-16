@@ -1,6 +1,6 @@
-export enum Page { home, panel, switcher, settings, connection, favorite, pairing, video, photos, files, list, browser, ram, sleep, power, mobile }
+export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, video, photos, files, list, browser, ram, sleep, power, mobile }
 
-export struct Site { name: string, initials: string, tint: color }
+export struct Site { name: string, initials: string, tint: color, icon: image }
 
 export global Ui {
     in-out property <float> s: 1;
@@ -17,6 +17,8 @@ export global Ui {
     in-out property <[bool]> missing;
     in-out property <[int]> active;
     in-out property <[Site]> sites;
+    // The five places on the home screen. A free one has no name.
+    in-out property <[Site]> home;
     in-out property <int> offset;
     in-out property <int> section;
     in-out property <int> volume: 60;
@@ -53,6 +55,11 @@ export global Ui {
     in-out property <string> name;
     in-out property <int> field;
     in-out property <int> swatch;
+    // The new favorite opens in TV mode, and it shows the orange focus ring.
+    in-out property <bool> site-tv;
+    in-out property <bool> site-ring: true;
+    // The icon fetched for the address in the form. Empty shows the colour.
+    in-out property <image> site-icon;
     in-out property <bool> diacritics;
     in-out property <string> initial;
     in-out property <[string]> letters;
@@ -73,4 +80,10 @@ export global Ui {
     callback pointer-activity();
     callback activate(int);
     callback key(string);
+    // OK (true) or Back (false) was held on a site tile.
+    callback hold(bool);
+    // Row of the site being given a place on the home screen, or -1.
+    in-out property <int> moving: -1;
+    // Row of the site in the form, or -1 for a new one.
+    in-out property <int> editing: -1;
 }

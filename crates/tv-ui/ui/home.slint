@@ -40,20 +40,32 @@ export component AppTile inherits Rectangle {
 export component SiteTile inherits Rectangle {
     in property <Site> site;
     in property <bool> add;
+    // What a tile without a site shows.
+    in property <image> glyph: @image-url("art/plus.svg");
+    in property <string> label: Ui.t("site.add");
     in property <int> target: -1;
+    // A place a picked-up site can go to: outlined, and ringed in orange
+    // where it would land.
+    in property <bool> placing;
     width: 268px * Ui.s; height: 176px * Ui.s; border-radius: Ui.r * (32px * Ui.s);
-    background: add ? #0B141799 : Ui.card;
-    if Ui.page == Page.home && target >= 0 && Ui.focus-id == target: Ring {}
+    background: add ? (placing ? Ui.card : #0B141799) : Ui.card;
+    border-width: placing ? 3px * Ui.s : 0px; border-color: Ui.accent;
+    if (Ui.page == Page.home || Ui.page == Page.sites) && target >= 0 && Ui.focus-id == target: Ring { tint: root.placing ? Ui.accent : white; }
     Rectangle {
         x: 16px * Ui.s; y: 16px * Ui.s; width: 80px * Ui.s; height: self.width;
-        border-radius: Ui.r * (16px * Ui.s); background: root.add ? Ui.raised : root.site.tint;
-        if root.add: Image { source: @image-url("art/plus.svg"); width: 40px * Ui.s; height: self.width; }
-        if !root.add: Label { size: 34; weight: 700; text: root.site.initials; }
+        property <bool> pictured: !root.add && root.site.icon.width > 0;
+        border-radius: Ui.r * (16px * Ui.s); clip: true;
+        // Site icons are drawn for a light browser tab. Dark ones vanish on the tile.
+        background: root.add ? Ui.raised : pictured ? white : root.site.tint;
+        if root.add: Image { source: root.glyph; width: 40px * Ui.s; height: self.width; }
+        // The site's own icon where one was found, its letter on the colour otherwise.
+        if pictured: Image { source: root.site.icon; width: parent.width; height: parent.height; image-fit: contain; }
+        if !root.add && !pictured: Label { size: 34; weight: 700; text: root.site.initials; }
     }
     Label {
         x: (Ui.text-size == 2 ? 14px : 24px) * Ui.s; y: 124px * Ui.s;
         width: parent.width - 2 * self.x; height: 34px * Ui.s; size: 28;
-        text: root.add ? Ui.t("site.add") : root.site.name;
+        text: root.add ? root.label : root.site.name;
         overflow: elide;
     }
     if target >= 0: Hit { target: root.target; }
@@ -81,22 +93,37 @@ export component Home inherits Rectangle {
         x: 300px * Ui.s + i * 440px * Ui.s - self.width / 2;
         y: 412px * Ui.s - self.height / 2;
     }
-    Label { x: 96px * Ui.s; y: 646px * Ui.s; height: 40px * Ui.s; size: 32; text: Ui.t("sites"); }
-    for i in min(6, Ui.sites.length + 1): SiteTile {
+    SiteTile {
+        x: 96px * Ui.s + 5 * 292px * Ui.s; y: 710px * Ui.s;
+        add: true; glyph: @image-url("art/grid.svg"); label: Ui.t("sites.more");
+        target: 12;
+    }
+    // While a site is being placed, everything but the five places goes dark.
+    property <bool> placing: Ui.moving >= 0 && Ui.moving < Ui.sites.length;
+    property <string> landing: placing && Ui.focus-id >= 7 && Ui.focus-id < 12 ? Ui.home[Ui.focus-id - 7].name : "";
+    if placing: Rectangle { width: 1920px * Ui.s; height: 1080px * Ui.s; background: #000000c0; }
+    Label {
+        x: 96px * Ui.s; y: 646px * Ui.s; height: 40px * Ui.s; size: 32;
+        text: placing ? Ui.t("slot.choose") + ": " + Ui.sites[Ui.moving].name : Ui.t("sites");
+        color: placing ? Ui.accent : white;
+    }
+    // What the orange ring means for the place under it.
+    if placing: Label {
+        x: 96px * Ui.s; width: 1436px * Ui.s; y: 646px * Ui.s; height: 40px * Ui.s; size: 28;
+        horizontal-alignment: right; color: Ui.accent;
+        text: landing == "" ? Ui.t("slot.free") : landing == Ui.sites[Ui.moving].name ? Ui.t("slot.same") : Ui.t("slot.swap") + ": " + landing;
+    }
+    // Five places for sites, then the way to all of them.
+    for site[i] in Ui.home: SiteTile {
         x: 96px * Ui.s + i * 292px * Ui.s; y: 710px * Ui.s;
-        site: Ui.sites[min(i + Ui.offset, Ui.sites.length - 1)];
-        add: i + Ui.offset == Ui.sites.length;
-        target: 7 + i + Ui.offset;
+        site: site; add: site.name == ""; label: Ui.t("slot.free");
+        target: 7 + i; placing: root.placing;
     }
-    if Ui.offset > 0: Image {
-        x: 22px * Ui.s; y: 768px * Ui.s; width: 56px * Ui.s; height: self.width;
-        source: @image-url("art/left.svg");
-        TouchArea { mouse-cursor: pointer; clicked => { Ui.offset -= 1; Ui.focus-id = Ui.offset + 7; } }
-    }
-    if Ui.offset + 5 < Ui.sites.length: Image {
-        x: 1842px * Ui.s; y: 768px * Ui.s; width: 56px * Ui.s; height: self.width;
-        source: @image-url("art/right.svg");
-        TouchArea { mouse-cursor: pointer; clicked => { Ui.offset += 1; Ui.focus-id = Ui.offset + 12; } }
-    }
-    Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.return")}]; }
+    // Holding a key only does something on a saved site, so only there it is offered.
+    property <bool> on-site: Ui.focus-id >= 7 && Ui.focus-id < 12 && Ui.home[Ui.focus-id - 7].name != "";
+    Hints { items: placing
+        ? [{key: "◀ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("slot.put")}, {key: Ui.t("back"), caption: Ui.t("cancel")}]
+        : on-site
+        ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("hold.ok"), caption: Ui.t("slot.move")}, {key: Ui.t("hold.back"), caption: Ui.t("site.edit")}]
+        : [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.return")}]; }
 }

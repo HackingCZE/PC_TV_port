@@ -8,6 +8,8 @@ export global Web {
     in-out property <bool> ready;
     in-out property <bool> fullscreen;
     in-out property <bool> controls-hidden;
+    // This Chrome says it is a television, for youtube.com/tv.
+    in-out property <bool> television;
     out property <bool> clock-visible: Ui.chrome-clock && ready && fullscreen && !controls-hidden && pending == 0 && area == WebArea.page;
     in-out property <WebArea> area;
     in-out property <bool> back-held;
@@ -43,18 +45,22 @@ component TvBar inherits Rectangle {
         {name:Ui.t("tab.new"), icon:@image-url("art/plus.svg")},
         {name:Ui.t("tab.close"), icon:@image-url("art/close.svg")},
         {name:Ui.t("account"), icon:@image-url("art/account.svg")},
-        {name:Ui.t("menu"), icon:@image-url("art/more.svg")}
+        {name:Ui.t("menu"), icon:@image-url("art/more.svg")},
+        {name:Web.television ? Ui.t("mode.web") : Ui.t("mode.tv"), icon:Web.television ? @image-url("art/laptop.svg") : @image-url("art/monitor.svg")},
+        {name:Ui.t("fullscreen"), icon:@image-url("art/expand.svg")}
     ]: Rectangle {
         property <bool> active: Web.selected == i;
-        x: (24 + i * 204) * 1px * Ui.s; y: 24px * Ui.s;
-        width: 192px * Ui.s; height: 124px * Ui.s;
+        x: (16 + i * 168) * 1px * Ui.s; y: 24px * Ui.s;
+        width: 160px * Ui.s; height: 124px * Ui.s;
         border-radius: Ui.r * (20px * Ui.s); background: active ? white : Ui.card;
         Image {
-            y: 16px * Ui.s; width: 46px * Ui.s; height: self.width;
+            y: 10px * Ui.s; width: 44px * Ui.s; height: self.width;
             source: action.icon; colorize: parent.active ? Ui.dark : white;
         }
         Label {
-            y: 72px * Ui.s; text: action.name; size: 26;
+            // Two lines for a name that is wider than the tile.
+            x: 8px * Ui.s; y: 58px * Ui.s; width: parent.width - 16px * Ui.s; height: 62px * Ui.s;
+            text: action.name; size: 23; wrap: word-wrap; horizontal-alignment: center;
             color: parent.active ? Ui.dark : white;
         }
         TouchArea {
@@ -128,6 +134,12 @@ export component WebPage inherits Rectangle {
         background: toggle.has-hover || Web.area != WebArea.page ? Ui.accent : Ui.raised;
         Image { width: 32px * Ui.s; height: self.width; source: @image-url("art/monitor.svg"); colorize: toggle.has-hover || Web.area != WebArea.page ? Ui.dark : white; }
         toggle := TouchArea { mouse-cursor: pointer; clicked => { Web.area = Web.area == WebArea.toolbar ? WebArea.page : WebArea.toolbar; } }
+    }
+    if Web.ready && !Web.fullscreen && Web.television: Rectangle {
+        x: parent.width - 74px * Ui.s - self.width; y: 6px * Ui.s;
+        width: mode.preferred-width + 36px * Ui.s; height: 54px * Ui.s;
+        border-radius: Ui.r * (17px * Ui.s); background: Ui.accent;
+        mode := Label { text: Ui.t("mode.tv"); size: 24; color: Ui.dark; }
     }
     if Web.ready && Web.area == WebArea.toolbar: TvBar {}
     if !Web.ready: Label { text: Web.status; size: 32; }

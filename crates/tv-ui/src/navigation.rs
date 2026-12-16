@@ -9,8 +9,10 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
 
 fn focus(ui: &Ui, id: i32) {
     ui.set_focus_id(id);
-    if ui.get_page() == Page::Home && id >= 7 {
-        ui.set_offset(ui.get_offset().clamp((id - 12).max(0), id - 7));
+    // "All sites" shows four rows of six and scrolls by rows.
+    if ui.get_page() == Page::Sites {
+        let row = id / 6;
+        ui.set_offset(ui.get_offset().clamp((row - 3).max(0), row));
     }
 }
 
@@ -24,6 +26,10 @@ pub fn new_favorite(ui: &Ui, address: &str, name: &str, field: i32) {
     ui.set_name(name.into());
     ui.set_field(field);
     ui.set_swatch(4);
+    ui.set_site_tv(false);
+    ui.set_site_ring(true);
+    ui.set_site_icon(Default::default());
+    ui.set_editing(-1);
     keyboard(ui, false);
     go(ui, Page::Favorite, field);
 }
@@ -70,7 +76,9 @@ fn type_text(ui: &Ui, text: &str) {
         ui.set_name(value.into());
         initial(ui)
     } else {
-        ui.set_address(value.into())
+        ui.set_address(value.into());
+        // An icon fetched for the earlier address no longer belongs here.
+        ui.set_site_icon(Default::default());
     }
 }
 
@@ -78,7 +86,7 @@ fn favorite(ui: &Ui, id: i32) {
     match id {
         0 | 1 => ui.set_field(id),
         2..=6 => ui.set_swatch(id - 2),
-        8 => go(ui, Page::Home, 7 + ui.get_sites().row_count() as i32),
+        8 => go(ui, Page::Sites, ui.get_sites().row_count() as i32),
         9..=48 => {
             if let Some(c) = ui.get_letters().row_data((id - 9) as usize) {
                 type_text(ui, &c)
@@ -88,6 +96,8 @@ fn favorite(ui: &Ui, id: i32) {
         50 => keyboard(ui, !ui.get_diacritics()),
         51 => type_text(ui, " "),
         52 => ui.set_field(1 - ui.get_field()),
+        53 => ui.set_site_tv(!ui.get_site_tv()),
+        54 => ui.set_site_ring(!ui.get_site_ring()),
         _ => {}
     }
 }
@@ -326,7 +336,28 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     if dx < 0 && next == id { section } else { next }
 }
 
-fn favorite_move(id: i32, dx: i32, dy: i32) -> i32 {
+fn favorite_move(id: i32, dx: i32, dy: i32, editing: bool) -> i32 {
+    // Delete (56) is above the colours and only there for a saved site.
+    if id == 56 {
+        return if dy > 0 { 2 } else if dx < 0 { 0 } else { id };
+    }
+    if editing && (2..=6).contains(&id) && dy < 0 {
+        return 56;
+    }
+    // The two switches sit between the colours and Save. The icon button
+    // (55) is left of Save, under the preview.
+    if (53..=55).contains(&id) {
+        return match (id, dx, dy) {
+            (55, -1, _) => 1,
+            (55, 1, _) => 7,
+            (55, _, -1) => 53,
+            (55, _, 1) => 16,
+            (_, _, -1) => 2,
+            (_, _, 1) => id - 46,
+            (53, -1, _) => 1,
+            _ => (id + dx).clamp(53, 54),
+        };
+    }
     if id < 9 {
         return match (id, dx, dy) {
             (0 | 1, 1, _) => {
@@ -337,12 +368,12 @@ fn favorite_move(id: i32, dx: i32, dy: i32) -> i32 {
                 }
             }
             (2, -1, _) => 0,
-            (7, -1, _) => 1,
+            (7, -1, _) => 55,
             (0, _, 1) => 1,
             (1, _, -1) => 0,
             (1, _, 1) => 9,
-            (2..=6, _, 1) => 7,
-            (7 | 8, _, -1) => 2,
+            (2..=6, _, 1) => 53,
+            (7 | 8, _, -1) => id + 46,
             (7 | 8, _, 1) => 49,
             (2..=6, _, _) => (id + dx).clamp(2, 6),
             (7 | 8, _, _) => (id + dx).clamp(7, 8),
@@ -371,6 +402,19 @@ pub fn key(window: &MenuWindow, text: &str) {
     let id = ui.get_focus_id();
     let page = ui.get_page();
     let Some(c) = text.chars().next() else { return };
+    // A site is being given a place on the home screen: only the five places
+    // can be reached, OK puts it there and Back gives up.
+    if ui.get_moving() >= 0 {
+        if page != Page::Home || c == char::from(Key::Escape) || c == char::from(Key::Backspace) {
+            ui.set_moving(-1);
+        } else if c == char::from(Key::Return) || c == ' ' {
+            ui.invoke_activate(id);
+        } else if c == char::from(Key::LeftArrow) || c == char::from(Key::RightArrow) {
+            let step = if c == char::from(Key::LeftArrow) { -1 } else { 1 };
+            focus(&ui, (id + step).clamp(7, 11));
+        }
+        return;
+    }
     if page == Page::Connection {
         if c == char::from(Key::Escape) || c == char::from(Key::Home) {
             crate::connectivity::password_action(window, 0);
@@ -439,7 +483,7 @@ pub fn key(window: &MenuWindow, text: &str) {
             return;
         }
         c if c == char::from(Key::Backspace) => {
-            go(&ui, Page::Home, 3);
+            go(&ui, Page::Home, if page == Page::Sites { 12 } else { 3 });
             return;
         }
         _ => return,
@@ -450,7 +494,8 @@ pub fn key(window: &MenuWindow, text: &str) {
             ui.set_mobile((ui.get_mobile() + dx + dy).rem_euclid(5));
             (ui.get_mobile() + 1) % 5
         }
-        Page::Home => grid(id, &[3, 4, ui.get_sites().row_count() as i32 + 1], dx, dy),
+        Page::Home => grid(id, &[3, 4, 6], dx, dy),
+        Page::Sites => (id + dx + 6 * dy).clamp(0, ui.get_sites().row_count() as i32),
         Page::Panel if id < 3 => {
             if dx != 0 {
                 volume(window, dx)
@@ -460,7 +505,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Panel => grid(id, &[3, 1, 1, 1, 1, 3], dx, dy),
         Page::Settings => settings_move(window, id, dx, dy),
         Page::Connection => crate::connectivity::move_connection(window, id, dx, dy),
-        Page::Favorite => favorite_move(id, dx, dy),
+        Page::Favorite => favorite_move(id, dx, dy, ui.get_editing() >= 0),
         Page::Switcher if ui.get_demo() => grid(id, &[n, n, 1], dx, dy),
         Page::Switcher if ui.get_chrome_paused() => grid(id, &[n, 1], dx, dy),
         Page::Switcher => grid(id, &[n], dx, dy),

@@ -10,22 +10,45 @@ pub struct Bookmark {
     name: String,
     url: String,
     color: usize,
+    /// Open in the Chrome that says it is a television.
+    #[serde(default)]
+    pub tv: bool,
+    /// Draw the orange focus ring on this site.
+    #[serde(default = "yes")]
+    pub ring: bool,
+    /// The place on the home screen, 0 to 4. The other sites are reached
+    /// through "All sites".
+    #[serde(default)]
+    pub slot: Option<usize>,
+}
+
+/// Places for sites on the home screen.
+pub const SLOTS: usize = 5;
+
+fn yes() -> bool {
+    true
 }
 
 pub fn defaults() -> Vec<Bookmark> {
     [
-        ("YouTube", "https://www.youtube.com/"),
-        ("ČT iVysílání", "https://www.ceskatelevize.cz/ivysilani/"),
-        ("Seznam Zprávy", "https://www.seznamzpravy.cz/"),
-        ("Počasí", "https://www.pocasi.cz/"),
-        ("Recepty", "https://www.recepty.cz/"),
+        // YouTube's interface for televisions. The plain site stays
+        // reachable in Chrome. The other services have no such page on the web.
+        ("YouTube", "https://www.youtube.com/tv", true),
+        ("Netflix", "https://www.netflix.com/", false),
+        ("Disney+", "https://www.disneyplus.com/", false),
+        ("HBO Max", "https://www.hbomax.com/", false),
+        ("ČT iVysílání", "https://www.ceskatelevize.cz/ivysilani/", false),
     ]
     .into_iter()
     .enumerate()
-    .map(|(color, (name, url))| Bookmark {
+    .map(|(color, (name, url, tv))| Bookmark {
         name: name.into(),
         url: url.into(),
         color,
+        tv,
+        // The television interface marks its own selection.
+        ring: !tv,
+        slot: Some(color),
     })
     .collect()
 }
@@ -39,16 +62,28 @@ pub fn load() -> std::io::Result<Vec<Bookmark>> {
         return Ok(defaults());
     };
     match std::fs::read(file) {
-        Ok(data) => Ok(serde_json::from_slice(&data)?),
+        Ok(data) => {
+            let mut sites: Vec<Bookmark> = serde_json::from_slice(&data)?;
+            // A file from before the places existed: the first sites get them.
+            if sites.iter().all(|site| site.slot.is_none()) {
+                for (slot, site) in sites.iter_mut().take(SLOTS).enumerate() {
+                    site.slot = Some(slot);
+                }
+            }
+            Ok(sites)
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(defaults()),
         Err(e) => Err(e),
     }
 }
 
 pub fn show(ui: &Ui, sites: &[Bookmark]) {
-    let tiles: Vec<_> = sites
+    *crate::chrome::RING_OFF.lock().unwrap() = sites
         .iter()
-        .map(|site| Site {
+        .filter(|site| !site.ring)
+        .filter_map(|site| Some(site.website()?.address().to_owned()))
+        .collect();
+    let tile = |site: &Bookmark| Site {
             name: site.name.as_str().into(),
             initials: if site.name == "ČT iVysílání" {
                 "iV".into()
@@ -64,9 +99,64 @@ pub fn show(ui: &Ui, sites: &[Bookmark]) {
                 .get_colors()
                 .row_data(site.color)
                 .unwrap_or(Color::from_rgb_u8(91, 107, 28)),
-        })
-        .collect();
+            icon: site
+                .website()
+                .and_then(|site| crate::icons::load(&site))
+                .unwrap_or_default(),
+    };
+    let tiles: Vec<_> = sites.iter().map(&tile).collect();
     ui.set_sites(ModelRc::from(tiles.as_slice()));
+    // A free place is a tile without a name.
+    let home: Vec<_> = (0..SLOTS)
+        .map(|slot| at(sites, slot).map(|row| tile(&sites[row])).unwrap_or_default())
+        .collect();
+    ui.set_home(ModelRc::from(home.as_slice()));
+}
+
+/// Fetch the icons not tried yet in the background and show each as it arrives.
+// The tests would start wget and reach for the network.
+#[cfg_attr(test, allow(unused_variables))]
+pub fn fetch_icons(window: &crate::MenuWindow, sites: &[Bookmark]) {
+    #[cfg(not(test))]
+    {
+        let missing: Vec<_> = sites
+            .iter()
+            .enumerate()
+            .filter_map(|(row, site)| Some((row, site.website()?)))
+            .filter(|(_, site)| !crate::icons::tried(site))
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let weak = slint::ComponentHandle::as_weak(window);
+        std::thread::spawn(move || {
+            for (row, site) in missing {
+                if crate::icons::fetch(&site).is_none() {
+                    continue;
+                }
+                // Favorites are only ever added at the end, so the row still fits.
+                let _ = weak.upgrade_in_event_loop(move |window| {
+                    let ui = slint::ComponentHandle::global::<Ui>(&window);
+                    let (tiles, home) = (ui.get_sites(), ui.get_home());
+                    if let (Some(mut tile), Some(icon)) =
+                        (tiles.row_data(row), crate::icons::load(&site))
+                    {
+                        tile.icon = icon;
+                        // The same site may sit in a place on the home screen.
+                        if let Some(place) = home.iter().position(|shown| shown.name == tile.name) {
+                            home.set_row_data(place, tile.clone());
+                        }
+                        tiles.set_row_data(row, tile);
+                    }
+                });
+            }
+        });
+    }
+}
+
+/// The row of the site in a place on the home screen.
+pub fn at(sites: &[Bookmark], slot: usize) -> Option<usize> {
+    sites.iter().position(|site| site.slot == Some(slot))
 }
 
 impl Bookmark {
@@ -75,26 +165,99 @@ impl Bookmark {
     }
 }
 
-pub fn add(ui: &Ui, sites: &mut Vec<Bookmark>) -> Result<(), &'static str> {
+/// The address in the form, with https assumed where none is typed.
+fn typed(ui: &Ui) -> Option<Website> {
     let raw = ui.get_address();
     let raw = raw.trim();
-    let url = if raw.contains("://") {
-        raw.to_owned()
+    if raw.contains("://") {
+        Website::parse(raw)
     } else {
-        format!("https://{raw}")
+        Website::parse(&format!("https://{raw}"))
+    }
+}
+
+/// An address typed without http or https, such as `example.org` or
+/// `192.168.1.20:8096`. Find out in the background which of the two the site
+/// answers on, write the full address into the form and save again. https
+/// wins, and it stays the guess when nothing answers. Returns false when the
+/// address already says which.
+pub fn complete_address(window: &crate::MenuWindow) -> bool {
+    use slint::ComponentHandle;
+    let ui = window.global::<Ui>();
+    let raw = ui.get_address().trim().to_owned();
+    if raw.is_empty() || raw.contains("://") {
+        return false;
+    }
+    window.set_message(t("site.check").into());
+    let weak = window.as_weak();
+    std::thread::spawn(move || {
+        let answers = |scheme: &str| {
+            Website::parse(&format!("{scheme}://{raw}")).is_some_and(|site| crate::icons::answers(&site))
+        };
+        let scheme = if !answers("https") && answers("http") { "http" } else { "https" };
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            let ui = window.global::<Ui>();
+            // The form may have been left or changed while this ran.
+            if ui.get_page() == crate::Page::Favorite && ui.get_address().trim() == raw {
+                window.set_message("".into());
+                ui.set_address(format!("{scheme}://{raw}").into());
+                ui.invoke_activate(7);
+            }
+        });
+    });
+    true
+}
+
+/// The form's icon button: fetch the icon of the typed address and show it on
+/// the preview tile. Without one the tile keeps its colour and letter.
+pub fn preview_icon(window: &crate::MenuWindow) {
+    use slint::ComponentHandle;
+    let Some(site) = typed(&window.global::<Ui>()) else {
+        return window.set_message(t("site.enter").into());
     };
-    let address = Website::parse(&url).ok_or(t("site.enter"))?;
+    window.set_message(t("site.icon.wait").into());
+    let weak = window.as_weak();
+    std::thread::spawn(move || {
+        let found = crate::icons::fetch(&site).is_some();
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            match crate::icons::load(&site).filter(|_| found) {
+                Some(icon) => {
+                    window.global::<Ui>().set_site_icon(icon);
+                    window.set_message("".into());
+                }
+                None => window.set_message(t("site.icon.none").into()),
+            }
+        });
+    });
+}
+
+pub fn add(ui: &Ui, sites: &mut Vec<Bookmark>) -> Result<(), &'static str> {
+    let address = typed(ui).ok_or(t("site.enter"))?;
     let name = ui.get_name();
     let name = name.trim();
     if name.is_empty() {
         return Err(t("site.required"));
     }
     let mut next = sites.clone();
-    next.push(Bookmark {
+    let site = Bookmark {
         name: name.into(),
         url: address.address().into(),
         color: ui.get_swatch() as usize,
-    });
+        tv: ui.get_site_tv(),
+        ring: ui.get_site_ring(),
+        // A new site takes the first free place on the home screen, if any.
+        slot: (0..SLOTS).find(|slot| !sites.iter().any(|site| site.slot == Some(*slot))),
+    };
+    // An edited site keeps its row and its place.
+    match next.get_mut(ui.get_editing() as usize) {
+        Some(old) if ui.get_editing() >= 0 => *old = Bookmark { slot: old.slot, ..site },
+        _ => next.push(site),
+    }
+    store(ui, sites, next)
+}
+
+/// Write the changed list, then show it. A failed write changes nothing.
+fn store(ui: &Ui, sites: &mut Vec<Bookmark>, next: Vec<Bookmark>) -> Result<(), &'static str> {
     if !ui.get_demo() {
         let file = path().ok_or(t("site.config"))?;
         let temp = file.with_extension("tmp");
@@ -108,4 +271,42 @@ pub fn add(ui: &Ui, sites: &mut Vec<Bookmark>) -> Result<(), &'static str> {
     *sites = next;
     show(ui, sites);
     Ok(())
+}
+
+/// Put the site of a row into a place on the home screen. A site already
+/// there takes the mover's old place, or leaves the home screen.
+pub fn place(ui: &Ui, sites: &mut Vec<Bookmark>, row: usize, slot: usize) -> Result<(), &'static str> {
+    let mut next = sites.clone();
+    let Some(old) = next.get(row).map(|site| site.slot) else {
+        return Ok(());
+    };
+    if let Some(other) = at(&next, slot) {
+        next[other].slot = old;
+    }
+    next[row].slot = Some(slot);
+    store(ui, sites, next)
+}
+
+/// Delete the site in the form. Its place on the home screen becomes free.
+pub fn remove(ui: &Ui, sites: &mut Vec<Bookmark>) -> Result<(), &'static str> {
+    let mut next = sites.clone();
+    if (ui.get_editing() as usize) < next.len() && ui.get_editing() >= 0 {
+        next.remove(ui.get_editing() as usize);
+    }
+    store(ui, sites, next)
+}
+
+/// Open the form filled with a saved site.
+pub fn edit(ui: &Ui, sites: &[Bookmark], row: usize) {
+    let Some(site) = sites.get(row) else { return };
+    crate::navigation::new_favorite(ui, &site.url, &site.name, 1);
+    ui.set_swatch(site.color as i32);
+    ui.set_site_tv(site.tv);
+    ui.set_site_ring(site.ring);
+    ui.set_site_icon(
+        site.website()
+            .and_then(|site| crate::icons::load(&site))
+            .unwrap_or_default(),
+    );
+    ui.set_editing(row as i32);
 }

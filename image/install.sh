@@ -10,6 +10,11 @@ if wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-s
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/chrome.deb || true
 fi
 rm -f /tmp/chrome.deb
+# PC TV starts Chrome with a switch that Chrome warns about in a bar on every
+# start. The switch only stops Chrome from telling pages that a program drives
+# it, see run in crates/tv-ui/src/chrome.rs. This policy hides the bar.
+mkdir -p /etc/opt/chrome/policies/managed
+echo '{"CommandLineFlagSecurityWarningsEnabled": false}' > /etc/opt/chrome/policies/managed/pctv.json
 
 sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=0/; s/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"/' /etc/default/grub
 update-grub

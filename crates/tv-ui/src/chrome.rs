@@ -39,6 +39,16 @@ impl Size {
     }
 }
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+/// Addresses of favorites without the orange focus ring. A running Chrome
+/// keeps the list it started with.
+pub static RING_OFF: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// YouTube's interface for televisions, made for arrow keys. It turns away
+/// everything but televisions, so a favorite in TV mode runs in a Chrome of
+/// its own that says it is one. Google does not support this and may close it.
+const TV_PAGE: &str = "https://www.youtube.com/tv";
+// A PlayStation 4. YouTube sends a Samsung television back to the desktop
+// site. Cobalt 26 in this name was reported to stop every video after 45 seconds.
+const TV_AGENT: &str = "Mozilla/5.0 (PS4; Leanback Shell) Cobalt/25.lts.40.1035033; compatible;";
 // Opaque pixels let Slint copy Chrome frames without blending.
 type Pixels = SharedPixelBuffer<Rgb8Pixel>;
 
@@ -89,6 +99,7 @@ impl Drop for Process {
 fn run(
     profile: &Path,
     url: &str,
+    television: bool,
     mut size: Size,
     rx: mpsc::Receiver<Event>,
     output: &Mutex<Output>,
@@ -113,6 +124,10 @@ fn run(
                 "--force-dark-mode",
                 "--enable-spatial-navigation",
                 "--force-device-scale-factor=1.125",
+                // The DevTools pipe makes Chrome tell pages that a program
+                // drives it. YouTube then stops every video within a minute.
+                // A person drives this browser, so it says so.
+                "--disable-blink-features=AutomationControlled",
                 "--window-position=0,0",
             ])
             .arg(format!(
@@ -120,6 +135,7 @@ fn run(
                 f64::from(size.width) / 1.125,
                 f64::from(size.height) / 1.125
             ))
+            .args(television.then(|| format!("--user-agent={TV_AGENT}")))
             // Extra switches for tuning on a given machine, such as --disable-gpu.
             .args(
                 std::env::var("PC_TV_CHROME_FLAGS")
@@ -130,6 +146,7 @@ fn run(
             .arg(url)
             .stdin(Stdio::null())
             .stdout(Stdio::null()),
+        &RING_OFF.lock().unwrap().clone(),
     )?;
     let mut chrome = Process(child);
     pages.start()?;
@@ -309,6 +326,7 @@ struct Chrome {
     last_resize: Instant,
     direct: bool,
     restore_maximized: Option<bool>,
+    television: bool,
 }
 impl Drop for Chrome {
     fn drop(&mut self) {
@@ -323,8 +341,19 @@ impl Drop for Chrome {
 pub struct Browser(Rc<RefCell<Option<Chrome>>>);
 
 impl Browser {
-    pub fn open(&self, window: &MenuWindow, address: Option<&str>) {
+    pub fn open(&self, window: &MenuWindow, address: Option<&str>, television: bool) {
         let ui = window.global::<Ui>();
+        // The television page and the plain browser are two Chromes and only
+        // one runs at a time. Opening one closes a paused other.
+        let other = self
+            .0
+            .borrow()
+            .as_ref()
+            .is_some_and(|chrome| chrome.television != television);
+        if other {
+            self.0.replace(None);
+            ui.set_chrome_paused(false);
+        }
         if ui.get_chrome_paused() {
             ui.set_chrome_paused(false);
             self.fullscreen(window, window.global::<Web>().get_fullscreen());
@@ -341,14 +370,22 @@ impl Browser {
             window.set_message(t("chrome.profile").into());
             return;
         };
-        self.open_profile(window, address, root.join("pc-tv-port/chrome"));
+        // Its own profile keeps the television name away from other sites.
+        let profile = if television { "chrome-tv" } else { "chrome" };
+        self.start(window, address, root.join("pc-tv-port").join(profile), television);
     }
 
+    #[cfg(test)]
     pub(crate) fn open_profile(&self, window: &MenuWindow, address: &str, profile: PathBuf) {
+        self.start(window, address, profile, false);
+    }
+
+    fn start(&self, window: &MenuWindow, address: &str, profile: PathBuf, television: bool) {
         let web = window.global::<Web>();
         web.set_pending(0);
         web.set_fullscreen(false);
         web.set_controls_hidden(false);
+        web.set_television(television);
         web.set_status(t("chrome.start").into());
         web.set_ready(false);
         web.set_area(WebArea::Page);
@@ -363,7 +400,7 @@ impl Browser {
         let size = Size::of(window);
         let worker = thread::spawn(move || {
             crate::i18n::use_language(language);
-            if let Err(e) = run(&profile, &url, size, rx, &target) {
+            if let Err(e) = run(&profile, &url, television, size, rx, &target) {
                 eprintln!("Chrome: {e}");
                 target.lock().unwrap().error = Some(format!("{} · {e}", t("chrome.error")));
             }
@@ -376,6 +413,7 @@ impl Browser {
             last_resize: Instant::now(),
             direct: false,
             restore_maximized: None,
+            television,
         }));
         navigation::go(&window.global::<Ui>(), Page::Browser, 0);
     }
@@ -524,6 +562,12 @@ impl Browser {
             let web = window.global::<Web>();
             web.set_area(WebArea::Page);
             web.set_selected(id);
+            // The television Chrome is for YouTube alone. Other sites, Google's
+            // search among them, turn its name away, so an address or a new
+            // tab opens in the plain Chrome.
+            if web.get_television() && matches!(id, 2 | 5) {
+                return state.open(&window, Some("https://www.google.com/"), false);
+            }
             // Use Chrome's native commands so focus and popups stay in the browser.
             let event = match id {
                 0 => return web.invoke_home(),
@@ -534,6 +578,19 @@ impl Browser {
                 6 => Event::Key("w".into(), true, false, false),
                 7 => Event::Key("m".into(), true, true, false),
                 8 => Event::Key("f".into(), false, false, true),
+                // Switch between the television page and the plain site. Each
+                // is a Chrome of its own, so this closes one and starts the other.
+                9 => {
+                    let television = !web.get_television();
+                    let next = if television {
+                        TV_PAGE
+                    } else {
+                        "https://www.youtube.com/"
+                    };
+                    return state.open(&window, Some(next), television);
+                }
+                // Chrome's own fullscreen, for players without a button for it.
+                10 => Event::Key(char::from(Key::F11).into(), false, false, false),
                 _ => return,
             };
             state.send(event);
@@ -561,7 +618,7 @@ impl Browser {
                 if is(Key::UpArrow) {
                     web.set_area(WebArea::Tabs);
                 } else if is(Key::LeftArrow) || is(Key::RightArrow) {
-                    web.set_selected((i + if is(Key::LeftArrow) { 8 } else { 1 }) % 9);
+                    web.set_selected((i + if is(Key::LeftArrow) { 10 } else { 1 }) % 11);
                 } else if is(Key::Return) || text == " " {
                     web.invoke_shortcut(i);
                 } else if is(Key::DownArrow) || is(Key::Escape) {

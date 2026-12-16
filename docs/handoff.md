@@ -31,10 +31,57 @@ The frame readout is switched by the `PC_TV_FPS` environment variable only. It s
 - `chrome/surface.rs` cuts a hole for the overlay when the surface is created, based on `fps_on()`. A toggle has to recreate that surface.
 - Follow the existing toggles: `ToggleRow` in `settings.slint`, the id in `navigation.rs`, the field in `preferences.rs`, both locale files.
 
+### 4. Installer that asks its questions
+
+Decided by the user on 2026-12-16, not started: the installer image should ask questions during the installation instead of using the fixed answers in `image/preseed.cfg`. Which questions is still open. The fixed language, keyboard, time zone, account name and password are the candidates. The build is described in the README under "Build the installer image".
+
+### 5. YouTube for televisions
+
+Built on 2026-12-16 and tried in the test machine: the YouTube tile opens `https://www.youtube.com/tv`, YouTube's interface for televisions. Checked there: the first screen of the television interface loads and the switch to the plain site works. Playing a video and signing in were not tried.
+
+- YouTube serves that page to televisions only. `run` in `chrome.rs` starts Chrome with `--user-agent` set to a PlayStation 4 (`TV_AGENT`) for that address, in the profile `chrome-tv`. Google does not support this and may close it. A Samsung television name was sent back to the desktop site. Cobalt 26 in the name was reported to stop every video after 45 seconds.
+- Changing one tab's name inside the plain Chrome did not work: a service worker answers the request, so the DevTools `Fetch` domain never sees it.
+- Only one Chrome runs at a time. `Browser::open` closes the other kind first. The sign-in of the television profile is separate from the plain one.
+- The bar has a tenth tile that switches between the two (`mode.tv`, `mode.web`), and a "TV mode" label sits at the top right. The orange focus ring is off on that page.
+- A machine with an existing `sites.json` keeps its old YouTube address.
+- Address and new tab in TV mode open the plain Chrome, because Google's search turns the television name away.
+- The bar's eleventh tile sends F11 for Chrome's own fullscreen. The television interface has no button for it. Not tried on a playing video yet.
+
+### 6. YouTube stopped every video within a minute: fixed
+
+The DevTools pipe makes Chrome report `navigator.webdriver`, and YouTube then ends playback: "Something went wrong" after about a minute on the plain site and right after the advertisement on the television page. `run` in `chrome.rs` now passes `--disable-blink-features=AutomationControlled`. The user confirmed more than a minute of playback with it. Chrome warns about that switch in a bar, which the policy file written by `image/install.sh` hides (`/etc/opt/chrome/policies/managed/pctv.json`, copied by hand into the test machine).
+
+### 7. Stuttering sound in the test machine: change not confirmed
+
+The user heard music on YouTube stutter and seemingly doubled. PipeWire counted 90 underruns on the sound output of the virtual machine. One Chrome and one audio stream were running, so nothing played twice. The machine now has `~/.config/wireplumber/wireplumber.conf.d/51-vm-audio.conf` with `api.alsa.period-size = 1024` and `api.alsa.headroom = 8192`, the usual settings for a virtual sound card. Whether it helps is not confirmed, and it is not in the image. Real hardware should not need it.
+
+### 8. Favorites with TV mode, focus ring switch and site icons
+
+Built on 2026-12-16. Seen in the test machine: the five default tiles show their sites' icons, and the form shows both switches. Saving a favorite with a switch set and opening it was not tried.
+
+- A favorite (`Bookmark` in `sites.rs`) carries `tv` and `ring`. TV mode follows the favorite, not the address. An older `sites.json` loads with `tv` off and the ring on.
+- Defaults: YouTube in TV mode without the ring, then Netflix, Disney+, HBO Max and ČT iVysílání in the plain Chrome. Those services use DRM. How they play without a graphics chip is not measured. In TV mode they will probably refuse the PlayStation name.
+- The ring is switched off by address: `sites::show` fills `chrome::RING_OFF` and `focus.js` compares the page address with that list (`pcTvRingOff`). A running Chrome keeps the list it started with.
+- The form has two switches under the colours (`panels.slint`, ids 53 and 54 in `navigation.rs`).
+- The form's "Get icon" button (id 55, `sites::preview_icon`) fetches the icon of the typed address at once and shows it on the preview tile. Tried in the test machine with seznamzpravy.cz. Without an icon a message says so and the tile keeps its colour.
+- Icons sit on a white plate, because many are drawn dark for a light browser tab.
+- `icons.rs` fetches a site's icon once with `wget`, from the favorite's page, then the site's front page, then `/favicon.ico`. It keeps a 160 pixel PNG in `~/.cache/pc-tv-port/icons/`. An empty file there marks a site without a usable icon, which then keeps its letter. Delete the file to try again.
+
+### 9. Home places, "All sites", placing, editing and deleting
+
+Built on 2026-12-16 and seen in the test machine: the home screen with five places and the "All" tile, the "All sites" page, the placing mode after a held OK and the form after a held Back. Putting a site into a place and deleting one were checked by the test `hold_places_edits_and_deletes_a_site` only.
+
+- The home screen has five places for sites and a sixth tile that opens "All sites" (`Page::Sites`, `Sites` in `panels.slint`). The row no longer scrolls. "Add site" moved to the end of "All sites".
+- A site's place is its `slot` in `sites.json`, 0 to 4. A file without any gets them for its first five sites on load. A new site takes the first free place.
+- OK held for 0.6 s on a site picks it up (`Ui.moving`). The home screen then lets only the five places be reached. OK puts it there, and a site already there takes the mover's old place or leaves the home screen (`sites::place`).
+- Back held on a site opens the form filled in (`Ui.editing`, `sites::edit`). Save keeps the row and the place. Delete removes the site without asking again and leaves its place free (`sites::remove`).
+- While a site is being placed, the rest of the home screen is dimmed, the five places are outlined and the ring on the landing place is orange. A line above the row says which site it changes places with (`home.slint`). The hints for holding a key show only on a saved site.
+- An address typed without `http://` or `https://` is completed on save (`sites::complete_address`): https where the site answers on it, http where only that answers, https when nothing answers. Tried in the test machine with `127.0.0.1:8000`, which was saved as http.
+- A site tile acts when OK or Back comes up, so a short press and a held one can be told apart (`menu.slint`). Key repeats of a held key are dropped. A mouse has no way to place or edit yet.
+
 ### Smaller items
 
 - The orange focus ring now hides together with a fullscreen player's controls (`pcTvRing` in `chrome/focus.js`, called from `player.js`). Checked by the existing tests only, not on YouTube.
-- YouTube in the test machine showed "Something went wrong" after about a minute of a VP9 video on 2026-12-16, with an empty buffer in its statistics. Cause not found. Memory, sound device and clock of the machine looked normal.
 
 - The square-corner flag (commit `94f57b2`) measured no gain and has no Settings switch. Revert it unless it is wanted as a style.
 - The wallpaper bitmaps are 1920x1080. Other window sizes scale them with nearest neighbour, which looks jagged.
