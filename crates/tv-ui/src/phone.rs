@@ -38,7 +38,7 @@ fn refresh(ui: &Ui, remote: &Remote) {
     }
 }
 
-pub fn attach(menu: &MenuWindow) {
+pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
     let ui = menu.global::<Ui>();
     let service = Rc::new(RefCell::new(None::<Remote>));
     let state = service.clone();
@@ -82,7 +82,7 @@ pub fn attach(menu: &MenuWindow) {
         }
         let fresh = current.is_none();
         if current.is_none() {
-            *current = Remote::start(&menu);
+            *current = Remote::start(&menu, popups.clone());
         }
         let Some(remote) = current.as_mut() else {
             menu.set_message(t("pair.error").into());

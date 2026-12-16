@@ -13,6 +13,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -93,6 +94,7 @@ fn run(
     mut size: Size,
     rx: mpsc::Receiver<Event>,
     output: &Mutex<Output>,
+    popups: PopupPolicy,
 ) -> Result<()> {
     std::fs::create_dir_all(profile)?;
     let display = display::Display::new()?;
@@ -197,7 +199,7 @@ fn run(
         }
         // The native map request and the DevTools page arrive independently.
         // Moving an existing tab into a window may not create a new page.
-        let request = if let Some(tab) = pages.tab() {
+        let mut request = if let Some(tab) = pages.tab() {
             Some(Request::Tab(tab))
         } else if let Some(id) = windows.pending {
             let since = requested.get_or_insert_with(Instant::now);
@@ -210,6 +212,16 @@ fn run(
             }
             None
         };
+        // Reject paused targets before publishing a prompt or waiting on the UI.
+        if popups.blocked()
+            && let Some(rejected) = request.take()
+        {
+            requested = None;
+            pages.answer(false)?;
+            if let Request::Window(window) = rejected {
+                windows.answer(&display.connection, window, false)?;
+            }
+        }
         if request != prompt {
             prompt = request;
             ticket = ticket.wrapping_add(1).max(1);
@@ -326,9 +338,26 @@ impl Drop for Chrome {
 }
 
 #[derive(Clone, Default)]
-pub struct Browser(Rc<RefCell<Option<Chrome>>>);
+pub struct PopupPolicy(Arc<AtomicBool>);
+
+impl PopupPolicy {
+    pub fn blocked(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    pub fn set_blocked(&self, blocked: bool) {
+        self.0.store(blocked, Ordering::Relaxed);
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Browser(Rc<RefCell<Option<Chrome>>>, PopupPolicy);
 
 impl Browser {
+    pub fn popup_policy(&self) -> PopupPolicy {
+        self.1.clone()
+    }
+
     pub fn open(&self, window: &MenuWindow, address: Option<&str>) {
         let ui = window.global::<Ui>();
         if ui.get_chrome_paused() {
@@ -368,9 +397,10 @@ impl Browser {
         let url = address.to_owned();
         let language = crate::i18n::current();
         let size = Size::of(window);
+        let popups = self.popup_policy();
         let worker = thread::spawn(move || {
             crate::i18n::use_language(language);
-            if let Err(e) = run(&profile, &url, size, rx, &target) {
+            if let Err(e) = run(&profile, &url, size, rx, &target, popups) {
                 eprintln!("Chrome: {e}");
                 target.lock().unwrap().error = Some(format!("{} · {e}", t("chrome.error")));
             }

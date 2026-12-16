@@ -59,6 +59,7 @@
     "pair.alt": "or 192.168.1.42:8080",
     "pair.single": "Valid for one phone",
     "phones": "Phones",
+    "phone.auto_block": "Auto-decline new tabs and windows",
     "phone.input": "Type in the selected TV field",
     "phone.down": "Down",
     "phone.right": "Right",

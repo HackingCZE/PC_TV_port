@@ -59,6 +59,7 @@
     "pair.alt": "případně 192.168.1.42:8080",
     "pair.single": "Platí pro jeden telefon",
     "phones": "Telefony",
+    "phone.auto_block": "Automaticky odmítat nové karty a okna",
     "phone.input": "Pište do vybraného pole na televizi",
     "phone.down": "Dolů",
     "phone.right": "Vpravo",

@@ -1205,13 +1205,14 @@ fn chrome_blank_target_confirmation() {
     let start = std::time::Instant::now();
     let mut step = 0;
     let mut requests = 0;
+    let popups = browser.popup_policy();
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(450),
         move || {
             let menu = weak.unwrap();
             let web = menu.global::<Web>();
-            if start.elapsed() > Duration::from_secs(16) {
+            if start.elapsed() > Duration::from_secs(25) {
                 eprintln!("Tab confirmation stopped at {step}");
                 snapshot(&menu, "chrome-tab-error");
                 web.invoke_close();
@@ -1229,32 +1230,45 @@ fn chrome_blank_target_confirmation() {
             let pending = web.get_pending() != 0;
 
             // Neither rejecting an ordinary _blank link nor rejecting window.open
-            // should contact the destination. Only step 6 grants permission.
+            // should contact the destination. Only step 7 grants permission.
             requests += rx.try_iter().count();
-            if requests > usize::from(step > 6) {
+            if requests > usize::from(step > 7) {
                 eprintln!("Unexpected destination request at step {step}");
                 web.invoke_close();
                 slint::quit_event_loop().unwrap();
                 return;
             }
             match (step, pixel.r, pending, web.get_allow()) {
-                (0, 50, false, _) => web.invoke_shortcut(5),
-                (1, r, false, _) if r != 50 => web.invoke_shortcut(6),
-                (2, 50, false, _) => press(&menu, Key::Return),
-                (3, _, true, false) if web.get_tab_prompt() => {
+                (0, 50, false, _) => {
+                    popups.set_blocked(true);
+                    press(&menu, Key::Return);
+                }
+                (1, 50, false, _) => {
+                    popups.set_blocked(false);
+                    web.invoke_shortcut(5);
+                }
+                (2, r, false, _) if r != 50 => web.invoke_shortcut(6),
+                (3, 50, false, _) => press(&menu, Key::Return),
+                (4, _, true, false) if web.get_tab_prompt() => {
                     snapshot(&menu, "chrome-tab-confirm");
                     press(&menu, Key::Return);
                 }
-                (4, 50, false, _) => press(&menu, Key::Return),
-                (5, _, true, false) => press(&menu, Key::RightArrow),
-                (6, _, true, true) => press(&menu, Key::Return),
-                (7, 180, false, _) if requests == 1 => web.invoke_shortcut(6),
-                (8, 50, false, _) => press(&menu, Key::Tab),
-                (9, 50, false, _) => press(&menu, Key::Return),
-                (10, _, true, false) => press(&menu, Key::Escape),
-                (11, 50, false, _) => press(&menu, Key::Tab),
+                (5, 50, false, _) => press(&menu, Key::Return),
+                (6, _, true, false) => press(&menu, Key::RightArrow),
+                (7, _, true, true) => press(&menu, Key::Return),
+                (8, 180, false, _) if requests == 1 => web.invoke_shortcut(6),
+                (9, 50, false, _) => press(&menu, Key::Tab),
+                (10, 50, false, _) => press(&menu, Key::Return),
+                (11, _, true, false) => popups.set_blocked(true),
+                // The old prompt disappears. Retry the script, then verify Ctrl+T and same-tab navigation.
                 (12, 50, false, _) => press(&menu, Key::Return),
-                (13, 100, false, _) => {
+                (13, 50, false, _) => {
+                    web.invoke_shortcut(5);
+                }
+                (14, r, false, _) if r != 50 => web.invoke_shortcut(6),
+                (15, 50, false, _) => press(&menu, Key::Tab),
+                (16, 50, false, _) => press(&menu, Key::Return),
+                (17, 100, false, _) => {
                     web.invoke_close();
                     done.set(true);
                     slint::quit_event_loop().unwrap();
@@ -2164,6 +2178,8 @@ fn pairing_loopback_preview() {
         assert!(page.contains(t("phone.pin")) && !page.contains("{{"));
         assert!(call(&ip, "example.org", "GET", "/", "", "").contains("403 Forbidden"));
         assert!(call(&ip, &host, "POST", "/key/home", "remote", "").contains("403 Forbidden"));
+        assert!(page.contains(t("phone.auto_block")));
+        assert!(call(&ip, &host, "POST", "/popups/block", "remote", "").contains("403 Forbidden"));
         assert!(call(&ip, &host, "POST", "/pair", "1111", "").contains("403 Forbidden"));
         let weak = menu.as_weak();
         slint::Timer::single_shot(Duration::from_millis(400), move || {
@@ -2180,7 +2196,16 @@ fn pairing_loopback_preview() {
                 .to_string();
             assert!(reply.contains("HttpOnly") && reply.contains("SameSite=Strict"));
             assert!(call(&ip, &host, "POST", "/pair", "0374", "").contains("429"));
-            assert!(call(&ip, &host, "POST", "/status", "remote", &cookie).contains("200 OK"));
+            assert!(reply.ends_with("ask") && reply.contains("Secure"));
+            for (path, expected) in [
+                ("/popups/block", "block"),
+                ("/status", "block"),
+                ("/popups/ask", "ask"),
+                ("/status", "ask"),
+            ] {
+                let response = call(&ip, &host, "POST", path, "remote", &cookie);
+                assert!(response.contains("200 OK") && response.ends_with(expected));
+            }
             assert!(call(&ip, &host, "POST", "/key/down", "remote", &cookie).contains("200 OK"));
             let weak = menu.as_weak();
             slint::Timer::single_shot(Duration::from_millis(300), move || {
@@ -2191,6 +2216,9 @@ fn pairing_loopback_preview() {
                 assert_eq!(ui.get_focus_id(), 11);
                 ui.invoke_activate(11);
                 assert!(call(&ip, &host, "POST", "/status", "remote", &cookie).contains("403"));
+                assert!(
+                    call(&ip, &host, "POST", "/popups/block", "remote", &cookie).contains("403")
+                );
                 slint::quit_event_loop().unwrap();
             });
         });

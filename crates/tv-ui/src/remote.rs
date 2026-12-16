@@ -1,5 +1,5 @@
 //! The listener is started only from Pair phone. No requests are forwarded to a shell.
-use crate::{MenuWindow, Page, Ui, t};
+use crate::{MenuWindow, Page, Ui, chrome::PopupPolicy, t};
 use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use slint::{
     ComponentHandle, LogicalPosition,
@@ -24,6 +24,7 @@ struct Code {
 
 #[derive(Default)]
 pub struct Access {
+    popups: PopupPolicy,
     code: Option<Code>,
     phones: Vec<(String, String)>,
     pub host: String,
@@ -167,8 +168,8 @@ fn lan() -> Option<(Ipv4Addr, Ipv4Addr)> {
 }
 
 impl Remote {
-    pub fn start(window: &MenuWindow) -> Option<Self> {
-        Self::listen(window)
+    pub fn start(window: &MenuWindow, popups: PopupPolicy) -> Option<Self> {
+        Self::listen(window, popups)
             .map_err(|e| eprintln!("Phone HTTPS listener: {e}"))
             .ok()
     }
@@ -177,7 +178,10 @@ impl Remote {
         authority(&self.addr.ip().to_string(), self.addr.port())
     }
 
-    fn listen(window: &MenuWindow) -> Result<Self, Box<dyn std::error::Error>> {
+    fn listen(
+        window: &MenuWindow,
+        popups: PopupPolicy,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let (ip, mask) = lan().ok_or("no local IPv4 network")?;
         let name = window.global::<Ui>().get_host_name();
         let wsl = !cfg!(test) && window.global::<crate::Net>().get_host();
@@ -234,7 +238,10 @@ impl Remote {
         let server = tiny_http::Server::from_listener(listener, tls).map_err(|e| e.to_string())?;
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopping = stop.clone();
-        let access = Arc::new(Mutex::new(Access::default()));
+        let access = Arc::new(Mutex::new(Access {
+            popups,
+            ..Access::default()
+        }));
         let weak = Arc::downgrade(&access);
         let menu = window.as_weak();
         let worker = std::thread::spawn(move || {
@@ -376,6 +383,13 @@ fn handle(
 ) -> Reply {
     let mut reply = Reply::default();
     let mut access = state.lock().unwrap();
+    let mode = |access: &Access| {
+        if access.popups.blocked() {
+            "block"
+        } else {
+            "ask"
+        }
+    };
     let host = header(req, "Host");
     if (host != access.host && host != authority(&addr.ip().to_string(), addr.port()))
         || host.is_empty()
@@ -401,6 +415,7 @@ fn handle(
         match access.pair(value, client.to_string()) {
             Ok(token) => {
                 reply.code = 200;
+                reply.body = mode(&access).into();
                 reply.cookie = Some(format!(
                     "pctv_{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict",
                     addr.port()
@@ -429,11 +444,15 @@ fn handle(
     if value != "remote" || !access.authorized(header(req, "Cookie"), addr.port()) {
         return reply;
     }
-    drop(access);
-    if req.url() == "/status" {
+    if matches!(req.url(), "/status" | "/popups/ask" | "/popups/block") {
+        if req.url() != "/status" {
+            access.popups.set_blocked(req.url() == "/popups/block");
+        }
         reply.code = 200;
+        reply.body = mode(&access).into();
         return reply;
     }
+    drop(access);
     let url = req.url().to_owned();
     let mut text = String::new();
     if url == "/text"
