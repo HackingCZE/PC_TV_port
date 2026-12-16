@@ -2197,3 +2197,86 @@ fn pairing_loopback_preview() {
     });
     slint::run_event_loop().unwrap();
 }
+
+#[test]
+fn settings_mouse_wheel_track_and_drag() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    let net = menu.global::<Net>();
+    net.on_refresh(|| {});
+    net.on_sample(|_| {});
+    net.set_devices(ModelRc::new(slint::VecModel::from(vec![
+        RadioItem::default(
+        );
+        12
+    ])));
+    let device = menu.global::<Device>();
+    device.on_refresh(|| {});
+    device.set_tasks(ModelRc::new(slint::VecModel::from(vec![
+        Task::default();
+        12
+    ])));
+    ui.set_phones(ModelRc::new(slint::VecModel::from(
+        vec![slint::SharedString::from("Phone"); 12],
+    )));
+    menu.window().set_size(LogicalSize::new(1920., 1080.));
+    menu.show().unwrap();
+    let send = |event| menu.window().dispatch_event(event);
+    let button = PointerEventButton::Left;
+    for (section, first, top, height, rows) in [
+        (5, 15, 714., 236., 3),
+        (6, 12, 680., 258., 4),
+        (4, 11, 392., 430., 4),
+    ] {
+        ui.set_section(section);
+        navigation::go(&ui, Page::Settings, first);
+        let row = LogicalPosition::new(850., top + 28.);
+        let track = LogicalPosition::new(1818., top + height - 5.);
+        let wheel = |delta_y| {
+            send(WindowEvent::PointerScrolled {
+                position: row,
+                delta_x: 0.,
+                delta_y,
+            })
+        };
+        send(WindowEvent::PointerMoved { position: row });
+        wheel(-60.);
+        send(WindowEvent::PointerMoved { position: row });
+        assert_eq!(
+            ui.get_focus_id(),
+            first + 1,
+            "wheel down in section {section}"
+        );
+        wheel(60.);
+        send(WindowEvent::PointerMoved { position: row });
+        assert_eq!(ui.get_focus_id(), first, "wheel up in section {section}");
+        send(WindowEvent::PointerPressed {
+            position: track,
+            button,
+        });
+        send(WindowEvent::PointerReleased {
+            position: track,
+            button,
+        });
+        assert_eq!(
+            ui.get_focus_id(),
+            first + 12 - rows,
+            "track click in section {section}"
+        );
+        send(WindowEvent::PointerPressed {
+            position: track,
+            button,
+        });
+        let end = LogicalPosition::new(1818., top + 3.);
+        send(WindowEvent::PointerMoved { position: end });
+        send(WindowEvent::PointerReleased {
+            position: end,
+            button,
+        });
+        assert_eq!(ui.get_focus_id(), first, "drag in section {section}");
+        press(&menu, Key::DownArrow);
+        assert_eq!(ui.get_focus_id(), first + 1);
+    }
+    menu.hide().unwrap();
+}

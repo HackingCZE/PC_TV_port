@@ -102,23 +102,51 @@ export component FocusList inherits TouchArea {
     out property <int> start: clamp(offset, 0, max(0, count - capacity));
     out property <int> rows: min(count, capacity);
     changed selection => { offset = clamp(start, max(0, selection - capacity + 1), selection); }
-    scroll-event(event) => {
-        if count == 0 || event.delta-y == 0 { return reject; }
-        Ui.focus-id = first + clamp(selection + (event.delta-y < 0 ? 1 : -1), 0, count - 1);
+    // Keep focus on the same visible row as the viewport moves under the mouse.
+    function scroll-to(row: int) {
+        let local = selection - start;
+        self.offset = clamp(row, 0, count - capacity);
+        Ui.focus-id = first + start + clamp(local, 0, capacity - 1);
         Ui.pointer-activity();
+    }
+    scroll-event(event) => {
+        if count <= capacity || event.delta-y == 0 { return reject; }
+        root.scroll-to(start + (event.delta-y < 0 ? 1 : -1));
         return accept;
     }
     Rectangle {
-        x: 0; width: root.width - (root.count > root.capacity ? 24px : 0px) * Ui.s;
+        x: 0; width: root.width - (root.count > root.capacity ? 36px : 0px) * Ui.s;
         @children
     }
-    if count > capacity: Rectangle {
-        x: root.width - self.width; width: 8px * Ui.s; height: root.height;
-        background: Ui.raised; border-radius: self.width / 2;
+    bar := TouchArea {
+        visible: root.count > root.capacity;
+        x: root.width - self.width; width: 36px * Ui.s; height: root.height;
+        mouse-cursor: pointer;
+        property <length> grab;
+        property <length> thumb-size: max(32px * Ui.s, self.height * root.capacity / max(root.count, 1));
+        property <length> travel: self.height - thumb-size;
+        property <length> top: travel * root.start / max(1, root.count - root.capacity);
+        function seek() {
+            root.scroll-to(round((self.mouse-y - grab) / travel * (root.count - root.capacity)));
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                if self.mouse-y >= top && self.mouse-y <= top + thumb-size {
+                    grab = self.mouse-y - top;
+                } else {
+                    grab = thumb-size / 2;
+                    self.seek();
+                }
+            }
+        }
+        moved => { if self.pressed { self.seek(); } }
         Rectangle {
-            height: max(24px * Ui.s, parent.height * root.capacity / root.count);
-            y: (parent.height - self.height) * root.start / (root.count - root.capacity);
-            border-radius: parent.border-radius; background: Ui.accent;
+            x: parent.width - self.width; width: (parent.has-hover || parent.pressed ? 20px : 12px) * Ui.s;
+            height: parent.height; background: Ui.raised; border-radius: self.width / 2;
+            Rectangle {
+                height: bar.thumb-size; y: bar.top;
+                border-radius: parent.border-radius; background: bar.pressed ? white : Ui.accent;
+            }
         }
     }
 }
