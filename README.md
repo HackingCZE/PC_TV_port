@@ -130,6 +130,28 @@ cargo test --workspace --locked
 bash scripts/dev.sh
 ```
 
+### Build the installer image
+
+`scripts/build-iso.sh` builds `target/pc-tv.iso`. The image is the Debian 13 network installer with PC TV and the installer's answers added. It installs a system that boots straight into the menu.
+
+```bash
+sudo apt install xorriso   # once
+bash scripts/build-iso.sh
+```
+
+Run it in the same Ubuntu as the rest. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Files in `target/test-media` are copied in as sample videos and photos.
+
+The image starts with two entries:
+
+- **Install PC TV** asks which disk to erase and nothing else.
+- **Automatic install** erases the first disk without asking. Use it only in a virtual machine with a blank disk.
+
+The installed system needs a network connection during the installation, because Debian's packages and Google Chrome are downloaded then. It has one account, `tv` with the password `pctv`, and an SSH server. Both are meant for the test bench. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
+
+Planned and not built yet: the installer will ask its questions instead of taking fixed answers, such as the language, the time zone, the account and its password.
+
+To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The Debian installer hangs at 13 % with two cores. Raise the count after the installation.
+
 ### Ubuntu setup
 
 On a fresh Ubuntu 24.04 installation, install stable [Rust via rustup](https://rustup.rs/) and the following dependencies inside Ubuntu.
