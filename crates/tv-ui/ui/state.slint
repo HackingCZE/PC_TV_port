@@ -34,6 +34,8 @@ export global Ui {
     out property <float> r: performance ? 0 : 1;
     // Development readout of redraws per second, filled in from Rust.
     in-out property <bool> fps-on;
+    // Left and right go round at the end of a row.
+    in-out property <bool> wrap: true;
     in-out property <string> fps;
     callback read-fps() -> string;
     in-out property <bool> media-clock;
@@ -86,4 +88,7 @@ export global Ui {
     in-out property <int> moving: -1;
     // Row of the site in the form, or -1 for a new one.
     in-out property <int> editing: -1;
+    // The home tile the form was opened from, to go back to. -1 when it was
+    // opened from "All sites".
+    in-out property <int> form-return: -1;
 }

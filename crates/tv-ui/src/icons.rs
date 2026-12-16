@@ -86,6 +86,74 @@ fn links(html: &str) -> Vec<&str> {
     found.into_iter().map(|(_, href)| href).collect()
 }
 
+/// Turn an icon file of any kind into a bitmap of at most 160 pixels.
+fn bitmap(bytes: &[u8]) -> Option<image::RgbaImage> {
+    let decoded = || {
+        let mut reader = image::ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .ok()?;
+        // The file comes from the network. Refuse one that unpacks to a huge picture.
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(4096);
+        limits.max_image_height = Some(4096);
+        reader.limits(limits);
+        let picture = reader.decode().ok()?;
+        // Shrink a large icon. A small one stays as it is, so its size can be judged.
+        let large = picture.width() > 160 || picture.height() > 160;
+        Some(if large { picture.thumbnail(160, 160) } else { picture }.to_rgba8())
+    };
+    decoded().or_else(|| drawn_by_chrome(bytes))
+}
+
+/// SVG, AVIF and whatever else the decoder above does not read: let Chrome
+/// draw the file without a window and take its picture. Chrome is on every PC
+/// TV and shows every format a site may use for its icon.
+fn drawn_by_chrome(bytes: &[u8]) -> Option<image::RgbaImage> {
+    let dir = tempfile::tempdir().ok()?;
+    // An image element takes SVG only from a file named so. Other formats are
+    // recognised by their content.
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(2048)]).to_ascii_lowercase();
+    let svg = head.contains("<svg");
+    // An error page sent in place of the icon would come out as a broken picture.
+    if !svg && (head.contains("<html") || head.contains("<!doctype")) {
+        return None;
+    }
+    let name = if svg { "icon.svg" } else { "icon.bin" };
+    std::fs::write(dir.path().join(name), bytes).ok()?;
+    std::fs::write(
+        dir.path().join("icon.html"),
+        format!(
+            "<body style='margin:0;background:transparent'>\
+             <img src='{name}' style='width:160px;height:160px;object-fit:contain'>"
+        ),
+    )
+    .ok()?;
+    let shot = dir.path().join("icon.png");
+    let mut chrome = Command::new("/usr/bin/google-chrome-stable")
+        .args(["--headless", "--no-first-run", "--hide-scrollbars", "--disable-gpu"])
+        .args(["--window-size=160,160", "--default-background-color=00000000"])
+        .arg(format!("--user-data-dir={}", dir.path().join("profile").display()))
+        .arg(format!("--screenshot={}", shot.display()))
+        .arg(format!("file://{}", dir.path().join("icon.html").display()))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    // Chrome leaves by itself once the picture is written. Do not wait forever.
+    for _ in 0..150 {
+        if chrome.try_wait().ok()?.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let _ = chrome.kill();
+    let _ = chrome.wait();
+    let picture = image::open(shot).ok()?.to_rgba8();
+    // A file Chrome could not show leaves an empty picture.
+    picture.pixels().any(|pixel| pixel[3] > 0).then_some(picture)
+}
+
 /// Fetch the site's icon into the cache. An empty file marks a failed try, so
 /// a site without an icon is not asked again at every start.
 pub fn fetch(site: &Website) -> Option<()> {
@@ -100,25 +168,27 @@ pub fn fetch(site: &Website) -> Option<()> {
         .filter_map(|page| download(&page, 512 * 1024))
         .map(|html| String::from_utf8_lossy(&html).into_owned())
         .collect();
-    let picture = pages
+    let candidates = pages
         .iter()
         .flat_map(|html| links(html))
         .chain(["/favicon.ico"])
-        .filter_map(|href| site.join(&href.replace("&amp;", "&")))
-        .find_map(|address| {
-            let bytes = download(&address, 1024 * 1024)?;
-            let mut reader = image::ImageReader::new(Cursor::new(bytes))
-                .with_guessed_format()
-                .ok()?;
-            // The file comes from the network. Refuse one that unpacks to a huge picture.
-            let mut limits = image::Limits::default();
-            limits.max_image_width = Some(1024);
-            limits.max_image_height = Some(1024);
-            reader.limits(limits);
-            let picture = reader.decode().ok()?;
-            // A 16 pixel icon is a smear on a television. The letter reads better.
-            (picture.width() >= 32).then(|| picture.thumbnail(160, 160).to_rgba8())
-        })?;
+        .filter_map(|href| site.join(&href.replace("&amp;", "&")));
+    // The largest icon wins, since a small one is a smear on a television.
+    // One that fills the tile ends the search. A site names a handful at most.
+    let mut picture: Option<image::RgbaImage> = None;
+    for address in candidates.take(8) {
+        let Some(found) = download(&address, 2 * 1024 * 1024).and_then(|bytes| bitmap(&bytes))
+        else {
+            continue;
+        };
+        if picture.as_ref().is_none_or(|best| found.width() > best.width()) {
+            picture = Some(found);
+        }
+        if picture.as_ref().is_some_and(|best| best.width() >= 160) {
+            break;
+        }
+    }
+    let picture = picture?;
     picture.save(&file).ok()
 }
 

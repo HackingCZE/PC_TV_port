@@ -45,6 +45,25 @@ pub static RING_OFF: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// YouTube's interface for televisions, made for arrow keys. It turns away
 /// everything but televisions, so a favorite in TV mode runs in a Chrome of
 /// its own that says it is one. Google does not support this and may close it.
+/// How long a player's overlay stays after the last key or pointer move.
+/// Chosen by eye, adjust if the clock leaves too early or too late.
+const OVERLAY: Duration = Duration::from_secs(5);
+
+/// Whether Chrome is playing media. Chrome tells the desktop so for the media
+/// keys (MPRIS). Unlike the page script this also holds for a player in a
+/// frame of another site, where the script cannot go without stopping players
+/// that refuse to run under developer tools.
+fn playing(chrome: u32) -> bool {
+    Command::new("busctl")
+        .args(["--user", "--timeout=1", "get-property"])
+        .arg(format!("org.mpris.MediaPlayer2.chromium.instance{chrome}"))
+        .args(["/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "PlaybackStatus"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|reply| reply.stdout.windows(7).any(|part| part == b"Playing"))
+}
+
 const TV_PAGE: &str = "https://www.youtube.com/tv";
 // A PlayStation 4. YouTube sends a Samsung television back to the desktop
 // site. Cobalt 26 in this name was reported to stop every video after 45 seconds.
@@ -159,6 +178,20 @@ fn run(
     let mut direct = false;
     let mut fullscreen = false;
     let mut controls_hidden = false;
+    // The last key or pointer event sent to the page.
+    let mut touched = Instant::now();
+    // Asked once a second on a thread of its own, so the question never
+    // holds up a frame. The thread ends when this function returns.
+    let media = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let watched = Arc::downgrade(&media);
+    let pid = chrome.0.id();
+    thread::spawn(move || {
+        while let Some(media) = watched.upgrade() {
+            media.store(playing(pid), std::sync::atomic::Ordering::Relaxed);
+            drop(media);
+            thread::sleep(Duration::from_secs(1));
+        }
+    });
     let mut windows = display::Windows::default();
     // Since when, how many and how long: frames presented without Slint.
     let mut meter = (Instant::now(), 0u32, Duration::ZERO);
@@ -201,7 +234,12 @@ fn run(
             fullscreen = windows.is_fullscreen();
             output.lock().unwrap().fullscreen = Some(fullscreen);
         }
-        let hidden = fullscreen && pages.controls_hidden();
+        // Where the page script reads the player, its report decides. Elsewhere
+        // the overlay is taken to leave a few seconds after the last input
+        // while Chrome plays. Over a paused video the clock stays.
+        let hidden = fullscreen
+            && (pages.controls_hidden()
+                || (media.load(std::sync::atomic::Ordering::Relaxed) && touched.elapsed() > OVERLAY));
         if controls_hidden != hidden {
             controls_hidden = hidden;
             output.lock().unwrap().controls_hidden = Some(hidden);
@@ -307,7 +345,10 @@ fn run(
                         windows.answer(&display.connection, window, allow)?;
                     }
                 }
-                Ok(event) if started && !blocked => input.send(event, size)?,
+                Ok(event) if started && !blocked => {
+                    touched = Instant::now();
+                    input.send(event, size)?
+                }
                 Ok(event @ Event::Pointer(_, _, -3..=-1, _)) => input.send(event, size)?,
                 _ => {}
             }

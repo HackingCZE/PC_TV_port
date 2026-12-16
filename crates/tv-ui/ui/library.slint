@@ -1,5 +1,5 @@
 import { Ui, Page } from "state.slint";
-import { Label, Clock, Heading, Button, Row, Hit } from "widgets.slint";
+import { Label, Clock, Heading, Button, Hints, Row, Hit } from "widgets.slint";
 
 export struct FileItem { name: string, detail: string, kind: int, preview: image, loaded: bool }
 
@@ -99,5 +99,8 @@ export component Library inherits Rectangle {
         Label { text: Ui.t("page") + (floor(Media.offset / 8) + 1) + Ui.t("of") + ceil(Media.count / 8); }
         Button { x: 1020px * Ui.s; width: 300px * Ui.s; target: 15; icon: @image-url("art/right.svg"); has-icon: true; caption: Ui.t("next"); }
     }
-    if Media.count <= 8: Label { x: 504px * Ui.s; y: 934px * Ui.s; height: 88px * Ui.s; size: 26; color: Ui.muted; text: Ui.t("files.hint"); }
+    if Media.count <= 8: Hints {
+        x: 504px * Ui.s;
+        items: [{key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("up")}, {key: Ui.t("home"), caption: Ui.t("to.menu")}];
+    }
 }

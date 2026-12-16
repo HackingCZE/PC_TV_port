@@ -193,6 +193,10 @@ component Power inherits Rectangle {
         }
     }
     if !Ui.demo: Note { y: 394px * Ui.s; text: Ui.t("power.unavailable"); }
+    // For measuring: redraws per second in the corner of the screen. The
+    // design preview fills this space with its sample rows.
+    if !Ui.demo: ToggleRow { y: 470px * Ui.s; caption: Ui.t("fps.show"); value: Ui.fps-on; target: 13; }
+    if !Ui.demo: ToggleRow { y: 580px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 14; }
 }
 
 export component Settings inherits Rectangle {

@@ -22,14 +22,31 @@ Seen in the VirtualBox machine on YouTube: after an exit from fullscreen the pic
 - Fix from 2026-12-16: `image/session.sh` exports `PC_TV_FULLSCREEN=1` and `main` in `main.rs` then asks for fullscreen itself. `Browser::fullscreen` then leaves the window alone. The menu fills the screen in the machine with this build. The exit from fullscreen on YouTube was not yet tried.
 - The test machine runs this build from `~/bench/tv-ui` through `~/.xinitrc`. Undo with `echo 'exec /opt/pctv/session.sh' > ~/.xinitrc`. The installed `/opt/pctv` is unchanged and needs a new image or a copy.
 
-### 3. Overlay toggle in Settings
+### 3. Frame readout: switch in Settings, built and not yet tried by hand
 
-The frame readout is switched by the `PC_TV_FPS` environment variable only. It should be a toggle in Settings that is saved with the other preferences.
+- The readout is switched in Settings under Power (`fps.show`, id 13 in section 8) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
+- Over fullscreen Chrome the page from before fullscreen showed around the text, because the hole left in the native surface was larger than the box. The box now fills the hole exactly (`menu.slint`, `chrome/surface.rs`). The surface is made again when the switch changes.
+- Only seen so far: with the switch off no readout shows. The switch itself and fullscreen Chrome with the readout were not tried after the change.
 
-- State: `Ui.fps-on` and `Ui.fps` in `crates/tv-ui/ui/state.slint`, drawn in `menu.slint`.
-- The frame counter (`FrameMeter` in `main.rs`) is attached when the backend is created, so it has to be attached always and only shown on demand, or the toggle needs a restart.
-- `chrome/surface.rs` cuts a hole for the overlay when the surface is created, based on `fps_on()`. A toggle has to recreate that surface.
-- Follow the existing toggles: `ToggleRow` in `settings.slint`, the id in `navigation.rs`, the field in `preferences.rs`, both locale files.
+### 3b. Clock over players nested in frames of other sites: change not confirmed
+
+The clock follows the player controls through `chrome/player.js`, unchanged since `f787c20`. On a streaming site that nests its player the clock stays over the video, because the player sits in a frame of another site inside a frame, and the script only reaches frames directly below a tab. Found on 2026-12-16 with a temporary log:
+
+- Calling `Target.setAutoAttach` on each attached session reaches the nested frame, and the clock then follows the overlay there. But the video stopped loading. The player refuses to run when it notices developer tools, and `Runtime.enable` on its frame is the likely trigger. Not confirmed, it could also be the attaching itself.
+- Without `Runtime.enable` the page's reports through `Runtime.addBinding` do not arrive at all.
+- A guess inside the app, "no input for five seconds and the picture moves", does not work: the picture changed about 30 times a second while playing and still about 12 times while paused.
+
+All three tries were taken out again.
+
+In place since then, not confirmed by the user yet: Chrome announces its playback state to the desktop for the media keys (MPRIS, `org.mpris.MediaPlayer2.chromium.instance<pid>`), and that covers every frame without touching the page. `playing` in `chrome.rs` asks it once a second through `busctl` on a thread of its own. The clock leaves when the page script says so, or when Chrome plays and no key or pointer event came for five seconds (`OVERLAY`). Seen in the test machine: the name is there and answers `Paused` for a paused video.
+
+### 3d. Rows go round
+
+Left and right go round to the other end of a row on the pages that move over a grid: Home, "All sites", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch under Settings, Power turns it off (`wrap`, saved as `stop_at_row_end`). The frame readout switch sits there too, above it, moved up after it first overlapped the key hints. Neither switch was seen on screen after that move.
+
+### 3c. Key hints
+
+The Files page, the browser bar and the tab strip drew their key hints as plain text. They use the `Hints` component now, like every other page. Seen on the Files page.
 
 ### 4. Installer that asks its questions
 
@@ -65,6 +82,7 @@ Built on 2026-12-16. Seen in the test machine: the five default tiles show their
 - The form has two switches under the colours (`panels.slint`, ids 53 and 54 in `navigation.rs`).
 - The form's "Get icon" button (id 55, `sites::preview_icon`) fetches the icon of the typed address at once and shows it on the preview tile. Tried in the test machine with seznamzpravy.cz. Without an icon a message says so and the tile keeps its colour.
 - Icons sit on a white plate, because many are drawn dark for a light browser tab.
+- Any icon format is turned into a bitmap (`icons::bitmap`): what the `image` crate cannot read, SVG above all, is drawn by Chrome without a window and photographed (`drawn_by_chrome`). Of up to eight icons a site names, the largest wins, and one under 32 pixels is taken when there is nothing better. Tried in WSL: seznam.cz, github.com, wikipedia.org, idnes.cz and YouTube give an icon, example.org has none.
 - `icons.rs` fetches a site's icon once with `wget`, from the favorite's page, then the site's front page, then `/favicon.ico`. It keeps a 160 pixel PNG in `~/.cache/pc-tv-port/icons/`. An empty file there marks a site without a usable icon, which then keeps its letter. Delete the file to try again.
 
 ### 9. Home places, "All sites", placing, editing and deleting

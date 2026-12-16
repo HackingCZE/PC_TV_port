@@ -63,7 +63,12 @@ impl Presentation {
             return false;
         };
         let result = (|| -> Result<()> {
-            if self.surface.as_ref().is_some_and(|s| s.size != size) {
+            // The hole for the frame readout is cut when the surface is made.
+            if self
+                .surface
+                .as_ref()
+                .is_some_and(|s| s.size != size || s.readout != crate::fps_on())
+            {
                 self.release(display);
             }
             if self.surface.is_none() {
@@ -96,6 +101,8 @@ struct Surface {
     source: u32,
     dest: u32,
     visible: bool,
+    /// Made with the hole for the frame readout.
+    readout: bool,
 }
 
 impl Surface {
@@ -189,6 +196,7 @@ impl Surface {
             source,
             dest,
             visible: false,
+            readout: crate::fps_on(),
         })
     }
 

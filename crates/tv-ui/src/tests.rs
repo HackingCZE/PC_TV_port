@@ -434,9 +434,8 @@ fn hold_places_edits_and_deletes_a_site() {
     assert_eq!((ui.get_page(), ui.get_focus_id(), ui.get_moving()), (Page::Home, 11, 4));
     press(&menu, Key::UpArrow);
     assert_eq!(ui.get_focus_id(), 11);
-    for _ in 0..6 {
-        press(&menu, Key::LeftArrow);
-    }
+    // Right from the last place goes round to the first.
+    press(&menu, Key::RightArrow);
     assert_eq!(ui.get_focus_id(), 7);
     press(&menu, Key::Return);
     assert_eq!(ui.get_moving(), -1);
@@ -447,6 +446,8 @@ fn hold_places_edits_and_deletes_a_site() {
     ui.invoke_hold(false);
     assert_eq!((ui.get_page(), ui.get_name().as_str()), (Page::Favorite, "Netflix"));
     ui.invoke_activate(56);
+    // The form was opened from the home screen and goes back to that tile.
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 8));
     assert_eq!(ui.get_sites().row_count(), 4);
     assert_eq!(names(&ui), ["ČT iVysílání", "", "Disney+", "HBO Max", "YouTube"]);
     menu.hide().unwrap();
@@ -483,7 +484,12 @@ fn edit_and_save_a_favorite_in_preview() {
     assert_eq!(ui.get_sites().row_data(5).unwrap().initials, "Č");
     // The five places on the home screen were taken, so it stays off it.
     assert!(ui.get_home().iter().all(|site| site.initials != "Č"));
+    // The new site ends the first row of six. Right goes round to its start,
+    // and the tile that adds a site is alone on the next row.
     press(&menu, Key::RightArrow);
+    assert_eq!(ui.get_focus_id(), 0);
+    press(&menu, Key::LeftArrow);
+    press(&menu, Key::DownArrow);
     assert_eq!(ui.get_focus_id(), 6);
     press(&menu, Key::Return);
     assert_eq!(ui.get_page(), Page::Favorite);

@@ -1,5 +1,5 @@
 import { Ui } from "state.slint";
-import { Label } from "widgets.slint";
+import { Label, Hints } from "widgets.slint";
 
 export enum WebArea { page, toolbar, tabs }
 
@@ -69,7 +69,11 @@ component TvBar inherits Rectangle {
             clicked => { Web.shortcut(i); }
         }
     }
-    Label { y: 169px * Ui.s; text: Ui.t("bar.hint"); color: Ui.muted; size: 25; }
+    Hints {
+        x: (parent.width - self.width) / 2; y: 158px * Ui.s;
+        items: [{key: "▲", caption: Ui.t("bar.tabs")}, {key: "◀ ▶", caption: Ui.t("bar.select")}, {key: "OK", caption: Ui.t("bar.confirm")},
+            {key: "▼", caption: Ui.t("bar.page")}, {key: Ui.t("hold.back"), caption: Ui.t("bar.toolbar")}];
+    }
 }
 
 component WindowPrompt inherits Rectangle {
@@ -102,7 +106,10 @@ export component WebPage inherits Rectangle {
         Rectangle {
             y: 164px * Ui.s; width: hint.preferred-width + 68px * Ui.s; height: 74px * Ui.s;
             background: Ui.panel; border-radius: Ui.r * (24px * Ui.s);
-            hint := Label { text: Ui.t("tabs.hint"); size: 28; }
+            hint := Hints {
+                x: 34px * Ui.s; y: 9px * Ui.s;
+                items: [{key: "◀ ▶", caption: Ui.t("tabs.switch")}, {key: "▼", caption: Ui.t("bar.toolbar")}, {key: "OK", caption: Ui.t("bar.page")}];
+            }
         }
     }
     Timer {

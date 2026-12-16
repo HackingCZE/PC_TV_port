@@ -21,6 +21,16 @@ fn settings(ui: &Ui, section: i32) {
     go(ui, Page::Settings, 10);
 }
 
+/// Leave the site form for where it was opened: the home tile, or the given
+/// row of "All sites".
+pub fn leave_form(ui: &Ui, row: i32) {
+    if ui.get_form_return() >= 0 {
+        go(ui, Page::Home, ui.get_form_return())
+    } else {
+        go(ui, Page::Sites, row)
+    }
+}
+
 pub fn new_favorite(ui: &Ui, address: &str, name: &str, field: i32) {
     ui.set_address(address.into());
     ui.set_name(name.into());
@@ -30,6 +40,7 @@ pub fn new_favorite(ui: &Ui, address: &str, name: &str, field: i32) {
     ui.set_site_ring(true);
     ui.set_site_icon(Default::default());
     ui.set_editing(-1);
+    ui.set_form_return(-1);
     keyboard(ui, false);
     go(ui, Page::Favorite, field);
 }
@@ -86,7 +97,7 @@ fn favorite(ui: &Ui, id: i32) {
     match id {
         0 | 1 => ui.set_field(id),
         2..=6 => ui.set_swatch(id - 2),
-        8 => go(ui, Page::Sites, ui.get_sites().row_count() as i32),
+        8 => leave_form(ui, ui.get_sites().row_count() as i32),
         9..=48 => {
             if let Some(c) = ui.get_letters().row_data((id - 9) as usize) {
                 type_text(ui, &c)
@@ -206,12 +217,14 @@ fn setting(window: &MenuWindow, id: i32) {
             power(window, option);
             return;
         }
+        (8, 3) => crate::show_fps(&ui, !ui.get_fps_on()),
+        (8, 4) => ui.set_wrap(!ui.get_wrap()),
         _ => {
             preview(window);
             return;
         }
     }
-    if matches!(ui.get_section(), 2 | 3) {
+    if matches!(ui.get_section(), 2 | 3 | 8) {
         crate::preferences::changed(window);
     } else if !ui.get_demo() {
         preview(window)
@@ -262,6 +275,23 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Pairing => settings(&ui, 4),
         Page::Mobile => ui.set_mobile(id.clamp(0, 4)),
         _ => go(&ui, Page::Home, 3),
+    }
+}
+
+/// `grid`, where left and right go round to the other end of a row once
+/// its end is reached, if `wrap` is set.
+fn ring(id: i32, rows: &[i32], dx: i32, dy: i32, wrap: bool) -> i32 {
+    let next = grid(id, rows, dx, dy);
+    if !wrap || dx == 0 || next != id {
+        return next;
+    }
+    let mut far = id;
+    loop {
+        let back = grid(far, rows, -dx, 0);
+        if back == far {
+            return far;
+        }
+        far = back;
     }
 }
 
@@ -329,6 +359,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             };
         }
         7 if ui.get_demo() => &[2, 1],
+        8 if !ui.get_demo() => &[3, 1, 1],
         8 => &[3],
         _ => &[1],
     };
@@ -411,7 +442,7 @@ pub fn key(window: &MenuWindow, text: &str) {
             ui.invoke_activate(id);
         } else if c == char::from(Key::LeftArrow) || c == char::from(Key::RightArrow) {
             let step = if c == char::from(Key::LeftArrow) { -1 } else { 1 };
-            focus(&ui, (id + step).clamp(7, 11));
+            focus(&ui, ring(id - 7, &[5], step, 0, ui.get_wrap()) + 7);
         }
         return;
     }
@@ -489,30 +520,36 @@ pub fn key(window: &MenuWindow, text: &str) {
         _ => return,
     };
     let n = ui.get_active().row_count().max(1) as i32;
+    let wrap = ui.get_wrap();
     let next = match page {
         Page::Mobile => {
             ui.set_mobile((ui.get_mobile() + dx + dy).rem_euclid(5));
             (ui.get_mobile() + 1) % 5
         }
-        Page::Home => grid(id, &[3, 4, 6], dx, dy),
-        Page::Sites => (id + dx + 6 * dy).clamp(0, ui.get_sites().row_count() as i32),
+        Page::Home => ring(id, &[3, 4, 6], dx, dy, wrap),
+        Page::Sites => {
+            // Rows of six, the last one shorter. The tile that adds a site counts.
+            let count = ui.get_sites().row_count() as i32 + 1;
+            let rows: Vec<i32> = (0..count).step_by(6).map(|row| (count - row).min(6)).collect();
+            ring(id, &rows, dx, dy, wrap)
+        }
         Page::Panel if id < 3 => {
             if dx != 0 {
                 volume(window, dx)
             }
             if dy > 0 { 3 } else { 0 }
         }
-        Page::Panel => grid(id, &[3, 1, 1, 1, 1, 3], dx, dy),
+        Page::Panel => ring(id, &[3, 1, 1, 1, 1, 3], dx, dy, wrap),
         Page::Settings => settings_move(window, id, dx, dy),
         Page::Connection => crate::connectivity::move_connection(window, id, dx, dy),
         Page::Favorite => favorite_move(id, dx, dy, ui.get_editing() >= 0),
-        Page::Switcher if ui.get_demo() => grid(id, &[n, n, 1], dx, dy),
-        Page::Switcher if ui.get_chrome_paused() => grid(id, &[n, 1], dx, dy),
-        Page::Switcher => grid(id, &[n], dx, dy),
-        Page::Ram => grid(id, &[3], dx, dy),
-        Page::Power | Page::Photos => grid(id, &[4], dx, dy),
-        Page::Files | Page::List => grid(id, &[2, 5], dx, dy),
-        Page::Video => grid(id, &[2], dx, dy),
+        Page::Switcher if ui.get_demo() => ring(id, &[n, n, 1], dx, dy, wrap),
+        Page::Switcher if ui.get_chrome_paused() => ring(id, &[n, 1], dx, dy, wrap),
+        Page::Switcher => ring(id, &[n], dx, dy, wrap),
+        Page::Ram => ring(id, &[3], dx, dy, wrap),
+        Page::Power | Page::Photos => ring(id, &[4], dx, dy, wrap),
+        Page::Files | Page::List => ring(id, &[2, 5], dx, dy, wrap),
+        Page::Video => ring(id, &[2], dx, dy, wrap),
         _ => id,
     };
     focus(&ui, next);

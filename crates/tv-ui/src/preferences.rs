@@ -15,6 +15,9 @@ struct Preferences {
     chrome_clock: bool,
     keyboard: i32,
     twelve_hour: bool,
+    fps: bool,
+    // Stored the other way round, so that a file without it means "go round".
+    stop_at_row_end: bool,
 }
 
 impl Preferences {
@@ -27,6 +30,8 @@ impl Preferences {
             chrome_clock: ui.get_chrome_clock(),
             keyboard: ui.get_keyboard(),
             twelve_hour: ui.get_format() == 1,
+            fps: ui.get_fps_on(),
+            stop_at_row_end: !ui.get_wrap(),
         }
     }
 
@@ -38,6 +43,8 @@ impl Preferences {
         ui.set_chrome_clock(self.chrome_clock);
         ui.set_keyboard(self.keyboard.clamp(0, 1));
         ui.set_format(i32::from(self.twelve_hour));
+        ui.set_fps_on(self.fps);
+        ui.set_wrap(!self.stop_at_row_end);
     }
 
     fn save(&self, dir: &Path) -> io::Result<()> {

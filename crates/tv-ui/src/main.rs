@@ -97,9 +97,8 @@ fn select_renderer() {
         });
         selector = selector.renderer_name(if gpu { "femtovg" } else { "software" }.into());
     }
-    if fps_on() {
-        selector = selector.with_winit_custom_application_handler(FrameMeter::default());
-    }
+    // Always attached, because the readout can be switched on in Settings later.
+    selector = selector.with_winit_custom_application_handler(FrameMeter::default());
     // Fails once a platform exists, as in tests and for later windows.
     let _ = selector.select();
 }
@@ -111,8 +110,17 @@ fn select_renderer() {
 static FRAME_READING: std::sync::Mutex<(String, Option<Instant>)> =
     std::sync::Mutex::new((String::new(), None));
 
+/// The frame readout is switched in Settings under Power. `PC_TV_FPS=1`
+/// switches it on at the start whatever was saved.
+static FPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) fn fps_on() -> bool {
-    std::env::var_os("PC_TV_FPS").is_some_and(|v| v != "0")
+    FPS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub(crate) fn show_fps(ui: &Ui, on: bool) {
+    FPS.store(on, std::sync::atomic::Ordering::Relaxed);
+    ui.set_fps_on(on);
 }
 
 /// Frames that Chrome presents directly take precedence over Slint redraws.
@@ -194,9 +202,12 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     let window = MenuWindow::new()?;
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
-    ui.set_fps_on(fps_on());
     ui.on_read_fps(|| FRAME_READING.lock().unwrap().0.as_str().into());
     preferences::load(&ui);
+    show_fps(
+        &ui,
+        ui.get_fps_on() || std::env::var_os("PC_TV_FPS").is_some_and(|v| v == "1"),
+    );
     i18n::attach(&ui);
     let bookmarks = if demo {
         Ok(sites::defaults())
@@ -260,7 +271,9 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
             ui.set_moving(row as i32);
             navigation::go(&ui, Page::Home, 7 + sites[row].slot.unwrap_or(0) as i32);
         } else {
+            let home = if ui.get_page() == Page::Home { ui.get_focus_id() } else { -1 };
             sites::edit(&ui, &sites, row);
+            ui.set_form_return(home);
         }
     });
     ui.on_activate(move |id| {
@@ -317,7 +330,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
                 return window.set_message(t("sites.error").into());
             }
             match sites::remove(&ui, &mut bookmarks.borrow_mut()) {
-                Ok(()) => navigation::go(&ui, Page::Sites, 0),
+                Ok(()) => navigation::leave_form(&ui, 0),
                 Err(message) => window.set_message(message.into()),
             }
         } else if ui.get_page() == Page::Favorite && id == 55 {
@@ -333,7 +346,10 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
             if !ui.get_demo() && sites::complete_address(&window) {
                 return;
             }
-            match sites::add(&ui, &mut bookmarks.borrow_mut()) {
+            // The list is borrowed for the save alone. Held through the match
+            // it collided with the borrow below and ended the program.
+            let saved = sites::add(&ui, &mut bookmarks.borrow_mut());
+            match saved {
                 Ok(()) => {
                     if !ui.get_demo() {
                         sites::fetch_icons(&window, &bookmarks.borrow());
@@ -343,7 +359,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
                     } else {
                         ui.get_sites().row_count() as i32 - 1
                     };
-                    navigation::go(&ui, Page::Sites, row)
+                    navigation::leave_form(&ui, row)
                 }
                 Err(message) => window.set_message(message.into()),
             }
