@@ -3,7 +3,7 @@
 # the background service and the menu. Leaving the menu restarts the session.
 . "$HOME/pctv.env"
 [ -n "$SLINT_BACKEND" ] && export SLINT_BACKEND
-export PC_TV_FPS PC_TV_CHROME_FLAGS
+export PC_TV_FPS PC_TV_CHROME_FLAGS PC_TV_LAN_HTTP
 output=$(xrandr | awk '/ connected/ { print $1; exit }')
 if [ -n "$RES" ] && ! xrandr --output "$output" --mode "$RES" 2>/dev/null; then
     # shellcheck disable=SC2046 # the modeline is a list of separate numbers

@@ -21,6 +21,20 @@ ExecStart=
 ExecStart=-/sbin/agetty --autologin tv --noclear %I $TERM
 X
 
+# Keep tv-ui unprivileged. The fresh image owns its LAN port 80 mapping.
+cat > /etc/pctv-phone.nft <<'NFT'
+# On a dedicated PC TV image, only private LAN clients targeting this machine's
+# private IPv4 address use port 80. The UI still enforces the interface subnet.
+table ip pctv_phone {
+    chain local_http {
+        type nat hook prerouting priority dstnat; policy accept;
+        ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } fib daddr type local tcp dport 80 redirect to :18084
+    }
+}
+NFT
+echo 'include "/etc/pctv-phone.nft"' >> /etc/nftables.conf
+systemctl enable nftables.service
+
 home=/home/tv
 mkdir -p "$home/.config/openbox" "$home/Videos" "$home/Pictures"
 cp -rn media/Videos/. "$home/Videos/" 2>/dev/null || true
@@ -33,6 +47,8 @@ RES=1920x1080
 SLINT_BACKEND=
 # 1 shows redraws per second in the corner, 0 hides it.
 PC_TV_FPS=1
+# HTTP only on a trusted LAN. Set 0 for HTTPS on port 8443.
+PC_TV_LAN_HTTP=1
 # Extra Chrome switches, for example "--disable-gpu".
 PC_TV_CHROME_FLAGS=""
 X
