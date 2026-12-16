@@ -4,23 +4,23 @@ State on 2026-12-15, branch `render-performance` (six commits on top of `e9174c6
 
 ## Open tasks
 
-### 1. Measure Chrome against the number of CPU cores
+### 1. Chrome frame rate does not follow the CPU above four cores
 
-Chrome paints pages and decodes video on the CPU inside Xvfb, so its frame rate depends on the cores it gets. So far only one and two cores were measured, and only with H.264 clips. The expectation that six cores run smoothly where two do not is untested.
+Measured on 2026-12-16 with `scripts/bench-vm.sh`, see "Core count benchmark" below. Menu and local video are smooth on one core. Chrome is the only slow part, and two things limit it:
 
-- Run the same page and video with 1, 2, 4 and 6 cores: `VBoxManage modifyvm pc-tv --cpus N` with the machine powered off.
-- Read the frame rate from the overlay. Use YouTube at 1080p as well as the local test clips, because YouTube sends VP9 or AV1, which cost far more than H.264.
-- The overlay shows frames per second and milliseconds per frame only. For this task it should also show how much CPU the session gets, for example the core count and the total load, so one screenshot holds the whole result. That part is not built.
-- Record the results in a table in this file or in `docs/plan.md`.
+- **Windowed Chrome stops at about 35 frames per second** with four and with six cores, while the processor is 40 to 55 % busy. The limit is in the path that carries Chrome's picture through Slint (`display.capture` in `chrome.rs`), not in the CPU. Not investigated yet.
+- **Fullscreen Chrome reaches about 50 of 60 frames per second** with four or six cores and drops to about 28 with one. Two cores gave 50 with H.264 and between 28 and 49 with VP9 in two runs.
+- **YouTube never played 1080p in the test.** The player chose 480p with one and two cores and 720p with four and six, although the page asks for 1080p. So the YouTube rows below understate the cost of 1080p. The local VP9 clip is the closer stand-in.
 
-### 2. Chrome still shrinks after leaving the maximized or fullscreen state
+Next step, not decided: find the windowed limit, or hand web video to the local player (see "Things that did not work").
 
-Reported by the user in the VirtualBox machine, with YouTube: after going from the large state back to the normal one for the first time, Chrome draws as a small window in the top-left corner and the rest of the screen stays black.
+### 2. The whole menu window shrinks after Chrome leaves fullscreen: fix not confirmed
 
-- Three guards exist in `crates/tv-ui/src/chrome/display.rs`: `Display::pin` on a resize request, on a fullscreen state message and on a changed geometry, plus `Display::pin_changed` once a second from `run` in `chrome.rs`.
-- A test page that calls `requestFullscreen` and leaves with Esc behaves correctly in the machine. The YouTube case was not reproduced by me, so the cause is not confirmed.
-- Open questions: whether "maximize" means YouTube's fullscreen button, a double click on Chrome's tab strip or the VirtualBox window, and whether Chrome's X window really shrinks or Chrome only draws smaller inside a full-size window. `xwininfo` or `xdotool` on the Xvfb display (its number is in the `Xvfb` command line) would tell.
-- The existing test `chrome_video_controls_and_native_frames` covers fullscreen and back but did not catch this.
+Seen in the VirtualBox machine on YouTube: after an exit from fullscreen the picture covers only the top-left 1280x720 of the screen and the rest stays black. It is the menu window itself that shrinks, not Chrome inside it. The earlier guards on Chrome's window in `chrome/display.rs` could not help.
+
+- Cause: in the TV session only the openbox rule made the window fullscreen. The window did not know that it was, so `Browser::fullscreen` in `chrome.rs` switched fullscreen on for Chrome's video and off again afterwards, which dropped the window to its default size.
+- Fix from 2026-12-16: `image/session.sh` exports `PC_TV_FULLSCREEN=1` and `main` in `main.rs` then asks for fullscreen itself. `Browser::fullscreen` then leaves the window alone. The menu fills the screen in the machine with this build. The exit from fullscreen on YouTube was not yet tried.
+- The test machine runs this build from `~/bench/tv-ui` through `~/.xinitrc`. Undo with `echo 'exec /opt/pctv/session.sh' > ~/.xinitrc`. The installed `/opt/pctv` is unchanged and needs a new image or a copy.
 
 ### 3. Overlay toggle in Settings
 
@@ -32,6 +32,9 @@ The frame readout is switched by the `PC_TV_FPS` environment variable only. It s
 - Follow the existing toggles: `ToggleRow` in `settings.slint`, the id in `navigation.rs`, the field in `preferences.rs`, both locale files.
 
 ### Smaller items
+
+- The orange focus ring now hides together with a fullscreen player's controls (`pcTvRing` in `chrome/focus.js`, called from `player.js`). Checked by the existing tests only, not on YouTube.
+- YouTube in the test machine showed "Something went wrong" after about a minute of a VP9 video on 2026-12-16, with an empty buffer in its statistics. Cause not found. Memory, sound device and clock of the machine looked normal.
 
 - The square-corner flag (commit `94f57b2`) measured no gain and has no Settings switch. Revert it unless it is wanted as a style.
 - The wallpaper bitmaps are 1920x1080. Other window sizes scale them with nearest neighbour, which looks jagged.
@@ -57,6 +60,40 @@ Chrome in the VirtualBox machine with H.264 clips at 1920x1080:
 | 60 fps | 2 | fullscreen | 57 of 60 |
 
 YouTube at 1080p in the same machine, reported by the user: 15 to 28 frames per second with VP9, 6 to 8 at 4K.
+
+### Core count benchmark
+
+`bash scripts/bench-vm.sh` on 2026-12-16, release build, 1920x1080, software renderer, ten seconds per reading. Chrome values are frames per second, windowed / fullscreen. The clips and the YouTube video (Big Buck Bunny) run at 60 frames per second.
+
+| Cores | Menu tick, median / p95 | Local video tick, median / p95 | Local video CPU | Chrome canvas | Chrome H.264 | Chrome VP9 | Chrome YouTube | CPU with Chrome |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 16 / 16 ms | 18 / 24 ms | 62 % | 17 / 12 | 12 / 27 | 10 / 28 | 13 / 23 at 480p | 96 to 100 % |
+| 2 | 16 / 17 ms | 18 / 23 ms | 48 % | 27 / 33 | 30 / 50 | 23 / 28 | 25 / 32 at 480p | 59 to 89 % |
+| 4 | 20 / 69 ms | 17 / 23 ms | 26 % | 35 / 34 | 33 / 51 | 34 / 40 | 36 / 46 at 720p | 51 to 65 % |
+| 6 | 17 / 25 ms | 17 / 22 ms | 20 % | 35 / 34 | 34 / 46 | 35 / 47 | 36 / 50 at 720p | 39 to 49 % |
+
+- The Chrome values count pictures that changed, because Slint and Chrome only draw on a change. They are frames delivered, to be read against the rate of the source, not a drawing speed. YouTube serves 480p at 30 frames per second, so 23 to 32 there is close to the full rate. The rate of the local clips was not checked. Frames dropped by the decoder are not counted anywhere yet.
+- A UI tick is requested every 16 ms, so 16 to 18 ms means no delay.
+- The menu's p95 jumped once with four cores here and once with six in an earlier run (249 ms). It looks like a single late tick after start, not a steady cost.
+- YouTube's timeline advanced ten seconds in 10.0 to 10.3 seconds in every run but one (11.6 with two cores), so the network did not stall playback.
+- Chrome shows its first picture 1.4 to 1.9 seconds after the first start and 0.3 to 0.6 seconds after later ones.
+- One run per core count. A trial run with two cores gave VP9 fullscreen 49 instead of 28, so single values can be off by that much.
+
+### Local player against Chrome at 1080p and 60 frames per second
+
+2026-12-16, H.264 clip, ten seconds of the timeline, frames dropped as libmpv counts them. `measure_video_playback` plays in the window. `measure_stream` in `media/video.rs` plays without a window, so it leaves out the cost of drawing.
+
+| Cores | Test | Frames dropped of 600 | Time in `Player::render` |
+|---|---|---|---|
+| 2 | in the window, 1920x1080 | 27 to 67 in three runs | not measured |
+| 2 | no window, 1920x1080 | 17 to 30 in four runs | 8.2 to 8.7 ms per frame |
+| 2 | no window, 1280x720 | 0 to 1 in three runs | 7.5 to 7.6 ms per frame |
+| 1 | no window, 1920x1080 | 62 to 94 in two runs | not measured |
+
+- The first two runs after a start with two cores dropped 82 and 104 frames. Later runs did not repeat that.
+- Chrome in fullscreen delivered about 50 of 60 pictures per second with two cores and about 27 with one, counted as changed pictures, so the two columns are not the same measure.
+- With two cores the local player loses 5 to 11 % of the frames in the window. Chrome is not far behind there. With one core the local player is clearly ahead.
+- YouTube through libmpv was not measured. The `yt-dlp` of Debian 13 (2025.04.30) fails on YouTube with "The page needs to be reloaded". A current `yt-dlp` is needed in the image.
 
 ## Things that did not work
 
@@ -90,6 +127,10 @@ bash scripts/dev.sh
 PC_TV_TEST_SIZE=1920x1080 cargo test --locked -p tv-ui --bin tv-ui measure_pointer_response -- --ignored --nocapture
 PC_TV_MEDIA_ROOT=$PWD/target/test-media cargo test --locked -p tv-ui --bin tv-ui measure_video_playback -- --ignored --nocapture
 cargo test --locked -p tv-ui --bin tv-ui measure_chrome_playback -- --ignored --nocapture
+
+# Timing tests in the VirtualBox machine per core count, from Git Bash on Windows.
+# Results go to target/bench/results.txt.
+VBOXMANAGE=/path/to/VBoxManage.exe bash scripts/bench-vm.sh 1 2 4 6
 
 # Installer image, written to target/pc-tv.iso
 bash scripts/build-iso.sh

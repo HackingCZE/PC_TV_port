@@ -319,7 +319,15 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    window.run()
+    window.show()?;
+    // The TV session sets PC_TV_FULLSCREEN. A window manager rule alone leaves
+    // the window unaware that it is fullscreen, and `Browser::fullscreen` then
+    // takes it out of fullscreen when Chrome leaves its own.
+    if std::env::var_os("PC_TV_FULLSCREEN").is_some() {
+        window.window().set_fullscreen(true);
+    }
+    slint::run_event_loop()?;
+    window.hide()
 }
 
 #[cfg(test)]

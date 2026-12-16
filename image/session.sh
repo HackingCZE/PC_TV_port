@@ -4,6 +4,8 @@
 . "$HOME/pctv.env"
 [ -n "$SLINT_BACKEND" ] && export SLINT_BACKEND
 export PC_TV_FPS PC_TV_CHROME_FLAGS
+# The menu covers the whole screen and never leaves that state.
+export PC_TV_FULLSCREEN=1
 output=$(xrandr | awk '/ connected/ { print $1; exit }')
 if [ -n "$RES" ] && ! xrandr --output "$output" --mode "$RES" 2>/dev/null; then
     # shellcheck disable=SC2046 # the modeline is a list of separate numbers

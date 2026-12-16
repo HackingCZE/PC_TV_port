@@ -16,7 +16,7 @@
         box-shadow:0 0 0 1.5px #171717, inset 0 0 0 1.5px #171717 !important;
         background:transparent !important; transition:none !important;
     `;
-    let marked, anchor, pending;
+    let marked, anchor, pending, concealed = false;
     function focused() {
         let el = document.activeElement;
         while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
@@ -43,7 +43,7 @@
 
     function draw() {
         pending = 0;
-        if (!marked?.isConnected || !document.hasFocus() || marked.matches('iframe,frame')) {
+        if (concealed || !marked?.isConnected || !document.hasFocus() || marked.matches('iframe,frame')) {
             ring.remove();
             return;
         }
@@ -67,6 +67,8 @@
     function schedule() {
         if (!pending) pending = requestAnimationFrame(draw);
     }
+    // player.js hides the ring together with a fullscreen player's controls.
+    globalThis.pcTvRing = hide => { concealed = hide; schedule(); };
     const resize = new ResizeObserver(schedule);
     function mark(el) {
         if (el !== marked) {

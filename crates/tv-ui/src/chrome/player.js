@@ -12,6 +12,8 @@
         const now = performance.now();
         if (hidden === hide && (!hide || now - heartbeat < 800)) return;
         globalThis.pcTvControls(hide ? "hidden" : "visible");
+        // A ring around a button that is not shown would float over the video.
+        globalThis.pcTvRing?.(hide);
         hidden = hide;
         heartbeat = now;
     }
