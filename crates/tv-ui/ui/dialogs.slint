@@ -66,14 +66,14 @@ export component Pairing inherits Rectangle {
         }
         Label { x: 92px * Ui.s; y: 0; height: 60px * Ui.s; text: step; size: 40; }
         Label {
-            x: 92px * Ui.s; y: 74px * Ui.s; size: i == 2 ? 80 : i == 1 ? (Ui.long-url ? 32 : 46) : 32;
-            width: 838px * Ui.s; overflow: elide;
+            x: 92px * Ui.s; y: 74px * Ui.s; size: i == 2 ? 80 : i == 1 ? (Ui.long-url ? 26 : 38) : 32;
+            width: 924px * Ui.s; overflow: elide;
             text: Ui.demo ? [Ui.t("pair.wifi"), "pctv.local:8080", "482 915"][i] :
-                [Ui.t("pair.network"), Ui.phone-url, Ui.validity > 0 ? Ui.phone-pin : Ui.t("pair.expired")][i];
+                [Ui.t("pair.network"), "https://" + Ui.phone-url, Ui.validity > 0 ? Ui.phone-pin : Ui.t("pair.expired")][i];
             color: i == 0 ? Ui.muted : Ui.accent;
         }
         if i != 0: Label { x: 92px * Ui.s; y: i == 1 ? 142px * Ui.s : 178px * Ui.s; size: 26; color: Ui.muted;
-            text: i == 1 ? (Ui.demo ? Ui.t("pair.alt") : Ui.phone-ip) : Ui.t(!Ui.demo && Ui.pin-locked ? "pair.locked" : "pair.single"); }
+            text: i == 1 ? (Ui.demo ? Ui.t("pair.alt") : "https://" + Ui.phone-ip) : Ui.t(!Ui.demo && Ui.pin-locked ? "pair.locked" : "pair.single"); }
     }
     Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: Ui.r * (48px * Ui.s); background: white;
         Image { width: 640px * Ui.s; height: self.width; source: Ui.demo ? @image-url("art/qr.svg") : Ui.qr; image-rendering: pixelated; }
@@ -91,10 +91,10 @@ export component Pairing inherits Rectangle {
             }
             Label { size: 32; weight: 700; text: Ui.validity + " s"; }
         }
-        for item[i] in [Ui.t("back"), Ui.t("pair.rename"), Ui.t("pair.set"), Ui.t("pair.reset")]: Button {
-            x: (96px + i * 438px) * Ui.s; y: 948px * Ui.s; width: 414px * Ui.s; height: 92px * Ui.s;
+        for item[i] in [Ui.t("back"), Ui.t("pair.rename"), Ui.t("pair.set"), Ui.t("pair.reset"), Ui.t(Ui.qr-ip ? "pair.use_name" : "pair.use_ip")]: Button {
+            x: (96px + i * 350px) * Ui.s; y: 948px * Ui.s; width: 328px * Ui.s; height: 92px * Ui.s;
             caption: item + (i == 3 && Ui.reset-delay > 0 ? " · " + Ui.reset-delay + " s" : "");
-            target: i; size: 27; opacity: i == 3 && Ui.reset-delay > 0 ? 0.6 : 1;
+            target: i; size: 24; opacity: i == 3 && Ui.reset-delay > 0 ? 0.6 : 1;
         }
     }
 }

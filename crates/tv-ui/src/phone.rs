@@ -65,6 +65,22 @@ pub fn attach(menu: &MenuWindow) {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
         let mut current = service.borrow_mut();
+        let editing = ui.get_page() == Page::PhoneEdit;
+        let custom = editing && ui.get_edit_pin() && action == SAVE;
+        if editing && !ui.get_edit_pin() && action == SAVE {
+            let name = ui.get_draft().to_ascii_lowercase();
+            if !valid_name(&name) {
+                menu.set_message(t("pair.invalid").into());
+                return;
+            }
+            if ui.get_host_name() != name {
+                current.take();
+                ui.set_phones(ModelRc::default());
+                ui.set_host_name(name.into());
+            }
+            preferences::changed(&menu);
+        }
+        let fresh = current.is_none();
         if current.is_none() {
             *current = Remote::start(&menu);
         }
@@ -80,17 +96,6 @@ pub fn attach(menu: &MenuWindow) {
             ui.set_focus_id((10 + action).min(10 + names.len() as i32));
             return;
         }
-        let editing = ui.get_page() == Page::PhoneEdit;
-        let custom = editing && ui.get_edit_pin() && action == SAVE;
-        if editing && !ui.get_edit_pin() && action == SAVE {
-            let name = ui.get_draft().to_ascii_lowercase();
-            if !valid_name(&name) {
-                menu.set_message(t("pair.invalid").into());
-                return;
-            }
-            ui.set_host_name(name.into());
-            preferences::changed(&menu);
-        }
         let mut state = remote.access.lock().unwrap();
         if action == RESET && state.cooldown() > 0 {
             menu.set_message(t("pair.wait").into());
@@ -100,7 +105,7 @@ pub fn attach(menu: &MenuWindow) {
             menu.set_message(t("pair.digits").into());
             return;
         }
-        if custom || action == OPEN || action == RESET {
+        if fresh || custom || action == OPEN || action == RESET {
             if custom {
                 state.cancel();
             }
@@ -117,7 +122,7 @@ pub fn attach(menu: &MenuWindow) {
         }
         drop(state);
         let named = remote.advertise(&ui.get_host_name());
-        let addr = remote.addr.to_string();
+        let addr = remote.ip_authority();
         let host = if named {
             remote.access.lock().unwrap().host.clone()
         } else {
@@ -127,7 +132,8 @@ pub fn attach(menu: &MenuWindow) {
         ui.set_phone_ip(addr.into());
         ui.set_long_url(host.len() > 23);
         ui.set_phone_url(host.as_str().into());
-        ui.set_qr(qr(&format!("http://{host}/")));
+        ui.set_qr_ip(!named);
+        ui.set_qr(qr(&format!("https://{host}/")));
         ui.set_draft("".into());
         refresh(&ui, remote);
         navigation::go(&ui, Page::Pairing, 0);
@@ -169,6 +175,15 @@ pub fn action(ui: &Ui, id: i32) {
                 navigation::go(ui, Page::PhoneEdit, if id == 1 { 1 } else { 3 });
             }
             3 => ui.invoke_manage_phone(RESET),
+            4 => {
+                ui.set_qr_ip(!ui.get_qr_ip());
+                let host = if ui.get_qr_ip() {
+                    ui.get_phone_ip()
+                } else {
+                    ui.get_phone_url()
+                };
+                ui.set_qr(qr(&format!("https://{host}/")));
+            }
             _ => {}
         }
         return;

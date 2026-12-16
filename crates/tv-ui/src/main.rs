@@ -9,6 +9,7 @@ mod preferences;
 mod remote;
 mod sites;
 mod sleep;
+mod tls;
 mod updates;
 mod view_model;
 
@@ -302,6 +303,12 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
 fn main() -> Result<(), slint::PlatformError> {
     let demo = std::env::args().any(|arg| arg == "--design");
     let window = dashboard(demo)?;
+    if !demo && std::env::args().any(|a| a == "--pair-phone") {
+        let ui = window.global::<Ui>();
+        ui.set_section(4);
+        navigation::go(&ui, Page::Settings, 10);
+        ui.invoke_activate(10);
+    }
     if !demo {
         let weak = window.as_weak();
         thread::spawn(move || {

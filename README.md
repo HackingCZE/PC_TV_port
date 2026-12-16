@@ -31,11 +31,15 @@ On a Linux installation with the build dependencies, run `bash scripts/update.sh
 
 ### Pair a phone
 
-Choose **Settings → Phones → Pair phone** on the TV. Scan the QR code or open the displayed address on a phone on the same trusted Wi-Fi or Ethernet network. The default is `http://pctv.local:8080/`. **Change address** saves a local name and regenerates the QR. Use the IP and port below the name if multicast DNS is unavailable. Named development instances use a separate port, overridable with `PC_TV_PHONE_PORT`.
+Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to the same trusted Wi-Fi or Ethernet network. In WSL development, the default address is `https://pctv.local/`. Use **QR with IP** if your phone cannot resolve the name. **Change address** saves a local name and regenerates the QR.
+
+On first use, transfer the public `pc-tv-root.crt` from the PC to your phone over a trusted channel and enable trust for it. WSL development exports it to `target/pc-tv-root.crt`. Never transfer `phone-identity.pem`. If the name or LAN IP changes, remove the old trust and repeat with the new certificate. Scan the QR once the phone trusts the certificate.
+
+WSL NAT requires Windows Rust with MSVC and the Windows SDK. Run `bash scripts/dev.sh --pair-phone` to build the Windows helper and open pairing. Allow only the helper on TCP 443 from your trusted local subnet in Windows Firewall. The script makes no firewall changes. Only one instance can pair on a given Windows LAN address at a time. `PC_TV_PHONE_PORT` controls the internal WSL listener. On native Linux the listener defaults to HTTPS on 8443 and the QR includes the port.
 
 Enter the four-digit PIN shown beside the two-minute countdown. **Set PIN** lets you choose 4–8 digits for one pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone. Each browser has a separate session that you can remove in Phones. Closing PC TV ends all sessions.
 
-The mobile page provides arrows, a touchpad, two-finger scrolling and live or batch typing. The listener binds to a private IPv4 interface and checks the client subnet. The alpha uses HTTP. Only use it on a trusted LAN and avoid entering sensitive information. WSL in NAT mode can isolate the TV address from physical phones. PC TV leaves Windows firewall and port forwarding unchanged.
+The mobile page provides arrows, a touchpad, two-finger scrolling and live or batch typing. The listener binds to a private IPv4 interface and checks the client subnet.
 
 ### Network and Bluetooth
 
@@ -156,7 +160,7 @@ On a fresh Ubuntu 24.04 installation, install stable [Rust via rustup](https://r
 
 ```bash
 sudo apt update
-sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libwayland-dev fonts-dejavu-core
+sudo apt install build-essential pkg-config libssl-dev libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libwayland-dev fonts-dejavu-core
 sudo apt install --no-install-recommends libmpv-dev
 rustup component add clippy rustfmt
 ```

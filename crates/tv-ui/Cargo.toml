@@ -8,7 +8,8 @@ publish.workspace = true
 if-addrs = "0.14"
 mdns-sd = { version = "0.17", default-features = false }
 getrandom = "0.4"
-tiny_http = "0.12"
+openssl = "0.10"
+tiny_http = { version = "0.12", features = ["ssl-openssl"] }
 qrcode = { version = "0.14", default-features = false }
 semver = "1"
 libc = "0.2"

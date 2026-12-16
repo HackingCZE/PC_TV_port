@@ -6,8 +6,9 @@ use slint::{
     platform::{Key, PointerEventButton, WindowEvent},
 };
 use std::{
-    io::Read,
-    net::{Ipv4Addr, SocketAddrV4, UdpSocket},
+    io::{BufRead, BufReader, Read},
+    net::{Ipv4Addr, SocketAddrV4, TcpListener, UdpSocket},
+    process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -106,13 +107,41 @@ impl Access {
     }
 }
 
+// This child has no access to the private key or the PIN. It only carries TLS records.
+struct Bridge {
+    child: Child,
+    named: bool,
+}
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.wait();
+    }
+}
+
+fn authority(host: &str, port: u16) -> String {
+    if port == 443 {
+        host.into()
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
 pub struct Remote {
     pub addr: SocketAddrV4,
     pub access: Arc<Mutex<Access>>,
     mdns: Option<ServiceDaemon>,
+    bridge: Option<Bridge>,
+    worker: Option<std::thread::JoinHandle<()>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
 }
 impl Drop for Remote {
     fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        self.bridge.take();
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
         if let Some(d) = &self.mdns {
             let _ = d.shutdown();
         }
@@ -139,23 +168,78 @@ fn lan() -> Option<(Ipv4Addr, Ipv4Addr)> {
 
 impl Remote {
     pub fn start(window: &MenuWindow) -> Option<Self> {
-        let (ip, mask) = lan()?;
+        Self::listen(window)
+            .map_err(|e| eprintln!("Phone HTTPS listener: {e}"))
+            .ok()
+    }
+
+    pub fn ip_authority(&self) -> String {
+        authority(&self.addr.ip().to_string(), self.addr.port())
+    }
+
+    fn listen(window: &MenuWindow) -> Result<Self, Box<dyn std::error::Error>> {
+        let (ip, mask) = lan().ok_or("no local IPv4 network")?;
+        let name = window.global::<Ui>().get_host_name();
+        let wsl = !cfg!(test) && window.global::<crate::Net>().get_host();
         let port = if cfg!(test) {
             0
+        } else if wsl {
+            std::env::var("PC_TV_PHONE_PORT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0)
         } else {
             std::env::var("PC_TV_PHONE_PORT")
                 .ok()
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(8080)
+                .unwrap_or(8443)
         };
-        let server = tiny_http::Server::http(SocketAddrV4::new(ip, port)).ok()?;
-        let addr = SocketAddrV4::new(ip, server.server_addr().to_ip()?.port());
+        let listener = TcpListener::bind((ip, port))?;
+        let mut addr = SocketAddrV4::new(ip, listener.local_addr()?.port());
+        let mut bridge = None;
+        if wsl {
+            let path =
+                std::env::var_os("PC_TV_LAN_HELPER").ok_or("Start WSL with scripts/dev.sh")?;
+            let mut child = Command::new(path)
+                .arg(addr.to_string())
+                .arg(name.as_str())
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()?;
+            let mut reply = String::new();
+            BufReader::new(child.stdout.take().unwrap()).read_line(&mut reply)?;
+            let mut helper = Bridge {
+                child,
+                named: false,
+            };
+            let (lan_ip, named) = reply
+                .trim()
+                .split_once(' ')
+                .ok_or("Windows could not bind LAN port 443")?;
+            addr = SocketAddrV4::new(lan_ip.parse()?, 443);
+            helper.named = named == "true";
+            bridge = Some(helper);
+        }
+        let tls = if cfg!(test) {
+            None
+        } else {
+            let dir = crate::config_dir().ok_or("missing configuration directory")?;
+            let (identity, public) = crate::tls::identity(&dir, &name, *addr.ip())?;
+            std::fs::write(dir.join("pc-tv-root.crt"), &public)?;
+            if let Some(export) = std::env::var_os("PC_TV_CERT_EXPORT") {
+                std::fs::write(export, public)?;
+            }
+            Some(identity)
+        };
+        let server = tiny_http::Server::from_listener(listener, tls).map_err(|e| e.to_string())?;
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopping = stop.clone();
         let access = Arc::new(Mutex::new(Access::default()));
         let weak = Arc::downgrade(&access);
         let menu = window.as_weak();
-        std::thread::spawn(move || {
-            while weak.strong_count() > 0 {
-                let Ok(request) = server.recv_timeout(Duration::from_millis(500)) else {
+        let worker = std::thread::spawn(move || {
+            while !stopping.load(std::sync::atomic::Ordering::Acquire) {
+                let Ok(request) = server.recv_timeout(Duration::from_millis(100)) else {
                     break;
                 };
                 let Some(mut req) = request else { continue };
@@ -187,21 +271,27 @@ impl Remote {
                 let _ = req.respond(response);
             }
         });
-        Some(Self {
+        Ok(Self {
             addr,
+            bridge,
+            stop,
+            worker: Some(worker),
             access,
             mdns: None,
         })
     }
 
     pub fn advertise(&mut self, name: &str) -> bool {
-        let host = format!("{name}.local:{}", self.addr.port());
+        let host = authority(&format!("{name}.local"), self.addr.port());
         let mut access = self.access.lock().unwrap();
         if access.host == host && self.mdns.is_some() {
             return true;
         }
         access.host = host;
         drop(access);
+        if let Some(helper) = &self.bridge {
+            return helper.named;
+        }
         if let Some(d) = self.mdns.take() {
             let _ = d.shutdown();
         }
@@ -215,7 +305,7 @@ impl Remote {
         let ok = d.disable_interface(IfKind::All).is_ok()
             && d.enable_interface(IfKind::Addr(ip)).is_ok()
             && ServiceInfo::new(
-                "_http._tcp.local.",
+                "_https._tcp.local.",
                 name,
                 &format!("{name}.local."),
                 ip,
@@ -287,11 +377,14 @@ fn handle(
     let mut reply = Reply::default();
     let mut access = state.lock().unwrap();
     let host = header(req, "Host");
-    if (host != access.host && host != addr.to_string()) || host.is_empty() {
+    if (host != access.host && host != authority(&addr.ip().to_string(), addr.port()))
+        || host.is_empty()
+    {
         return reply;
     }
     let origin = header(req, "Origin");
-    if !origin.is_empty() && origin != format!("http://{host}") {
+    let scheme = if req.secure() { "https" } else { "http" };
+    if !origin.is_empty() && origin != format!("{scheme}://{host}") {
         return reply;
     }
     if req.method() == &Method::Get && req.url() == "/" {
@@ -309,7 +402,7 @@ fn handle(
             Ok(token) => {
                 reply.code = 200;
                 reply.cookie = Some(format!(
-                    "pctv_{}={token}; Path=/; HttpOnly; SameSite=Strict",
+                    "pctv_{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict",
                     addr.port()
                 ));
                 let names: Vec<String> = access.phones.iter().map(|(_, n)| n.clone()).collect();
