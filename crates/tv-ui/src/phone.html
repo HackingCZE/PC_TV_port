@@ -130,7 +130,7 @@ async function post(path, body, pin) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4500);
   try {
-    const response = await fetch(path, {method:"POST", headers, body, signal:controller.signal, redirect:"error"});
+    const response = await fetch("." + path, {method:"POST", headers, body, signal:controller.signal, redirect:"error"});
     if (response.ok) {
       if (path === "/pair" || path === "/status" || path.startsWith("/popups/")) {
         $("popups").setAttribute("aria-checked", (await response.text()) === "block");

@@ -35,6 +35,8 @@
     "keep.all": "Nic nezavírat",
     "choose.manual": "Vybrat ručně",
     "close.all": "Zavřít všechny",
+    "pair.http_name": "Změna názvu odpojí všechny spárované telefony.",
+    "pair.http": "Použijte stejnou důvěryhodnou síť. HTTP není šifrované.",
     "pair.use_name": "QR s názvem",
     "pair.use_ip": "QR s IP adresou",
     "pair.locked": "Příliš mnoho pokusů. Vygenerujte nový PIN.",

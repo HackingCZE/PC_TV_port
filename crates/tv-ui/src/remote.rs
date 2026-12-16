@@ -110,7 +110,7 @@ impl Access {
     }
 }
 
-// This child has no access to the private key or the PIN. It only carries TLS records.
+// The WSL parent owns the helper for the lifetime of the remote.
 struct Bridge {
     child: Child,
     named: bool,
@@ -123,7 +123,7 @@ impl Drop for Bridge {
 }
 
 fn authority(host: &str, port: u16) -> String {
-    if port == 443 {
+    if matches!(port, 443 | 80) {
         host.into()
     } else {
         format!("{host}:{port}")
@@ -172,7 +172,7 @@ fn lan() -> Option<(Ipv4Addr, Ipv4Addr)> {
 impl Remote {
     pub fn start(window: &MenuWindow, popups: PopupPolicy) -> Option<Self> {
         Self::listen(window, popups)
-            .map_err(|e| eprintln!("Phone HTTPS listener: {e}"))
+            .map_err(|e| eprintln!("Phone listener: {e}"))
             .ok()
     }
 
@@ -187,6 +187,19 @@ impl Remote {
         let (ip, mask) = lan().ok_or("no local IPv4 network")?;
         let name = window.global::<Ui>().get_host_name();
         let wsl = !cfg!(test) && window.global::<crate::Net>().get_host();
+        // HTTP is an explicit per-installation choice tied to one trusted WSL host address.
+        let http_ip = if wsl {
+            let path = crate::config_dir()
+                .ok_or("missing configuration directory")?
+                .join("phone-http-ip");
+            match std::fs::read_to_string(path) {
+                Ok(ip) => Some(ip.trim().parse::<Ipv4Addr>()?),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(e.into()),
+            }
+        } else {
+            None
+        };
         let port = if cfg!(test) {
             0
         } else if wsl {
@@ -206,9 +219,12 @@ impl Remote {
         if wsl {
             let path =
                 std::env::var_os("PC_TV_LAN_HELPER").ok_or("Start WSL with scripts/dev.sh")?;
-            let mut child = Command::new(path)
-                .arg(addr.to_string())
-                .arg(name.as_str())
+            let mut command = Command::new(path);
+            command.arg(addr.to_string()).arg(name.as_str());
+            if let Some(ip) = http_ip {
+                command.arg("http").arg(ip.to_string());
+            }
+            let mut child = command
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .spawn()?;
@@ -221,12 +237,12 @@ impl Remote {
             let (lan_ip, named) = reply
                 .trim()
                 .split_once(' ')
-                .ok_or("Windows could not bind LAN port 443")?;
-            addr = SocketAddrV4::new(lan_ip.parse()?, 443);
+                .ok_or("Windows could not start the LAN helper")?;
+            addr = SocketAddrV4::new(lan_ip.parse()?, if http_ip.is_some() { 80 } else { 443 });
             helper.named = named == "true";
             bridge = Some(helper);
         }
-        let tls = if cfg!(test) {
+        let tls = if cfg!(test) || http_ip.is_some() {
             None
         } else {
             let dir = crate::config_dir().ok_or("missing configuration directory")?;
@@ -418,8 +434,13 @@ fn handle(
             Ok(token) => {
                 reply.code = 200;
                 reply.body = mode(&access).into();
+                let scope = if req.secure() {
+                    "Path=/; Secure"
+                } else {
+                    "Path=/pc-tv/"
+                };
                 reply.cookie = Some(format!(
-                    "pctv_{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict",
+                    "pctv_{}={token}; {scope}; HttpOnly; SameSite=Strict",
                     addr.port()
                 ));
                 let names: Vec<String> = access.phones.iter().map(|(_, n)| n.clone()).collect();

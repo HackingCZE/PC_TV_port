@@ -35,6 +35,8 @@
     "keep.all": "Keep all open",
     "choose.manual": "Choose manually",
     "close.all": "Close all",
+    "pair.http_name": "Changing the name disconnects all paired phones.",
+    "pair.http": "Use the same trusted LAN. HTTP is unencrypted.",
     "pair.use_name": "QR with name",
     "pair.use_ip": "QR with IP",
     "pair.locked": "Too many attempts. Generate a new PIN.",

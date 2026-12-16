@@ -75,7 +75,11 @@ crates/
 
 ### Service protocol
 
-The alpha phone remote starts when the user opens pairing. The UI serves a bundled page on a private IPv4 address and advertises a local name over multicast DNS. A one-time PIN grants an in-memory browser session using a Secure, HttpOnly, SameSite=Strict cookie. Authenticated requests enqueue Slint input events. TLS terminates in tv-ui. Under WSL NAT, tv-lan advertises the name on Windows and relays encrypted traffic from the private LAN address on port 443 to WSL. Both listeners check their local subnet. The helper exits when the UI closes its pipe. The per-address certificate authority signs one server certificate, then its signing key is discarded.
+The alpha phone remote starts when the user opens pairing. The UI serves a bundled page on a private IPv4 address and advertises a local name over multicast DNS. A random four-digit PIN rotates every two minutes while pairing is open. Success or cancellation stops rotation. Five failed attempts require a manual reset. A valid PIN grants an in-memory browser session using an HttpOnly, SameSite=Strict cookie. Authenticated requests enqueue Slint input events.
+
+By default TLS terminates in tv-ui and the session cookie has the Secure flag. Under WSL NAT, tv-lan advertises the name on Windows and relays encrypted traffic from the private LAN address on port 443 to WSL. The per-address certificate authority signs one server certificate, then its signing key is discarded.
+
+An explicit WSL configuration for a trusted /24 can select HTTP. The helper uses Windows HTTP.sys to share port 80 with IIS. It accepts only the reserved `/pc-tv/` path on the configured LAN IP, checks the peer subnet and host, and forwards requests to a fixed WSL endpoint. The browser uses relative URLs and a cookie scoped to `/pc-tv/`. This mode provides no transport encryption. In both modes the helper exits when the UI closes its pipe.
 
 The menu communicates with the service over a local Unix socket named `pc-tv-port.<uid>.v2` in Linux's abstract namespace. Named development sessions append the value of `PC_TV_INSTANCE` to the socket name. Each side checks the peer's user identity. Each connection carries one request with a one-byte command code and one response.
 

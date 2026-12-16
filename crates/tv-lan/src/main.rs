@@ -1,7 +1,8 @@
-//! Windows companion for WSL NAT. TLS stays end to end between the phone and tv-ui.
+//! Windows companion for WSL NAT. HTTPS passthrough or explicitly configured local HTTP.
 use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
-use std::io::{self, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
+use std::process::{Child, Command, Stdio};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -41,6 +42,33 @@ fn copy_tls(phone: TcpStream, target: SocketAddrV4) -> io::Result<()> {
     Ok(())
 }
 
+fn start_http(ip: Ipv4Addr, target: SocketAddrV4, name: &str) -> io::Result<Child> {
+    let mut relay = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            include_str!("http.ps1"),
+        ])
+        .env("PCTV_OWNER", std::process::id().to_string())
+        .env("PCTV_LAN", ip.to_string())
+        .env("PCTV_HOST", format!("{name}.local"))
+        .env("PCTV_TARGET", target.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut result = String::new();
+    BufReader::new(relay.stdout.take().unwrap()).read_line(&mut result)?;
+    if result.trim() != "ready" {
+        let _ = relay.kill();
+        let _ = relay.wait();
+        return Err(io::Error::other(
+            "Check the Windows HTTP URL reservation for /pc-tv/",
+        ));
+    }
+    Ok(relay)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let target: SocketAddrV4 = args.next().ok_or("Missing WSL endpoint")?.parse()?;
@@ -55,17 +83,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("Invalid PC TV endpoint".into());
     }
-    let listener = TcpListener::bind((ip, 443))?;
+    let http = args.next().is_some_and(|mode| mode == "http");
+    let (listener, relay) = if http {
+        if mask != Ipv4Addr::new(255, 255, 255, 0)
+            || args.next().as_deref() != Some(&ip.to_string())
+        {
+            return Err("HTTP requires the configured private /24 LAN address".into());
+        }
+        (None, Some(start_http(ip, target, &name)?))
+    } else {
+        (Some(TcpListener::bind((ip, 443))?), None)
+    };
     let mdns = ServiceDaemon::new().ok();
     let advertised = mdns.as_ref().is_some_and(|daemon| {
         daemon.disable_interface(IfKind::All).is_ok()
             && daemon.enable_interface(IfKind::Addr(ip.into())).is_ok()
             && ServiceInfo::new(
-                "_https._tcp.local.",
+                if http {
+                    "_http._tcp.local."
+                } else {
+                    "_https._tcp.local."
+                },
                 &name,
                 &format!("{name}.local."),
                 IpAddr::V4(ip),
-                443,
+                if http { 80 } else { 443 },
                 None,
             )
             .and_then(|info| daemon.register(info))
@@ -73,25 +115,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     println!("{ip} {advertised}");
     io::stdout().flush()?;
-    thread::spawn(move || {
-        let active = Arc::new(AtomicUsize::new(0));
-        for phone in listener.incoming().flatten() {
-            let Ok(IpAddr::V4(peer)) = phone.peer_addr().map(|a| a.ip()) else {
-                continue;
-            };
-            if subnet(peer) != subnet(ip) || active.load(Ordering::Relaxed) >= 32 {
-                continue;
+    if let Some(listener) = listener {
+        thread::spawn(move || {
+            let active = Arc::new(AtomicUsize::new(0));
+            for phone in listener.incoming().flatten() {
+                let Ok(IpAddr::V4(peer)) = phone.peer_addr().map(|a| a.ip()) else {
+                    continue;
+                };
+                if subnet(peer) != subnet(ip) || active.load(Ordering::Relaxed) >= 32 {
+                    continue;
+                }
+                let n = active.clone();
+                n.fetch_add(1, Ordering::Relaxed);
+                thread::spawn(move || {
+                    let _ = copy_tls(phone, target);
+                    n.fetch_sub(1, Ordering::Relaxed);
+                });
             }
-            let n = active.clone();
-            n.fetch_add(1, Ordering::Relaxed);
-            thread::spawn(move || {
-                let _ = copy_tls(phone, target);
-                n.fetch_sub(1, Ordering::Relaxed);
-            });
-        }
-    });
+        });
+    }
     // The WSL parent owns the only writer. End the listener when it goes away.
     let _ = io::stdin().read_line(&mut String::new());
+    if let Some(mut relay) = relay {
+        let _ = relay.kill();
+        let _ = relay.wait();
+    }
     if let Some(daemon) = mdns {
         let _ = daemon.shutdown();
     }

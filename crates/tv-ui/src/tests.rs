@@ -2194,7 +2194,8 @@ fn pairing_loopback_preview() {
                 .to_string();
             assert!(reply.contains("HttpOnly") && reply.contains("SameSite=Strict"));
             assert!(call(&ip, &host, "POST", "/pair", &pin, "").contains("429"));
-            assert!(reply.ends_with("ask") && reply.contains("Secure"));
+            assert!(reply.ends_with("ask") && reply.contains("Path=/pc-tv/"));
+            assert!(!reply.contains("; Secure"));
             for (path, expected) in [
                 ("/popups/block", "block"),
                 ("/status", "block"),

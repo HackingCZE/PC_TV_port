@@ -28,6 +28,20 @@ fn qr(url: &str) -> Image {
     Image::from_rgb8(buffer)
 }
 
+fn update_qr(ui: &Ui) {
+    let host = if ui.get_qr_ip() {
+        ui.get_phone_ip()
+    } else {
+        ui.get_phone_url()
+    };
+    let url = if ui.get_local_http() {
+        format!("http://{host}/pc-tv/")
+    } else {
+        format!("https://{host}/")
+    };
+    ui.set_qr(qr(&url));
+}
+
 fn refresh(ui: &Ui, remote: &Remote) {
     let mut state = remote.access.lock().unwrap();
     if let Some(pin) = state.renew_expired() {
@@ -120,10 +134,11 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             addr.clone()
         };
         ui.set_phone_ip(addr.into());
-        ui.set_long_url(host.len() > 23);
+        ui.set_local_http(remote.addr.port() == 80 && !cfg!(test));
+        ui.set_long_url(host.len() > 23 || ui.get_local_http());
         ui.set_phone_url(host.as_str().into());
-        ui.set_qr_ip(!named);
-        ui.set_qr(qr(&format!("https://{host}/")));
+        ui.set_qr_ip(!named || ui.get_local_http());
+        update_qr(&ui);
         ui.set_draft("".into());
         refresh(&ui, remote);
         navigation::go(&ui, Page::Pairing, 0);
@@ -156,12 +171,7 @@ pub fn action(ui: &Ui, id: i32) {
             2 => ui.invoke_manage_phone(RESET),
             3 => {
                 ui.set_qr_ip(!ui.get_qr_ip());
-                let host = if ui.get_qr_ip() {
-                    ui.get_phone_ip()
-                } else {
-                    ui.get_phone_url()
-                };
-                ui.set_qr(qr(&format!("https://{host}/")));
+                update_qr(ui);
             }
             _ => {}
         }
