@@ -2157,7 +2157,7 @@ fn pairing_loopback_preview() {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
         ui.invoke_activate(10);
-        assert!(ui.get_phone_url().starts_with("pctv.local:"));
+        assert!(ui.get_phone_url().starts_with("https://pctv.local:"));
         assert_eq!(ui.get_reset_delay(), 20);
         let pin = ui.get_phone_pin();
         ui.invoke_activate(2);
@@ -2167,11 +2167,19 @@ fn pairing_loopback_preview() {
         ui.invoke_activate(1);
         ui.set_draft("living-room".into());
         ui.invoke_activate(2);
-        let host = ui.get_phone_url();
+        let host = ui
+            .get_phone_url()
+            .trim_start_matches("https://")
+            .trim_end_matches('/')
+            .to_string();
         assert!(host.starts_with("living-room.local:"));
         let pin = ui.get_phone_pin().to_string();
         assert_eq!(pin.len(), 4);
-        let ip = ui.get_phone_ip();
+        let ip = ui
+            .get_phone_ip()
+            .trim_start_matches("https://")
+            .trim_end_matches('/')
+            .to_string();
         let page = call(&ip, &host, "GET", "/", "", "");
         assert!(page.contains(t("phone.pin")) && !page.contains("{{"));
         assert!(call(&ip, "example.org", "GET", "/", "", "").contains("403 Forbidden"));
@@ -2194,7 +2202,7 @@ fn pairing_loopback_preview() {
                 .to_string();
             assert!(reply.contains("HttpOnly") && reply.contains("SameSite=Strict"));
             assert!(call(&ip, &host, "POST", "/pair", &pin, "").contains("429"));
-            assert!(reply.ends_with("ask") && reply.contains("Path=/pc-tv/"));
+            assert!(reply.ends_with("ask") && reply.contains("Path=/;"));
             assert!(!reply.contains("; Secure"));
             for (path, expected) in [
                 ("/popups/block", "block"),

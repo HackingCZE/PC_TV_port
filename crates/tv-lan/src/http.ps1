@@ -1,4 +1,4 @@
-# Windows HTTP.sys shares a single reserved path with IIS. Never bind a wildcard.
+# Share only specifically reserved addresses with IIS. Never bind a wildcard.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
 $owner = Get-Process -Id $env:PCTV_OWNER
@@ -6,6 +6,7 @@ $ip = $env:PCTV_LAN
 $network = $ip.Substring(0, $ip.LastIndexOf('.') + 1)
 $listener = [Net.HttpListener]::new()
 $listener.Prefixes.Add(('http://{0}:80/pc-tv/' -f $ip))
+if ($env:PCTV_HOST -eq 'pctv.local') { $listener.Prefixes.Add('http://pctv.local:80/') }
 $handler = [Net.Http.HttpClientHandler]::new()
 $handler.AllowAutoRedirect = $false
 $handler.UseCookies = $false
@@ -26,10 +27,20 @@ function Send-PhoneRequest($context) {
         $authority -notin @($ip, $env:PCTV_HOST)) { return }
     # Rebuild the request against the fixed WSL endpoint. No arbitrary destinations or headers.
     $path = $request.RawUrl
-    if ($path -cnotmatch '^/pc-tv/([a-z0-9/-]*)(\?[xy0-9=&-]+)?$' -or
+    if ($path.StartsWith('/pc-tv/')) {
+        $path = $path.Substring('/pc-tv'.Length)
+    } elseif ($authority -ne 'pctv.local') { return }
+    if ($path -eq '/pointer/stream' -and $request.IsWebSocketRequest) {
+        $origin = $request.Headers['Origin']
+        $cookie = $request.Headers['Cookie']
+        if ($origin -ne ('http://' + $authority) -or !$cookie) { return }
+        $null = [PadBridge]::Connect($context, $env:PCTV_TARGET, $origin, $cookie)
+        return $true
+    }
+    if ($path -cnotmatch '^/([a-z0-9/-]*)(\?[xy0-9=&-]+)?$' -or
         $request.HttpMethod -notin @('GET','POST') -or
         $request.ContentLength64 -gt 512 -or $request.Headers['Transfer-Encoding']) { return }
-    $url = 'http://' + $env:PCTV_TARGET + $path.Substring('/pc-tv'.Length)
+    $url = 'http://' + $env:PCTV_TARGET + $path
     $message = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($request.HttpMethod), $url)
     try {
         $message.Headers.Host = $authority
@@ -65,11 +76,12 @@ try {
         $pending = $listener.GetContextAsync()
         while (!$pending.Wait(500)) { if ($owner.HasExited) { return } }
         $context = $pending.Result
-        try { Send-PhoneRequest $context }
+        $streaming = $false
+        try { $streaming = Send-PhoneRequest $context }
         catch {
             [Console]::Error.WriteLine('PC TV HTTP relay failed at line ' + $_.InvocationInfo.ScriptLineNumber)
             try { $context.Response.StatusCode = 502 } catch {}
-        } finally { try { $context.Response.Close() } catch {} }
+        } finally { if (!$streaming) { try { $context.Response.Close() } catch {} } }
     }
 } finally {
     $listener.Close()

@@ -39,7 +39,7 @@ main { margin:clamp(22px,6svh,54px) auto }
 #arrows button:first-child { grid-column:2 }
 #arrows button:nth-child(2) { grid-column:1 }
 #arrows button:last-child { grid-column:2 }
-#track { display:grid; place-items:center; height:clamp(200px,44svh,380px); user-select:none; touch-action:none; border-radius:26px; background:radial-gradient(#466069 1px,transparent 1.5px) 50% 50% / 19px 19px var(--card); margin-bottom:12px }
+#track { display:grid; place-items:center; height:clamp(200px,44svh,380px); user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; border-radius:26px; background:radial-gradient(#466069 1px,transparent 1.5px) 50% 50% / 19px 19px var(--card); margin-bottom:12px }
 #track span { text-align:center; max-width:80%; color:var(--muted); background:var(--card); border-radius:16px; padding:16px 22px; font-size:15px; font-weight:500; pointer-events:none }
 #track:active { box-shadow:inset 0 0 0 2px var(--accent) }
 #touchpad button { width:100%; min-height:64px }
@@ -122,7 +122,7 @@ function showRemote(connected, error) {
   $("status").textContent = connected && !error ? $("connected").textContent : "";
   $("notice").textContent = error ? $(error).textContent : "";
   $("notice").hidden = !error;
-  if (!connected) draft = $("typing").value = "";
+  if (!connected) { draft = $("typing").value = ""; stopPad(); }
 }
 
 async function post(path, body, pin) {
@@ -193,6 +193,7 @@ for (const tab of document.querySelectorAll("[data-panel]")) {
       other.setAttribute("aria-pressed", other === tab);
       $(other.dataset.panel).hidden = other !== tab;
     }
+    if (tab.dataset.panel === "touchpad") connectPad(); else stopPad();
     if (tab.dataset.panel === "keyboard") typing.focus();
   };
 }
@@ -223,48 +224,101 @@ for (const button of document.querySelectorAll("[data-key]")) {
 }
 
 const track = $("track"), fingers = new Map();
-let tap, dx = 0, dy = 0, scroll = 0, flushing = false;
-$("click").onclick = () => command("/pointer/click");
+let tap, dx = 0, dy = 0, scroll = 0;
+let stream, inFlight = 0, posting = false, watchdog, retryAt = 0;
+let clicks = 0;
+function disconnect() {
+  const previous = stream;
+  stream = null;
+  inFlight = 0;
+  clearTimeout(watchdog);
+  if (previous) previous.close();
+}
+function connectPad() {
+  if (stream || !window.WebSocket || Date.now() < retryAt || document.hidden ||
+      $("remote").hidden || $("touchpad").hidden) return;
+  const url = new URL("./pointer/stream", location.href);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  let socket;
+  try { socket = new WebSocket(url); } catch { return; }
+  stream = socket;
+  socket.onopen = flush;
+  socket.onmessage = () => {
+    if (stream !== socket) return;
+    --inFlight;
+    clearTimeout(watchdog);
+    if (inFlight) watchdog = setTimeout(() => { disconnect(); flush(); }, 1500);
+    flush();
+  };
+  socket.onclose = () => {
+    if (stream !== socket) return;
+    retryAt = Date.now() + 10000;
+    disconnect();
+    flush();
+  };
+}
+function flush() {
+  if (posting || inFlight >= 2 || $("remote").hidden) return;
+  const clamp = value => Math.max(-32767, Math.min(32767, Math.round(value)));
+  const x = clamp(dx), y = clamp(dy), wheel = clamp(scroll);
+  if (!(x || y || wheel || clicks)) return;
+  const kind = x || y ? 0 : wheel ? 1 : 2;
+  if (kind === 0) { dx -= x; dy -= y; }
+  if (kind === 1) scroll -= wheel;
+  if (kind === 2) clicks--;
+  if (stream && stream.readyState === WebSocket.OPEN) {
+    const packet = new DataView(new ArrayBuffer(5));
+    packet.setUint8(0, kind);
+    packet.setInt16(1, x);
+    packet.setInt16(3, kind === 1 ? wheel : y);
+    stream.send(packet.buffer);
+    if (++inFlight === 1) watchdog = setTimeout(() => { disconnect(); flush(); }, 1500);
+  } else {
+    posting = true;
+    const action = kind === 0 ? "move?x=" + x + "&y=" + y : kind === 1 ? "scroll?y=" + wheel : "click";
+    command("/pointer/" + action).finally(() => { posting = false; flush(); });
+  }
+}
+$("click").onclick = () => { clicks++; flush(); };
 track.onpointerdown = event => {
-  if (event.button !== 0) return;
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+  event.preventDefault();
+  connectPad();
   track.setPointerCapture(event.pointerId);
   fingers.set(event.pointerId, {x:event.clientX, y:event.clientY});
   tap = fingers.size === 1 ? event : null;
 };
-async function flush() {
-  if (flushing) return;
-  flushing = true;
-  while (Math.round(dx) || Math.round(dy) || Math.round(scroll)) {
-    const x = Math.round(dx), y = Math.round(dy), wheel = Math.round(scroll);
-    dx -= x;
-    dy -= y;
-    scroll -= wheel;
-    if (x || y) await command("/pointer/move?x=" + x + "&y=" + y);
-    if (wheel) await command("/pointer/scroll?y=" + wheel);
-  }
-  flushing = false;
-}
-track.onpointermove = event => {
+function moveFinger(event) {
   const last = fingers.get(event.pointerId);
   if (!last) return;
-  if (tap && Math.hypot(event.clientX-tap.clientX,event.clientY-tap.clientY) < 4) return;
+  if (tap && Math.hypot(event.clientX-tap.clientX,event.clientY-tap.clientY) < 3) return;
   tap = null;
   if (fingers.size === 1) {
-    dx += event.clientX - last.x;
-    dy += event.clientY - last.y;
+    dx += 2 * (event.clientX - last.x);
+    dy += 2 * (event.clientY - last.y);
   } else {
     scroll += (last.y - event.clientY) / fingers.size;
   }
   last.x = event.clientX;
   last.y = event.clientY;
-  requestAnimationFrame(flush);
-};
+  flush();
+}
+track.onpointermove = moveFinger;
 track.onpointerup = event => {
+  if (!fingers.has(event.pointerId)) return;
+  moveFinger(event);
   if (tap && event.timeStamp - tap.timeStamp < 500) $("click").click();
   tap = null;
   fingers.delete(event.pointerId);
 };
-track.onlostpointercapture = event => { tap = null; fingers.delete(event.pointerId); };
+track.onpointercancel = track.onlostpointercapture = event => { tap = null; fingers.delete(event.pointerId); };
+function stopPad() {
+  fingers.clear();
+  tap = null;
+  dx = dy = scroll = clicks = 0;
+  disconnect();
+}
+document.addEventListener("visibilitychange", () => document.hidden ? stopPad() : connectPad());
 
 let live = true;
 function setMode(enabled) {

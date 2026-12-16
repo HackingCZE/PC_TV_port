@@ -68,12 +68,12 @@ export component Pairing inherits Rectangle {
         Label {
             x: 92px * Ui.s; y: 74px * Ui.s; size: i == 2 ? 80 : i == 1 ? (Ui.long-url ? 26 : 38) : 32;
             width: 924px * Ui.s; overflow: elide;
-            text: Ui.demo ? [Ui.t("pair.wifi"), "pctv.local:8080", "4829"][i] :
-                [Ui.t(Ui.local-http ? "pair.http" : "pair.network"), Ui.local-http ? "http://" + Ui.phone-url + "/pc-tv/" : "https://" + Ui.phone-url, Ui.validity > 0 ? Ui.phone-pin : Ui.t("pair.expired")][i];
+            text: Ui.demo ? [Ui.t("pair.wifi"), "http://pctv.local/", "4829"][i] :
+                [Ui.t(Ui.local-http ? "pair.http" : "pair.network"), Ui.phone-url, Ui.validity > 0 ? Ui.phone-pin : Ui.t("pair.expired")][i];
             color: i == 0 ? Ui.muted : Ui.accent;
         }
         if i != 0: Label { x: 92px * Ui.s; y: i == 1 ? 142px * Ui.s : 178px * Ui.s; size: 26; color: Ui.muted;
-            text: i == 1 ? (Ui.demo ? Ui.t("pair.alt") : Ui.local-http ? "http://" + Ui.phone-ip + "/pc-tv/" : "https://" + Ui.phone-ip) : Ui.t(!Ui.demo && Ui.pin-locked ? "pair.locked" : "pair.single"); }
+            text: i == 1 ? (Ui.demo ? Ui.t("pair.alt") : Ui.phone-ip) : Ui.t(!Ui.demo && Ui.pin-locked ? "pair.locked" : "pair.single"); }
     }
     Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: Ui.r * (48px * Ui.s); background: white;
         Image { width: 640px * Ui.s; height: self.width; source: Ui.demo ? @image-url("art/qr.svg") : Ui.qr; image-rendering: pixelated; }

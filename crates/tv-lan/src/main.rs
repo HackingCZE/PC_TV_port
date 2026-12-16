@@ -48,7 +48,12 @@ fn start_http(ip: Ipv4Addr, target: SocketAddrV4, name: &str) -> io::Result<Chil
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            include_str!("http.ps1"),
+            concat!(
+                "Add-Type -TypeDefinition @'\n",
+                include_str!("pad.cs"),
+                "\n'@ -ErrorAction Stop\n",
+                include_str!("http.ps1")
+            ),
         ])
         .env("PCTV_OWNER", std::process::id().to_string())
         .env("PCTV_LAN", ip.to_string())

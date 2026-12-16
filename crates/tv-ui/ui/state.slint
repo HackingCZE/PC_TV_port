@@ -23,6 +23,7 @@ export global Ui {
     in-out property <float> cursor-x: 0.5;
     in-out property <float> cursor-y: 0.5;
     in-out property <bool> cursor-visible;
+    callback cursor-activity();
     callback manage-phone(int);
     callback phone-tick();
     callback cancel-pin();

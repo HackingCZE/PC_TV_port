@@ -28,6 +28,7 @@ tv-core.workspace = true
 slint = { version = "1.19", default-features = false, features = [
     "std", "compat-1-2", "raw-window-handle-06", "backend-winit-wayland", "backend-winit-x11", "renderer-software", "software-renderer-systemfonts", "renderer-femtovg", "unstable-winit-030",
 ] }
+tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 
 [build-dependencies]
 slint-build = "1.19"

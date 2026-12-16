@@ -130,7 +130,7 @@ export component MenuWindow inherits Window {
         width: 30px * Ui.s; height: self.width; border-radius: self.width / 2;
         background: Ui.accent; border-width: 4px * Ui.s; border-color: white;
     }
-    Timer { running: Ui.cursor-visible; interval: 3s; triggered => { Ui.cursor-visible = false; } }
+
     if Ui.asleep || Ui.countdown > 0: Rectangle {
         width: root.width; height: root.height;
         background: Ui.asleep ? black : #050b10ed;

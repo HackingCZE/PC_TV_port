@@ -28,16 +28,21 @@ fn qr(url: &str) -> Image {
     Image::from_rgb8(buffer)
 }
 
+fn pairing_url(host: &str, http: bool, windows: bool) -> String {
+    if !http {
+        format!("https://{host}/")
+    } else if windows && host != "pctv.local" {
+        format!("http://{host}/pc-tv/")
+    } else {
+        format!("http://{host}/")
+    }
+}
+
 fn update_qr(ui: &Ui) {
-    let host = if ui.get_qr_ip() {
+    let url = if ui.get_qr_ip() {
         ui.get_phone_ip()
     } else {
         ui.get_phone_url()
-    };
-    let url = if ui.get_local_http() {
-        format!("http://{host}/pc-tv/")
-    } else {
-        format!("https://{host}/")
     };
     ui.set_qr(qr(&url));
 }
@@ -57,6 +62,22 @@ fn refresh(ui: &Ui, remote: &Remote) {
 
 pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
     let ui = menu.global::<Ui>();
+    let cursor = slint::Timer::default();
+    let weak = menu.as_weak();
+    ui.on_cursor_activity(move || {
+        let window = weak.unwrap();
+        window.global::<Ui>().set_cursor_visible(true);
+        let weak = window.as_weak();
+        cursor.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_secs(3),
+            move || {
+                if let Some(window) = weak.upgrade() {
+                    window.global::<Ui>().set_cursor_visible(false);
+                }
+            },
+        );
+    });
     let service = Rc::new(RefCell::new(None::<Remote>));
     let state = service.clone();
     let weak = menu.as_weak();
@@ -133,11 +154,14 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             menu.set_message(t("pair.fallback").into());
             addr.clone()
         };
-        ui.set_phone_ip(addr.into());
-        ui.set_local_http(remote.addr.port() == 80 && !cfg!(test));
-        ui.set_long_url(host.len() > 23 || ui.get_local_http());
-        ui.set_phone_url(host.as_str().into());
-        ui.set_qr_ip(!named || ui.get_local_http());
+        let http = remote.addr.port() == 80 && !cfg!(test);
+        let windows = remote.on_windows_http();
+        let url = pairing_url(&host, http, windows);
+        ui.set_phone_ip(pairing_url(&addr, http, windows).into());
+        ui.set_local_http(http);
+        ui.set_long_url(url.len() > 31);
+        ui.set_phone_url(url.into());
+        ui.set_qr_ip(!named);
         update_qr(&ui);
         ui.set_draft("".into());
         refresh(&ui, remote);
@@ -216,4 +240,25 @@ fn phone_domains_are_single_local_labels() {
         assert!(!valid_name(s));
     }
     assert!(valid_name("living-room-2"));
+}
+
+#[test]
+fn phone_urls_follow_device_name_and_windows_reservations() {
+    assert_eq!(pairing_url("pctv.local", true, true), "http://pctv.local/");
+    assert_eq!(
+        pairing_url("192.168.1.111", true, true),
+        "http://192.168.1.111/pc-tv/"
+    );
+    assert_eq!(
+        pairing_url("living-room.local", true, true),
+        "http://living-room.local/pc-tv/"
+    );
+    assert_eq!(
+        pairing_url("living-room.local", true, false),
+        "http://living-room.local/"
+    );
+    assert_eq!(
+        pairing_url("192.168.1.111", true, false),
+        "http://192.168.1.111/"
+    );
 }

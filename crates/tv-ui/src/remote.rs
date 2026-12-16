@@ -2,8 +2,8 @@
 use crate::{MenuWindow, Page, Ui, chrome::PopupPolicy, t};
 use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use slint::{
-    ComponentHandle, LogicalPosition,
-    platform::{Key, PointerEventButton, WindowEvent},
+    ComponentHandle,
+    platform::{Key, WindowEvent},
 };
 use std::{
     io::{BufRead, BufReader, Read},
@@ -13,6 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 use tiny_http::{Header, Method, Request, Response};
+
+mod pointer;
 
 pub const LIFETIME: u64 = 120;
 
@@ -25,6 +27,7 @@ struct Code {
 #[derive(Default)]
 pub struct Access {
     popups: PopupPolicy,
+    windows_http: bool,
     code: Option<Code>,
     phones: Vec<(String, String)>,
     pub host: String,
@@ -151,8 +154,8 @@ impl Drop for Remote {
     }
 }
 
-fn lan() -> Option<(Ipv4Addr, Ipv4Addr)> {
-    if cfg!(test) {
+fn lan(loopback: bool) -> Option<(Ipv4Addr, Ipv4Addr)> {
+    if loopback {
         return Some((Ipv4Addr::LOCALHOST, Ipv4Addr::new(255, 0, 0, 0)));
     }
     let route = UdpSocket::bind("0.0.0.0:0").ok().and_then(|s| {
@@ -171,9 +174,13 @@ fn lan() -> Option<(Ipv4Addr, Ipv4Addr)> {
 
 impl Remote {
     pub fn start(window: &MenuWindow, popups: PopupPolicy) -> Option<Self> {
-        Self::listen(window, popups)
+        Self::listen(window, popups, cfg!(test))
             .map_err(|e| eprintln!("Phone listener: {e}"))
             .ok()
+    }
+
+    pub fn on_windows_http(&self) -> bool {
+        self.bridge.is_some() && self.addr.port() == 80
     }
 
     pub fn ip_authority(&self) -> String {
@@ -183,10 +190,12 @@ impl Remote {
     fn listen(
         window: &MenuWindow,
         popups: PopupPolicy,
+        loopback: bool,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let (ip, mask) = lan().ok_or("no local IPv4 network")?;
+        let (ip, mask) = lan(loopback).ok_or("no local IPv4 network")?;
         let name = window.global::<Ui>().get_host_name();
-        let wsl = !cfg!(test) && window.global::<crate::Net>().get_host();
+        let installed = !loopback && std::env::var("PC_TV_LAN_HTTP").as_deref() == Ok("1");
+        let wsl = !loopback && !installed && window.global::<crate::Net>().get_host();
         // HTTP is an explicit per-installation choice tied to one trusted WSL host address.
         let http_ip = if wsl {
             let path = crate::config_dir()
@@ -200,21 +209,20 @@ impl Remote {
         } else {
             None
         };
-        let port = if cfg!(test) {
+        let port = if loopback {
             0
-        } else if wsl {
-            std::env::var("PC_TV_PHONE_PORT")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(0)
+        } else if installed {
+            // The dedicated image maps LAN port 80 to this unprivileged listener.
+            18084
         } else {
             std::env::var("PC_TV_PHONE_PORT")
                 .ok()
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(8443)
+                .unwrap_or(if wsl { 0 } else { 8443 })
         };
         let listener = TcpListener::bind((ip, port))?;
-        let mut addr = SocketAddrV4::new(ip, listener.local_addr()?.port());
+        let internal = listener.local_addr()?;
+        let mut addr = SocketAddrV4::new(ip, if installed { 80 } else { internal.port() });
         let mut bridge = None;
         if wsl {
             let path =
@@ -242,7 +250,7 @@ impl Remote {
             helper.named = named == "true";
             bridge = Some(helper);
         }
-        let tls = if cfg!(test) || http_ip.is_some() {
+        let tls = if loopback || installed || http_ip.is_some() {
             None
         } else {
             let dir = crate::config_dir().ok_or("missing configuration directory")?;
@@ -258,6 +266,7 @@ impl Remote {
         let stopping = stop.clone();
         let access = Arc::new(Mutex::new(Access {
             popups,
+            windows_http: http_ip.is_some(),
             ..Access::default()
         }));
         let weak = Arc::downgrade(&access);
@@ -275,18 +284,28 @@ impl Remote {
                     _ => None,
                 }) && u32::from(client) & u32::from(mask) == u32::from(ip) & u32::from(mask)
                 {
+                    if req.url() == "/pointer/stream" {
+                        pointer::upgrade(req, &state, &menu, addr, http_ip.map(|_| internal));
+                        continue;
+                    }
                     reply = handle(&mut req, &state, &menu, addr, client);
                 }
                 let mut response = Response::from_string(reply.body).with_status_code(reply.code);
+                let mut policy = String::from(
+                    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
+                );
+                if req.method() == &Method::Get && reply.code == 200 {
+                    // Host was validated by handle. Some browsers require an explicit WS origin.
+                    let protocol = if req.secure() { "wss" } else { "ws" };
+                    policy.push_str(&format!(" {protocol}://{}", header(&req, "Host")));
+                }
+                policy.push_str("; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
                 for (key, value) in [
                     ("Content-Type", "text/html; charset=utf-8"),
                     ("Cache-Control", "no-store"),
                     ("X-Frame-Options", "DENY"),
                     ("Referrer-Policy", "no-referrer"),
-                    (
-                        "Content-Security-Policy",
-                        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-                    ),
+                    ("Content-Security-Policy", policy.as_str()),
                 ] {
                     response.add_header(Header::from_bytes(key, value).unwrap());
                 }
@@ -320,7 +339,7 @@ impl Remote {
         if let Some(d) = self.mdns.take() {
             let _ = d.shutdown();
         }
-        if cfg!(test) {
+        if self.addr.ip().is_loopback() {
             return true;
         }
         let Ok(d) = ServiceDaemon::new() else {
@@ -330,7 +349,11 @@ impl Remote {
         let ok = d.disable_interface(IfKind::All).is_ok()
             && d.enable_interface(IfKind::Addr(ip)).is_ok()
             && ServiceInfo::new(
-                "_https._tcp.local.",
+                if self.addr.port() == 80 {
+                    "_http._tcp.local."
+                } else {
+                    "_https._tcp.local."
+                },
                 name,
                 &format!("{name}.local."),
                 ip,
@@ -436,8 +459,10 @@ fn handle(
                 reply.body = mode(&access).into();
                 let scope = if req.secure() {
                     "Path=/; Secure"
-                } else {
+                } else if access.windows_http && host != "pctv.local" {
                     "Path=/pc-tv/"
+                } else {
+                    "Path=/"
                 };
                 reply.cookie = Some(format!(
                     "pctv_{}={token}; {scope}; HttpOnly; SameSite=Strict",
@@ -526,39 +551,8 @@ fn input(menu: &MenuWindow, url: &str, text: &str) {
         }
         .into());
     } else if let Some(action) = url.strip_prefix("/pointer/") {
-        let (action, query) = action.split_once('?').unwrap_or((action, ""));
-        let delta = |prefix: &str| {
-            query
-                .split('&')
-                .find_map(|s| s.strip_prefix(prefix)?.parse::<i32>().ok())
-                .unwrap_or(0)
-                .clamp(-2048, 2048) as f32
-        };
-        let size = window.size().to_logical(window.scale_factor());
-        let mut position = LogicalPosition::new(
-            ui.get_cursor_x() * size.width,
-            ui.get_cursor_y() * size.height,
-        );
-        match action {
-            "move" => {
-                position.x = (position.x + delta("x")).clamp(0., size.width.max(1.) - 1.);
-                position.y = (position.y + delta("y")).clamp(0., size.height.max(1.) - 1.);
-                ui.set_cursor_x(position.x / size.width.max(1.));
-                ui.set_cursor_y(position.y / size.height.max(1.));
-                ui.set_cursor_visible(true);
-                window.dispatch_event(WindowEvent::PointerMoved { position });
-            }
-            "click" => {
-                let button = PointerEventButton::Left;
-                window.dispatch_event(WindowEvent::PointerPressed { position, button });
-                window.dispatch_event(WindowEvent::PointerReleased { position, button });
-            }
-            "scroll" => window.dispatch_event(WindowEvent::PointerScrolled {
-                position,
-                delta_x: 0.,
-                delta_y: -delta("y"),
-            }),
-            _ => {}
+        if let Some(event) = pointer::Event::query(action) {
+            event.dispatch(menu);
         }
     }
 }
@@ -597,4 +591,52 @@ fn phone_code_expiry_cooldown_and_revocation() {
     a.issue().unwrap();
     a.cancel();
     assert!(a.renew_expired().is_none());
+}
+
+#[test]
+#[ignore = "Requires the reserved Windows HTTP paths, WSLg, node.exe, Chrome and Playwright"]
+fn phone_touchpad_lan() {
+    use std::io::Write;
+    assert!(std::env::var_os("PC_TV_LAN_HELPER").is_some());
+    let menu = crate::dashboard(false).unwrap();
+    menu.show().unwrap();
+    let mut remote = Remote::listen(&menu, PopupPolicy::default(), false).unwrap();
+    assert!(remote.on_windows_http() && remote.advertise("pctv"));
+    let pin = remote.access.lock().unwrap().issue().unwrap();
+    let mut browser = Command::new("node.exe")
+        .arg("tests/phone-touch.cjs")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    browser
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(pin.as_bytes())
+        .unwrap();
+    let worker = std::thread::spawn(move || {
+        let start = Instant::now();
+        let ok = loop {
+            if let Some(result) = browser.try_wait().unwrap() {
+                break result.success();
+            }
+            if start.elapsed() > Duration::from_secs(30) {
+                let _ = browser.kill();
+                let _ = browser.wait();
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        slint::quit_event_loop().unwrap();
+        ok
+    });
+    slint::run_event_loop().unwrap();
+    assert!(worker.join().unwrap());
+    let ui = menu.global::<Ui>();
+    let size = menu
+        .window()
+        .size()
+        .to_logical(menu.window().scale_factor());
+    assert!(((ui.get_cursor_x() - 0.5) * size.width - 172.).abs() < 2.);
+    assert!(((ui.get_cursor_y() - 0.5) * size.height + 88.).abs() < 2.);
 }
