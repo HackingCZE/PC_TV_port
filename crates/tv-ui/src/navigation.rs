@@ -107,7 +107,11 @@ fn volume(window: &MenuWindow, step: i32) {
 fn power(window: &MenuWindow, index: i32) {
     let ui = window.global::<Ui>();
     if !ui.get_demo() {
-        preview(window);
+        if index == 0 {
+            crate::sleep::start(window);
+        } else {
+            preview(window);
+        }
         return;
     }
     if index == 0 {
@@ -167,12 +171,11 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         (0, 3..=5) => ui.set_output(option - 3),
         (1, 0..=4) => {
-            ui.set_sleep_index(option);
-            ui.set_seconds([300, 900, 1800, 3600, 0][option as usize]);
+            crate::sleep::set_delay(&ui, crate::sleep::DELAYS[option as usize]);
         }
         (1, 5..=10) => {
             let delta = [3600, -3600, 60, -60, 1, -1][(option - 5) as usize];
-            ui.set_seconds((ui.get_seconds() + delta).clamp(0, 86399));
+            crate::sleep::set_delay(&ui, ui.get_seconds() + delta);
         }
         (2, 0..=3) => ui.set_wallpaper(option),
         (2, 4..=7) => ui.set_accent_index(option - 4),
@@ -191,6 +194,7 @@ fn setting(window: &MenuWindow, id: i32) {
             crate::device::activate(window, id);
             return;
         }
+        (7, 0) if !ui.get_demo() => return crate::updates::check(window),
         (7, 2) => ui.set_auto_update(!ui.get_auto_update()),
         (8, 0..=2) => {
             power(window, option);
@@ -201,7 +205,7 @@ fn setting(window: &MenuWindow, id: i32) {
             return;
         }
     }
-    if matches!(ui.get_section(), 2 | 3) {
+    if matches!(ui.get_section(), 1..=3) {
         crate::preferences::changed(window);
     } else if !ui.get_demo() {
         preview(window)
@@ -311,13 +315,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         4 if ui.get_demo() => &[1, 2, 2, 2],
         5 if ui.get_demo() => &[1, 1, 1, 1, 1],
         5 => return crate::connectivity::navigate(window, id, dx, dy),
-        6 => {
-            return if dx < 0 && id == 10 {
-                section
-            } else {
-                (id + dx + dy).clamp(10, 13)
-            };
-        }
+        6 => return crate::device::navigate(window, id, dx, dy),
         7 if ui.get_demo() => &[2, 1],
         8 => &[3],
         _ => &[1],

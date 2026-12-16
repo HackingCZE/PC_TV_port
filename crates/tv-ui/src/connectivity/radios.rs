@@ -14,6 +14,9 @@ pub(super) struct Radio {
 
 pub(super) fn wsl() -> bool {
     std::env::var_os("WSL_DISTRO_NAME").is_some()
+        || std::env::var_os("WSL_INTEROP").is_some()
+        || std::fs::read_to_string("/proc/sys/kernel/osrelease")
+            .is_ok_and(|s| s.to_lowercase().contains("microsoft"))
 }
 
 fn run(name: &str, args: &[&str]) -> Option<String> {

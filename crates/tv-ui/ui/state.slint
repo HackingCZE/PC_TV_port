@@ -40,6 +40,9 @@ export global Ui {
     callback read-fps() -> string;
     in-out property <bool> media-clock;
     in-out property <bool> chrome-clock;
+    in-out property <string> version;
+    in-out property <string> latest;
+    in-out property <string> update-status: "updates.source";
     in-out property <bool> auto-update: true;
     out property <[string]> outputs: [Ui.t("sound.tv"), Ui.t("sound.internal"), Ui.t("sound.bluetooth")];
     out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];
@@ -62,6 +65,10 @@ export global Ui {
     in-out property <[string]> letters;
     in-out property <bool> playing: true;
     in-out property <int> seconds: 900;
+    in-out property <bool> asleep;
+    in-out property <int> countdown;
+    callback activity();
+    callback idle-tick();
     out property <color> dark: #0B1417;
     out property <color> panel: #132126;
     out property <color> card: #1B2D33;

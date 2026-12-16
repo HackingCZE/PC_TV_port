@@ -1,5 +1,5 @@
 import { Ui } from "state.slint";
-import { Label, Button, KeyButton, Row, Heading, Hints } from "widgets.slint";
+import { Label, Button, KeyButton, Row, FocusList, Heading, Hints } from "widgets.slint";
 
 export struct RadioItem { name: string, id: string, detail: string, connected: bool, security: string, paired: bool }
 export global Net {
@@ -62,28 +62,13 @@ export component Connections inherits Rectangle {
         x: 646px * Ui.s; y: 426px * Ui.s; width: 626px * Ui.s; target: 14;
         caption: Net.powered ? Ui.t("net.off") : Ui.t("net.on");
     }
-    private property <int> page: max(0, floor((Ui.focus-id - 15) / 3));
-    private property <int> pages: ceil(Net.devices.length / 3);
-    for device[i] in Net.devices: Rectangle {
-        visible: floor(i / 3) == root.page;
-        x: 0; y: (528px + mod(i, 3) * 82px) * Ui.s; height: 72px * Ui.s;
-        width: parent.width - (root.pages > 1 ? 152px : 0px) * Ui.s;
-        Row { height: parent.height; width: parent.width; target: 15 + i;
-            caption: device.name; detail: device.detail; checked: device.connected; }
-    }
-    if root.pages > 1: Rectangle {
-        x: parent.width - self.width; width: 130px * Ui.s; y: 528px * Ui.s; height: 236px * Ui.s;
-        Label { size: 25; text: (root.page + 1) + " / " + root.pages; }
-        for step[i] in [-1, 1]: Rectangle {
-            y: i * 164px * Ui.s; width: parent.width; height: 72px * Ui.s;
-            border-radius: 20px * Ui.s; background: hit.has-hover ? Ui.raised : Ui.card;
-            opacity: hit.enabled ? 1 : 0.35;
-            Label { text: step < 0 ? "▲" : "▼"; }
-            hit := TouchArea {
-                enabled: root.page + step >= 0 && root.page + step < root.pages;
-                mouse-cursor: pointer;
-                clicked => { Ui.focus-id = 15 + (root.page + step) * 3; Ui.pointer-activity(); }
-            }
+    results := FocusList {
+        x: 0; y: 528px * Ui.s; height: 236px * Ui.s; width: parent.width;
+        first: 15; count: Net.devices.length; capacity: 3;
+        for i in results.rows: Row {
+            property <RadioItem> device: Net.devices[results.start + i];
+            y: i * 82px * Ui.s; height: 72px * Ui.s; target: 15 + results.start + i;
+            caption: device.name; detail: device.detail; checked: device.connected;
         }
     }
     if Net.devices.length == 0: Label {

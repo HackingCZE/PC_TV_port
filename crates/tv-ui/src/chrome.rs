@@ -60,6 +60,7 @@ struct Output {
     prompt: Option<(u32, bool)>,
     fullscreen: Option<bool>,
     controls_hidden: Option<bool>,
+    playing: Option<bool>,
 }
 
 fn switch_tab(previous: bool) -> Event {
@@ -142,6 +143,7 @@ fn run(
     let mut direct = false;
     let mut fullscreen = false;
     let mut controls_hidden = false;
+    let mut playing = false;
     let mut windows = display::Windows::default();
     // Since when, how many and how long: frames presented without Slint.
     let mut meter = (Instant::now(), 0u32, Duration::ZERO);
@@ -183,6 +185,10 @@ fn run(
         if windows.is_fullscreen() != fullscreen {
             fullscreen = windows.is_fullscreen();
             output.lock().unwrap().fullscreen = Some(fullscreen);
+        }
+        if pages.playing() != playing {
+            playing = !playing;
+            output.lock().unwrap().playing = Some(playing);
         }
         let hidden = fullscreen && pages.controls_hidden();
         if controls_hidden != hidden {
@@ -349,6 +355,7 @@ impl Browser {
         web.set_pending(0);
         web.set_fullscreen(false);
         web.set_controls_hidden(false);
+        web.set_playing(false);
         web.set_status(t("chrome.start").into());
         web.set_ready(false);
         web.set_area(WebArea::Page);
@@ -480,6 +487,9 @@ impl Browser {
                     web.set_area(WebArea::Page);
                 }
             }
+            if let Some(playing) = out.playing {
+                web.set_playing(playing);
+            }
             if let Some(hidden) = out.controls_hidden {
                 web.set_controls_hidden(hidden);
             }
@@ -497,7 +507,10 @@ impl Browser {
                 web.set_fullscreen(false);
                 web.set_status(e.into());
             }
-            let direct = web.get_fullscreen()
+            let ui = window.global::<Ui>();
+            let direct = !ui.get_asleep()
+                && ui.get_countdown() == 0
+                && web.get_fullscreen()
                 && web.get_area() == WebArea::Page
                 && web.get_pending() == 0
                 && !web.get_clock_visible();

@@ -50,6 +50,7 @@ pub(super) fn launch(command: &mut Command) -> io::Result<(Child, Pages)> {
         checking: HashMap::new(),
         pending: None,
         hidden_controls: None,
+        playback: None,
     };
     Ok((child, pages))
 }
@@ -75,6 +76,7 @@ pub(super) struct Pages {
     checking: HashMap<u64, Target>,
     pending: Option<Pending>,
     hidden_controls: Option<Instant>,
+    playback: Option<Instant>,
 }
 
 impl Pages {
@@ -158,6 +160,11 @@ impl Pages {
     }
 
     // A destroyed iframe cannot send its final visibility event.
+    pub fn playing(&self) -> bool {
+        self.playback
+            .is_some_and(|last| last.elapsed() < Duration::from_secs(3))
+    }
+
     pub fn controls_hidden(&self) -> bool {
         self.hidden_controls
             .is_some_and(|last| last.elapsed() < Duration::from_secs(2))
@@ -175,6 +182,10 @@ impl Pages {
             if message["method"] == "Runtime.bindingCalled"
                 && message["params"]["name"] == "pcTvControls"
             {
+                if message["params"]["payload"] == "playing" {
+                    self.playback = Some(Instant::now());
+                    continue;
+                }
                 self.hidden_controls =
                     (message["params"]["payload"] == "hidden").then(Instant::now);
             } else if message["method"] == "Target.attachedToTarget" {

@@ -92,6 +92,37 @@ export component Row inherits Rectangle {
     if target >= 0: Hit { target: root.target; }
 }
 
+// Only materialize the visible rows. Moving focus past either edge scrolls by one row.
+export component FocusList inherits TouchArea {
+    in property <int> first;
+    in property <int> count;
+    in property <int> capacity;
+    private property <int> selection: clamp(Ui.focus-id - first, 0, max(0, count - 1));
+    private property <int> offset;
+    out property <int> start: clamp(offset, 0, max(0, count - capacity));
+    out property <int> rows: min(count, capacity);
+    changed selection => { offset = clamp(start, max(0, selection - capacity + 1), selection); }
+    scroll-event(event) => {
+        if count == 0 || event.delta-y == 0 { return reject; }
+        Ui.focus-id = first + clamp(selection + (event.delta-y < 0 ? 1 : -1), 0, count - 1);
+        Ui.pointer-activity();
+        return accept;
+    }
+    Rectangle {
+        x: 0; width: root.width - (root.count > root.capacity ? 24px : 0px) * Ui.s;
+        @children
+    }
+    if count > capacity: Rectangle {
+        x: root.width - self.width; width: 8px * Ui.s; height: root.height;
+        background: Ui.raised; border-radius: self.width / 2;
+        Rectangle {
+            height: max(24px * Ui.s, parent.height * root.capacity / root.count);
+            y: (parent.height - self.height) * root.start / (root.count - root.capacity);
+            border-radius: parent.border-radius; background: Ui.accent;
+        }
+    }
+}
+
 export component OverlayClock inherits Rectangle {
     y: 34px * Ui.s;
     width: value.preferred-width + 40px * Ui.s;

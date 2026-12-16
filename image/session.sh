@@ -16,5 +16,8 @@ openbox &
 # Read Chrome from disk while the menu is idle. Its first start after boot
 # measured 17.8 s without this and 1.7 s with it.
 (nice ionice -c3 cat /opt/google/chrome/chrome /opt/google/chrome/*.pak /opt/google/chrome/*.so* /opt/google/chrome/*.dat /opt/google/chrome/*.bin > /dev/null 2>&1 &)
-/opt/pctv/tv-service &
-exec /opt/pctv/tv-ui > "$HOME/tv-ui.log" 2>&1
+bin=/opt/pctv
+current=$(readlink -f "${XDG_DATA_HOME:-$HOME/.local/share}/pc-tv-port/current")
+if [ -x "$current/tv-service" ] && [ -x "$current/tv-ui" ]; then bin=$current; fi
+"$bin/tv-service" &
+exec "$bin/tv-ui" > "$HOME/tv-ui.log" 2>&1

@@ -2031,3 +2031,87 @@ fn keyboard_highlights_follow_input_without_moving_focus() {
     up("q");
     assert_eq!(ui.get_held().row_data(13), Some(false));
 }
+
+#[test]
+#[ignore = "Render scrolling, updates and WSL sleep in an isolated window"]
+fn settings_scroll_and_sleep_preview() {
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    crate::i18n::select(&menu, 1);
+    let net = menu.global::<Net>();
+    net.on_refresh(|| {});
+    net.on_sample(|_| {});
+    net.set_adapter("Wi-Fi".into());
+    net.set_devices(ModelRc::new(slint::VecModel::from(
+        (1..=12)
+            .map(|i| RadioItem {
+                name: format!("Network {i}").into(),
+                detail: "WPA2".into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    let device = menu.global::<Device>();
+    device.on_refresh(|| {});
+    device.set_tasks(ModelRc::new(slint::VecModel::from(
+        (1..=15)
+            .map(|pid| Task {
+                name: format!("App {pid}").into(),
+                pid,
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_section(5);
+    navigation::go(&ui, Page::Settings, 13);
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let mut step = 0;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(115),
+        move || {
+            let menu = weak.unwrap();
+            let ui = menu.global::<Ui>();
+            match step {
+                0..=4 | 6..=11 => press(&menu, Key::DownArrow),
+                5 => {
+                    assert_eq!(ui.get_focus_id(), 19);
+                    snapshot(&menu, "network-scroll");
+                    ui.set_section(6);
+                    ui.set_focus_id(10);
+                }
+                12 => {
+                    assert_eq!(ui.get_focus_id(), 17);
+                    snapshot(&menu, "device-scroll");
+                    ui.set_section(7);
+                    ui.set_focus_id(10);
+                }
+                13 => {
+                    snapshot(&menu, "version");
+                    ui.invoke_activity();
+                    crate::sleep::set_delay(&ui, 1);
+                }
+                30 => {
+                    assert!(ui.get_asleep());
+                    assert!(
+                        menu.window()
+                            .take_snapshot()
+                            .unwrap()
+                            .as_slice()
+                            .iter()
+                            .all(|p| p.r == 0 && p.g == 0 && p.b == 0)
+                    );
+                    press(&menu, Key::Return);
+                    assert!(!ui.get_asleep());
+                    assert_eq!(ui.get_update_status(), "updates.source");
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => {}
+            }
+            step += 1;
+        },
+    );
+    slint::run_event_loop().unwrap();
+}

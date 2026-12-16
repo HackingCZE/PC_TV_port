@@ -6,6 +6,8 @@ mod media;
 mod navigation;
 mod preferences;
 mod sites;
+mod sleep;
+mod updates;
 mod view_model;
 
 use chrono::{Datelike, Local};
@@ -196,6 +198,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     window.set_instance(std::env::var("PC_TV_INSTANCE").unwrap_or_default().into());
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_fps_on(fps_on());
     ui.on_read_fps(|| FRAME_READING.lock().unwrap().0.as_str().into());
     preferences::load(&ui);
@@ -226,6 +229,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     }
     device::attach(&window);
     connectivity::attach(&window);
+    sleep::attach(&window);
     let browser = chrome::Browser::attach(&window);
     let launch_browser = browser.clone();
     let pages = browser.clone();

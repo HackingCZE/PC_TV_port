@@ -41,6 +41,7 @@ export component MenuWindow inherits Window {
         width: live-browser ? root.width : 1920px * Ui.s;
         height: live-browser ? root.height : 1080px * Ui.s;
         key-pressed(event) => {
+            if Ui.asleep || Ui.countdown > 0 { Ui.activity(); return accept; }
             if Ui.page == Page.browser && !Ui.demo {
                 if Web.pending != 0 {
                     if event.text == Key.Escape || event.text == Key.Backspace { Web.answer(false); }
@@ -120,6 +121,18 @@ export component MenuWindow inherits Window {
         width: reading.preferred-width + 28px * Ui.s; height: 44px * Ui.s;
         background: #000000c0;
         reading := Label { text: Ui.fps; size: 24; color: #7CDAB3; }
+    }
+    Timer { interval: 500ms; running: !Ui.demo && !Ui.asleep && Ui.seconds > 0; triggered => { Ui.idle-tick(); } }
+    if Ui.asleep || Ui.countdown > 0: Rectangle {
+        width: root.width; height: root.height;
+        background: Ui.asleep ? black : #050b10ed;
+        if Ui.countdown > 0: VerticalLayout {
+            alignment: center; spacing: 26px * Ui.s;
+            Label { horizontal-alignment: center; size: 60; text: Ui.t("sleep.title"); }
+            Label { horizontal-alignment: center; size: 136; color: Ui.accent; text: Ui.countdown; }
+            Label { horizontal-alignment: center; size: 32; color: Ui.muted; text: Ui.t("sleep.cancel"); }
+        }
+        TouchArea { clicked => { Ui.activity(); } }
     }
     Timer { interval: 500ms; running: Ui.fps-on; triggered => { Ui.fps = Ui.read-fps(); } }
     Timer { interval: 3800ms; running: root.message != "" && !root.launching;

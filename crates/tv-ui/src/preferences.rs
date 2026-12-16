@@ -15,6 +15,7 @@ struct Preferences {
     chrome_clock: bool,
     keyboard: i32,
     twelve_hour: bool,
+    sleep_seconds: Option<i32>,
 }
 
 impl Preferences {
@@ -27,10 +28,12 @@ impl Preferences {
             chrome_clock: ui.get_chrome_clock(),
             keyboard: ui.get_keyboard(),
             twelve_hour: ui.get_format() == 1,
+            sleep_seconds: (ui.get_seconds() != 900).then(|| ui.get_seconds()),
         }
     }
 
     fn apply(&self, ui: &Ui) {
+        crate::sleep::set_delay(ui, self.sleep_seconds.unwrap_or(900));
         ui.set_wallpaper(self.wallpaper.clamp(0, 3));
         ui.set_accent_index(self.accent.clamp(0, 3));
         ui.set_text_size(self.font.clamp(-1, 1) + 1);
@@ -101,6 +104,12 @@ mod tests {
         ui.invoke_activate(first + 1);
         ui.invoke_activate(first + 3);
         assert_eq!(ui.get_time(), "7:42 PM");
+        ui.invoke_activate(1);
+        ui.invoke_activate(14);
+        assert_eq!(ui.get_seconds(), 0);
+        ui.invoke_activate(19);
+        assert_eq!(ui.get_seconds(), 1);
+        assert_eq!(ui.get_sleep_index(), -1);
         let settings = Preferences::from_ui(&ui);
         let dir = tempfile::tempdir().unwrap();
         settings.save(dir.path()).unwrap();
