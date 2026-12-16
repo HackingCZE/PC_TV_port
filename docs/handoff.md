@@ -28,7 +28,7 @@ Seen in the VirtualBox machine on YouTube: after an exit from fullscreen the pic
 - Over fullscreen Chrome the page from before fullscreen showed around the text, because the hole left in the native surface was larger than the box. The box now fills the hole exactly (`menu.slint`, `chrome/surface.rs`). The surface is made again when the switch changes.
 - Only seen so far: with the switch off no readout shows. The switch itself and fullscreen Chrome with the readout were not tried after the change.
 
-### 3b. Clock over players nested in frames of other sites: change not confirmed
+### 3b. Clock over players nested in frames of other sites: fixed
 
 The clock follows the player controls through `chrome/player.js`, unchanged since `f787c20`. On a streaming site that nests its player the clock stays over the video, because the player sits in a frame of another site inside a frame, and the script only reaches frames directly below a tab. Found on 2026-12-16 with a temporary log:
 
@@ -38,7 +38,7 @@ The clock follows the player controls through `chrome/player.js`, unchanged sinc
 
 All three tries were taken out again.
 
-In place since then, not confirmed by the user yet: Chrome announces its playback state to the desktop for the media keys (MPRIS, `org.mpris.MediaPlayer2.chromium.instance<pid>`), and that covers every frame without touching the page. `playing` in `chrome.rs` asks it once a second through `busctl` on a thread of its own. The clock leaves when the page script says so, or when Chrome plays and no key or pointer event came for five seconds (`OVERLAY`). Seen in the test machine: the name is there and answers `Paused` for a paused video.
+In place since then, and confirmed by the user on that site: Chrome announces its playback state to the desktop for the media keys (MPRIS, `org.mpris.MediaPlayer2.chromium.instance<pid>`), and that covers every frame without touching the page. `playing` in `chrome.rs` asks it once a second through `busctl` on a thread of its own. The clock leaves when the page script says so, or when Chrome plays and no key or pointer event came for five seconds (`OVERLAY`). Seen in the test machine: the name is there and answers `Paused` for a paused video.
 
 ### 3d. Rows go round
 
