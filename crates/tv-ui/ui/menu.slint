@@ -34,6 +34,7 @@ export component MenuWindow inherits Window {
         running: Ui.s != root.factor;
         triggered => { Ui.s = root.factor; }
     }
+    Timer { running: Ui.pressed-id >= 0; interval: 150ms; triggered => { Ui.pressed-id = -1; } }
     forward-focus: keys;
     keys := FocusScope {
         property <bool> live-browser: Ui.page == Page.browser && !Ui.demo;
@@ -68,12 +69,14 @@ export component MenuWindow inherits Window {
                 }
                 Web.key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt);
             } else {
+                if Ui.page == Page.connection || Ui.page == Page.favorite { Ui.physical-key(event.text, true); }
                 Ui.key(event.text);
                 if Ui.page == Page.browser && !Ui.demo { Web.area = WebArea.toolbar; }
             }
             return accept;
         }
         key-released(event) => {
+            if Ui.held.length > 0 { Ui.physical-key(event.text, false); }
             if event.text == Key.Escape && Web.back-held {
                 Web.back-held = false;
                 if Ui.page == Page.browser && !Ui.demo && Web.area == WebArea.page {
@@ -84,7 +87,7 @@ export component MenuWindow inherits Window {
             }
             return reject;
         }
-        changed has-focus => { if !self.has-focus { Web.back-held = false; Web.after-escape = false; } }
+        changed has-focus => { if !self.has-focus { Ui.held = []; Web.back-held = false; Web.after-escape = false; } }
         if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power: Home {}
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.connection: Connection {}

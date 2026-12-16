@@ -1,5 +1,5 @@
 import { Ui } from "state.slint";
-import { Label, Button, Row, Heading, Hints } from "widgets.slint";
+import { Label, Button, KeyButton, Row, Heading, Hints } from "widgets.slint";
 
 export struct RadioItem { name: string, id: string, detail: string, connected: bool, security: string, paired: bool }
 export global Net {
@@ -13,6 +13,7 @@ export global Net {
     in-out property <bool> finished;
     out property <bool> wifi: tab == 0 && !selected-device.connected;
     in-out property <bool> reveal;
+    in-out property <bool> choosing;
     out property <bool> editable: wifi && selected-device.security != "" && !busy && !finished;
     out property <[string]> modes: [Ui.t("net.auto"), Ui.t("net.open"), "WPA-PSK", "WPA2-PSK", "WPA3-SAE"];
     in-out property <bool> busy;
@@ -97,7 +98,7 @@ export component Connection inherits Rectangle {
         size: 36; text: Net.selected-device.name; overflow: elide; }
     if Net.wifi && !Net.busy && !Net.finished: Button {
         x: 1224px * Ui.s; y: 145px * Ui.s; width: 600px * Ui.s; target: 46;
-        caption: Ui.t("net.security") + "  ·  " + Net.modes[Net.security];
+        caption: Ui.t("net.security") + "  ·  " + Net.modes[Net.security] + "   ▾"; size: 27;
     }
     Rectangle {
         x: 96px * Ui.s; y: 255px * Ui.s; width: (Net.editable ? 1300px : 1728px) * Ui.s; height: 98px * Ui.s;
@@ -120,14 +121,28 @@ export component Connection inherits Rectangle {
     if Net.tab == 1: Label { x: 96px * Ui.s; y: 510px * Ui.s; width: 1728px * Ui.s; wrap: word-wrap;
         text: Ui.t("net.confirm"); color: Ui.muted; }
     if Net.editable: Rectangle {
-        for key[i] in Ui.letters: Button {
+        for key[i] in Ui.letters: KeyButton {
             x: 96px * Ui.s + mod(i, 10) * 144px * Ui.s; y: 498px * Ui.s + floor(i / 10) * 100px * Ui.s;
             width: 132px * Ui.s; height: 88px * Ui.s; caption: key; size: 36;
             target: 2 + i + floor(i / 10); radius: 20px * Ui.s;
         }
-        for item[i] in [Ui.t("delete"), "Aa", "#+=", Ui.t("space")]: Button {
+        for item[i] in [Ui.t("delete"), "Aa", "#+=", Ui.t("space")]: KeyButton {
             x: 1536px * Ui.s; y: 498px * Ui.s + i * 100px * Ui.s; width: 288px * Ui.s; height: 88px * Ui.s;
             caption: item; target: 12 + i * 11; radius: 20px * Ui.s; fill: Ui.raised;
+        }
+    }
+    if Net.choosing: Rectangle {
+        background: #0000009c;
+        TouchArea { clicked => { Ui.activate(46); } }
+        Rectangle {
+            x: 1136px * Ui.s; y: 145px * Ui.s; width: 688px * Ui.s; height: 666px * Ui.s;
+            background: Ui.panel; border-radius: 32px * Ui.s;
+            Label { x: 40px * Ui.s; y: 30px * Ui.s; height: 64px * Ui.s; size: 36;
+                text: Ui.t("net.security") + "   ·   " + (Net.selected-device.security == "" ? Ui.t("net.open") : Net.selected-device.security); }
+            for mode[i] in Net.modes: Row {
+                x: 24px * Ui.s; y: (110px + 108px * i) * Ui.s; width: 640px * Ui.s;
+                caption: mode; target: 48 + i; checked: i == Net.security;
+            }
         }
     }
     Hints { items: [{key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("cancel")}]; }

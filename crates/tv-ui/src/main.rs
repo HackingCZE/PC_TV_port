@@ -242,6 +242,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_activate(move |id| {
         let window = weak.unwrap();
         let ui = window.global::<Ui>();
+        ui.set_pressed_id(id);
         if media::handles(&ui) {
             actions.borrow_mut().activate(&window, id);
         } else if demo && ui.get_page() == Page::Browser {
@@ -276,6 +277,10 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         }
     });
     let weak = window.as_weak();
+    let keyboard_window = window.as_weak();
+    ui.on_physical_key(move |text, pressed| {
+        navigation::physical_key(&keyboard_window.unwrap(), &text, pressed);
+    });
     ui.on_key(move |key| {
         let window = weak.unwrap();
         if media::handles(&window.global::<Ui>()) {

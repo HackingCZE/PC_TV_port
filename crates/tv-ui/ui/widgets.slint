@@ -42,9 +42,10 @@ export component Button inherits Rectangle {
     in property <color> fill: Ui.card;
     in property <float> size: 30;
     in property <length> radius: 28px * Ui.s;
-    in property <color> ink: highlighted && !outline ? Ui.dark : white;
+    private property <bool> pressing: hit.pressed || (target >= 0 && Ui.pressed-id == target);
+    in property <color> ink: pressing || (highlighted && !outline) ? Ui.dark : white;
     border-radius: Ui.r * (radius);
-    background: highlighted && !outline ? white : fill;
+    background: pressing ? Ui.accent : highlighted && !outline ? white : fill;
     height: 80px * Ui.s;
     width: content.width + 60px * Ui.s;
     if highlighted && outline: Ring { radius: root.radius; }
@@ -54,7 +55,19 @@ export component Button inherits Rectangle {
         if root.has-icon: Rectangle { width: 36px * Ui.s; Image { source: root.icon; colorize: root.ink; width: parent.width; height: self.width; } }
         if root.caption != "": Label { text: root.caption; size: root.size; color: root.ink; }
     }
-    Hit { target: root.target; }
+    hit := Hit { target: root.target; }
+}
+
+export component KeyButton inherits Button {
+    private property <bool> down: self.target < Ui.held.length && Ui.held[self.target];
+    private property <bool> pulse;
+    changed down => { if down { pulse = true; } }
+    Timer { interval: 140ms; running: pulse; triggered => { pulse = false; } }
+    if down || pulse: Rectangle {
+        background: Ui.accent; border-radius: root.radius;
+        border-color: white; border-width: root.highlighted ? 5px * Ui.s : 0;
+        Label { text: root.caption; color: Ui.dark; size: root.size; weight: 700; }
+    }
 }
 
 export component Row inherits Rectangle {
@@ -66,7 +79,7 @@ export component Row inherits Rectangle {
     in property <bool> checked;
     in property <bool> selected;
     property <bool> active: target >= 0 && Ui.focus-id == target;
-    background: active ? white : selected ? Ui.raised : Ui.card;
+    background: target >= 0 && Ui.pressed-id == target ? Ui.accent : active ? white : selected ? Ui.raised : Ui.card;
     border-radius: Ui.r * (28px * Ui.s);
     height: 96px * Ui.s;
     HorizontalLayout {

@@ -366,12 +366,75 @@ fn favorite_move(id: i32, dx: i32, dy: i32) -> i32 {
     }
 }
 
+// Highlight the displayed layout without moving the remote selection.
+pub fn physical_key(window: &MenuWindow, text: &str, pressed: bool) {
+    let ui = window.global::<Ui>();
+    let wifi = ui.get_page() == Page::Connection;
+    if (wifi && !window.global::<crate::Net>().get_editable())
+        || (!wifi && ui.get_page() != Page::Favorite)
+    {
+        return;
+    }
+    let Some(c) = text.chars().next() else { return };
+    let id = match c {
+        ' ' => {
+            if wifi {
+                45
+            } else {
+                51
+            }
+        }
+        c if c == char::from(Key::Backspace) => {
+            if wifi {
+                12
+            } else {
+                49
+            }
+        }
+        c if !wifi && c == char::from(Key::Tab) => 52,
+        c if wifi && c == char::from(Key::Shift) => 23,
+        c if c == char::from(Key::Return) => ui.get_focus_id() as usize,
+        _ => {
+            let letters = ui.get_letters();
+            let index = letters.iter().position(|k| k == text).or_else(|| {
+                letters
+                    .iter()
+                    .position(|k| k.to_lowercase() == text.to_lowercase())
+            });
+            let Some(i) = index else { return };
+            if wifi { 2 + i + i / 10 } else { 9 + i }
+        }
+    };
+    if id >= 53 {
+        return;
+    }
+    if ui.get_held().row_count() == 0 {
+        if !pressed {
+            return;
+        }
+        ui.set_held(ModelRc::new(slint::VecModel::from(vec![false; 53])));
+    }
+    ui.get_held().set_row_data(id, pressed);
+}
+
 pub fn key(window: &MenuWindow, text: &str) {
     let ui = window.global::<Ui>();
     let id = ui.get_focus_id();
     let page = ui.get_page();
     let Some(c) = text.chars().next() else { return };
     if page == Page::Connection {
+        if window.global::<crate::Net>().get_choosing() {
+            match c {
+                c if c == char::from(Key::Escape) || c == char::from(Key::Backspace) => {
+                    ui.invoke_activate(46)
+                }
+                c if c == char::from(Key::Return) || c == ' ' => ui.invoke_activate(id),
+                c if c == char::from(Key::UpArrow) => ui.set_focus_id((id - 1).max(48)),
+                c if c == char::from(Key::DownArrow) => ui.set_focus_id((id + 1).min(52)),
+                _ => {}
+            }
+            return;
+        }
         if c == char::from(Key::Escape) || c == char::from(Key::Home) {
             crate::connectivity::password_action(window, 0);
             if c == char::from(Key::Home) {

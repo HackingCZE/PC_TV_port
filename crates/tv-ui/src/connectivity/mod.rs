@@ -202,6 +202,7 @@ pub fn activate(menu: &MenuWindow, id: i32) {
                 net.get_tab() != 1 && device.connected
             };
             net.set_selected_device(device);
+            net.set_choosing(false);
             net.set_key_set(0);
             net.set_security(0);
             net.set_progress("".into());
@@ -219,6 +220,9 @@ pub fn move_connection(menu: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     if net.get_busy() || net.get_finished() {
         return 0;
     }
+    if net.get_choosing() {
+        return (id + dy).clamp(48, 52);
+    }
     if id == 47 {
         return match dy {
             -1 => 46,
@@ -230,8 +234,7 @@ pub fn move_connection(menu: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         if dy == 1 {
             return if net.get_editable() { 47 } else { 1 };
         }
-        net.set_progress("".into());
-        net.set_security((net.get_security() + dx).rem_euclid(5));
+
         return 46;
     }
     if id <= 1 && dy < 0 && net.get_wifi() {
@@ -283,6 +286,15 @@ pub fn password_text(menu: &MenuWindow, text: &str) {
 pub fn password_action(menu: &MenuWindow, id: i32) {
     let net = menu.global::<Net>();
     let ui = menu.global::<Ui>();
+    if net.get_choosing() {
+        net.set_choosing(false);
+        if (48..=52).contains(&id) {
+            net.set_security(id - 48);
+            net.set_progress("".into());
+        }
+        ui.set_focus_id(46);
+        return;
+    }
     if id == 0 {
         set_password(&net, String::new());
         navigation::go(&ui, Page::Settings, 10 + net.get_tab());
@@ -297,7 +309,8 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
         return;
     }
     if id == 46 {
-        net.set_security((net.get_security() + 1) % 5);
+        net.set_choosing(true);
+        ui.set_focus_id(48 + net.get_security());
         net.set_progress("".into());
         return;
     }

@@ -1797,11 +1797,20 @@ fn network_navigation_and_password_cleanup() {
     assert!(net.get_reveal());
     press(&menu, Key::UpArrow);
     assert_eq!(ui.get_focus_id(), 46);
-    press(&menu, Key::RightArrow);
+    press(&menu, Key::Return);
+    assert!(net.get_choosing());
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::Escape);
+    assert_eq!(net.get_security(), 0);
+    assert_eq!(ui.get_focus_id(), 46);
+    press(&menu, Key::Return);
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::Return);
     assert_eq!(net.get_security(), 1);
     ui.invoke_activate(1);
     assert_eq!(net.get_progress(), t("net.mismatch"));
-    press(&menu, Key::LeftArrow);
+    ui.invoke_activate(46);
+    ui.invoke_activate(48);
     ui.invoke_activate(23); // uppercase keyboard
     ui.invoke_activate(13);
     assert_eq!(net.get_passphrase(), "Q");
@@ -1955,6 +1964,15 @@ fn network_connection_preview() {
                 net.set_security(3);
                 connectivity::password_text(&menu, "example123");
                 snapshot(&menu, "wifi-join");
+                ui.invoke_activate(46);
+                snapshot(&menu, "wifi-security");
+                ui.invoke_activate(46);
+                ui.invoke_activate(47);
+                menu.window()
+                    .dispatch_event(WindowEvent::KeyPressed { text: "q".into() });
+                snapshot(&menu, "wifi-verify");
+                menu.window()
+                    .dispatch_event(WindowEvent::KeyReleased { text: "q".into() });
             } else {
                 snapshot(&menu, "bluetooth-pair");
             }
@@ -1976,4 +1994,40 @@ fn network_connection_preview() {
     slint::run_event_loop().unwrap();
     let net = menu.global::<Net>();
     assert!(net.get_mask().is_empty() && net.get_passphrase().is_empty());
+}
+
+#[test]
+fn keyboard_highlights_follow_input_without_moving_focus() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    let ui = menu.global::<Ui>();
+    navigation::new_favorite(&ui, "", "", 0);
+    let focus = ui.get_focus_id();
+    let down = |text: &str| {
+        menu.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.into() })
+    };
+    let up = |text: &str| {
+        menu.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: text.into() })
+    };
+    down("Q");
+    down(" ");
+    assert_eq!(ui.get_held().row_data(19), Some(true));
+    assert_eq!(ui.get_held().row_data(51), Some(true));
+    up("Q");
+    assert_eq!(ui.get_held().row_data(19), Some(false));
+    up(" ");
+    assert_eq!(focus, ui.get_focus_id());
+    let net = menu.global::<Net>();
+    net.set_selected_device(RadioItem {
+        security: "WPA2".into(),
+        ..Default::default()
+    });
+    navigation::go(&ui, Page::Connection, 0);
+    down("q");
+    assert_eq!(ui.get_held().row_data(13), Some(true));
+    assert_eq!(net.get_mask(), "•");
+    up("q");
+    assert_eq!(ui.get_held().row_data(13), Some(false));
 }

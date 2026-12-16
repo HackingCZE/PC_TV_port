@@ -7,6 +7,10 @@ export global Ui {
     in-out property <Page> page: Page.home;
     in-out property <int> focus-id: 3;
     in-out property <bool> demo;
+    in-out property <[bool]> held;
+    callback physical-key(string, bool);
+    in-out property <int> pressed-id: -1;
+    changed page => { held = []; pressed-id = -1; }
     in-out property <string> time;
     in-out property <string> date;
     pure callback lookup(string, int) -> string;
