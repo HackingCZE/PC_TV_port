@@ -158,7 +158,9 @@ impl slint::winit_030::CustomApplicationHandler for FrameMeter {
                         self.busy.as_secs_f32() * 1000. / self.frames as f32
                     );
                     if let Some(window) = window {
-                        window.set_title(&format!("PC TV · {reading}"));
+                        let title = std::env::var("PC_TV_INSTANCE")
+                            .map_or_else(|_| "PC TV".to_string(), |id| format!("PC TV · {id}"));
+                        window.set_title(&format!("{title} · {reading}"));
                     }
                     let mut shown = FRAME_READING.lock().unwrap();
                     if shown
@@ -191,6 +193,7 @@ impl slint::winit_030::CustomApplicationHandler for FrameMeter {
 fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::PlatformError> {
     select_renderer();
     let window = MenuWindow::new()?;
+    window.set_instance(std::env::var("PC_TV_INSTANCE").unwrap_or_default().into());
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
     ui.set_fps_on(fps_on());

@@ -14,7 +14,8 @@ import { Home } from "home.slint";
 export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Media, FileItem }
 
 export component MenuWindow inherits Window {
-    title: Ui.demo ? Ui.t("preview") : "PC TV";
+    in-out property <string> instance;
+    title: Ui.demo ? Ui.t("preview") : instance == "" ? "PC TV" : "PC TV · " + instance;
     preferred-width: 1280px; preferred-height: 720px;
     min-width: 640px; min-height: 360px;
     default-font-family: "Inter";

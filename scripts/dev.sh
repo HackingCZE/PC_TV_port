@@ -4,6 +4,11 @@ cd "$(dirname "$0")/.."
 if ! command -v cargo >/dev/null && [[ -f "$HOME/.cargo/env" ]]; then
     source "$HOME/.cargo/env"
 fi
+if [[ -n "${PC_TV_INSTANCE:-}" ]]; then
+    [[ "$PC_TV_INSTANCE" =~ ^[a-zA-Z0-9_-]{1,40}$ ]] || { echo "Invalid PC_TV_INSTANCE" >&2; exit 1; }
+    base="$HOME/.cache/pc-tv-$PC_TV_INSTANCE"
+    export XDG_CONFIG_HOME="$base/config" XDG_DATA_HOME="$base/data" CARGO_TARGET_DIR="$base/target"
+fi
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/pc-tv-port/target}"
 # Development runs show redraws per second in the title. PC_TV_FPS=0 hides them.
 export PC_TV_FPS="${PC_TV_FPS:-1}"
