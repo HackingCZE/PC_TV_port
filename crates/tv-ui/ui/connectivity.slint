@@ -12,7 +12,8 @@ export global Net {
     in-out property <string> progress;
     in-out property <bool> finished;
     out property <bool> wifi: tab == 0 && !selected-device.connected;
-    out property <bool> system-settings: host && (tab == 2 || (tab == 1 && selected-device.paired) || selected-device.connected);
+    in-out property <bool> reveal;
+    out property <bool> editable: wifi && selected-device.security != "" && !busy && !finished;
     out property <[string]> modes: [Ui.t("net.auto"), Ui.t("net.open"), "WPA-PSK", "WPA2-PSK", "WPA3-SAE"];
     in-out property <bool> busy;
     in-out property <bool> available;
@@ -54,19 +55,34 @@ export component Connections inherits Rectangle {
         overflow: elide; text: Net.adapter == "" ? Ui.t("loading") : Net.adapter; }
     Label { x: 0; y: 364px * Ui.s; width: parent.width; height: 42px * Ui.s; size: 26;
         overflow: elide; color: Ui.muted; text: Net.detail; }
-    Button { x: 0; y: 426px * Ui.s; width: 626px * Ui.s; target: 13;
+    Button { x: 0; y: 426px * Ui.s; width: (!Net.host && Net.available ? 626px : 1272px) * Ui.s; target: 13;
         caption: Net.busy ? Ui.t("loading") : Net.tab == 2 ? Ui.t("net.refresh") : Ui.t("net.scan"); }
-    if Net.host || Net.available: Button {
+    if !Net.host && Net.available: Button {
         x: 646px * Ui.s; y: 426px * Ui.s; width: 626px * Ui.s; target: 14;
-        caption: Net.host ? Ui.t("net.windows") : Net.powered ? Ui.t("net.off") : Ui.t("net.on");
+        caption: Net.powered ? Ui.t("net.off") : Ui.t("net.on");
     }
-    Flickable {
-        y: 528px * Ui.s; height: 236px * Ui.s; width: parent.width;
-        content-height: max(236px * Ui.s, Net.devices.length * 82px * Ui.s);
-        content-y: -max(0, Ui.focus-id - 17) * 82px * Ui.s;
-        for device[i] in Net.devices: Row {
-            y: i * 82px * Ui.s; height: 72px * Ui.s; target: 15 + i;
-            caption: device.name; detail: device.detail; checked: device.connected;
+    private property <int> page: max(0, floor((Ui.focus-id - 15) / 3));
+    private property <int> pages: ceil(Net.devices.length / 3);
+    for device[i] in Net.devices: Rectangle {
+        visible: floor(i / 3) == root.page;
+        x: 0; y: (528px + mod(i, 3) * 82px) * Ui.s; height: 72px * Ui.s;
+        width: parent.width - (root.pages > 1 ? 152px : 0px) * Ui.s;
+        Row { height: parent.height; width: parent.width; target: 15 + i;
+            caption: device.name; detail: device.detail; checked: device.connected; }
+    }
+    if root.pages > 1: Rectangle {
+        x: parent.width - self.width; width: 130px * Ui.s; y: 528px * Ui.s; height: 236px * Ui.s;
+        Label { size: 25; text: (root.page + 1) + " / " + root.pages; }
+        for step[i] in [-1, 1]: Rectangle {
+            y: i * 164px * Ui.s; width: parent.width; height: 72px * Ui.s;
+            border-radius: 20px * Ui.s; background: hit.has-hover ? Ui.raised : Ui.card;
+            opacity: hit.enabled ? 1 : 0.35;
+            Label { text: step < 0 ? "▲" : "▼"; }
+            hit := TouchArea {
+                enabled: root.page + step >= 0 && root.page + step < root.pages;
+                mouse-cursor: pointer;
+                clicked => { Ui.focus-id = 15 + (root.page + step) * 3; Ui.pointer-activity(); }
+            }
         }
     }
     if Net.devices.length == 0: Label {
@@ -84,22 +100,26 @@ export component Connection inherits Rectangle {
         caption: Ui.t("net.security") + "  ·  " + Net.modes[Net.security];
     }
     Rectangle {
-        x: 96px * Ui.s; y: 255px * Ui.s; width: 1728px * Ui.s; height: 98px * Ui.s;
+        x: 96px * Ui.s; y: 255px * Ui.s; width: (Net.editable ? 1300px : 1728px) * Ui.s; height: 98px * Ui.s;
         background: Ui.card; border-radius: Ui.r * (22px * Ui.s);
-        Label { x: 26px * Ui.s; size: 30; width: parent.width - 52px * Ui.s; overflow: elide;
+        Label { x: 26px * Ui.s; size: Net.reveal ? 24 : 30; width: parent.width - 52px * Ui.s; height: parent.height; wrap: char-wrap; overflow: elide;
             text: Net.progress != "" ? Net.progress : Net.wifi ?
-                (Net.selected-device.security == "" ? Ui.t("net.open") : Net.mask == "" ? Ui.t("net.password") : Net.mask)
+                (Net.selected-device.security == "" ? Ui.t("net.open") : Net.mask == "" ? Ui.t("net.password") : Net.reveal ? Net.passphrase : Net.mask)
                 : Net.selected-device.detail; }
+    }
+    if Net.editable: Button {
+        x: 1424px * Ui.s; y: 255px * Ui.s; width: 400px * Ui.s; height: 98px * Ui.s; target: 47;
+        caption: Net.reveal ? Ui.t("net.hide") : Ui.t("net.show"); size: 27;
     }
     Button { x: 96px * Ui.s; y: 380px * Ui.s; width: 850px * Ui.s; caption: Net.busy || Net.finished ? Ui.t("back") : Ui.t("cancel"); target: 0; }
     if !Net.busy && !Net.finished: Button {
         x: 974px * Ui.s; y: 380px * Ui.s; width: 850px * Ui.s; target: 1;
-        caption: Net.system-settings ? Ui.t("net.windows") : Net.selected-device.connected ? Ui.t("net.disconnect") :
+        caption: Net.selected-device.connected ? Ui.t("net.disconnect") :
             Net.tab == 1 && !Net.selected-device.paired ? Ui.t("net.pair") : Ui.t("connect");
     }
     if Net.tab == 1: Label { x: 96px * Ui.s; y: 510px * Ui.s; width: 1728px * Ui.s; wrap: word-wrap;
         text: Ui.t("net.confirm"); color: Ui.muted; }
-    if Net.wifi && Net.selected-device.security != "" && !Net.busy && !Net.finished: Rectangle {
+    if Net.editable: Rectangle {
         for key[i] in Ui.letters: Button {
             x: 96px * Ui.s + mod(i, 10) * 144px * Ui.s; y: 498px * Ui.s + floor(i / 10) * 100px * Ui.s;
             width: 132px * Ui.s; height: 88px * Ui.s; caption: key; size: 36;

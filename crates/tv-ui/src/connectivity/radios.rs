@@ -327,16 +327,12 @@ pub(super) enum Action {
     Refresh(bool),
     Power(bool),
     Connect(RadioItem, String),
-    Settings,
 }
 
 pub(super) fn execute(tab: i32, action: Action) -> bool {
     if wsl() {
         return match action {
             Action::Refresh(_)=>true,
-            Action::Settings => Command::new("explorer.exe").arg(match tab {
-                1=>"ms-settings:bluetooth",2=>"ms-settings:network-ethernet",_=>"ms-settings:network-wifi"
-            }).status().is_ok(),
             Action::Connect(device, password)=>windows(serde_json::json!({
                 "tab":tab,"join":true,"id":device.id.as_str(),"name":device.name.as_str(),"password":password
             })).is_some(),
@@ -345,7 +341,6 @@ pub(super) fn execute(tab: i32, action: Action) -> bool {
     }
     match action {
         Action::Refresh(_) => true,
-        Action::Settings => false,
         Action::Power(enable) => {
             let state = if enable { "on" } else { "off" };
             if tab == 1 {

@@ -1792,6 +1792,10 @@ fn network_navigation_and_password_cleanup() {
     assert_eq!(ui.get_page(), Page::Connection);
     assert_eq!(ui.get_focus_id(), 0);
     press(&menu, Key::UpArrow);
+    assert_eq!(ui.get_focus_id(), 47);
+    press(&menu, Key::Return);
+    assert!(net.get_reveal());
+    press(&menu, Key::UpArrow);
     assert_eq!(ui.get_focus_id(), 46);
     press(&menu, Key::RightArrow);
     assert_eq!(net.get_security(), 1);
@@ -1810,6 +1814,10 @@ fn network_navigation_and_password_cleanup() {
     press(&menu, Key::Escape);
     assert_eq!(ui.get_page(), Page::Settings);
     assert_eq!(net.get_passphrase(), "");
+    assert!(!net.get_reveal());
+    net.set_host(true);
+    assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 13);
+    net.set_host(false);
     assert_eq!(net.get_mask(), "");
     net.set_tab(1);
     net.set_devices(ModelRc::from(
