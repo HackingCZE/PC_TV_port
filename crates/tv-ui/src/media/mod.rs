@@ -9,6 +9,8 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc, thread};
+#[cfg(test)]
+pub use video::STATS;
 use video::{Control, Frame, Playback, Update};
 
 const PAGE_SIZE: usize = 8;
@@ -438,6 +440,10 @@ impl Session {
                 match update {
                     #[cfg(test)]
                     Update::AudioRate(_) => {}
+                    #[cfg(test)]
+                    Update::Stats(rate, _, dropped, _) => {
+                        *video::STATS.lock().unwrap() = (rate, dropped);
+                    }
                     Update::Time(pos, len) => set_time(&media, pos, len),
                     Update::End | Update::Error(_) => {
                         if let Update::Error(reason) = update {

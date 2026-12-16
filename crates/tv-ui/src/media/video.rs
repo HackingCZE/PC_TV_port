@@ -23,10 +23,19 @@ pub enum Control {
 pub enum Update {
     #[cfg(test)]
     AudioRate(f64),
+    /// Frames per second of the source, picture height, the frames that the
+    /// decoder and the output dropped so far, and the time spent in `render`.
+    #[cfg(test)]
+    Stats(f64, f64, f64, Duration),
     Time(f64, f64),
     End,
     Error(String),
 }
+
+/// The source's frames per second and the frames dropped so far, for the
+/// timing test that plays in the window.
+#[cfg(test)]
+pub static STATS: std::sync::Mutex<(f64, f64)> = std::sync::Mutex::new((0., 0.));
 
 pub struct Playback {
     pub frames: Receiver<Frame>,
@@ -84,7 +93,13 @@ impl Player {
                 (c"vo", c"libmpv"),
                 (c"config", c"no"),
                 (c"load-scripts", c"no"),
-                (c"ytdl", c"no"),
+                // Web addresses are resolved by yt-dlp. H.264 decodes with the
+                // least processor time and most graphics chips decode it.
+                (c"ytdl", c"yes"),
+                (
+                    c"ytdl-format",
+                    c"bestvideo[height<=1080][vcodec^=avc1]+bestaudio/best[height<=1080]/best",
+                ),
                 (c"osc", c"no"),
                 (c"osd-level", c"0"),
                 (c"sub-auto", c"fuzzy"),
@@ -95,6 +110,15 @@ impl Player {
                     value.as_ptr(),
                 ))?;
             }
+            // Decode on the graphics chip where one can, on the processor
+            // otherwise. PC_TV_HWDEC=no turns it off for a driver that misbehaves.
+            let hwdec = std::env::var("PC_TV_HWDEC").unwrap_or_else(|_| "auto-copy".into());
+            let hwdec = CString::new(hwdec).map_err(|e| e.to_string())?;
+            check(mpv::mpv_set_option_string(
+                handle,
+                c"hwdec".as_ptr(),
+                hwdec.as_ptr(),
+            ))?;
             if std::env::var("PULSE_SERVER").as_deref() == Ok("unix:/mnt/wslg/PulseServer") {
                 check(mpv::mpv_set_option_string(
                     handle,
@@ -210,6 +234,8 @@ impl Player {
         self.control(Control::Volume(volume))?;
         self.command(&[c"loadfile", &file, c"replace"])?;
         let mut sample = Instant::now();
+        #[cfg(test)]
+        let mut rendering = Duration::ZERO;
         loop {
             match commands.try_recv() {
                 Ok(command) => {
@@ -230,12 +256,25 @@ impl Player {
             // SAFETY: renderer is valid for this worker's entire lifetime.
             let flags = unsafe { mpv::mpv_render_context_update(self.renderer) };
             if flags & u64::from(mpv::mpv_render_update_flag_MPV_RENDER_UPDATE_FRAME) != 0 {
+                #[cfg(test)]
+                let began = Instant::now();
                 let _ = frames.try_send(self.render(size)?);
+                #[cfg(test)]
+                {
+                    rendering += began.elapsed();
+                }
             }
             if sample.elapsed() >= Duration::from_millis(200) {
                 #[cfg(test)]
                 let _ = updates.send(Update::AudioRate(
                     self.number(c"audio-out-params/samplerate"),
+                ));
+                #[cfg(test)]
+                let _ = updates.send(Update::Stats(
+                    self.number(c"container-fps"),
+                    self.number(c"height"),
+                    self.number(c"decoder-frame-drop-count") + self.number(c"frame-drop-count"),
+                    rendering,
                 ));
                 let _ = updates.send(Update::Time(
                     self.number(c"time-pos"),
@@ -293,6 +332,7 @@ fn decodes_in_process() {
                     audio_rate = rate
                 }
             }
+            Update::Stats(..) => {}
             Update::Time(pos, len) => {
                 time_advanced |= pos > 1.0 && len > 1.0;
             }
@@ -303,4 +343,62 @@ fn decodes_in_process() {
     assert!(time_advanced);
     assert!(audio_rate > 0., "No decoded audio output");
     println!("Audio output {audio_rate} Hz");
+}
+
+#[test]
+#[ignore = "Needs PC_TV_TEST_VIDEO, a file or a web address. Measures ten seconds of its timeline"]
+fn measure_stream() {
+    let source = PathBuf::from(std::env::var_os("PC_TV_TEST_VIDEO").unwrap());
+    let begin = Instant::now();
+    // PC_TV_TEST_SIZE=1280x720 renders a smaller picture than the default.
+    let size = std::env::var("PC_TV_TEST_SIZE").ok().and_then(|s| {
+        let (w, h) = s.split_once('x')?;
+        Some((w.parse().ok()?, h.parse().ok()?))
+    });
+    let size = size.unwrap_or((1920, 1080));
+    let player = start(source, size, 0);
+    let mut frames = 0;
+    let (mut rate, mut height, mut dropped, mut rendering) = (0., 0., 0., Duration::ZERO);
+    // Wall clock, position, frames, drops and render time when the measured part began.
+    let mut from = None;
+    loop {
+        if player.frames.recv_timeout(Duration::from_millis(5)).is_ok() {
+            if frames == 0 {
+                println!("First picture after {:.1} s", begin.elapsed().as_secs_f32());
+            }
+            frames += 1;
+        }
+        for update in player.updates.try_iter() {
+            match update {
+                Update::Stats(r, h, d, t) => (rate, height, dropped, rendering) = (r, h, d, t),
+                // Skip the first two seconds, where the player still catches up.
+                Update::Time(pos, _) if from.is_none() && pos >= 2. => {
+                    from = Some((Instant::now(), pos, frames, dropped, rendering));
+                }
+                Update::Time(pos, _) => {
+                    let Some((since, start, shown, lost, spent)) = from else {
+                        continue;
+                    };
+                    if pos - start < 10. {
+                        continue;
+                    }
+                    let took = since.elapsed().as_secs_f32();
+                    println!(
+                        "{:.1} s of a {height:.0}p source at {rate:.0} frames per second took {took:.1} s: \
+                         {:.0} frames per second shown at {size:?}, {:.0} frames dropped, \
+                         {:.1} ms per frame in render",
+                        pos - start,
+                        (frames - shown) as f32 / took,
+                        dropped - lost,
+                        (rendering - spent).as_secs_f32() * 1000. / (frames - shown).max(1) as f32
+                    );
+                    return;
+                }
+                Update::End => panic!("The video ended before ten seconds"),
+                Update::Error(e) => panic!("{e}"),
+                Update::AudioRate(_) => {}
+            }
+        }
+        assert!(begin.elapsed() < Duration::from_secs(120), "No playback");
+    }
 }

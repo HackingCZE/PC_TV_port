@@ -34,6 +34,8 @@ fn measure_video_playback() {
     let timer = slint::Timer::default();
     let samples = RefCell::new(Vec::new());
     let last = Cell::new(std::time::Instant::now());
+    // When the measured part began and the frames libmpv had dropped by then.
+    let from = Cell::new(None);
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(16),
@@ -52,16 +54,25 @@ fn measure_video_playback() {
             if !media.get_ready() {
                 return;
             }
+            let (rate, dropped) = *crate::media::STATS.lock().unwrap();
+            let (since, lost) = from.get().unwrap_or((now, dropped));
+            // Skip the first two seconds, where the player still catches up.
+            if now.duration_since(since) < Duration::from_secs(2) {
+                from.set(Some((since, dropped)));
+                return;
+            }
             let mut intervals = samples.borrow_mut();
             intervals.push(interval);
-            if intervals.len() >= 65 {
-                let measured = &mut intervals[5..];
-                measured.sort_unstable();
+            if now.duration_since(since) >= Duration::from_secs(12) {
+                intervals.sort_unstable();
                 println!(
-                    "60 UI ticks during playback at {:?}, median {} ms, p95 {} ms",
+                    "10 s of playback at {:?}: UI tick median {} ms, p95 {} ms, \
+                     {:.0} of {:.0} frames dropped",
                     menu.window().size(),
-                    measured[30],
-                    measured[57]
+                    intervals[intervals.len() / 2],
+                    intervals[intervals.len() * 95 / 100],
+                    dropped - lost,
+                    rate * 10.
                 );
                 slint::quit_event_loop().unwrap();
             }
@@ -90,6 +101,11 @@ fn measure_chrome_playback() {
         </script>"#,
     )
     .unwrap();
+    // PC_TV_TEST_PAGE measures another page, such as a video. It has to go
+    // fullscreen on the F key like the page above.
+    let page = std::env::var("PC_TV_TEST_PAGE").ok();
+    // A video needs longer than the animation to load and to start.
+    let mut settle = Duration::from_secs(if page.is_some() { 20 } else { 2 });
     let (menu, browser) = build_dashboard(false).unwrap();
     // The optional clock keeps fullscreen frames on the Slint path.
     let clock = std::env::var_os("PC_TV_TEST_CLOCK").is_some();
@@ -98,7 +114,7 @@ fn measure_chrome_playback() {
     menu.show().unwrap();
     browser.open_profile(
         &menu,
-        &format!("file://{}", path.display()),
+        &page.unwrap_or_else(|| format!("file://{}", path.display())),
         dir.path().join("profile"),
     );
     let weak = menu.as_weak();
@@ -108,6 +124,9 @@ fn measure_chrome_playback() {
     let mut shown = slint::Image::default();
     let mut intervals = Vec::new();
     let mut frames = 0;
+    // Frames per second from the readout, one entry per change. Fullscreen
+    // frames bypass Slint, and with PC_TV_FPS=1 only the readout counts them.
+    let mut readout: Vec<String> = Vec::new();
     let mut fullscreen = false;
     timer.start(
         slint::TimerMode::Repeated,
@@ -124,25 +143,32 @@ fn measure_chrome_playback() {
             }
             // Let the page and each window mode settle before sampling.
             let since = *ready.get_or_insert(now);
-            if now.duration_since(since) < Duration::from_secs(2) {
+            if now.duration_since(since) < settle {
                 return;
             }
             intervals.push(interval);
             let frame = web.get_frame();
             frames += usize::from(frame != shown);
             shown = frame;
-            if intervals.len() < 125 {
+            let reading = super::FRAME_READING.lock().unwrap().0.clone();
+            let reading = reading.split(' ').next().unwrap_or_default();
+            if readout.last().map(String::as_str) != Some(reading) {
+                readout.push(reading.into());
+            }
+            // Ten seconds of playback.
+            if now.duration_since(since) < settle + Duration::from_secs(10) {
                 return;
             }
             let seconds = intervals.iter().sum::<u128>() as f32 / 1000.;
             intervals.sort_unstable();
             println!(
-                "Chrome {} at {:?}: UI tick median {} ms, p95 {} ms, {:.0} Slint frames per second",
+                "Chrome {} at {:?}: UI tick median {} ms, p95 {} ms, {:.0} Slint frames per second, readout {:?}",
                 if fullscreen { "fullscreen" } else { "windowed" },
                 menu.window().size(),
-                intervals[62],
-                intervals[118],
-                frames as f32 / seconds
+                intervals[intervals.len() / 2],
+                intervals[intervals.len() * 95 / 100],
+                frames as f32 / seconds,
+                readout
             );
             if fullscreen {
                 web.invoke_close();
@@ -150,8 +176,11 @@ fn measure_chrome_playback() {
                 return;
             }
             fullscreen = true;
+            // The page is already running.
+            settle = Duration::from_secs(3);
             ready = None;
             intervals.clear();
+            readout.clear();
             frames = 0;
             web.invoke_key("f".into(), false, false, false);
         },
