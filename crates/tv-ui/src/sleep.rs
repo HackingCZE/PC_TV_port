@@ -102,6 +102,7 @@ pub fn start(menu: &MenuWindow) {
     let ui = menu.global::<Ui>();
     ui.set_countdown(0);
     ui.set_asleep(true);
+    menu.global::<Net>().set_reveal(false);
     // Never send a host power request from tests or WSL.
     if cfg!(test) || ui.get_demo() || menu.global::<Net>().get_host() {
         return;

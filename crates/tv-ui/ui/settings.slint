@@ -2,7 +2,7 @@ import { Wallpaper } from "wallpaper.slint";
 import { Connections, Net } from "connectivity.slint";
 import { Monitor } from "device.slint";
 import { Ui } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit } from "widgets.slint";
+import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList } from "widgets.slint";
 
 component Subtitle inherits Label {
     x: 0; height: 44px * Ui.s; size: 32;
@@ -117,7 +117,17 @@ component Language inherits Rectangle {
 component Phones inherits Rectangle {
     Button { x: 0; y: 0; width: 410px * Ui.s; target: 10; icon: @image-url("art/plus.svg"); has-icon: true; caption: Ui.t("pair.title"); }
     Subtitle { y: 132px * Ui.s; text: Ui.t("phones.paired"); }
-    if !Ui.demo: Note { y: 212px * Ui.s; text: Ui.t("pair.unavailable"); }
+    if !Ui.demo: Rectangle {
+        if Ui.phones.length == 0: Note { y: 212px * Ui.s; text: Ui.t("pair.empty"); }
+        devices := FocusList {
+            y: 206px * Ui.s; width: parent.width; height: 430px * Ui.s; first: 11; count: Ui.phones.length; capacity: 4;
+            for i in devices.rows: Row {
+                y: i * 108px * Ui.s; target: 11 + devices.start + i; caption: Ui.phones[devices.start+i];
+                detail: Ui.t("remove"); has-icon: true; icon: @image-url("art/phone.svg");
+            }
+        }
+        Note { y: 664px * Ui.s; text: Ui.t("pair.session"); }
+    }
     if Ui.demo: Rectangle {
         for name[i] in [Ui.t("demo.pixel"), Ui.t("demo.tablet"), Ui.t("demo.iphone")]: Rectangle {
             y: 200px * Ui.s + 152px * Ui.s * i; height: 134px * Ui.s; border-radius: Ui.r * (28px * Ui.s); background: Ui.card;

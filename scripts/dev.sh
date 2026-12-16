@@ -7,6 +7,7 @@ fi
 if [[ -n "${PC_TV_INSTANCE:-}" ]]; then
     [[ "$PC_TV_INSTANCE" =~ ^[a-zA-Z0-9_-]{1,40}$ ]] || { echo "Invalid PC_TV_INSTANCE" >&2; exit 1; }
     base="$HOME/.cache/pc-tv-$PC_TV_INSTANCE"
+    export PC_TV_PHONE_PORT="${PC_TV_PHONE_PORT:-$((18000 + $(printf %s "$PC_TV_INSTANCE" | cksum | cut -d" " -f1) % 10000))}"
     export XDG_CONFIG_HOME="$base/config" XDG_DATA_HOME="$base/data" CARGO_TARGET_DIR="$base/target"
 fi
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/pc-tv-port/target}"

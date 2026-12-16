@@ -1,5 +1,5 @@
 import { Ui, Page } from "state.slint";
-import { Label, Clock, Button, Row, Meter, Heading, Hints } from "widgets.slint";
+import { Label, Clock, Button, KeyButton, Row, Meter, Heading, Hints } from "widgets.slint";
 import { Wallpaper } from "wallpaper.slint";
 import { Scrim } from "panels.slint";
 
@@ -66,15 +66,56 @@ export component Pairing inherits Rectangle {
         }
         Label { x: 92px * Ui.s; y: 0; height: 60px * Ui.s; text: step; size: 40; }
         Label {
-            x: 92px * Ui.s; y: 74px * Ui.s; size: i == 2 ? 80 : i == 1 ? 46 : 32;
-            text: [Ui.t("pair.wifi"), "pctv.local:8080", "482 915"][i];
+            x: 92px * Ui.s; y: 74px * Ui.s; size: i == 2 ? 80 : i == 1 ? (Ui.long-url ? 32 : 46) : 32;
+            width: 838px * Ui.s; overflow: elide;
+            text: Ui.demo ? [Ui.t("pair.wifi"), "pctv.local:8080", "482 915"][i] :
+                [Ui.t("pair.network"), Ui.phone-url, Ui.validity > 0 ? Ui.phone-pin : Ui.t("pair.expired")][i];
             color: i == 0 ? Ui.muted : Ui.accent;
         }
         if i != 0: Label { x: 92px * Ui.s; y: i == 1 ? 142px * Ui.s : 178px * Ui.s; size: 26; color: Ui.muted;
-            text: i == 1 ? Ui.t("pair.alt") : Ui.t("pair.single"); }
+            text: i == 1 ? (Ui.demo ? Ui.t("pair.alt") : Ui.phone-ip) : Ui.t(!Ui.demo && Ui.pin-locked ? "pair.locked" : "pair.single"); }
     }
     Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: Ui.r * (48px * Ui.s); background: white;
-        Image { width: 640px * Ui.s; height: self.width; source: @image-url("art/qr.svg"); }
+        Image { width: 640px * Ui.s; height: self.width; source: Ui.demo ? @image-url("art/qr.svg") : Ui.qr; image-rendering: pixelated; }
     }
-    Hints { items: [{key: "OK", caption: Ui.t("phones")}, {key: "F8", caption: Ui.t("phone.preview")}]; }
+    if Ui.demo: Hints { items: [{key: "OK", caption: Ui.t("phones")}, {key: "F8", caption: Ui.t("phone.preview")}]; }
+    if !Ui.demo: Rectangle {
+        Timer { interval: 250ms; running: true; triggered => { Ui.phone-tick(); } }
+        Rectangle {
+            x: 860px * Ui.s; y: 716px * Ui.s; width: 160px * Ui.s; height: self.width;
+            for i in 60: Rectangle {
+                x: parent.width / 2 - self.width / 2 + sin(i * 6deg) * 70px * Ui.s;
+                y: parent.height / 2 - self.height / 2 - cos(i * 6deg) * 70px * Ui.s;
+                width: 6px * Ui.s; height: self.width; border-radius: self.width / 2;
+                background: Ui.validity > i * 2 ? Ui.accent : Ui.raised;
+            }
+            Label { size: 32; weight: 700; text: Ui.validity + " s"; }
+        }
+        for item[i] in [Ui.t("back"), Ui.t("pair.rename"), Ui.t("pair.set"), Ui.t("pair.reset")]: Button {
+            x: (96px + i * 438px) * Ui.s; y: 948px * Ui.s; width: 414px * Ui.s; height: 92px * Ui.s;
+            caption: item + (i == 3 && Ui.reset-delay > 0 ? " · " + Ui.reset-delay + " s" : "");
+            target: i; size: 27; opacity: i == 3 && Ui.reset-delay > 0 ? 0.6 : 1;
+        }
+    }
+}
+
+export component PhoneEdit inherits Rectangle {
+    Heading { text: Ui.t(Ui.edit-pin ? "pair.set" : "pair.rename"); }
+    Clock {}
+    Label { x: 96px * Ui.s; y: 168px * Ui.s; color: Ui.muted;
+        text: Ui.t(Ui.edit-pin ? "pair.digits" : "pair.domain"); }
+    Rectangle {
+        x: 96px * Ui.s; y: 256px * Ui.s; width: 1728px * Ui.s; height: 106px * Ui.s;
+        background: Ui.card; border-radius: 22px * Ui.s;
+        Label { x: 32px * Ui.s; size: 42; text: Ui.draft + (Ui.edit-pin ? "" : ".local"); }
+    }
+    for item[i] in [Ui.t("cancel"), Ui.t("delete"), Ui.t("save")]: Button {
+        x: (96px + i * 584px) * Ui.s; y: 396px * Ui.s; width: 560px * Ui.s;
+        caption: item; target: i; fill: i == 2 ? #0E5B50 : Ui.card;
+    }
+    for key[i] in Ui.letters: KeyButton {
+        x: (96px + mod(i,10) * 174px) * Ui.s; y: (530px + floor(i/10) * 106px) * Ui.s;
+        width: 160px * Ui.s; height: 92px * Ui.s; target: 3+i; caption: key;
+    }
+    Hints { items: [{key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("cancel")}]; }
 }

@@ -75,7 +75,9 @@ crates/
 
 ### Service protocol
 
-The menu communicates with the service over a local Unix socket named `pc-tv-port.<uid>.v2` in Linux's abstract namespace. Each side checks the peer's user identity. Each connection carries one request with a one-byte command code and one response.
+The alpha phone remote starts when the user opens pairing. The UI serves a bundled page on a private IPv4 address and advertises a local name over multicast DNS. A one-time PIN grants an in-memory browser session using an HttpOnly, SameSite=Strict cookie. Authenticated requests enqueue Slint input events. The HTTP transport is limited to trusted networks.
+
+The menu communicates with the service over a local Unix socket named `pc-tv-port.<uid>.v2` in Linux's abstract namespace. Named development sessions append the value of `PC_TV_INSTANCE` to the socket name. Each side checks the peer's user identity. Each connection carries one request with a one-byte command code and one response.
 
 - Command 0 returns total and available RAM in KiB as two little-endian `u64` values. The menu polls once per second and reconnects automatically after a service restart.
 - Command 5 returns the status of the four tiles. The service retains commands 1 and 6 for compatibility with external Chrome launches. The menu leaves these unused. Legacy commands 2 through 4 return an unavailable status.

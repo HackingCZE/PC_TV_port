@@ -1,0 +1,217 @@
+use crate::{MenuWindow, Page, Ui, navigation, preferences, remote::Remote, t};
+use slint::{ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer};
+use std::{cell::RefCell, rc::Rc};
+
+pub fn valid_name(name: &str) -> bool {
+    (1..=20).contains(&name.len())
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+}
+
+fn qr(url: &str) -> Image {
+    let code = qrcode::QrCode::new(url).expect("bounded LAN address");
+    let size = (code.width() + 8) as u32;
+    let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(size, size);
+    for (i, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let x = i % size as usize;
+        let y = i / size as usize;
+        let inner = 4..code.width() + 4;
+        let dark =
+            inner.contains(&x) && inner.contains(&y) && code[(x - 4, y - 4)] == qrcode::Color::Dark;
+        *pixel = if dark {
+            Rgb8Pixel::new(0, 0, 0)
+        } else {
+            Rgb8Pixel::new(255, 255, 255)
+        };
+    }
+    Image::from_rgb8(buffer)
+}
+
+fn refresh(ui: &Ui, remote: &Remote) {
+    let state = remote.access.lock().unwrap();
+    ui.set_validity(state.remaining());
+    ui.set_pin_locked(state.locked());
+    ui.set_reset_delay(state.cooldown());
+    if ui.get_validity() == 0 {
+        ui.set_phone_pin("".into());
+    }
+}
+
+pub fn attach(menu: &MenuWindow) {
+    let ui = menu.global::<Ui>();
+    let service = Rc::new(RefCell::new(None::<Remote>));
+    let state = service.clone();
+    let weak = menu.as_weak();
+    ui.on_phone_tick(move || {
+        if let Some(remote) = state.borrow().as_ref() {
+            refresh(&weak.unwrap().global::<Ui>(), remote);
+        }
+    });
+    let state = service.clone();
+    let weak = menu.as_weak();
+    ui.on_cancel_pin(move || {
+        if let Some(remote) = state.borrow().as_ref() {
+            remote.access.lock().unwrap().cancel();
+        }
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        ui.set_draft("".into());
+        ui.set_phone_pin("".into());
+        ui.set_validity(0);
+    });
+    let weak = menu.as_weak();
+    ui.on_manage_phone(move |action| {
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        let mut current = service.borrow_mut();
+        if current.is_none() {
+            *current = Remote::start(&menu);
+        }
+        let Some(remote) = current.as_mut() else {
+            menu.set_message(t("pair.error").into());
+            return;
+        };
+        if action > 0 {
+            let mut state = remote.access.lock().unwrap();
+            state.remove((action - 1) as usize);
+            let names = state.names();
+            ui.set_phones(ModelRc::from(names.as_slice()));
+            ui.set_focus_id((10 + action).min(10 + names.len() as i32));
+            return;
+        }
+        let editing = ui.get_page() == Page::PhoneEdit;
+        let custom = editing && ui.get_edit_pin() && action == SAVE;
+        if editing && !ui.get_edit_pin() && action == SAVE {
+            let name = ui.get_draft().to_ascii_lowercase();
+            if !valid_name(&name) {
+                menu.set_message(t("pair.invalid").into());
+                return;
+            }
+            ui.set_host_name(name.into());
+            preferences::changed(&menu);
+        }
+        let mut state = remote.access.lock().unwrap();
+        if action == RESET && state.cooldown() > 0 {
+            menu.set_message(t("pair.wait").into());
+            return;
+        }
+        if custom && !(4..=8).contains(&ui.get_draft().len()) {
+            menu.set_message(t("pair.digits").into());
+            return;
+        }
+        if custom || action == OPEN || action == RESET {
+            if custom {
+                state.cancel();
+            }
+            let pin = if custom {
+                ui.get_draft().to_string()
+            } else {
+                String::new()
+            };
+            let Some(pin) = state.issue(&pin) else {
+                menu.set_message(t("pair.error").into());
+                return;
+            };
+            ui.set_phone_pin(pin.into());
+        }
+        drop(state);
+        let named = remote.advertise(&ui.get_host_name());
+        let addr = remote.addr.to_string();
+        let host = if named {
+            remote.access.lock().unwrap().host.clone()
+        } else {
+            menu.set_message(t("pair.fallback").into());
+            addr.clone()
+        };
+        ui.set_phone_ip(addr.into());
+        ui.set_long_url(host.len() > 23);
+        ui.set_phone_url(host.as_str().into());
+        ui.set_qr(qr(&format!("http://{host}/")));
+        ui.set_draft("".into());
+        refresh(&ui, remote);
+        navigation::go(&ui, Page::Pairing, 0);
+    });
+}
+
+const OPEN: i32 = 0;
+const RESET: i32 = -1;
+const SAVE: i32 = -2;
+const CANCEL: i32 = -3;
+
+pub fn action(ui: &Ui, id: i32) {
+    if ui.get_page() == Page::Pairing {
+        match id {
+            0 => {
+                ui.set_section(4);
+                navigation::go(ui, Page::Settings, 10);
+            }
+            1 | 2 => {
+                ui.set_edit_pin(id == 2);
+                ui.set_draft(if id == 2 {
+                    "".into()
+                } else {
+                    ui.get_host_name()
+                });
+                navigation::keyboard(ui, false);
+                let keys = ui
+                    .get_letters()
+                    .iter()
+                    .filter(|v| {
+                        if id == 2 {
+                            v.as_bytes()[0].is_ascii_digit()
+                        } else {
+                            v.as_bytes()[0].is_ascii_alphanumeric() || v == "-"
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                ui.set_letters(ModelRc::from(keys.as_slice()));
+                navigation::go(ui, Page::PhoneEdit, if id == 1 { 1 } else { 3 });
+            }
+            3 => ui.invoke_manage_phone(RESET),
+            _ => {}
+        }
+        return;
+    }
+    match id {
+        0 => ui.invoke_manage_phone(CANCEL),
+        1 => type_char(ui, ""),
+        2 => ui.invoke_manage_phone(SAVE),
+        _ => {
+            if let Some(c) = ui.get_letters().row_data((id - 3) as usize) {
+                type_char(ui, &c);
+            }
+        }
+    }
+}
+
+pub fn type_char(ui: &Ui, text: &str) {
+    let mut value = ui.get_draft().to_string();
+    if text.is_empty() {
+        value.pop();
+    } else if value.len() + text.len() <= if ui.get_edit_pin() { 8 } else { 20 }
+        && text.bytes().all(|c| {
+            c.is_ascii_digit() || (!ui.get_edit_pin() && (c.is_ascii_alphabetic() || c == b'-'))
+        })
+    {
+        value.push_str(&text.to_ascii_lowercase());
+    }
+    ui.set_draft(value.into());
+}
+
+#[test]
+fn phone_domains_are_single_local_labels() {
+    for s in [
+        "",
+        "a.example",
+        "-a",
+        "a-",
+        "a:80",
+        "ab/c",
+        "ab cd",
+        "abcdefghijklmnopqrstuv",
+    ] {
+        assert!(!valid_name(s));
+    }
+    assert!(valid_name("living-room-2"));
+}

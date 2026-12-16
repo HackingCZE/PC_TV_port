@@ -2,7 +2,7 @@ import { WebPage, Web, WebArea } from "web.slint";
 import { Device, Task } from "device.slint";
 import { Library, Media, FileItem } from "library.slint";
 import { Mobile } from "mobile.slint";
-import { Alert, Pairing } from "dialogs.slint";
+import { Alert, Pairing, PhoneEdit } from "dialogs.slint";
 import { Files, Player, Browser } from "media.slint";
 import { Panel, Switcher, Favorite } from "panels.slint";
 import { Net, RadioItem, Connection } from "connectivity.slint";
@@ -42,6 +42,7 @@ export component MenuWindow inherits Window {
         height: live-browser ? root.height : 1080px * Ui.s;
         key-pressed(event) => {
             if Ui.asleep || Ui.countdown > 0 { Ui.activity(); return accept; }
+            Ui.activity();
             if Ui.page == Page.browser && !Ui.demo {
                 if Web.pending != 0 {
                     if event.text == Key.Escape || event.text == Key.Backspace { Web.answer(false); }
@@ -70,7 +71,7 @@ export component MenuWindow inherits Window {
                 }
                 Web.key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt);
             } else {
-                if Ui.page == Page.connection || Ui.page == Page.favorite { Ui.physical-key(event.text, true); }
+                if Ui.page == Page.connection || Ui.page == Page.favorite || Ui.page == Page.phone-edit { Ui.physical-key(event.text, true); }
                 Ui.key(event.text);
                 if Ui.page == Page.browser && !Ui.demo { Web.area = WebArea.toolbar; }
             }
@@ -97,6 +98,7 @@ export component MenuWindow inherits Window {
         if Ui.page == Page.favorite: Favorite {}
         if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power: Alert {}
         if Ui.page == Page.pairing: Pairing {}
+        if Ui.page == Page.phone-edit: PhoneEdit {}
         if Ui.page == Page.photos || Ui.page == Page.video: Player {}
         if (Ui.page == Page.files || Ui.page == Page.list) && Ui.demo: Files {}
         if (Ui.page == Page.files || Ui.page == Page.list) && !Ui.demo: Library {}
@@ -123,6 +125,12 @@ export component MenuWindow inherits Window {
         reading := Label { text: Ui.fps; size: 24; color: #7CDAB3; }
     }
     Timer { interval: 500ms; running: !Ui.demo && !Ui.asleep && Ui.seconds > 0; triggered => { Ui.idle-tick(); } }
+    if Ui.cursor-visible: Rectangle {
+        x: root.width * Ui.cursor-x - self.width / 2; y: root.height * Ui.cursor-y - self.height / 2;
+        width: 30px * Ui.s; height: self.width; border-radius: self.width / 2;
+        background: Ui.accent; border-width: 4px * Ui.s; border-color: white;
+    }
+    Timer { running: Ui.cursor-visible; interval: 3s; triggered => { Ui.cursor-visible = false; } }
     if Ui.asleep || Ui.countdown > 0: Rectangle {
         width: root.width; height: root.height;
         background: Ui.asleep ? black : #050b10ed;

@@ -1472,6 +1472,7 @@ fn chrome_video_controls_and_native_frames() {
                 }
                 1 if web.get_clock_visible() => web.invoke_key("h".into(), false, false, false),
                 2 if web.get_controls_hidden()
+                    && web.get_playing()
                     && !web.get_clock_visible()
                     && matches!(chrome_surface_color(&menu), Some(108..=116)) =>
                 {
@@ -2113,5 +2114,86 @@ fn settings_scroll_and_sleep_preview() {
             step += 1;
         },
     );
+    slint::run_event_loop().unwrap();
+}
+
+#[test]
+#[ignore = "Exercise the phone page on a private loopback port and render the TV code"]
+fn pairing_loopback_preview() {
+    use std::{
+        io::{Read, Write},
+        net::TcpStream,
+    };
+    fn call(ip: &str, host: &str, method: &str, path: &str, pin: &str, cookie: &str) -> String {
+        let mut sock = TcpStream::connect(ip).unwrap();
+        sock.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        write!(sock,"{method} {path} HTTP/1.1\r\nHost: {host}\r\nCookie: {cookie}\r\nX-PC-TV: {pin}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+        let mut data = String::new();
+        sock.read_to_string(&mut data).unwrap();
+        data
+    }
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    crate::i18n::select(&menu, 1);
+    ui.set_section(4);
+    navigation::go(&ui, Page::Settings, 10);
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(250), move || {
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        ui.invoke_activate(10);
+        assert!(ui.get_phone_url().starts_with("pctv.local:"));
+        assert_eq!(ui.get_reset_delay(), 20);
+        let pin = ui.get_phone_pin();
+        ui.invoke_activate(3);
+        assert_eq!(ui.get_phone_pin(), pin);
+        ui.invoke_activate(1);
+        ui.set_draft("living-room".into());
+        ui.invoke_activate(2);
+        let host = ui.get_phone_url();
+        assert!(host.starts_with("living-room.local:"));
+        ui.invoke_activate(2);
+        for c in "0374".chars() {
+            ui.invoke_key(c.to_string().into());
+        }
+        ui.invoke_activate(2);
+        assert_eq!(ui.get_phone_pin(), "0374");
+        let ip = ui.get_phone_ip();
+        let page = call(&ip, &host, "GET", "/", "", "");
+        assert!(page.contains(t("phone.pin")) && !page.contains("{{"));
+        assert!(call(&ip, "example.org", "GET", "/", "", "").contains("403 Forbidden"));
+        assert!(call(&ip, &host, "POST", "/key/home", "remote", "").contains("403 Forbidden"));
+        assert!(call(&ip, &host, "POST", "/pair", "1111", "").contains("403 Forbidden"));
+        let weak = menu.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(400), move || {
+            let menu = weak.unwrap();
+            snapshot(&menu, "pairing-live");
+            let reply = call(&ip, &host, "POST", "/pair", "0374", "");
+            let cookie = reply
+                .lines()
+                .find_map(|s| s.strip_prefix("Set-Cookie: "))
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap()
+                .to_string();
+            assert!(reply.contains("HttpOnly") && reply.contains("SameSite=Strict"));
+            assert!(call(&ip, &host, "POST", "/pair", "0374", "").contains("429"));
+            assert!(call(&ip, &host, "POST", "/status", "remote", &cookie).contains("200 OK"));
+            assert!(call(&ip, &host, "POST", "/key/down", "remote", &cookie).contains("200 OK"));
+            let weak = menu.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(300), move || {
+                let menu = weak.unwrap();
+                let ui = menu.global::<Ui>();
+                assert_eq!(ui.get_page(), Page::Settings);
+                assert_eq!(ui.get_phones().row_count(), 1);
+                assert_eq!(ui.get_focus_id(), 11);
+                ui.invoke_activate(11);
+                assert!(call(&ip, &host, "POST", "/status", "remote", &cookie).contains("403"));
+                slint::quit_event_loop().unwrap();
+            });
+        });
+    });
     slint::run_event_loop().unwrap();
 }

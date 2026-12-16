@@ -1,0 +1,454 @@
+//! The listener is started only from Pair phone. No requests are forwarded to a shell.
+use crate::{MenuWindow, Page, Ui, t};
+use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
+use slint::{
+    ComponentHandle, LogicalPosition,
+    platform::{Key, PointerEventButton, WindowEvent},
+};
+use std::{
+    io::Read,
+    net::{Ipv4Addr, SocketAddrV4, UdpSocket},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tiny_http::{Header, Method, Request, Response};
+
+pub const LIFETIME: u64 = 120;
+
+struct Code {
+    pin: String,
+    issued: Instant,
+    attempts: u8,
+}
+
+#[derive(Default)]
+pub struct Access {
+    code: Option<Code>,
+    phones: Vec<(String, String)>,
+    pub host: String,
+    language: usize,
+}
+
+impl Access {
+    pub fn issue(&mut self, custom: &str) -> Option<String> {
+        if self.cooldown() > 0 {
+            return None;
+        }
+        let pin = if custom.is_empty() {
+            loop {
+                let digits = format!("{:04}", getrandom::u32().ok()? % 10000);
+                if self.code.as_ref().is_none_or(|old| old.pin != digits) {
+                    break digits;
+                }
+            }
+        } else if (4..=8).contains(&custom.len()) && custom.bytes().all(|b| b.is_ascii_digit()) {
+            custom.to_owned()
+        } else {
+            return None;
+        };
+        self.code = Some(Code {
+            pin: pin.clone(),
+            issued: Instant::now(),
+            attempts: 5,
+        });
+        self.language = crate::i18n::current();
+        Some(pin)
+    }
+    pub fn cooldown(&self) -> i32 {
+        self.code.as_ref().map_or(0, |c| {
+            20u64.saturating_sub(c.issued.elapsed().as_secs()) as i32
+        })
+    }
+    pub fn locked(&self) -> bool {
+        self.code.as_ref().is_some_and(|c| c.attempts == 0)
+    }
+    pub fn remaining(&self) -> i32 {
+        self.code
+            .as_ref()
+            .filter(|c| c.attempts > 0)
+            .map_or(0, |c| {
+                LIFETIME.saturating_sub(c.issued.elapsed().as_secs()) as i32
+            })
+    }
+    pub fn cancel(&mut self) {
+        self.code = None;
+    }
+    pub fn names(&self) -> Vec<slint::SharedString> {
+        self.phones.iter().map(|(_, n)| n.as_str().into()).collect()
+    }
+    pub fn remove(&mut self, i: usize) {
+        if i < self.phones.len() {
+            self.phones.remove(i);
+        }
+    }
+    fn pair(&mut self, pin: &str, name: String) -> Result<String, u16> {
+        if self.remaining() == 0 {
+            return Err(429);
+        }
+        let code = self.code.as_mut().unwrap();
+        if code.pin != pin {
+            code.attempts -= 1;
+            return Err(if code.attempts == 0 { 429 } else { 403 });
+        }
+        let mut bytes = [0u8; 32];
+        getrandom::fill(&mut bytes).map_err(|_| 503u16)?;
+        let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        self.phones.push((token.clone(), name));
+        self.cancel();
+        Ok(token)
+    }
+    fn authorized(&self, cookie: &str, port: u16) -> bool {
+        let prefix = format!("pctv_{port}=");
+        cookie
+            .split(';')
+            .filter_map(|s| s.trim().strip_prefix(&prefix))
+            .any(|v| self.phones.iter().any(|(token, _)| token == v))
+    }
+}
+
+pub struct Remote {
+    pub addr: SocketAddrV4,
+    pub access: Arc<Mutex<Access>>,
+    mdns: Option<ServiceDaemon>,
+}
+impl Drop for Remote {
+    fn drop(&mut self) {
+        if let Some(d) = &self.mdns {
+            let _ = d.shutdown();
+        }
+    }
+}
+
+fn lan() -> Option<(Ipv4Addr, Ipv4Addr)> {
+    if cfg!(test) {
+        return Some((Ipv4Addr::LOCALHOST, Ipv4Addr::new(255, 0, 0, 0)));
+    }
+    let route = UdpSocket::bind("0.0.0.0:0").ok().and_then(|s| {
+        s.connect("192.0.2.1:9").ok()?;
+        Some(s.local_addr().ok()?.ip())
+    });
+    if_addrs::get_if_addrs()
+        .ok()?
+        .into_iter()
+        .filter_map(|i| match i.addr {
+            if_addrs::IfAddr::V4(a) if a.ip.is_private() => Some((a.ip, a.netmask)),
+            _ => None,
+        })
+        .max_by_key(|(ip, _)| Some(std::net::IpAddr::V4(*ip)) == route)
+}
+
+impl Remote {
+    pub fn start(window: &MenuWindow) -> Option<Self> {
+        let (ip, mask) = lan()?;
+        let port = if cfg!(test) {
+            0
+        } else {
+            std::env::var("PC_TV_PHONE_PORT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(8080)
+        };
+        let server = tiny_http::Server::http(SocketAddrV4::new(ip, port)).ok()?;
+        let addr = SocketAddrV4::new(ip, server.server_addr().to_ip()?.port());
+        let access = Arc::new(Mutex::new(Access::default()));
+        let weak = Arc::downgrade(&access);
+        let menu = window.as_weak();
+        std::thread::spawn(move || {
+            while weak.strong_count() > 0 {
+                let Ok(request) = server.recv_timeout(Duration::from_millis(500)) else {
+                    break;
+                };
+                let Some(mut req) = request else { continue };
+                let Some(state) = weak.upgrade() else { break };
+                let mut reply = Reply::default();
+                if let Some(client) = req.remote_addr().map(|a| a.ip()).and_then(|ip| match ip {
+                    std::net::IpAddr::V4(v) => Some(v),
+                    _ => None,
+                }) && u32::from(client) & u32::from(mask) == u32::from(ip) & u32::from(mask)
+                {
+                    reply = handle(&mut req, &state, &menu, addr, client);
+                }
+                let mut response = Response::from_string(reply.body).with_status_code(reply.code);
+                for (key, value) in [
+                    ("Content-Type", "text/html; charset=utf-8"),
+                    ("Cache-Control", "no-store"),
+                    ("X-Frame-Options", "DENY"),
+                    ("Referrer-Policy", "no-referrer"),
+                    (
+                        "Content-Security-Policy",
+                        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                    ),
+                ] {
+                    response.add_header(Header::from_bytes(key, value).unwrap());
+                }
+                if let Some(cookie) = reply.cookie {
+                    response.add_header(Header::from_bytes("Set-Cookie", cookie).unwrap());
+                }
+                let _ = req.respond(response);
+            }
+        });
+        Some(Self {
+            addr,
+            access,
+            mdns: None,
+        })
+    }
+
+    pub fn advertise(&mut self, name: &str) -> bool {
+        let host = format!("{name}.local:{}", self.addr.port());
+        let mut access = self.access.lock().unwrap();
+        if access.host == host && self.mdns.is_some() {
+            return true;
+        }
+        access.host = host;
+        drop(access);
+        if let Some(d) = self.mdns.take() {
+            let _ = d.shutdown();
+        }
+        if cfg!(test) {
+            return true;
+        }
+        let Ok(d) = ServiceDaemon::new() else {
+            return false;
+        };
+        let ip = std::net::IpAddr::V4(*self.addr.ip());
+        let ok = d.disable_interface(IfKind::All).is_ok()
+            && d.enable_interface(IfKind::Addr(ip)).is_ok()
+            && ServiceInfo::new(
+                "_http._tcp.local.",
+                name,
+                &format!("{name}.local."),
+                ip,
+                self.addr.port(),
+                None,
+            )
+            .and_then(|service| d.register(service))
+            .is_ok();
+        if ok {
+            self.mdns = Some(d);
+        } else {
+            let _ = d.shutdown();
+        }
+        ok
+    }
+}
+
+struct Reply {
+    code: u16,
+    body: String,
+    cookie: Option<String>,
+}
+impl Default for Reply {
+    fn default() -> Self {
+        Self {
+            code: 403,
+            body: String::new(),
+            cookie: None,
+        }
+    }
+}
+
+fn header<'a>(req: &'a Request, name: &'static str) -> &'a str {
+    req.headers()
+        .iter()
+        .find(|h| h.field.equiv(name))
+        .map_or("", |h| h.value.as_str())
+}
+
+fn page() -> String {
+    let mut html = String::new();
+    let mut rest = include_str!("phone.html");
+    while let Some((before, next)) = rest.split_once("{{") {
+        html.push_str(before);
+        let Some((id, after)) = next.split_once("}}") else {
+            return html;
+        };
+        html.push_str(
+            &t(id)
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+                .replace('"', "&quot;")
+                .replace('\'', "&#39;"),
+        );
+        rest = after;
+    }
+    html.push_str(rest);
+    html
+}
+
+fn handle(
+    req: &mut Request,
+    state: &Mutex<Access>,
+    menu: &slint::Weak<MenuWindow>,
+    addr: SocketAddrV4,
+    client: Ipv4Addr,
+) -> Reply {
+    let mut reply = Reply::default();
+    let mut access = state.lock().unwrap();
+    let host = header(req, "Host");
+    if (host != access.host && host != addr.to_string()) || host.is_empty() {
+        return reply;
+    }
+    let origin = header(req, "Origin");
+    if !origin.is_empty() && origin != format!("http://{host}") {
+        return reply;
+    }
+    if req.method() == &Method::Get && req.url() == "/" {
+        crate::i18n::use_language(access.language);
+        reply.code = 200;
+        reply.body = page();
+        return reply;
+    }
+    if req.method() != &Method::Post {
+        return reply;
+    }
+    let value = header(req, "X-PC-TV");
+    if req.url() == "/pair" {
+        match access.pair(value, client.to_string()) {
+            Ok(token) => {
+                reply.code = 200;
+                reply.cookie = Some(format!(
+                    "pctv_{}={token}; Path=/; HttpOnly; SameSite=Strict",
+                    addr.port()
+                ));
+                let names: Vec<String> = access.phones.iter().map(|(_, n)| n.clone()).collect();
+                let _ = menu.upgrade_in_event_loop(move |window| {
+                    let ui = window.global::<Ui>();
+                    ui.set_phones(slint::ModelRc::from(
+                        names
+                            .iter()
+                            .map(|n| n.as_str().into())
+                            .collect::<Vec<slint::SharedString>>()
+                            .as_slice(),
+                    ));
+                    if matches!(ui.get_page(), Page::Pairing | Page::PhoneEdit) {
+                        ui.set_section(4);
+                        crate::navigation::go(&ui, Page::Settings, 10);
+                    }
+                    window.set_message(t("paired").into());
+                });
+            }
+            Err(code) => reply.code = code,
+        }
+        return reply;
+    }
+    if value != "remote" || !access.authorized(header(req, "Cookie"), addr.port()) {
+        return reply;
+    }
+    drop(access);
+    if req.url() == "/status" {
+        reply.code = 200;
+        return reply;
+    }
+    let url = req.url().to_owned();
+    let mut text = String::new();
+    if url == "/text"
+        && (req.as_reader().take(513).read_to_string(&mut text).is_err()
+            || text.len() > 512
+            || text
+                .chars()
+                .any(|c| c.is_control() || ('\u{e000}'..='\u{f8ff}').contains(&c)))
+    {
+        return reply;
+    }
+    if menu
+        .upgrade_in_event_loop(move |menu| input(&menu, &url, &text))
+        .is_ok()
+    {
+        reply.code = 200;
+    }
+    reply
+}
+
+fn input(menu: &MenuWindow, url: &str, text: &str) {
+    let ui = menu.global::<Ui>();
+    let waking = ui.get_asleep() || ui.get_countdown() > 0;
+    ui.invoke_activity();
+    if waking || matches!(ui.get_page(), Page::Pairing | Page::PhoneEdit) {
+        return;
+    }
+    let window = menu.window();
+    let key = |s: slint::SharedString| {
+        window.dispatch_event(WindowEvent::KeyPressed { text: s.clone() });
+        window.dispatch_event(WindowEvent::KeyReleased { text: s });
+    };
+    if url == "/text" {
+        for c in text.chars() {
+            key(c.to_string().into());
+        }
+    } else if let Some(name) = url.strip_prefix("/key/") {
+        key(match name {
+            "up" => Key::UpArrow,
+            "down" => Key::DownArrow,
+            "left" => Key::LeftArrow,
+            "right" => Key::RightArrow,
+            "ok" => Key::Return,
+            "home" => Key::Home,
+            "back" => Key::Escape,
+            "delete" => Key::Backspace,
+            _ => return,
+        }
+        .into());
+    } else if let Some(action) = url.strip_prefix("/pointer/") {
+        let (action, query) = action.split_once('?').unwrap_or((action, ""));
+        let delta = |prefix: &str| {
+            query
+                .split('&')
+                .find_map(|s| s.strip_prefix(prefix)?.parse::<i32>().ok())
+                .unwrap_or(0)
+                .clamp(-2048, 2048) as f32
+        };
+        let size = window.size().to_logical(window.scale_factor());
+        let mut position = LogicalPosition::new(
+            ui.get_cursor_x() * size.width,
+            ui.get_cursor_y() * size.height,
+        );
+        match action {
+            "move" => {
+                position.x = (position.x + delta("x")).clamp(0., size.width.max(1.) - 1.);
+                position.y = (position.y + delta("y")).clamp(0., size.height.max(1.) - 1.);
+                ui.set_cursor_x(position.x / size.width.max(1.));
+                ui.set_cursor_y(position.y / size.height.max(1.));
+                ui.set_cursor_visible(true);
+                window.dispatch_event(WindowEvent::PointerMoved { position });
+            }
+            "click" => {
+                let button = PointerEventButton::Left;
+                window.dispatch_event(WindowEvent::PointerPressed { position, button });
+                window.dispatch_event(WindowEvent::PointerReleased { position, button });
+            }
+            "scroll" => window.dispatch_event(WindowEvent::PointerScrolled {
+                position,
+                delta_x: 0.,
+                delta_y: -delta("y"),
+            }),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn phone_code_expiry_cooldown_and_revocation() {
+    let mut a = Access::default();
+    assert!(a.issue("123").is_none());
+    assert_eq!(a.issue("0374").unwrap(), "0374");
+    assert!(a.issue("5678").is_none());
+    for _ in 0..4 {
+        assert_eq!(a.pair("bad", "".into()), Err(403));
+    }
+    assert_eq!(a.pair("bad", "".into()), Err(429));
+    assert!(a.pair("0374", "".into()).is_err());
+    a.code.as_mut().unwrap().issued -= Duration::from_secs(21);
+    a.issue("5678").unwrap();
+    let token = a.pair("5678", "test".into()).unwrap();
+    assert!(a.pair("5678", "test".into()).is_err());
+    let cookie = format!("pctv_8080={token}");
+    assert!(a.authorized(&cookie, 8080));
+    a.remove(0);
+    assert!(!a.authorized(&cookie, 8080));
+    let pin = a.issue("").unwrap();
+    assert_eq!(pin.len(), 4);
+    a.code.as_mut().unwrap().issued -= Duration::from_secs(LIFETIME);
+    assert!(a.pair(&pin, "test".into()).is_err());
+}

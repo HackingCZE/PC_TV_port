@@ -508,7 +508,8 @@ impl Browser {
                 web.set_status(e.into());
             }
             let ui = window.global::<Ui>();
-            let direct = !ui.get_asleep()
+            let direct = !ui.get_cursor_visible()
+                && !ui.get_asleep()
                 && ui.get_countdown() == 0
                 && web.get_fullscreen()
                 && web.get_area() == WebArea::Page

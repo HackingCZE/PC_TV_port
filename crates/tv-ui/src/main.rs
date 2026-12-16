@@ -4,7 +4,9 @@ mod device;
 mod i18n;
 mod media;
 mod navigation;
+mod phone;
 mod preferences;
+mod remote;
 mod sites;
 mod sleep;
 mod updates;
@@ -230,6 +232,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     device::attach(&window);
     connectivity::attach(&window);
     sleep::attach(&window);
+    phone::attach(&window);
     let browser = chrome::Browser::attach(&window);
     let launch_browser = browser.clone();
     let pages = browser.clone();

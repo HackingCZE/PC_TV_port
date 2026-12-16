@@ -16,6 +16,7 @@ struct Preferences {
     keyboard: i32,
     twelve_hour: bool,
     sleep_seconds: Option<i32>,
+    host_name: Option<String>,
 }
 
 impl Preferences {
@@ -28,11 +29,19 @@ impl Preferences {
             chrome_clock: ui.get_chrome_clock(),
             keyboard: ui.get_keyboard(),
             twelve_hour: ui.get_format() == 1,
+            host_name: (ui.get_host_name() != "pctv").then(|| ui.get_host_name().to_string()),
             sleep_seconds: (ui.get_seconds() != 900).then(|| ui.get_seconds()),
         }
     }
 
     fn apply(&self, ui: &Ui) {
+        ui.set_host_name(
+            self.host_name
+                .as_deref()
+                .filter(|s| crate::phone::valid_name(s))
+                .unwrap_or("pctv")
+                .into(),
+        );
         crate::sleep::set_delay(ui, self.sleep_seconds.unwrap_or(900));
         ui.set_wallpaper(self.wallpaper.clamp(0, 3));
         ui.set_accent_index(self.accent.clamp(0, 3));

@@ -3,6 +3,11 @@ use crate::{MenuWindow, Page, Ui, status};
 use slint::{ComponentHandle, Model, ModelRc, platform::Key};
 
 pub fn go(ui: &Ui, page: Page, id: i32) {
+    if matches!(ui.get_page(), Page::Pairing | Page::PhoneEdit)
+        && !matches!(page, Page::Pairing | Page::PhoneEdit)
+    {
+        ui.invoke_cancel_pin();
+    }
     ui.set_page(page);
     focus(ui, id);
 }
@@ -189,6 +194,7 @@ fn setting(window: &MenuWindow, id: i32) {
         (3, _) if option < languages + 2 => ui.set_keyboard(option - languages),
         (3, _) => ui.set_format(option - languages - 2),
         (4, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
+        (4, 0..) if !ui.get_demo() => return ui.invoke_manage_phone(option),
         (5, _) if !ui.get_demo() => return crate::connectivity::activate(window, id),
         (6, _) => {
             crate::device::activate(window, id);
@@ -253,7 +259,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Photos if id == 1 || id == 2 => {
             ui.set_photo((ui.get_photo() + if id == 1 { 2 } else { 1 }) % 3)
         }
-        Page::Pairing => settings(&ui, 4),
+        Page::Pairing if ui.get_demo() => settings(&ui, 4),
+        Page::Pairing | Page::PhoneEdit => crate::phone::action(&ui, id),
         Page::Mobile => ui.set_mobile(id.clamp(0, 4)),
         _ => go(&ui, Page::Home, 3),
     }
@@ -313,6 +320,13 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             &language_rows
         }
         4 if ui.get_demo() => &[1, 2, 2, 2],
+        4 => {
+            return if dx < 0 {
+                4
+            } else {
+                (id + dy).clamp(10, 10 + ui.get_phones().row_count() as i32)
+            };
+        }
         5 if ui.get_demo() => &[1, 1, 1, 1, 1],
         5 => return crate::connectivity::navigate(window, id, dx, dy),
         6 => return crate::device::navigate(window, id, dx, dy),
@@ -367,6 +381,20 @@ fn favorite_move(id: i32, dx: i32, dy: i32) -> i32 {
 // Highlight the displayed layout without moving the remote selection.
 pub fn physical_key(window: &MenuWindow, text: &str, pressed: bool) {
     let ui = window.global::<Ui>();
+    if ui.get_page() == Page::PhoneEdit {
+        let id = if text == char::from(Key::Backspace).to_string() {
+            Some(1)
+        } else {
+            ui.get_letters()
+                .iter()
+                .position(|k| k.eq_ignore_ascii_case(text))
+                .map(|i| 3 + i)
+        };
+        if let Some(id) = id {
+            set_held(ui, id, pressed);
+        }
+        return;
+    }
     let wifi = ui.get_page() == Page::Connection;
     if (wifi && !window.global::<crate::Net>().get_editable())
         || (!wifi && ui.get_page() != Page::Favorite)
@@ -403,6 +431,10 @@ pub fn physical_key(window: &MenuWindow, text: &str, pressed: bool) {
             if wifi { 2 + i + i / 10 } else { 9 + i }
         }
     };
+    set_held(ui, id, pressed);
+}
+
+fn set_held(ui: Ui, id: usize, pressed: bool) {
     if id >= 53 {
         return;
     }
@@ -420,6 +452,17 @@ pub fn key(window: &MenuWindow, text: &str) {
     let id = ui.get_focus_id();
     let page = ui.get_page();
     let Some(c) = text.chars().next() else { return };
+    if page == Page::PhoneEdit {
+        if c == char::from(Key::Escape) {
+            return crate::phone::action(&ui, 0);
+        }
+        if c == char::from(Key::Backspace) {
+            return crate::phone::type_char(&ui, "");
+        }
+        if c.is_ascii_alphanumeric() || c == '-' {
+            return crate::phone::type_char(&ui, text);
+        }
+    }
     if page == Page::Connection {
         if window.global::<crate::Net>().get_choosing() {
             match c {
@@ -520,6 +563,17 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         Page::Panel => grid(id, &[3, 1, 1, 1, 1, 3], dx, dy),
         Page::Settings => settings_move(window, id, dx, dy),
+        Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 3),
+        Page::PhoneEdit => grid(
+            id,
+            if ui.get_edit_pin() {
+                &[3, 10]
+            } else {
+                &[3, 10, 10, 10, 7]
+            },
+            dx,
+            dy,
+        ),
         Page::Connection => crate::connectivity::move_connection(window, id, dx, dy),
         Page::Favorite => favorite_move(id, dx, dy),
         Page::Switcher if ui.get_demo() => grid(id, &[n, n, 1], dx, dy),
