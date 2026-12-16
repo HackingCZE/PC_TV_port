@@ -10,7 +10,9 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 fn qr(url: &str) -> Image {
-    let code = qrcode::QrCode::new(url).expect("bounded LAN address");
+    // Keep the four-module quiet zone inside the image. The card adds no extra padding.
+    let code = qrcode::QrCode::with_error_correction_level(url, qrcode::EcLevel::H)
+        .expect("bounded LAN address");
     let size = (code.width() + 8) as u32;
     let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(size, size);
     for (i, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {

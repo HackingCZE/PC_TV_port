@@ -75,8 +75,8 @@ export component Pairing inherits Rectangle {
         if i != 0: Label { x: 92px * Ui.s; y: i == 1 ? 142px * Ui.s : 178px * Ui.s; size: 26; color: Ui.muted;
             text: i == 1 ? (Ui.demo ? Ui.t("pair.alt") : Ui.phone-ip) : Ui.t(!Ui.demo && Ui.pin-locked ? "pair.locked" : "pair.single"); }
     }
-    Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: Ui.r * (48px * Ui.s); background: white;
-        Image { width: 640px * Ui.s; height: self.width; source: Ui.demo ? @image-url("art/qr.svg") : Ui.qr; image-rendering: pixelated; }
+    Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: Ui.r * (48px * Ui.s); background: white; clip: true;
+        Image { width: parent.width; height: self.width; source: Ui.demo ? @image-url("art/qr.svg") : Ui.qr; image-rendering: pixelated; }
     }
     if Ui.demo: Hints { items: [{key: "OK", caption: Ui.t("phones")}, {key: "F8", caption: Ui.t("phone.preview")}]; }
     if !Ui.demo: Rectangle {
