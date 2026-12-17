@@ -46,7 +46,7 @@ Configure lid behavior in [systemd-logind](https://manpages.debian.org/trixie/sy
 | Q5, Q6 | Q17 · Navigation | Home shows the menu and leaves the app open. Back goes one step back. Provide a separate exit action. |
 | Q12 | Q18 · Output unavailable | Mute audio until the device returns or the user selects another output to avoid unexpected sound from the laptop speakers. |
 | Q7, Q8 | Q19 · Address | Use one local address. Show a QR code and a fallback IP and port on the TV. |
-| Q7 | Q20 · PIN | Display a one-time six-digit PIN on the TV, remember the paired browser and allow revocation. |
+| Q7 | Q20 · PIN | Display a random four-digit PIN or set a 4–8 digit code for one pairing. Show the remaining two minutes and allow manual reset after 20 seconds. Remember each browser for the TV session and allow revocation. |
 | Q7 | Q21 · Multiple phones | Let paired phones control the system simultaneously without handing off control (F15). |
 | Q9 | Q22 · Files | On name conflicts, offer skip, rename or confirmed replacement. Confirm deletion. |
 | Q10, Q11 | Q23 · Media scope | Also include MKV with H.264, external SRT subtitles and JPEG, PNG and WebP photos in the first release. |

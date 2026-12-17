@@ -1,0 +1,156 @@
+use crate::{MenuWindow, Net, Page, Ui, Web, t};
+use slint::{
+    ComponentHandle,
+    winit_030::{WinitWindowAccessor, winit::event::WindowEvent},
+};
+use std::{cell::Cell, rc::Rc, time::Instant};
+
+pub const DELAYS: [i32; 5] = [300, 900, 1800, 3600, 0];
+
+pub fn set_delay(ui: &Ui, seconds: i32) {
+    let seconds = seconds.clamp(0, 86399);
+    ui.set_seconds(seconds);
+    ui.set_sleep_index(
+        DELAYS
+            .iter()
+            .position(|v| *v == seconds)
+            .map_or(-1, |i| i as i32),
+    );
+}
+
+fn remaining(delay: i32, elapsed: u64) -> Option<i32> {
+    if delay <= 0 {
+        return None;
+    }
+    let left = (delay as u64).saturating_sub(elapsed);
+    (left == 0 || (delay > 30 && left <= 30)).then_some(left as i32)
+}
+
+fn blocked(menu: &MenuWindow) -> bool {
+    let ui = menu.global::<Ui>();
+    let net = menu.global::<Net>();
+    match ui.get_page() {
+        Page::Photos | Page::Video => ui.get_playing(),
+        Page::Browser => menu.global::<Web>().get_playing(),
+        Page::Connection => net.get_busy(),
+        _ => net.get_testing(),
+    }
+}
+
+pub fn attach(menu: &MenuWindow) {
+    let ui = menu.global::<Ui>();
+    let last = Rc::new(Cell::new(Instant::now()));
+    let clock = last.clone();
+    let weak = menu.as_weak();
+    ui.on_activity(move || {
+        clock.set(Instant::now());
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        ui.set_countdown(0);
+        ui.set_asleep(false);
+    });
+    let weak = menu.as_weak();
+    menu.window().on_winit_window_event(move |_, event| {
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        use slint::winit_030::winit::event::{ElementState, TouchPhase};
+        if matches!(
+            event,
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            } | WindowEvent::KeyboardInput {
+                event: slint::winit_030::winit::event::KeyEvent {
+                    state: ElementState::Pressed,
+                    ..
+                },
+                ..
+            } | WindowEvent::MouseWheel { .. }
+                | WindowEvent::Touch(slint::winit_030::winit::event::Touch {
+                    phase: TouchPhase::Started,
+                    ..
+                })
+        ) || (!ui.get_asleep() && matches!(event, WindowEvent::CursorMoved { .. }))
+        {
+            let covered = ui.get_asleep() || ui.get_countdown() > 0;
+            ui.invoke_activity();
+            if covered {
+                return slint::winit_030::EventResult::PreventDefault;
+            }
+        }
+        slint::winit_030::EventResult::Propagate
+    });
+    let weak = menu.as_weak();
+    ui.on_idle_tick(move || {
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        if ui.get_asleep() || ui.get_demo() {
+            return;
+        }
+        if blocked(&menu) {
+            ui.invoke_activity();
+            return;
+        }
+        match remaining(ui.get_seconds(), last.get().elapsed().as_secs()) {
+            Some(0) => start(&menu),
+            n => ui.set_countdown(n.unwrap_or(0)),
+        }
+    });
+}
+
+pub fn start(menu: &MenuWindow) {
+    let ui = menu.global::<Ui>();
+    ui.set_countdown(0);
+    ui.set_asleep(true);
+    menu.global::<Net>().set_reveal(false);
+    // Never send a host power request from tests or WSL.
+    if cfg!(test) || ui.get_demo() || menu.global::<Net>().get_host() {
+        return;
+    }
+    let weak = menu.as_weak();
+    std::thread::spawn(move || {
+        let ok = std::process::Command::new("systemctl")
+            .args(["--no-ask-password", "hibernate"])
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ok {
+            let _ = weak.upgrade_in_event_loop(|menu| {
+                menu.global::<Ui>().invoke_activity();
+                menu.set_message(t("sleep.failed").into());
+            });
+        }
+    });
+}
+
+#[test]
+fn sleep_countdown_and_short_delays() {
+    assert_eq!(remaining(0, 99999), None);
+    assert_eq!(remaining(90, 59), None);
+    assert_eq!(remaining(90, 60), Some(30));
+    assert_eq!(remaining(90, 89), Some(1));
+    assert_eq!(remaining(90, 91), Some(0));
+    assert_eq!(remaining(5, 4), None);
+    assert_eq!(remaining(5, 5), Some(0));
+}
+
+#[test]
+fn sleep_overlay_preserves_page_and_blocks_during_playback() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_page(Page::Video);
+    ui.set_playing(true);
+    assert!(blocked(&menu));
+    ui.set_playing(false);
+    assert!(!blocked(&menu));
+    ui.set_page(Page::Browser);
+    menu.global::<Web>().set_playing(true);
+    assert!(blocked(&menu));
+    ui.set_page(Page::Settings);
+    ui.set_section(8);
+    ui.invoke_activate(10);
+    assert!(ui.get_asleep());
+    ui.invoke_activity();
+    assert!(!ui.get_asleep());
+    assert_eq!(ui.get_page(), Page::Settings);
+}

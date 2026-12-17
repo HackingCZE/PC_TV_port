@@ -5,8 +5,13 @@ mod i18n;
 mod icons;
 mod media;
 mod navigation;
+mod phone;
 mod preferences;
+mod remote;
 mod sites;
+mod sleep;
+mod tls;
+mod updates;
 mod view_model;
 
 use chrono::{Datelike, Local};
@@ -167,7 +172,9 @@ impl slint::winit_030::CustomApplicationHandler for FrameMeter {
                         self.busy.as_secs_f32() * 1000. / self.frames as f32
                     );
                     if let Some(window) = window {
-                        window.set_title(&format!("PC TV · {reading}"));
+                        let title = std::env::var("PC_TV_INSTANCE")
+                            .map_or_else(|_| "PC TV".to_string(), |id| format!("PC TV · {id}"));
+                        window.set_title(&format!("{title} · {reading}"));
                     }
                     let mut shown = FRAME_READING.lock().unwrap();
                     if shown
@@ -200,8 +207,10 @@ impl slint::winit_030::CustomApplicationHandler for FrameMeter {
 fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::PlatformError> {
     select_renderer();
     let window = MenuWindow::new()?;
+    window.set_instance(std::env::var("PC_TV_INSTANCE").unwrap_or_default().into());
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.on_read_fps(|| FRAME_READING.lock().unwrap().0.as_str().into());
     preferences::load(&ui);
     show_fps(
@@ -238,7 +247,9 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     }
     device::attach(&window);
     connectivity::attach(&window);
+    sleep::attach(&window);
     let browser = chrome::Browser::attach(&window);
+    phone::attach(&window, browser.popup_policy());
     let launch_browser = browser.clone();
     let pages = browser.clone();
     let session = media::attach(&window);
@@ -279,6 +290,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_activate(move |id| {
         let window = weak.unwrap();
         let ui = window.global::<Ui>();
+        ui.set_pressed_id(id);
         // A site picked up with a held OK goes into the chosen place.
         if ui.get_moving() >= 0 {
             let row = ui.get_moving() as usize;
@@ -368,6 +380,10 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         }
     });
     let weak = window.as_weak();
+    let keyboard_window = window.as_weak();
+    ui.on_physical_key(move |text, pressed| {
+        navigation::physical_key(&keyboard_window.unwrap(), &text, pressed);
+    });
     ui.on_key(move |key| {
         let window = weak.unwrap();
         if media::handles(&window.global::<Ui>()) {
@@ -382,6 +398,12 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
 fn main() -> Result<(), slint::PlatformError> {
     let demo = std::env::args().any(|arg| arg == "--design");
     let window = dashboard(demo)?;
+    if !demo && std::env::args().any(|a| a == "--pair-phone") {
+        let ui = window.global::<Ui>();
+        ui.set_section(4);
+        navigation::go(&ui, Page::Settings, 10);
+        ui.invoke_activate(10);
+    }
     if !demo {
         let weak = window.as_weak();
         thread::spawn(move || {

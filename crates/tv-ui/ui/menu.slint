@@ -14,7 +14,8 @@ import { Home } from "home.slint";
 export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Media, FileItem }
 
 export component MenuWindow inherits Window {
-    title: Ui.demo ? Ui.t("preview") : "PC TV";
+    in-out property <string> instance;
+    title: Ui.demo ? Ui.t("preview") : instance == "" ? "PC TV" : "PC TV · " + instance;
     preferred-width: 1280px; preferred-height: 720px;
     min-width: 640px; min-height: 360px;
     default-font-family: "Inter";
@@ -33,12 +34,20 @@ export component MenuWindow inherits Window {
         running: Ui.s != root.factor;
         triggered => { Ui.s = root.factor; }
     }
+    Timer {
+        running: !Ui.demo && (Ui.page == Page.pairing || Ui.phones.length > 0);
+        interval: Ui.page == Page.pairing ? 250ms : 2s;
+        triggered => { Ui.phone-tick(); }
+    }
+    Timer { running: Ui.pressed-id >= 0; interval: 150ms; triggered => { Ui.pressed-id = -1; } }
     forward-focus: keys;
     keys := FocusScope {
         property <bool> live-browser: Ui.page == Page.browser && !Ui.demo;
         width: live-browser ? root.width : 1920px * Ui.s;
         height: live-browser ? root.height : 1080px * Ui.s;
         key-pressed(event) => {
+            if Ui.asleep || Ui.countdown > 0 { Ui.activity(); return accept; }
+            Ui.activity();
             if Ui.page == Page.browser && !Ui.demo {
                 if Web.pending != 0 {
                     if event.text == Key.Escape || event.text == Key.Backspace { Web.answer(false); }
@@ -72,12 +81,14 @@ export component MenuWindow inherits Window {
                 // also after the hold took effect and the page changed.
                 if held == "" && !fired { held = event.text; }
             } else {
+                if Ui.page == Page.connection || Ui.page == Page.favorite { Ui.physical-key(event.text, true); }
                 Ui.key(event.text);
                 if Ui.page == Page.browser && !Ui.demo { Web.area = WebArea.toolbar; }
             }
             return accept;
         }
         key-released(event) => {
+            if Ui.held.length > 0 { Ui.physical-key(event.text, false); }
             if fired && (event.text == Key.Return || event.text == Key.Escape || event.text == Key.Backspace) {
                 fired = false;
                 return accept;
@@ -97,7 +108,7 @@ export component MenuWindow inherits Window {
             }
             return reject;
         }
-        changed has-focus => { if !self.has-focus { Web.back-held = false; Web.after-escape = false; held = ""; fired = false; } }
+        changed has-focus => { if !self.has-focus { Ui.held = []; Web.back-held = false; Web.after-escape = false; held = ""; fired = false; } }
         // Focus is on a saved site and no site is being placed.
         property <bool> on-site: Ui.moving < 0 && !Ui.demo
             && ((Ui.page == Page.home && Ui.focus-id >= 7 && Ui.focus-id < 12 && Ui.home[Ui.focus-id - 7].name != "")
@@ -144,6 +155,24 @@ export component MenuWindow inherits Window {
         x: 0; y: 0; width: 400px * Ui.s; height: 64px * Ui.s;
         background: black;
         Label { x: 16px * Ui.s; text: Ui.fps; size: 24; color: #7CDAB3; horizontal-alignment: left; }
+    }
+    Timer { interval: 500ms; running: !Ui.demo && !Ui.asleep && Ui.seconds > 0; triggered => { Ui.idle-tick(); } }
+    if Ui.cursor-visible: Rectangle {
+        x: root.width * Ui.cursor-x - self.width / 2; y: root.height * Ui.cursor-y - self.height / 2;
+        width: 30px * Ui.s; height: self.width; border-radius: self.width / 2;
+        background: Ui.accent; border-width: 4px * Ui.s; border-color: white;
+    }
+
+    if Ui.asleep || Ui.countdown > 0: Rectangle {
+        width: root.width; height: root.height;
+        background: Ui.asleep ? black : #050b10ed;
+        if Ui.countdown > 0: VerticalLayout {
+            alignment: center; spacing: 26px * Ui.s;
+            Label { horizontal-alignment: center; size: 60; text: Ui.t("sleep.title"); }
+            Label { horizontal-alignment: center; size: 136; color: Ui.accent; text: Ui.countdown; }
+            Label { horizontal-alignment: center; size: 32; color: Ui.muted; text: Ui.t("sleep.cancel"); }
+        }
+        TouchArea { clicked => { Ui.activity(); } }
     }
     Timer { interval: 500ms; running: Ui.fps-on; triggered => { Ui.fps = Ui.read-fps(); } }
     Timer { interval: 3800ms; running: root.message != "" && !root.launching;

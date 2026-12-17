@@ -81,7 +81,6 @@ fn request(menu: &MenuWindow, action: Action) {
         let scan = matches!(action, Action::Refresh(true));
         let refresh = matches!(action, Action::Refresh(_));
         let message = match &action {
-            Action::Settings => "net.manage",
             Action::Connect(item, _) if item.connected => "net.disconnected_ok",
             Action::Connect(item, _) if tab == 1 && !item.paired => "paired",
             _ => "connected",
@@ -140,7 +139,7 @@ fn request(menu: &MenuWindow, action: Action) {
                         .position(|d| d.name == old.name && d.id == old.id)
                 });
                 ui.set_focus_id(next.map_or(13, |i| 15 + i as i32));
-            } else if id == 14 && !net.get_host() && !net.get_available() {
+            } else if id == 14 && (net.get_host() || !net.get_available()) {
                 ui.set_focus_id(13);
             }
             net.set_devices(ModelRc::from(radio.devices.as_slice()));
@@ -151,7 +150,7 @@ fn request(menu: &MenuWindow, action: Action) {
 pub fn navigate(menu: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let net = menu.global::<Net>();
     let last = 14 + net.get_devices().row_count() as i32;
-    let secondary = net.get_available() || net.get_host();
+    let secondary = net.get_available() && !net.get_host();
     match (id, dx, dy) {
         (9 | 10 | 13 | 15.., -1, _) => 5,
         (9, _, 1) => 10 + net.get_tab(),
@@ -190,21 +189,24 @@ pub fn activate(menu: &MenuWindow, id: i32) {
             net.invoke_refresh();
         }
         13 => request(menu, Action::Refresh(true)),
-        14 if net.get_host() => request(menu, Action::Settings),
-        14 if net.get_available() => request(menu, Action::Power(!net.get_powered())),
+        14 if !net.get_host() && net.get_available() => {
+            request(menu, Action::Power(!net.get_powered()))
+        }
         15.. if !net.get_busy() => {
             let Some(device) = net.get_devices().row_data((id - 15) as usize) else {
                 return;
             };
-            let already_connected = !net.get_host() && net.get_tab() != 1 && device.connected;
+            let status_only = if net.get_host() {
+                net.get_tab() == 2 || device.connected || (net.get_tab() == 1 && device.paired)
+            } else {
+                net.get_tab() != 1 && device.connected
+            };
             net.set_selected_device(device);
+            net.set_choosing(false);
             net.set_key_set(0);
             net.set_security(0);
             net.set_progress("".into());
-            net.set_finished(already_connected);
-            if already_connected {
-                net.set_progress(t("connected").into());
-            }
+            net.set_finished(status_only);
             set_password(&net, String::new());
             navigation::keyboard(&ui, false);
             navigation::go(&ui, Page::Connection, 0);
@@ -213,30 +215,32 @@ pub fn activate(menu: &MenuWindow, id: i32) {
     }
 }
 
-fn keyboard_visible(net: &Net) -> bool {
-    net.get_wifi()
-        && !net.get_selected_device().security.is_empty()
-        && !net.get_finished()
-        && !net.get_busy()
-}
-
 pub fn move_connection(menu: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let net = menu.global::<Net>();
     if net.get_busy() || net.get_finished() {
         return 0;
     }
+    if net.get_choosing() {
+        return (id + dy).clamp(48, 52);
+    }
+    if id == 47 {
+        return match dy {
+            -1 => 46,
+            1 => 1,
+            _ => 47,
+        };
+    }
     if id == 46 {
         if dy == 1 {
-            return 1;
+            return if net.get_editable() { 47 } else { 1 };
         }
-        net.set_progress("".into());
-        net.set_security((net.get_security() + dx).rem_euclid(5));
+
         return 46;
     }
     if id <= 1 && dy < 0 && net.get_wifi() {
-        return 46;
+        return if net.get_editable() { 47 } else { 46 };
     }
-    if keyboard_visible(&net) {
+    if net.get_editable() {
         navigation::grid(id, &[2, 11, 11, 11, 11], dx, dy)
     } else {
         (id + dx).clamp(0, 1)
@@ -257,13 +261,16 @@ fn accepts_security(security: &str, mode: i32) -> bool {
 }
 
 fn set_password(net: &Net, value: String) {
+    if value.is_empty() {
+        net.set_reveal(false);
+    }
     net.set_mask("•".repeat(value.chars().count()).into());
     net.set_passphrase(value.into());
 }
 
 pub fn password_text(menu: &MenuWindow, text: &str) {
     let net = menu.global::<Net>();
-    if !keyboard_visible(&net) {
+    if !net.get_editable() {
         return;
     }
     net.set_progress("".into());
@@ -279,6 +286,15 @@ pub fn password_text(menu: &MenuWindow, text: &str) {
 pub fn password_action(menu: &MenuWindow, id: i32) {
     let net = menu.global::<Net>();
     let ui = menu.global::<Ui>();
+    if net.get_choosing() {
+        net.set_choosing(false);
+        if (48..=52).contains(&id) {
+            net.set_security(id - 48);
+            net.set_progress("".into());
+        }
+        ui.set_focus_id(46);
+        return;
+    }
     if id == 0 {
         set_password(&net, String::new());
         navigation::go(&ui, Page::Settings, 10 + net.get_tab());
@@ -287,8 +303,14 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
     if net.get_busy() || net.get_finished() {
         return;
     }
+    if id == 47 && net.get_editable() {
+        net.set_progress("".into());
+        net.set_reveal(!net.get_reveal());
+        return;
+    }
     if id == 46 {
-        net.set_security((net.get_security() + 1) % 5);
+        net.set_choosing(true);
+        ui.set_focus_id(48 + net.get_security());
         net.set_progress("".into());
         return;
     }
@@ -301,9 +323,7 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
         let password = net.get_passphrase().to_string();
         set_password(&net, String::new());
         ui.set_focus_id(0);
-        let progress = if net.get_system_settings() {
-            "net.manage"
-        } else if device.connected {
+        let progress = if device.connected {
             "net.disconnecting"
         } else if net.get_tab() == 1 && !device.paired {
             "net.pairing"
@@ -311,17 +331,10 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
             "net.connecting"
         };
         net.set_progress(t(progress).into());
-        request(
-            menu,
-            if net.get_system_settings() {
-                Action::Settings
-            } else {
-                Action::Connect(device, password)
-            },
-        );
+        request(menu, Action::Connect(device, password));
         return;
     }
-    if !keyboard_visible(&net) {
+    if !net.get_editable() {
         return;
     }
     let row = (id - 2) / 11;

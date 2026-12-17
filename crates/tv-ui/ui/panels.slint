@@ -1,5 +1,5 @@
 import { Ui } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Row, Volume, Hit } from "widgets.slint";
+import { Label, Clock, Heading, Button, KeyButton, Hints, Row, Volume, Hit } from "widgets.slint";
 import { PowerActions } from "settings.slint";
 import { SiteTile } from "home.slint";
 import { Wallpaper } from "wallpaper.slint";
@@ -122,11 +122,11 @@ export component Favorite inherits Rectangle {
     Button { x: 1120px * Ui.s; y: 396px * Ui.s; width: 268px * Ui.s; size: 26; target: 55; caption: Ui.t("site.icon"); fill: Ui.raised; }
     Button { x: 1432px * Ui.s; y: 396px * Ui.s; width: 188px * Ui.s; target: 7; caption: Ui.t("save"); fill: #0E5B50; }
     Button { x: 1636px * Ui.s; y: 396px * Ui.s; width: 188px * Ui.s; target: 8; caption: Ui.t("cancel"); }
-    for key[i] in Ui.letters: Button {
+    for key[i] in Ui.letters: KeyButton {
         x: 96px * Ui.s + mod(i, 10) * 144px * Ui.s; y: 498px * Ui.s + floor(i / 10) * 100px * Ui.s;
         width: 132px * Ui.s; height: 88px * Ui.s; caption: key; size: 36; target: 9 + i; radius: 20px * Ui.s;
     }
-    for item[i] in [Ui.t("delete"), Ui.diacritics ? Ui.t("letters") : Ui.t("diacritics"), Ui.t("space"), Ui.t("field.next")]: Button {
+    for item[i] in [Ui.t("delete"), Ui.diacritics ? Ui.t("letters") : Ui.t("diacritics"), Ui.t("space"), Ui.t("field.next")]: KeyButton {
         x: 1536px * Ui.s; y: 498px * Ui.s + i * 100px * Ui.s; width: 288px * Ui.s; height: 88px * Ui.s;
         caption: item; target: 49 + i; radius: 20px * Ui.s; fill: Ui.raised;
     }

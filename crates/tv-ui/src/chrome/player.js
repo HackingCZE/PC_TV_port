@@ -1,7 +1,17 @@
-// Isolated world. Send only the visibility of fullscreen playback controls.
+// Isolated world. Report playback activity and fullscreen control visibility.
 (() => {
     if (globalThis.pcTvPlayer || typeof globalThis.pcTvControls !== "function") return;
     globalThis.pcTvPlayer = true;
+    // timeupdate stops on pause or buffering. A short lease also expires on tab close.
+    let lastPlaying = -Infinity;
+    document.addEventListener("timeupdate", event => {
+        const media = event.target;
+        if (media instanceof HTMLMediaElement && !media.paused && !media.ended &&
+            performance.now() - lastPlaying > 700) {
+            lastPlaying = performance.now();
+            globalThis.pcTvControls("playing");
+        }
+    }, true);
     const controls = [
         ".ytp-chrome-bottom", ".jw-controlbar", ".plyr__controls", ".vjs-control-bar",
         ".mejs__controls", ".shaka-controls-button-panel", ".fp-controls",

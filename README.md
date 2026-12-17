@@ -17,17 +17,53 @@ Use the arrow keys to select a menu item and press Enter or Space, or click the 
 
 **Settings → Device** refreshes the color-coded RAM breakdown, CPU and GPU load, disk usage and process list every second. Sort processes by memory or CPU usage. In WSL, RAM, processes, CPU and disk figures describe the Linux environment. GPU load may include Windows activity on the same graphics card. A dash means the reading is unavailable.
 
+Use `PC_TV_INSTANCE=settings-alpha bash scripts/dev.sh` to run a second copy with its own build cache, profile, settings, service socket and window title.
+
+### Sleep
+
+Set a preset, a custom interval or **Never**. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress. Native Linux requests hibernation through systemd and reports a failure if the request is rejected. Test swap, resume and user permissions on the laptop before relying on hibernation.
+
+### Updates
+
+**Check for updates** reads `v`-prefixed semantic version tags from the project on GitHub, including prereleases. The installed version comes from Cargo. Private repository access uses your Git credential helper, with Git for Windows as a fallback in WSL. No token is stored in PC TV.
+
+On a Linux installation with the build dependencies, run `bash scripts/update.sh TAG` with a trusted published tag to build both programs and stage them for the next TV session. This leaves your checkout and running session alone. The stock image includes Git for checks. Building releases requires the Rust development tools listed below. The installer and the underlying Debian packages are updated separately.
+
+### Pair a phone
+
+Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to the same trusted Wi-Fi or Ethernet network. Scan the QR and enter the PIN. The QR and the address on screen both use the TV's private IPv4 address.
+
+**Standalone Debian image.** Scan the QR or open `http://<LAN-IP>/`. HTTP leaves the PIN, session cookie and typed text unencrypted. Use only on a trusted LAN.
+
+**Automatic reconnection.** Leave the paired browser tab open on your trusted home Wi-Fi. After an interruption it retries the original address. With dynamic HTTP on a private /24, it can also find the same TV at a new IP, switch the tab to that address and restore the selected controls and sensitivity. Keep the tab visible during recovery. The TV accepts a one-time reconnection for five minutes after the address changes. The search makes up to four passes over the original /24 and stops when the TV is verified.
+
+If you close or reload the old page after the address changes, restart PC TV, move to a different subnet or miss the recovery window, use **Pair phone** again. The same applies if the browser blocks local requests. The TV refreshes the QR automatically.
+
+**WSL development.** Local HTTP shares port 80 with IIS. Open `http://<LAN-IP>/pc-tv/` or scan the QR. The Windows HTTP service must already be reachable on your trusted LAN. HTTP leaves pairing and control traffic unencrypted.
+
+For automatic DHCP updates within one trusted private /24, reserve `http://*:80/pc-tv/` once for the Windows user via [HTTP.sys URL ACL](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-http). This [weak wildcard](https://learn.microsoft.com/en-us/windows/win32/http/routing-incoming-requests) covers the path across host addresses. Check for conflicts and remove any superseded PC TV reservation for the specific IP. Put the subnet alone, for example `192.168.1.0/24`, in `$XDG_CONFIG_HOME/pc-tv-port/phone-http-ip` inside WSL. For named development instances the config directory is `$HOME/.cache/pc-tv-<instance>/config/pc-tv-port`. Restart once. The helper checks the destination IP, Host header and client subnet. A different subnet needs explicit configuration.
+
+For a fixed address, keep the exact IP in that file and reserve only `http://<LAN-IP>:80/pc-tv/`. Remove the file and restart to return to HTTPS.
+
+**HTTPS** is the development default without that file. Transfer the public `pc-tv-root.crt` from the PC to your phone over a trusted channel and enable trust for it. WSL development exports it to `target/pc-tv-root.crt`. Never transfer `phone-identity.pem`. If the LAN IP changes, remove the old trust and repeat with the new certificate. The default WSL address is `https://<LAN-IP>/`. Allow only the helper on TCP 443 from your trusted local subnet for this mode.
+
+WSL NAT requires Windows Rust with MSVC and the Windows SDK. Run `bash scripts/dev.sh --pair-phone` to build the Windows helper and open pairing. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443.
+
+Enter the four-digit PIN shown beside the two-minute countdown. A new random code appears automatically when the timer expires while pairing is open. After five wrong guesses, use **Reset PIN** on the TV to unlock pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone. Each browser has a separate session that you can remove in Phones. Closing PC TV ends all sessions.
+
+Slide one finger to move the TV cursor, tap to click and slide two fingers to scroll. Adjust **Sensitivity** from 25% to 300%. The original speed is 100%. The browser remembers the setting for this address. **Round trip** shows the measured time in milliseconds from sending a message to receiving a reply. This excludes the TV display refresh. The remote also supports arrows and live or batch typing. The remote accepts only requests to the selected private IPv4 address from its local subnet.
+
 ### Network and Bluetooth
 
 Open **Settings → Network** for live download and upload rates on the default IPv4 interface. In WSL these figures cover Linux traffic. They show current use and can be near zero when the network is idle.
 
 Press **Test network** to measure latency and estimate download and upload speeds. From a network tab, press Up to reach the button. Only this action sends a ping to 1.1.1.1 and transfers 8 MB down and 2 MB of generated data up through [Cloudflare’s speed test endpoints](https://github.com/cloudflare/speedtest). No personal files are uploaded. Results stay in the top cards while live traffic continues below. A dash means no reading is available. Short transfers can underestimate the capacity of fast connections.
 
-- **Wi-Fi** lists nearby networks and their advertised security. Select a network, then press Up to reach **Security**. Left and Right cycle between Automatic, Open, WPA-PSK, WPA2-PSK and WPA3-SAE. The selection checks compatibility with the network. The operating system negotiates the connection. Enter the password with the physical or on-screen keyboard, or leave it blank for an open or saved network. Select **Connect** to see progress and the result.
+- **Wi-Fi** lists nearby networks and their advertised security. Select a network and move up to **Security**. Press OK and use Up and Down to choose between Automatic, Open, WPA-PSK, WPA2-PSK and WPA3-SAE. The selection checks compatibility with the network. The operating system negotiates the connection. Enter the password with the physical or on-screen keyboard, or leave it blank for an open or saved network. Select **Connect** to see progress and the result.
 - **Bluetooth** lists paired and discoverable devices. Put the device into pairing mode and select **Scan again**. Choose a device, then select **Pair device**. If the system requests a PIN or confirmation, respond in its prompt. Windows manages connections to previously paired devices. Linux uses BlueZ for connection and disconnection.
 - **Ethernet** shows physical ports and link status. On Windows select the port to open Ethernet settings. On Linux select a disconnected port to activate its NetworkManager connection. Link speed describes the cable connection, not internet throughput.
 
-Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover devices, request Wi-Fi connections and initiate pairing. Windows can require [location consent for Wi-Fi access](https://learn.microsoft.com/en-us/uwp/api/windows.devices.wifi.wifiadapter.connectasync). **Open Windows settings** is available for advanced configuration. Native Linux uses [NetworkManager](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html) and BlueZ. Availability depends on drivers, adapter capabilities and session permissions.
+Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover devices, request Wi-Fi connections and initiate pairing. Windows can require [location consent for Wi-Fi access](https://learn.microsoft.com/en-us/uwp/api/windows.devices.wifi.wifiadapter.connectasync). Use Up, Down or the mouse wheel to scroll through networks, devices and running processes. Passwords start hidden and can be revealed before connecting. Native Linux uses [NetworkManager](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html) and BlueZ. Availability depends on drivers, adapter capabilities and session permissions.
 
 Install `curl` and `iputils-ping` for the manual test. Native Linux controls also need `network-manager`, `bluez` and their services.
 
@@ -53,7 +89,7 @@ Going Home pauses Chrome and keeps it in memory. The Chrome tile and app switche
 
 When Chrome enters fullscreen mode (F11, video or a presentation), PC TV also requests fullscreen for its outer window and hides its icon. Leaving fullscreen or returning Home restores the previous window mode. Videos keep their original aspect ratio, so different formats may still have borders. Maximizing the PC TV window keeps the icon visible.
 
-PC TV asks for confirmation when a site opens a page in a new tab or window. This includes `target="_blank"`, `window.open()` and links to other domains that open a new tab or window. The default **No** or Esc denies the request. Press Right, then OK to allow it once. Links in the current tab and blank tabs you open with Ctrl+T or **New tab** need no confirmation.
+PC TV asks for confirmation when a site opens a page in a new tab or window. This includes `target="_blank"`, `window.open()` and links to other domains that open a new tab or window. The default **No** or Esc denies the request. Press Right, then OK to allow it once. Turn on **Auto-decline new tabs and windows** below the Home and Back buttons on a paired phone to answer No automatically, including for a pending prompt. The setting is shared by all phones until PC TV exits. Turn it off to restore prompts. Links in the current tab and blank tabs you open with Ctrl+T or **New tab** need no confirmation.
 
 Launching Chrome from the keyboard also opens the TV toolbar. With a mouse, click the TV icon in the upper-right corner. Toolbar shortcuts open Chrome's own controls.
 
@@ -158,7 +194,7 @@ On a fresh Ubuntu 24.04 installation, install stable [Rust via rustup](https://r
 
 ```bash
 sudo apt update
-sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libwayland-dev fonts-dejavu-core
+sudo apt install build-essential pkg-config libssl-dev libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libwayland-dev fonts-dejavu-core
 sudo apt install --no-install-recommends libmpv-dev
 rustup component add clippy rustfmt
 ```
@@ -190,7 +226,7 @@ These are acceptance criteria for the target system. Some features are still in 
 | F09 | Video | Open videos from the file manager, pause, resume and exit. Play Full HD 1080p MP4 and MKV files (H.264/AAC) and YouTube in Chrome smoothly. Support external SRT subtitles. |
 | F10 | Photos and slideshows | Support JPEG, PNG and WebP. Move between photos and start or stop a folder slideshow. Default to five seconds per photo, sorted by name, on repeat. Allow interval changes and shuffle. Defer PPTX and PDF. |
 | F11 | File manager | Browse local folders, USB flash drives and external drives. Support multiple selection, drag and drop, copy, cut and paste. On name conflicts, offer skip, rename or confirmed replacement. Confirm deletion. Defer network storage. |
-| F12 | Phone pairing | On home Wi-Fi, scan a stable address from the TV's QR code or enter the displayed IP and port. The browser remembers access after entry of a one-time six-digit PIN from the TV. Revoke each browser's access independently. The remote works without internet access or an app installation. For the first release, availability after wake is enough. |
+| F12 | Phone pairing | On home Wi-Fi, scan a stable address from the TV's QR code or enter the displayed IP and port. The browser remembers access for the current TV session after entry of a one-time PIN from the TV. Revoke each browser's access independently. The remote works without internet access or an app installation. For the first release, availability after wake is enough. |
 | F13 | Phone controls | Offer a touchpad with click, directional buttons and two keyboard modes. **Live** (default) immediately mirrors every character, deletion and edit in the selected TV field, including Chrome. **Full text** keeps the draft on the phone until the user sends it all at once. Each phone remembers its mode. Warn a second phone before it takes over live editing of the same field. Other commands remain available. Screen preview is optional. |
 | F15 | Multiple phones | Paired phones simultaneously control a shared cursor and active window. The box processes commands in arrival order. Settings shows each phone's name and status. Disconnecting or revoking one phone leaves the rest connected. |
 | F16 | RAM management | Above 75% RAM usage, show a TV warning listing the least recently used apps with a 30-second countdown. When time runs out, close the least recently used apps automatically. During the countdown, users can cancel, choose apps to close or close all user apps. |

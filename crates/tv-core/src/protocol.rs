@@ -64,7 +64,12 @@ pub enum LaunchResult {
 // One request per connection. Linux removes the name on process exit.
 fn address() -> io::Result<SocketAddr> {
     let uid = rustix::process::getuid().as_raw();
-    SocketAddr::from_abstract_name(format!("pc-tv-port.{uid}.v2").as_bytes())
+    let mut name = format!("pc-tv-port.{uid}.v2");
+    if let Some(instance) = std::env::var_os("PC_TV_INSTANCE").filter(|s| !s.is_empty()) {
+        name.push('.');
+        name.push_str(&instance.to_string_lossy());
+    }
+    SocketAddr::from_abstract_name(name.as_bytes())
 }
 
 pub fn listen() -> io::Result<UnixListener> {

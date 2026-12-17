@@ -205,24 +205,25 @@ fn display(view: &Device, mut data: Sample) {
         })
         .collect();
     view.set_tasks(ModelRc::from(rows.as_slice()));
-    view.set_start(view.get_start().min(last_page(view)));
 }
 
-fn last_page(view: &Device) -> i32 {
-    (view.get_tasks().row_count().saturating_sub(1) / 4 * 4) as i32
+pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
+    let view = window.global::<Device>();
+    let last = 11 + view.get_tasks().row_count() as i32;
+    match (id, dx, dy) {
+        (10 | 12.., -1, _) => 6,
+        (10 | 11, _, 1) if last >= 12 => 12,
+        (10 | 11, _, _) => (id + dx).clamp(10, 11),
+        (12, _, -1) => 10 + i32::from(view.get_by_cpu()),
+        _ => (id + dy).clamp(12, last.max(12)),
+    }
 }
 
 pub fn activate(window: &MenuWindow, id: i32) {
-    let view = window.global::<Device>();
-    match id {
-        10 | 11 => {
-            view.set_start(0);
-            view.set_by_cpu(id == 11);
-            view.invoke_refresh();
-        }
-        12 => view.set_start((view.get_start() - 4).max(0)),
-        13 => view.set_start((view.get_start() + 4).min(last_page(&view))),
-        _ => {}
+    if matches!(id, 10 | 11) {
+        let view = window.global::<Device>();
+        view.set_by_cpu(id == 11);
+        view.invoke_refresh();
     }
 }
 
@@ -251,7 +252,11 @@ pub fn attach(window: &MenuWindow) {
                 .upgrade_in_event_loop(move |window| {
                     let ui = window.global::<Ui>();
                     if ui.get_page() == crate::Page::Settings && ui.get_section() == 6 {
+                        let last = 11 + data.tasks.len() as i32;
                         display(&window.global::<Device>(), data);
+                        if ui.get_focus_id() > last {
+                            ui.set_focus_id(last);
+                        }
                     }
                 })
                 .is_err()

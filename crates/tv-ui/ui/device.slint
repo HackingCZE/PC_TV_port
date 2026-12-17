@@ -1,11 +1,10 @@
 import { Ui } from "state.slint";
-import { Label, Button, Meter } from "widgets.slint";
+import { Label, Button, Meter, FocusList, Hit } from "widgets.slint";
 
 export struct Task { name: string, pid: int, load: string, ram: string, fraction: float }
 export global Device {
     in-out property <[Task]> tasks;
     in-out property <bool> by-cpu;
-    in-out property <int> start;
     in-out property <[float]> split: [0,0,0,1];
     in-out property <[string]> values: ["—","—","—","—"];
     in-out property <string> summary: Ui.t("loading");
@@ -54,21 +53,29 @@ export component Monitor inherits Rectangle {
     Gauge { x: 430px * Ui.s; y: 192px * Ui.s; title: "GPU"; detail: Device.card-name; percent: Device.graphics; tint: #7CDAB3; }
     Gauge { x: 860px * Ui.s; y: 192px * Ui.s; title: Ui.t("disk"); detail: Device.storage; percent: Device.disk; tint: Ui.accent; }
     Label { x: 0; y: 370px * Ui.s; height: 68px * Ui.s; text: Ui.t("processes") + Device.tasks.length; size: 32; }
-    for item[i] in ["RAM", "CPU", "◀", "▶"]: Button {
-        x: 660px * Ui.s + i * 156px * Ui.s; y: 370px * Ui.s; width: 144px * Ui.s; height: 68px * Ui.s;
+    for item[i] in ["RAM", "CPU"]: Button {
+        x: 660px * Ui.s + i * 314px * Ui.s; y: 370px * Ui.s; width: 298px * Ui.s; height: 68px * Ui.s;
         target: 10+i; size: 24; radius: 20px * Ui.s; caption: item + (i == (Device.by-cpu ? 1 : 0) ? " ↓" : "");
         fill: i == (Device.by-cpu ? 1 : 0) ? Ui.raised : Ui.card;
     }
     for title[i] in [Ui.t("name"), "PID", "CPU", "RAM (RSS)"]: Label {
         x: [24px * Ui.s,548px * Ui.s,756px * Ui.s,986px * Ui.s][i]; y: 456px * Ui.s; size: 22; text: title; color: Ui.muted;
     }
-    for i in min(4,max(0,Device.tasks.length - Device.start)): Rectangle {
-        property <Task> item: Device.tasks[Device.start+i];
-        y: 494px * Ui.s + i * 66px * Ui.s; height: 60px * Ui.s; background: Ui.card; border-radius: Ui.r * (16px * Ui.s); clip: true;
-        Rectangle { x: 0; width: min(1,parent.item.fraction) * parent.width; background: #315275; }
-        Label { x: 24px * Ui.s; width: 490px * Ui.s; text: parent.item.name; size: 26; overflow: elide; }
-        Label { x: 548px * Ui.s; text: parent.item.pid; size: 24; color: Ui.muted; }
-        Label { x: 756px * Ui.s; text: parent.item.load; size: 25; color: #7CDAB3; }
-        Label { x: 986px * Ui.s; text: parent.item.ram; size: 25; color: #A7D3FF; }
+    processes := FocusList {
+        y: 494px * Ui.s; height: 258px * Ui.s; width: parent.width;
+        first: 12; count: Device.tasks.length; capacity: 4;
+        for i in processes.rows: Rectangle {
+            property <Task> item: Device.tasks[processes.start+i];
+            y: i * 66px * Ui.s; height: 60px * Ui.s; background: Ui.card; border-radius: Ui.r * (16px * Ui.s); clip: true;
+            Rectangle { x: 0; width: min(1,parent.item.fraction) * parent.width; background: #315275; }
+            Label { x: 24px * Ui.s; width: 490px * Ui.s; text: parent.item.name; size: 26; overflow: elide; }
+            Label { x: 548px * Ui.s; text: parent.item.pid; size: 24; color: Ui.muted; }
+            Label { x: 756px * Ui.s; text: parent.item.load; size: 25; color: #7CDAB3; }
+            Label { x: 986px * Ui.s; text: parent.item.ram; size: 25; color: #A7D3FF; }
+            if Ui.focus-id == 12 + processes.start + i: Rectangle {
+                border-width: 4px * Ui.s; border-color: Ui.accent; border-radius: parent.border-radius;
+            }
+            Hit { target: 12 + processes.start + i; }
+        }
     }
 }

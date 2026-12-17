@@ -14,6 +14,9 @@ pub(super) struct Radio {
 
 pub(super) fn wsl() -> bool {
     std::env::var_os("WSL_DISTRO_NAME").is_some()
+        || std::env::var_os("WSL_INTEROP").is_some()
+        || std::fs::read_to_string("/proc/sys/kernel/osrelease")
+            .is_ok_and(|s| s.to_lowercase().contains("microsoft"))
 }
 
 fn run(name: &str, args: &[&str]) -> Option<String> {
@@ -327,16 +330,12 @@ pub(super) enum Action {
     Refresh(bool),
     Power(bool),
     Connect(RadioItem, String),
-    Settings,
 }
 
 pub(super) fn execute(tab: i32, action: Action) -> bool {
     if wsl() {
         return match action {
             Action::Refresh(_)=>true,
-            Action::Settings => Command::new("explorer.exe").arg(match tab {
-                1=>"ms-settings:bluetooth",2=>"ms-settings:network-ethernet",_=>"ms-settings:network-wifi"
-            }).status().is_ok(),
             Action::Connect(device, password)=>windows(serde_json::json!({
                 "tab":tab,"join":true,"id":device.id.as_str(),"name":device.name.as_str(),"password":password
             })).is_some(),
@@ -345,7 +344,6 @@ pub(super) fn execute(tab: i32, action: Action) -> bool {
     }
     match action {
         Action::Refresh(_) => true,
-        Action::Settings => false,
         Action::Power(enable) => {
             let state = if enable { "on" } else { "off" };
             if tab == 1 {

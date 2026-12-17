@@ -13,6 +13,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -89,6 +90,7 @@ struct Output {
     prompt: Option<(u32, bool)>,
     fullscreen: Option<bool>,
     controls_hidden: Option<bool>,
+    playing: Option<bool>,
 }
 
 fn switch_tab(previous: bool) -> Event {
@@ -122,6 +124,7 @@ fn run(
     mut size: Size,
     rx: mpsc::Receiver<Event>,
     output: &Mutex<Output>,
+    popups: PopupPolicy,
 ) -> Result<()> {
     std::fs::create_dir_all(profile)?;
     let display = display::Display::new()?;
@@ -192,6 +195,7 @@ fn run(
             thread::sleep(Duration::from_secs(1));
         }
     });
+    let mut page_playing = false;
     let mut windows = display::Windows::default();
     // Since when, how many and how long: frames presented without Slint.
     let mut meter = (Instant::now(), 0u32, Duration::ZERO);
@@ -234,6 +238,10 @@ fn run(
             fullscreen = windows.is_fullscreen();
             output.lock().unwrap().fullscreen = Some(fullscreen);
         }
+        if pages.playing() != page_playing {
+            page_playing = !page_playing;
+            output.lock().unwrap().playing = Some(page_playing);
+        }
         // Where the page script reads the player, its report decides. Elsewhere
         // the overlay is taken to leave a few seconds after the last input
         // while Chrome plays. Over a paused video the clock stays.
@@ -246,7 +254,7 @@ fn run(
         }
         // The native map request and the DevTools page arrive independently.
         // Moving an existing tab into a window may not create a new page.
-        let request = if let Some(tab) = pages.tab() {
+        let mut request = if let Some(tab) = pages.tab() {
             Some(Request::Tab(tab))
         } else if let Some(id) = windows.pending {
             let since = requested.get_or_insert_with(Instant::now);
@@ -259,6 +267,16 @@ fn run(
             }
             None
         };
+        // Reject paused targets before publishing a prompt or waiting on the UI.
+        if popups.blocked()
+            && let Some(rejected) = request.take()
+        {
+            requested = None;
+            pages.answer(false)?;
+            if let Request::Window(window) = rejected {
+                windows.answer(&display.connection, window, false)?;
+            }
+        }
         if request != prompt {
             prompt = request;
             ticket = ticket.wrapping_add(1).max(1);
@@ -379,9 +397,26 @@ impl Drop for Chrome {
 }
 
 #[derive(Clone, Default)]
-pub struct Browser(Rc<RefCell<Option<Chrome>>>);
+pub struct PopupPolicy(Arc<AtomicBool>);
+
+impl PopupPolicy {
+    pub fn blocked(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    pub fn set_blocked(&self, blocked: bool) {
+        self.0.store(blocked, Ordering::Relaxed);
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Browser(Rc<RefCell<Option<Chrome>>>, PopupPolicy);
 
 impl Browser {
+    pub fn popup_policy(&self) -> PopupPolicy {
+        self.1.clone()
+    }
+
     pub fn open(&self, window: &MenuWindow, address: Option<&str>, television: bool) {
         let ui = window.global::<Ui>();
         // The television page and the plain browser are two Chromes and only
@@ -427,6 +462,7 @@ impl Browser {
         web.set_fullscreen(false);
         web.set_controls_hidden(false);
         web.set_television(television);
+        web.set_playing(false);
         web.set_status(t("chrome.start").into());
         web.set_ready(false);
         web.set_area(WebArea::Page);
@@ -439,9 +475,10 @@ impl Browser {
         let url = address.to_owned();
         let language = crate::i18n::current();
         let size = Size::of(window);
+        let popups = self.popup_policy();
         let worker = thread::spawn(move || {
             crate::i18n::use_language(language);
-            if let Err(e) = run(&profile, &url, television, size, rx, &target) {
+            if let Err(e) = run(&profile, &url, television, size, rx, &target, popups) {
                 eprintln!("Chrome: {e}");
                 target.lock().unwrap().error = Some(format!("{} · {e}", t("chrome.error")));
             }
@@ -559,6 +596,9 @@ impl Browser {
                     web.set_area(WebArea::Page);
                 }
             }
+            if let Some(playing) = out.playing {
+                web.set_playing(playing);
+            }
             if let Some(hidden) = out.controls_hidden {
                 web.set_controls_hidden(hidden);
             }
@@ -576,7 +616,11 @@ impl Browser {
                 web.set_fullscreen(false);
                 web.set_status(e.into());
             }
-            let direct = web.get_fullscreen()
+            let ui = window.global::<Ui>();
+            let direct = !ui.get_cursor_visible()
+                && !ui.get_asleep()
+                && ui.get_countdown() == 0
+                && web.get_fullscreen()
                 && web.get_area() == WebArea::Page
                 && web.get_pending() == 0
                 && !web.get_clock_visible();

@@ -1,8 +1,8 @@
 import { Wallpaper } from "wallpaper.slint";
-import { Connections } from "connectivity.slint";
+import { Connections, Net } from "connectivity.slint";
 import { Monitor } from "device.slint";
 import { Ui } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit } from "widgets.slint";
+import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList } from "widgets.slint";
 
 component Subtitle inherits Label {
     x: 0; height: 44px * Ui.s; size: 32;
@@ -55,6 +55,7 @@ component Sleep inherits Rectangle {
             icon: symbol; has-icon: true; radius: 16px * Ui.s; fill: Ui.raised; target: 15 + i * 2 + j;
         }
     }
+    Note { y: 450px * Ui.s; text: Ui.t(Net.host ? "sleep.wsl" : "sleep.native"); }
     Subtitle { y: 518px * Ui.s; text: Ui.t("sleep.wait"); }
     for name[i] in [Ui.t("sleep.video"), Ui.t("sleep.photos"), Ui.t("sleep.files")]: Row {
         width: 412px * Ui.s; x: 430px * Ui.s * i; y: 584px * Ui.s; target: -1;
@@ -116,7 +117,17 @@ component Language inherits Rectangle {
 component Phones inherits Rectangle {
     Button { x: 0; y: 0; width: 410px * Ui.s; target: 10; icon: @image-url("art/plus.svg"); has-icon: true; caption: Ui.t("pair.title"); }
     Subtitle { y: 132px * Ui.s; text: Ui.t("phones.paired"); }
-    if !Ui.demo: Note { y: 212px * Ui.s; text: Ui.t("pair.unavailable"); }
+    if !Ui.demo: Rectangle {
+        if Ui.phones.length == 0: Note { y: 212px * Ui.s; text: Ui.t("pair.empty"); }
+        devices := FocusList {
+            y: 206px * Ui.s; width: parent.width; height: 430px * Ui.s; first: 11; count: Ui.phones.length; capacity: 4;
+            for i in devices.rows: Row {
+                y: i * 108px * Ui.s; target: 11 + devices.start + i; caption: Ui.phones[devices.start+i];
+                detail: Ui.t("remove"); has-icon: true; icon: @image-url("art/phone.svg");
+            }
+        }
+        Note { y: 664px * Ui.s; text: Ui.t("pair.session"); }
+    }
     if Ui.demo: Rectangle {
         for name[i] in [Ui.t("demo.pixel"), Ui.t("demo.tablet"), Ui.t("demo.iphone")]: Rectangle {
             y: 200px * Ui.s + 152px * Ui.s * i; height: 134px * Ui.s; border-radius: Ui.r * (28px * Ui.s); background: Ui.card;
@@ -142,14 +153,25 @@ component Network inherits Rectangle {
             detail: [Ui.t("signal"), Ui.t("saved"), Ui.t("password")][i]; checked: i == 0; icon: @image-url("art/wifi.svg"); has-icon: true;
         }
         Subtitle { y: 430px * Ui.s; text: Ui.t("remote.address"); }
-        Row { y: 490px * Ui.s; caption: "http://pctv.local:8080"; detail: Ui.t("remote.main"); target: 13; }
-        Row { y: 600px * Ui.s; caption: "http://192.168.1.42:8080"; detail: Ui.t("remote.backup"); target: 14; }
+        Row { y: 490px * Ui.s; caption: "http://192.168.1.42/"; detail: Ui.t("remote.main"); target: 13; }
         Note { y: 730px * Ui.s; text: Ui.t("remote.hint"); }
     }
 }
 
 component Updates inherits Rectangle {
-    if !Ui.demo: Note { y: 0; text: Ui.t("updates.unavailable"); }
+    if !Ui.demo: Rectangle {
+        Rectangle {
+            y: 0; width: parent.width; height: 260px * Ui.s; background: Ui.card; border-radius: 30px * Ui.s;
+            Label { x: 40px * Ui.s; y: 30px * Ui.s; size: 28; color: Ui.muted; text: Ui.t("updates.installed"); }
+            Label { x: 40px * Ui.s; y: 88px * Ui.s; size: 56; weight: 700; text: "PC TV   " + Ui.version; }
+            Label { x: 40px * Ui.s; y: 192px * Ui.s; size: 26; color: Ui.accent; text: "GitHub   ·   HackingCZE/PC_TV_port"; }
+        }
+        Button { x: 0; y: 308px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 10;
+            icon: @image-url("art/updates.svg"); has-icon: true;
+            caption: Ui.t(Ui.update-status == "updates.checking" ? "updates.checking" : "updates.check"); }
+        if Ui.update-status != "updates.checking": Note { y: 466px * Ui.s; text: Ui.t(Ui.update-status); }
+        if Ui.latest != "": Row { y: 604px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
+    }
     if Ui.demo: Rectangle {
         Rectangle {
             y: 0; height: 334px * Ui.s; border-radius: Ui.r * (28px * Ui.s); background: Ui.card;
@@ -213,7 +235,7 @@ export component Settings inherits Rectangle {
     }
     Heading { x: 552px * Ui.s; text: Ui.sections[Ui.section]; }
     Clock {}
-    if !Ui.demo && Ui.section != 2 && Ui.section != 3 && Ui.section != 5 && Ui.section != 6: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
+    if !Ui.demo && Ui.section == 0: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
     Rectangle {
         x: 552px * Ui.s; y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
         if Ui.section == 0: Sound {}

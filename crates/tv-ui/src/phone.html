@@ -1,0 +1,564 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1417">
+<title>PC TV</title>
+<style>
+* { box-sizing:border-box }
+:root { color-scheme:dark; --ink:#0b1417; --card:#1b2d33; --accent:#ffb37a; --muted:#b4c6cb }
+body { margin:auto; max-width:470px; background:var(--ink); color:white; font:600 16px/1.35 system-ui,sans-serif; padding:max(18px,env(safe-area-inset-top)) 20px max(16px,env(safe-area-inset-bottom)) }
+header,nav,footer,.row { display:flex; align-items:center; gap:8px }
+header { gap:14px; margin-bottom:22px }
+header svg { width:42px; height:42px; color:var(--accent) }
+header div { min-width:0; flex:1 }
+strong { font-size:22px }
+small { display:block; font-size:13px; font-weight:500; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#status { font-size:13px; color:var(--accent) }
+#status:not(:empty)::before { content:""; display:inline-block; margin-right:6px; width:8px; height:8px; border-radius:50%; background:currentColor }
+[hidden] { display:none !important }
+button,input,textarea { font:inherit; border:0; border-radius:17px; color:white; background:var(--card); min-width:0 }
+button { min-height:54px; flex:1; padding:8px 4px; cursor:pointer; touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent }
+button:focus-visible,input:focus-visible,textarea:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+button[aria-pressed=true],.primary { color:var(--ink); background:white }
+button:disabled { opacity:.45 }
+button:active:not(:disabled),button.held { color:var(--ink); background:var(--accent); transform:scale(.96) }
+svg { width:27px; height:27px; vertical-align:middle; stroke:currentColor; stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round; pointer-events:none }
+#notice { color:var(--accent); margin:0 0 16px }
+form { text-align:center }
+label { display:block; font-size:clamp(20px,5.6vw,25px); margin:clamp(16px,5svh,48px) auto 22px; max-width:18em }
+#pin { width:100%; text-align:center; font-size:clamp(25px,8vw,36px); letter-spacing:.25em; font-variant-numeric:tabular-nums; height:clamp(58px,10svh,84px); padding-left:.25em }
+#digits,#arrows { display:grid; grid-template-columns:repeat(3,1fr); gap:8px }
+#digits { margin:20px auto }
+#digits button { font-size:24px; min-height:clamp(46px,8svh,72px) }
+#connect { width:100%; min-height:60px; font-size:19px }
+nav button { font-size:clamp(13px,3.8vw,16px); min-height:50px; border-radius:14px }
+main { margin:clamp(22px,6svh,54px) auto }
+#arrows { width:min(100%,54svh); min-width:min(100%,225px); margin:auto; aspect-ratio:1 }
+#arrows button { border-radius:26%; font-size:clamp(21px,6vw,28px); touch-action:none }
+#arrows svg { width:42%; height:42%; stroke-width:2.6 }
+#arrows button:first-child { grid-column:2 }
+#arrows button:nth-child(2) { grid-column:1 }
+#arrows button:last-child { grid-column:2 }
+main:has(#touchpad:not([hidden])) { margin:18px auto }
+.pad-info { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 8px; align-items:center; font-size:14px; color:var(--muted) }
+.pad-info label { margin:0; font-size:inherit }
+.pad-info output { margin-left:4px; color:white; font-variant-numeric:tabular-nums }
+.pad-info #speed { color:var(--accent) }
+#sensitivity { display:block; width:100%; height:40px; margin:0 0 8px; padding:0; accent-color:var(--accent); background:transparent; cursor:pointer }
+#track { display:grid; place-items:center; height:clamp(190px,calc(100svh - 478px),380px); user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; border-radius:26px; background:radial-gradient(#466069 1px,transparent 1.5px) 50% 50% / 19px 19px var(--card); margin-bottom:12px }
+#track span { text-align:center; max-width:80%; color:var(--muted); background:var(--card); border-radius:16px; padding:16px 22px; font-size:15px; font-weight:500; pointer-events:none }
+#track:active { box-shadow:inset 0 0 0 2px var(--accent) }
+#touchpad button { width:100%; min-height:64px }
+textarea { width:100%; padding:16px; min-height:100px; resize:vertical; margin:18px 0 12px; font-size:18px }
+#popups { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; margin-top:12px; padding:12px 16px; text-align:left; font-size:15px }
+#popups span { flex:none; width:46px; border-radius:20px; padding:3px; background:#546970 }
+#popups span::before { content:""; display:block; width:20px; height:20px; border-radius:50%; background:white }
+#popups[aria-checked=true] span { background:var(--accent) }
+#popups[aria-checked=true] span::before { transform:translateX(20px); background:var(--ink) }
+footer { border-top:1px solid var(--card); padding-top:20px }
+footer button { display:flex; align-items:center; justify-content:center; gap:10px; min-height:68px }
+@media (max-height:600px) { header { margin-bottom:14px } main { margin:12px auto } footer { padding-top:10px } footer button { min-height:50px } }
+</style>
+<header>
+  <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M6 14l4-5 3 4 2-2 3 3"/></svg>
+  <div><strong>PC TV</strong><small id="host"></small></div>
+  <span id="status" role="status">{{net.connecting}}</span>
+</header>
+<p id="notice" role="alert" hidden></p>
+<span id="bad" hidden>{{phone.bad_pin}}</span>
+<span id="finding" hidden>{{phone.finding}}</span>
+<span id="rescan" hidden>{{phone.rescan}}</span>
+<span id="offline" hidden>{{phone.offline}}</span>
+<span id="connected" hidden>{{connected}}</span>
+<form id="pairing" hidden>
+  <label for="pin">{{phone.pin}}</label>
+  <input id="pin" inputmode="none" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" required placeholder="PIN">
+  <div id="digits">
+    <button type="button">1</button><button type="button">2</button><button type="button">3</button>
+    <button type="button">4</button><button type="button">5</button><button type="button">6</button>
+    <button type="button">7</button><button type="button">8</button><button type="button">9</button>
+    <span></span><button type="button">0</button>
+    <button type="button" aria-label="{{delete}}"><svg viewBox="0 0 24 24"><path d="M9 5h13v14H9l-7-7zM12 9l6 6m0-6-6 6"/></svg></button>
+  </div>
+  <button id="connect" class="primary" disabled>{{connect}}</button>
+</form>
+<div id="remote" hidden>
+  <nav>
+    <button data-panel="arrows" aria-pressed="true">{{arrows}}</button>
+    <button data-panel="touchpad" aria-pressed="false">{{touchpad}}</button>
+    <button data-panel="keyboard" aria-pressed="false">{{keyboard}}</button>
+  </nav>
+  <main>
+    <section id="arrows">
+      <button data-key="up" aria-label="{{up}}"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
+      <button data-key="left" aria-label="{{phone.left}}"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button data-key="ok" class="primary">OK</button>
+      <button data-key="right" aria-label="{{phone.right}}"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button data-key="down" aria-label="{{phone.down}}"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
+    </section>
+    <section id="touchpad" hidden>
+      <div class="pad-info">
+        <label for="sensitivity">{{touch.sensitivity}} <output id="speed" for="sensitivity">100%</output></label>
+        <span>{{touch.latency}} <output id="latency" aria-live="off">— ms</output></span>
+      </div>
+      <input id="sensitivity" type="range" min="25" max="300" step="5" value="100">
+      <div id="track"><span>{{touch.hint}}</span></div>
+      <button class="primary" id="click">{{click}}</button>
+    </section>
+    <section id="keyboard" hidden>
+      <div class="row"><button id="live" aria-pressed="true">{{type.live}}</button><button id="full" aria-pressed="false">{{type.full}}</button></div>
+      <textarea id="typing" placeholder="{{phone.input}}" aria-label="{{phone.input}}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+      <div class="row">
+        <button id="clear" hidden>{{clear}}</button>
+        <button id="send" class="primary" hidden>{{phone.send}}</button>
+        <button data-key="delete">{{delete}}</button>
+        <button data-key="ok" class="primary">OK</button>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <button data-key="back"><svg viewBox="0 0 24 24"><path d="M8 4l-6 6 6 6M2 10h13a6 6 0 0 1 0 12h-2"/></svg>{{back}}</button>
+    <button data-key="home"><svg viewBox="0 0 24 24"><path d="M3 10l9-8 9 8v11h-6v-8H9v8H3z"/></svg>{{home}}</button>
+  </footer>
+  <button id="popups" role="switch" aria-checked="false">{{phone.auto_block}}<span aria-hidden="true"></span></button>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let draft = "";
+let handoff = /^#resume=([0-9a-f]{64}):(arrows|touchpad|keyboard):(\d{2,3})$/.exec(location.hash);
+if (location.hash) history.replaceState(null, "", location.pathname);
+$("host").textContent = location.host;
+
+// Held only by this tab. The PIN and session cookie never go to discovery candidates.
+let recovery, finding = false, lastContact = 0, checkingStatus = false;
+function showRemote(connected, error) {
+  $("remote").inert = finding;
+  if (!connected) recovery = null;
+  $("pairing").hidden = connected;
+  $("remote").hidden = !connected;
+  $("status").textContent = connected && !error ? $("connected").textContent : "";
+  $("notice").textContent = error ? $(error).textContent : "";
+  $("notice").hidden = !error;
+  if (!connected) { draft = $("typing").value = ""; stopPad(); }
+}
+
+async function prepareRecovery() {
+  if (recovery || location.protocol !== "http:" || location.port) return;
+  try {
+    const reply = await fetch("./recovery", {
+      method:"POST", headers:{"X-PC-TV":"remote"}, redirect:"error", signal:AbortSignal.timeout(3000)
+    });
+    if (!reply.ok) return;
+    const data = await reply.json();
+    if (/^[a-f0-9]{32}$/.test(data.id) && /^[a-f0-9]{64}$/.test(data.ticket) &&
+        /^[a-f0-9]{8128}$/.test(data.proofs)) recovery = data;
+  } catch {}
+}
+
+async function post(path, body, pin) {
+  if (finding && path !== "/status") return false;
+  const headers = {"X-PC-TV":pin || "remote"};
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), recovery && path === "/status" ? 1800 : 4500);
+  try {
+    const response = await fetch("." + path, {method:"POST", headers, body, signal:controller.signal, redirect:"error"});
+    if (response.ok) {
+      if (path === "/pair" || path === "/resume" || path === "/status" || path.startsWith("/popups/")) {
+        const mode = await response.text();
+        if (mode !== "block" && mode !== "ask") throw Error("Unexpected remote");
+        $("popups").setAttribute("aria-checked", mode === "block");
+        if ($("remote").hidden) await prepareRecovery();
+      }
+      lastContact = Date.now();
+      if (!finding) showRemote(true);
+      return true;
+    }
+    if ((response.status === 403 || response.status === 429) &&
+        (!recovery || await response.text() === "unpaired")) {
+      showRemote(false, path === "/resume" ? "rescan" : pin ? "bad" : "");
+      return false;
+    }
+  } catch {}
+  if (recovery) findTV();
+  else showRemote(!$("remote").hidden, "offline");
+  return false;
+}
+
+const pin = $("pin");
+function checkPin() {
+  pin.value = pin.value.replace(/\D/g, "").slice(0,4);
+  $("connect").disabled = pin.value.length < 4;
+}
+pin.oninput = checkPin;
+$("digits").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button || pin.disabled) return;
+  pin.value = button.textContent ? pin.value + button.textContent : pin.value.slice(0,-1);
+  checkPin();
+};
+$("pairing").onsubmit = async event => {
+  event.preventDefault();
+  if (pin.disabled || !pin.validity.valid) return;
+  const request = post("/pair", undefined, pin.value);
+  pin.value = "";
+  pin.disabled = true;
+  checkPin();
+  await request;
+  pin.disabled = false;
+};
+
+// Serialize input so Backspace, arrows and text arrive in the order entered.
+let pending = Promise.resolve();
+function command(path, body) {
+  pending = pending.then(() => !$("remote").hidden && post(path, body));
+  return pending;
+}
+const popups = $("popups");
+popups.onclick = async () => {
+  popups.disabled = true;
+  await command(popups.getAttribute("aria-checked") === "true" ? "/popups/ask" : "/popups/block");
+  popups.disabled = false;
+};
+async function checkConnection() {
+  if (document.hidden || $("remote").hidden || checkingStatus || finding) return;
+  checkingStatus = true;
+  try { await post("/status"); } finally { checkingStatus = false; }
+}
+document.addEventListener("visibilitychange", checkConnection);
+window.addEventListener("online", checkConnection);
+setInterval(() => { if (recovery && Date.now() - lastContact >= 4000) checkConnection(); }, 4000);
+const typing = $("typing");
+for (const tab of document.querySelectorAll("[data-panel]")) {
+  // A swipe can suppress the next synthetic click on mobile Chrome.
+  tab.onpointerup = event => {
+    if (event.isPrimary && event.pointerType === "touch" &&
+        document.elementFromPoint(event.clientX, event.clientY) === tab) tab.click();
+  };
+  tab.onclick = () => {
+    if (tab.getAttribute("aria-pressed") === "true") {
+      if (tab.dataset.panel === "keyboard") typing.focus();
+      return;
+    }
+    for (const other of tab.parentElement.children) {
+      other.setAttribute("aria-pressed", other === tab);
+      $(other.dataset.panel).hidden = other !== tab;
+    }
+    if (tab.dataset.panel === "touchpad") startPad(); else stopPad();
+    if (tab.dataset.panel === "keyboard") typing.focus();
+  };
+}
+for (const button of document.querySelectorAll("[data-key]")) {
+  const key = button.dataset.key;
+  const press = () => command("/key/" + key);
+  button.onclick = press;
+  if (!["up","down","left","right"].includes(key)) continue;
+  let timer;
+  function stop() {
+    clearTimeout(timer);
+    timer = null;
+    button.classList.remove("held");
+  }
+  async function repeat() {
+    if (await press() && timer) timer = setTimeout(repeat, 105);
+  }
+  button.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    button.setPointerCapture(event.pointerId);
+    button.classList.add("held");
+    press();
+    timer = setTimeout(repeat, 420);
+  };
+  button.onclick = event => { if (!event.detail) press(); };
+  button.onlostpointercapture = stop;
+  window.addEventListener("blur", stop);
+}
+
+const sensitivity = $("sensitivity");
+const speedKey = "pc-tv.pointerSpeed";
+try {
+  const saved = Number(localStorage.getItem(speedKey));
+  if (saved >= 25 && saved <= 300) sensitivity.value = saved;
+} catch {}
+function showSpeed() {
+  $("speed").textContent = sensitivity.value + "%";
+  sensitivity.setAttribute("aria-valuetext", $("speed").textContent);
+}
+showSpeed();
+sensitivity.oninput = () => {
+  showSpeed();
+  try { localStorage.setItem(speedKey, sensitivity.value); } catch {}
+};
+
+const sentAt = [];
+let lastSample = -Infinity, lastPaint = -Infinity, probeTimer, checking = false;
+function padVisible() {
+  return !finding && !document.hidden && !$("remote").hidden && !$("touchpad").hidden;
+}
+function measured(start) {
+  if (!padVisible()) return;
+  const now = performance.now();
+  lastSample = now;
+  if (now - lastPaint < 250) return;
+  lastPaint = now;
+  const ms = now - start;
+  $("latency").textContent = (ms < 0.1 ? "<0.1" : ms.toFixed(ms < 10 ? 1 : 0)) + " ms";
+}
+function clearLatency() {
+  lastSample = lastPaint = -Infinity;
+  $("latency").textContent = "— ms";
+}
+function sendPacket(packet) {
+  if (!sentAt.length) watchdog = setTimeout(stalled, 1500);
+  sentAt.push(performance.now());
+  stream.send(packet);
+}
+function stalled() {
+  disconnect();
+  flush();
+}
+async function probe() {
+  if (!padVisible() || checking || posting || sentAt.length || performance.now() - lastSample < 750) return;
+  connectPad();
+  if (stream) {
+    // Kind 3 is acknowledged by the TV's UI thread without generating any input.
+    if (stream.readyState === WebSocket.OPEN) sendPacket(new Uint8Array([3,0,0,0,0]));
+    return;
+  }
+  checking = true;
+  const start = performance.now();
+  const ok = await post("/status");
+  checking = false;
+  if (!stream && padVisible()) {
+    if (ok) measured(start); else clearLatency();
+  }
+}
+function startPad() {
+  clearInterval(probeTimer);
+  probeTimer = setInterval(probe, 1000);
+  probe();
+}
+
+const track = $("track"), fingers = new Map();
+let tap, dx = 0, dy = 0, scroll = 0;
+let stream, posting = false, watchdog, retryAt = 0;
+let clicks = 0;
+function disconnect() {
+  const previous = stream;
+  stream = null;
+  sentAt.length = 0;
+  clearLatency();
+  clearTimeout(watchdog);
+  if (previous) previous.close();
+}
+function connectPad() {
+  if (stream || !window.WebSocket || Date.now() < retryAt || document.hidden ||
+      $("remote").hidden || $("touchpad").hidden) return;
+  const url = new URL("./pointer/stream", location.href);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  let socket;
+  try { socket = new WebSocket(url); } catch { return; }
+  stream = socket;
+  socket.onopen = () => { flush(); probe(); };
+  socket.onmessage = () => {
+    if (stream !== socket || !sentAt.length) return;
+    lastContact = Date.now();
+    measured(sentAt.shift());
+    clearTimeout(watchdog);
+    if (sentAt.length) watchdog = setTimeout(stalled, 1500);
+    flush();
+  };
+  socket.onclose = () => {
+    if (stream !== socket) return;
+    retryAt = Date.now() + 10000;
+    disconnect();
+    flush();
+  };
+}
+function flush() {
+  if (posting || sentAt.length >= 2 || $("remote").hidden) return;
+  const clamp = value => Math.max(-32767, Math.min(32767, Math.round(value)));
+  const x = clamp(dx), y = clamp(dy), wheel = clamp(scroll);
+  if (!(x || y || wheel || clicks)) return;
+  const kind = x || y ? 0 : wheel ? 1 : 2;
+  if (kind === 0) { dx -= x; dy -= y; }
+  if (kind === 1) scroll -= wheel;
+  if (kind === 2) clicks--;
+  if (stream && stream.readyState === WebSocket.OPEN) {
+    const packet = new DataView(new ArrayBuffer(5));
+    packet.setUint8(0, kind);
+    packet.setInt16(1, x);
+    packet.setInt16(3, kind === 1 ? wheel : y);
+    sendPacket(packet.buffer);
+  } else {
+    posting = true;
+    const action = kind === 0 ? "move?x=" + x + "&y=" + y : kind === 1 ? "scroll?y=" + wheel : "click";
+    const start = performance.now();
+    command("/pointer/" + action).then(ok => {
+      if (ok) measured(start); else clearLatency();
+    }).finally(() => { posting = false; flush(); });
+  }
+}
+$("click").onclick = () => { clicks++; flush(); };
+track.onpointerdown = event => {
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+  event.preventDefault();
+  connectPad();
+  track.setPointerCapture(event.pointerId);
+  fingers.set(event.pointerId, {x:event.clientX, y:event.clientY});
+  tap = fingers.size === 1 ? event : null;
+};
+function moveFinger(event) {
+  const last = fingers.get(event.pointerId);
+  if (!last) return;
+  if (tap && Math.hypot(event.clientX-tap.clientX,event.clientY-tap.clientY) < 3) return;
+  tap = null;
+  if (fingers.size === 1) {
+    const gain = 2 * sensitivity.valueAsNumber / 100;
+    dx += gain * (event.clientX - last.x);
+    dy += gain * (event.clientY - last.y);
+  } else {
+    scroll += (last.y - event.clientY) / fingers.size;
+  }
+  last.x = event.clientX;
+  last.y = event.clientY;
+  flush();
+}
+track.onpointermove = moveFinger;
+track.onpointerup = event => {
+  if (!fingers.has(event.pointerId)) return;
+  moveFinger(event);
+  if (tap && event.timeStamp - tap.timeStamp < 500) $("click").click();
+  tap = null;
+  fingers.delete(event.pointerId);
+};
+track.onpointercancel = track.onlostpointercapture = event => { tap = null; fingers.delete(event.pointerId); };
+function stopPad() {
+  clearInterval(probeTimer);
+  fingers.clear();
+  tap = null;
+  dx = dy = scroll = clicks = 0;
+  disconnect();
+}
+document.addEventListener("visibilitychange", () => document.hidden ? stopPad() : (padVisible() && startPad()));
+
+let live = true;
+function setMode(enabled) {
+  live = enabled;
+  $("live").setAttribute("aria-pressed", live);
+  $("full").setAttribute("aria-pressed", !live);
+  $("send").hidden = $("clear").hidden = live;
+  for (const key of $("keyboard").querySelectorAll("[data-key]")) key.hidden = !live;
+  typing.value = live ? "" : draft;
+  typing.focus();
+}
+$("live").onclick = () => setMode(true);
+$("full").onclick = () => setMode(false);
+$("clear").onclick = () => { draft = typing.value = ""; typing.focus(); };
+function text(value) {
+  // Keep each request within the 512-byte limit without splitting a code point.
+  const encoder = new TextEncoder();
+  let block = "", bytes = 0;
+  for (const character of value) {
+    const count = encoder.encode(character).length;
+    if (bytes + count > 512) {
+      command("/text", block);
+      block = "";
+      bytes = 0;
+    }
+    block += character;
+    bytes += count;
+  }
+  if (block) return command("/text", block);
+}
+typing.onbeforeinput = event => {
+  if (!live || event.isComposing) return;
+  if (event.inputType === "deleteContentBackward" || event.inputType === "insertLineBreak") {
+    event.preventDefault();
+    command(event.inputType === "insertLineBreak" ? "/key/ok" : "/key/delete");
+  }
+};
+function commitInput() {
+  if (!live) { draft = typing.value; return; }
+  text(typing.value);
+  typing.value = "";
+}
+typing.oninput = event => { if (!event.isComposing) commitInput(); };
+typing.oncompositionend = () => queueMicrotask(commitInput);
+$("send").onclick = async () => {
+  const submitted = typing.value;
+  $("send").disabled = true;
+  if (await text(submitted) && !live && typing.value === submitted) {
+    draft = typing.value = "";
+  }
+  $("send").disabled = false;
+};
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function findTV() {
+  if (finding || !recovery || document.hidden || !navigator.onLine) return;
+  finding = true;
+  stopPad();
+  showRemote(true, "finding");
+  const account = recovery;
+  const [a,b,c,old] = location.hostname.split(".").map(Number);
+  const local = a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  const deadline = Date.now() + 300000;
+  // First allow a short Wi-Fi interruption to resolve on the original IP.
+  for (const wait of [1500, 3000, 15000, 30000]) {
+    await delay(wait);
+    if (document.hidden || !navigator.onLine || Date.now() >= deadline) break;
+    if (await post("/status")) {
+      finding = false;
+      showRemote(true);
+      if (padVisible()) startPad();
+      return;
+    }
+    if (!local || recovery !== account || Date.now() >= deadline) break;
+    let offset = 0, found = false;
+    const search = async () => {
+      while (!found && offset < 253 && !document.hidden && navigator.onLine && Date.now() < deadline) {
+        // Check adjacent DHCP leases first. Only request the PC TV proof on this /24.
+        const n = ++offset;
+        const host = 1 + (old - 1 + (n % 2 ? (n+1)/2 : -n/2) + 254) % 254;
+        const base = new URL(location.pathname, "http://" + [a,b,c,host].join("."));
+        try {
+          const result = await fetch(new URL("find/" + account.id, base), {
+            credentials:"omit", cache:"no-store", redirect:"error", referrerPolicy:"no-referrer",
+            signal:AbortSignal.timeout(900)
+          });
+          if (!result.ok || result.headers.get("Content-Length") !== "32") continue;
+          const proof = await result.text();
+          if (found || document.hidden || recovery !== account || proof !== account.proofs.slice((host-1)*32, host*32)) continue;
+          found = true;
+          const panel = document.querySelector("nav [aria-pressed=true]").dataset.panel;
+          base.hash = "resume=" + account.ticket + ":" + panel + ":" + sensitivity.value;
+          location.replace(base.href);
+        } catch {}
+      }
+    };
+    await Promise.all(Array.from({length:6}, search));
+    if (found) return;
+  }
+  finding = false;
+  if (recovery !== account) return;
+  if (document.hidden || !navigator.onLine) {
+    showRemote(true, "offline");
+    return;
+  }
+  recovery = null;
+  showRemote(false, "rescan");
+  $("pairing").hidden = true;
+}
+
+async function openRemote() {
+  if (!handoff) return post("/status");
+  const [,ticket,panel,speed] = handoff;
+  handoff = null;
+  if (!await post("/resume", undefined, ticket)) return;
+  sensitivity.value = speed;
+  sensitivity.oninput();
+  document.querySelector('[data-panel="' + panel + '"]').click();
+}
+openRemote();
+</script>

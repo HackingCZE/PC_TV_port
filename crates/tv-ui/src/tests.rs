@@ -1278,13 +1278,14 @@ fn chrome_blank_target_confirmation() {
     let start = std::time::Instant::now();
     let mut step = 0;
     let mut requests = 0;
+    let popups = browser.popup_policy();
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(450),
         move || {
             let menu = weak.unwrap();
             let web = menu.global::<Web>();
-            if start.elapsed() > Duration::from_secs(16) {
+            if start.elapsed() > Duration::from_secs(25) {
                 eprintln!("Tab confirmation stopped at {step}");
                 snapshot(&menu, "chrome-tab-error");
                 web.invoke_close();
@@ -1302,32 +1303,45 @@ fn chrome_blank_target_confirmation() {
             let pending = web.get_pending() != 0;
 
             // Neither rejecting an ordinary _blank link nor rejecting window.open
-            // should contact the destination. Only step 6 grants permission.
+            // should contact the destination. Only step 7 grants permission.
             requests += rx.try_iter().count();
-            if requests > usize::from(step > 6) {
+            if requests > usize::from(step > 7) {
                 eprintln!("Unexpected destination request at step {step}");
                 web.invoke_close();
                 slint::quit_event_loop().unwrap();
                 return;
             }
             match (step, pixel.r, pending, web.get_allow()) {
-                (0, 50, false, _) => web.invoke_shortcut(5),
-                (1, r, false, _) if r != 50 => web.invoke_shortcut(6),
-                (2, 50, false, _) => press(&menu, Key::Return),
-                (3, _, true, false) if web.get_tab_prompt() => {
+                (0, 50, false, _) => {
+                    popups.set_blocked(true);
+                    press(&menu, Key::Return);
+                }
+                (1, 50, false, _) => {
+                    popups.set_blocked(false);
+                    web.invoke_shortcut(5);
+                }
+                (2, r, false, _) if r != 50 => web.invoke_shortcut(6),
+                (3, 50, false, _) => press(&menu, Key::Return),
+                (4, _, true, false) if web.get_tab_prompt() => {
                     snapshot(&menu, "chrome-tab-confirm");
                     press(&menu, Key::Return);
                 }
-                (4, 50, false, _) => press(&menu, Key::Return),
-                (5, _, true, false) => press(&menu, Key::RightArrow),
-                (6, _, true, true) => press(&menu, Key::Return),
-                (7, 180, false, _) if requests == 1 => web.invoke_shortcut(6),
-                (8, 50, false, _) => press(&menu, Key::Tab),
-                (9, 50, false, _) => press(&menu, Key::Return),
-                (10, _, true, false) => press(&menu, Key::Escape),
-                (11, 50, false, _) => press(&menu, Key::Tab),
+                (5, 50, false, _) => press(&menu, Key::Return),
+                (6, _, true, false) => press(&menu, Key::RightArrow),
+                (7, _, true, true) => press(&menu, Key::Return),
+                (8, 180, false, _) if requests == 1 => web.invoke_shortcut(6),
+                (9, 50, false, _) => press(&menu, Key::Tab),
+                (10, 50, false, _) => press(&menu, Key::Return),
+                (11, _, true, false) => popups.set_blocked(true),
+                // The old prompt disappears. Retry the script, then verify Ctrl+T and same-tab navigation.
                 (12, 50, false, _) => press(&menu, Key::Return),
-                (13, 100, false, _) => {
+                (13, 50, false, _) => {
+                    web.invoke_shortcut(5);
+                }
+                (14, r, false, _) if r != 50 => web.invoke_shortcut(6),
+                (15, 50, false, _) => press(&menu, Key::Tab),
+                (16, 50, false, _) => press(&menu, Key::Return),
+                (17, 100, false, _) => {
                     web.invoke_close();
                     done.set(true);
                     slint::quit_event_loop().unwrap();
@@ -1545,6 +1559,7 @@ fn chrome_video_controls_and_native_frames() {
                 }
                 1 if web.get_clock_visible() => web.invoke_key("h".into(), false, false, false),
                 2 if web.get_controls_hidden()
+                    && web.get_playing()
                     && !web.get_clock_visible()
                     && matches!(chrome_surface_color(&menu), Some(108..=116)) =>
                 {
@@ -1865,12 +1880,25 @@ fn network_navigation_and_password_cleanup() {
     assert_eq!(ui.get_page(), Page::Connection);
     assert_eq!(ui.get_focus_id(), 0);
     press(&menu, Key::UpArrow);
+    assert_eq!(ui.get_focus_id(), 47);
+    press(&menu, Key::Return);
+    assert!(net.get_reveal());
+    press(&menu, Key::UpArrow);
     assert_eq!(ui.get_focus_id(), 46);
-    press(&menu, Key::RightArrow);
+    press(&menu, Key::Return);
+    assert!(net.get_choosing());
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::Escape);
+    assert_eq!(net.get_security(), 0);
+    assert_eq!(ui.get_focus_id(), 46);
+    press(&menu, Key::Return);
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::Return);
     assert_eq!(net.get_security(), 1);
     ui.invoke_activate(1);
     assert_eq!(net.get_progress(), t("net.mismatch"));
-    press(&menu, Key::LeftArrow);
+    ui.invoke_activate(46);
+    ui.invoke_activate(48);
     ui.invoke_activate(23); // uppercase keyboard
     ui.invoke_activate(13);
     assert_eq!(net.get_passphrase(), "Q");
@@ -1883,6 +1911,10 @@ fn network_navigation_and_password_cleanup() {
     press(&menu, Key::Escape);
     assert_eq!(ui.get_page(), Page::Settings);
     assert_eq!(net.get_passphrase(), "");
+    assert!(!net.get_reveal());
+    net.set_host(true);
+    assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 13);
+    net.set_host(false);
     assert_eq!(net.get_mask(), "");
     net.set_tab(1);
     net.set_devices(ModelRc::from(
@@ -2020,6 +2052,15 @@ fn network_connection_preview() {
                 net.set_security(3);
                 connectivity::password_text(&menu, "example123");
                 snapshot(&menu, "wifi-join");
+                ui.invoke_activate(46);
+                snapshot(&menu, "wifi-security");
+                ui.invoke_activate(46);
+                ui.invoke_activate(47);
+                menu.window()
+                    .dispatch_event(WindowEvent::KeyPressed { text: "q".into() });
+                snapshot(&menu, "wifi-verify");
+                menu.window()
+                    .dispatch_event(WindowEvent::KeyReleased { text: "q".into() });
             } else {
                 snapshot(&menu, "bluetooth-pair");
             }
@@ -2041,4 +2082,299 @@ fn network_connection_preview() {
     slint::run_event_loop().unwrap();
     let net = menu.global::<Net>();
     assert!(net.get_mask().is_empty() && net.get_passphrase().is_empty());
+}
+
+#[test]
+fn keyboard_highlights_follow_input_without_moving_focus() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    let ui = menu.global::<Ui>();
+    navigation::new_favorite(&ui, "", "", 0);
+    let focus = ui.get_focus_id();
+    let down = |text: &str| {
+        menu.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.into() })
+    };
+    let up = |text: &str| {
+        menu.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: text.into() })
+    };
+    down("Q");
+    down(" ");
+    assert_eq!(ui.get_held().row_data(19), Some(true));
+    assert_eq!(ui.get_held().row_data(51), Some(true));
+    up("Q");
+    assert_eq!(ui.get_held().row_data(19), Some(false));
+    up(" ");
+    assert_eq!(focus, ui.get_focus_id());
+    let net = menu.global::<Net>();
+    net.set_selected_device(RadioItem {
+        security: "WPA2".into(),
+        ..Default::default()
+    });
+    navigation::go(&ui, Page::Connection, 0);
+    down("q");
+    assert_eq!(ui.get_held().row_data(13), Some(true));
+    assert_eq!(net.get_mask(), "•");
+    up("q");
+    assert_eq!(ui.get_held().row_data(13), Some(false));
+}
+
+#[test]
+#[ignore = "Render scrolling, updates and WSL sleep in an isolated window"]
+fn settings_scroll_and_sleep_preview() {
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    crate::i18n::select(&menu, 1);
+    let net = menu.global::<Net>();
+    net.on_refresh(|| {});
+    net.on_sample(|_| {});
+    net.set_adapter("Wi-Fi".into());
+    net.set_devices(ModelRc::new(slint::VecModel::from(
+        (1..=12)
+            .map(|i| RadioItem {
+                name: format!("Network {i}").into(),
+                detail: "WPA2".into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    let device = menu.global::<Device>();
+    device.on_refresh(|| {});
+    device.set_tasks(ModelRc::new(slint::VecModel::from(
+        (1..=15)
+            .map(|pid| Task {
+                name: format!("App {pid}").into(),
+                pid,
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_section(5);
+    navigation::go(&ui, Page::Settings, 13);
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    let timer = slint::Timer::default();
+    let mut step = 0;
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(115),
+        move || {
+            let menu = weak.unwrap();
+            let ui = menu.global::<Ui>();
+            match step {
+                0..=4 | 6..=11 => press(&menu, Key::DownArrow),
+                5 => {
+                    assert_eq!(ui.get_focus_id(), 19);
+                    snapshot(&menu, "network-scroll");
+                    ui.set_section(6);
+                    ui.set_focus_id(10);
+                }
+                12 => {
+                    assert_eq!(ui.get_focus_id(), 17);
+                    snapshot(&menu, "device-scroll");
+                    ui.set_section(7);
+                    ui.set_focus_id(10);
+                }
+                13 => {
+                    snapshot(&menu, "version");
+                    ui.invoke_activity();
+                    crate::sleep::set_delay(&ui, 1);
+                }
+                30 => {
+                    assert!(ui.get_asleep());
+                    assert!(
+                        menu.window()
+                            .take_snapshot()
+                            .unwrap()
+                            .as_slice()
+                            .iter()
+                            .all(|p| p.r == 0 && p.g == 0 && p.b == 0)
+                    );
+                    press(&menu, Key::Return);
+                    assert!(!ui.get_asleep());
+                    assert_eq!(ui.get_update_status(), "updates.source");
+                    slint::quit_event_loop().unwrap();
+                }
+                _ => {}
+            }
+            step += 1;
+        },
+    );
+    slint::run_event_loop().unwrap();
+}
+
+#[test]
+#[ignore = "Exercise the phone page on a private loopback port and render the TV code"]
+fn pairing_loopback_preview() {
+    use std::{
+        io::{Read, Write},
+        net::TcpStream,
+    };
+    fn call(ip: &str, host: &str, method: &str, path: &str, pin: &str, cookie: &str) -> String {
+        let mut sock = TcpStream::connect(ip).unwrap();
+        sock.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        write!(sock,"{method} {path} HTTP/1.1\r\nHost: {host}\r\nCookie: {cookie}\r\nX-PC-TV: {pin}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+        let mut data = String::new();
+        sock.read_to_string(&mut data).unwrap();
+        data
+    }
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    crate::i18n::select(&menu, 1);
+    ui.set_section(4);
+    navigation::go(&ui, Page::Settings, 10);
+    menu.show().unwrap();
+    ui.invoke_activate(10);
+    let weak = menu.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(250), move || {
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        ui.invoke_phone_tick();
+        assert_eq!(ui.get_reset_delay(), 20);
+        let pin = ui.get_phone_pin().to_string();
+        ui.invoke_activate(1);
+        assert_eq!(ui.get_phone_pin(), pin.as_str());
+        let url = ui.get_phone_url().to_string();
+        assert!(url.starts_with("http://127.0.0.1:"));
+        let ip = url
+            .trim_start_matches("http://")
+            .trim_end_matches('/')
+            .to_string();
+        let host = ip.clone();
+        assert!(call(&ip, "pctv.local", "GET", "/", "", "").contains("403 Forbidden"));
+        let page = call(&ip, &host, "GET", "/", "", "");
+        assert!(page.contains(t("phone.pin")) && !page.contains("{{"));
+        assert!(call(&ip, "example.org", "GET", "/", "", "").contains("403 Forbidden"));
+        assert!(call(&ip, &host, "POST", "/key/home", "remote", "").contains("403 Forbidden"));
+        assert!(page.contains(t("phone.auto_block")));
+        assert!(call(&ip, &host, "POST", "/popups/block", "remote", "").contains("403 Forbidden"));
+        assert!(call(&ip, &host, "POST", "/pair", "wrong", "").contains("403 Forbidden"));
+        let weak = menu.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(400), move || {
+            let menu = weak.unwrap();
+            snapshot(&menu, "pairing-live");
+            let reply = call(&ip, &host, "POST", "/pair", &pin, "");
+            let cookie = reply
+                .lines()
+                .find_map(|s| s.strip_prefix("Set-Cookie: "))
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap()
+                .to_string();
+            assert!(reply.contains("HttpOnly") && reply.contains("SameSite=Strict"));
+            assert!(call(&ip, &host, "POST", "/pair", &pin, "").contains("429"));
+            assert!(reply.ends_with("ask") && reply.contains("Path=/;"));
+            assert!(!reply.contains("; Secure"));
+            for (path, expected) in [
+                ("/popups/block", "block"),
+                ("/status", "block"),
+                ("/popups/ask", "ask"),
+                ("/status", "ask"),
+            ] {
+                let response = call(&ip, &host, "POST", path, "remote", &cookie);
+                assert!(response.contains("200 OK") && response.ends_with(expected));
+            }
+            assert!(call(&ip, &host, "POST", "/key/down", "remote", &cookie).contains("200 OK"));
+            let weak = menu.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(300), move || {
+                let menu = weak.unwrap();
+                let ui = menu.global::<Ui>();
+                assert_eq!(ui.get_page(), Page::Settings);
+                assert_eq!(ui.get_phones().row_count(), 1);
+                assert_eq!(ui.get_focus_id(), 11);
+                ui.invoke_activate(11);
+                assert!(call(&ip, &host, "POST", "/status", "remote", &cookie).contains("403"));
+                assert!(
+                    call(&ip, &host, "POST", "/popups/block", "remote", &cookie).contains("403")
+                );
+                slint::quit_event_loop().unwrap();
+            });
+        });
+    });
+    slint::run_event_loop().unwrap();
+}
+
+#[test]
+fn settings_mouse_wheel_track_and_drag() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    let net = menu.global::<Net>();
+    net.on_refresh(|| {});
+    net.on_sample(|_| {});
+    net.set_devices(ModelRc::new(slint::VecModel::from(vec![
+        RadioItem::default(
+        );
+        12
+    ])));
+    let device = menu.global::<Device>();
+    device.on_refresh(|| {});
+    device.set_tasks(ModelRc::new(slint::VecModel::from(vec![
+        Task::default();
+        12
+    ])));
+    ui.set_phones(ModelRc::new(slint::VecModel::from(
+        vec![slint::SharedString::from("Phone"); 12],
+    )));
+    menu.window().set_size(LogicalSize::new(1920., 1080.));
+    menu.show().unwrap();
+    let send = |event| menu.window().dispatch_event(event);
+    let button = PointerEventButton::Left;
+    for (section, first, top, height, rows) in [
+        (5, 15, 714., 236., 3),
+        (6, 12, 680., 258., 4),
+        (4, 11, 392., 430., 4),
+    ] {
+        ui.set_section(section);
+        navigation::go(&ui, Page::Settings, first);
+        let row = LogicalPosition::new(850., top + 28.);
+        let track = LogicalPosition::new(1818., top + height - 5.);
+        let wheel = |delta_y| {
+            send(WindowEvent::PointerScrolled {
+                position: row,
+                delta_x: 0.,
+                delta_y,
+            })
+        };
+        send(WindowEvent::PointerMoved { position: row });
+        wheel(-60.);
+        send(WindowEvent::PointerMoved { position: row });
+        assert_eq!(
+            ui.get_focus_id(),
+            first + 1,
+            "wheel down in section {section}"
+        );
+        wheel(60.);
+        send(WindowEvent::PointerMoved { position: row });
+        assert_eq!(ui.get_focus_id(), first, "wheel up in section {section}");
+        send(WindowEvent::PointerPressed {
+            position: track,
+            button,
+        });
+        send(WindowEvent::PointerReleased {
+            position: track,
+            button,
+        });
+        assert_eq!(
+            ui.get_focus_id(),
+            first + 12 - rows,
+            "track click in section {section}"
+        );
+        send(WindowEvent::PointerPressed {
+            position: track,
+            button,
+        });
+        let end = LogicalPosition::new(1818., top + 3.);
+        send(WindowEvent::PointerMoved { position: end });
+        send(WindowEvent::PointerReleased {
+            position: end,
+            button,
+        });
+        assert_eq!(ui.get_focus_id(), first, "drag in section {section}");
+        press(&menu, Key::DownArrow);
+        assert_eq!(ui.get_focus_id(), first + 1);
+    }
+    menu.hide().unwrap();
 }

@@ -59,22 +59,47 @@ export component Alert inherits Rectangle {
 export component Pairing inherits Rectangle {
     Heading { text: Ui.t("pair.title"); }
     Clock {}
+    if Ui.phone-url == "": Label {
+        x: 96px * Ui.s; width: root.width - 192px * Ui.s; y: 440px * Ui.s;
+        text: Ui.t("pair.reconnecting"); horizontal-alignment: center; wrap: word-wrap; size: 36;
+    }
     for step[i] in [Ui.t("pair.scan"), Ui.t("pair.browser"), Ui.t("pair.pin")]: Rectangle {
+        visible: Ui.phone-url != "";
         x: 96px * Ui.s; y: 222px * Ui.s + i * 234px * Ui.s; height: 214px * Ui.s; width: 924px * Ui.s;
         Rectangle { x: 0; y: 0; width: 60px * Ui.s; height: self.width; border-radius: self.width / 2; background: Ui.raised;
             Label { text: i + 1; }
         }
         Label { x: 92px * Ui.s; y: 0; height: 60px * Ui.s; text: step; size: 40; }
         Label {
-            x: 92px * Ui.s; y: 74px * Ui.s; size: i == 2 ? 80 : i == 1 ? 46 : 32;
-            text: [Ui.t("pair.wifi"), "pctv.local:8080", "482 915"][i];
+            x: 92px * Ui.s; y: 74px * Ui.s; size: i == 2 ? 80 : i == 1 ? (Ui.long-url ? 26 : 38) : 32;
+            width: 924px * Ui.s; overflow: elide;
+            text: Ui.demo ? [Ui.t("pair.wifi"), Ui.phone-url, "4829"][i] :
+                [Ui.t(Ui.local-http ? "pair.http" : "pair.network"), Ui.phone-url, Ui.validity > 0 ? Ui.phone-pin : Ui.t("pair.expired")][i];
             color: i == 0 ? Ui.muted : Ui.accent;
         }
-        if i != 0: Label { x: 92px * Ui.s; y: i == 1 ? 142px * Ui.s : 178px * Ui.s; size: 26; color: Ui.muted;
-            text: i == 1 ? Ui.t("pair.alt") : Ui.t("pair.single"); }
+        if i == 2: Label { x: 92px * Ui.s; y: 178px * Ui.s; size: 26; color: Ui.muted;
+            text: Ui.t(!Ui.demo && Ui.pin-locked ? "pair.locked" : "pair.single"); }
     }
-    Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: Ui.r * (48px * Ui.s); background: white;
-        Image { width: 640px * Ui.s; height: self.width; source: @image-url("art/qr.svg"); }
+    if Ui.phone-url != "": Rectangle { x: 1144px * Ui.s; y: 222px * Ui.s; width: 680px * Ui.s; height: self.width; border-radius: Ui.r * (48px * Ui.s); background: white; clip: true;
+        Image { width: parent.width; height: self.width; source: Ui.qr; image-rendering: pixelated; }
     }
-    Hints { items: [{key: "OK", caption: Ui.t("phones")}, {key: "F8", caption: Ui.t("phone.preview")}]; }
+    if Ui.demo: Hints { items: [{key: "OK", caption: Ui.t("phones")}, {key: "F8", caption: Ui.t("phone.preview")}]; }
+    if !Ui.demo: Rectangle {
+        if Ui.phone-url != "": Rectangle {
+            x: 860px * Ui.s; y: 716px * Ui.s; width: 160px * Ui.s; height: self.width;
+            for i in 60: Rectangle {
+                x: parent.width / 2 - self.width / 2 + sin(i * 6deg) * 70px * Ui.s;
+                y: parent.height / 2 - self.height / 2 - cos(i * 6deg) * 70px * Ui.s;
+                width: 6px * Ui.s; height: self.width; border-radius: self.width / 2;
+                background: Ui.validity > i * 2 ? Ui.accent : Ui.raised;
+            }
+            Label { size: 32; weight: 700; text: Ui.validity + " s"; }
+        }
+        for item[i] in [Ui.t("back"), Ui.t("pair.reset")]: Button {
+            x: (96px + i * 438px) * Ui.s; y: 948px * Ui.s; width: 414px * Ui.s; height: 92px * Ui.s;
+            visible: i == 0 || Ui.phone-url != "";
+            caption: item + (i == 1 && Ui.reset-delay > 0 ? " · " + Ui.reset-delay + " s" : "");
+            target: i; size: 24; opacity: i == 1 && Ui.reset-delay > 0 ? 0.6 : 1;
+        }
+    }
 }
