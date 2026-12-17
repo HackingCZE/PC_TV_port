@@ -83,6 +83,8 @@ pub struct Link {
     pub port: bool,
     /// A Wi-Fi adapter exists, and whether its radio is on.
     pub wifi: Option<bool>,
+    /// NetworkManager is connecting the Wi-Fi adapter.
+    pub connecting: bool,
     /// The Wi-Fi network in use.
     pub network: Option<String>,
     /// The Wi-Fi networks the adapter sees, as the Settings page lists them.
@@ -120,6 +122,7 @@ pub fn link() -> Link {
         plugged: ports.iter().any(|p| radios::carrier(&p.id)),
         port: !ports.is_empty(),
         wifi: wifi.as_ref().map(|r| r.enabled == Some(true)),
+        connecting: wifi.is_some() && radios::wifi_connecting(),
         networks: wifi.map_or_else(Vec::new, |r| r.devices),
         internet: (wired || network.is_some()) && traffic::ping().is_some(),
         network,

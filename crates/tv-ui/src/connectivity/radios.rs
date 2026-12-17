@@ -273,6 +273,13 @@ fn linux_bluetooth(scan: bool) -> Option<Radio> {
     })
 }
 
+/// Whether NetworkManager is connecting a Wi-Fi adapter, such as one just
+/// plugged in, to a saved network.
+pub(super) fn wifi_connecting() -> bool {
+    run("nmcli", &["-t", "-f", "TYPE,STATE", "device", "status"])
+        .is_some_and(|s| s.lines().any(|l| l.starts_with("wifi:connecting")))
+}
+
 /// Whether a cable is plugged into the port, connected or not.
 pub(super) fn carrier(port: &str) -> bool {
     std::fs::read_to_string(format!("/sys/class/net/{port}/carrier")).is_ok_and(|s| s.trim() == "1")

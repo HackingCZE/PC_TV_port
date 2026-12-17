@@ -436,6 +436,7 @@
     "setup.net.wifi.2": "Wi-Fi je vypnuté.",
     "setup.net.wifi.3": "Nepřipojeno.",
     "setup.net.wifi.4": "Připojeno k síti {name}.",
+    "setup.net.wifi.5": "Připojování k uložené síti…",
     "setup.net.internet.1": "Internet funguje.",
     "setup.net.internet.2": "Internet není dostupný. Zkontrolujte router.",
     "setup.net.internet.3": "Můžete pokračovat bez sítě a připojit se později v Nastavení.",

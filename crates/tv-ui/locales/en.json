@@ -436,6 +436,7 @@
     "setup.net.wifi.2": "Wi-Fi is switched off.",
     "setup.net.wifi.3": "Not connected.",
     "setup.net.wifi.4": "Connected to {name}.",
+    "setup.net.wifi.5": "Connecting to a saved network…",
     "setup.net.internet.1": "The internet works.",
     "setup.net.internet.2": "The internet cannot be reached. Check the router.",
     "setup.net.internet.3": "You can continue without a network and connect later in Settings.",

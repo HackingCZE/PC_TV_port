@@ -71,6 +71,20 @@ export component KeyButton inherits Button {
     }
 }
 
+// Turns while something is awaited: three quarters of a ring in the accent
+// colour, `size` wide and high, a turn a second.
+export component Spinner inherits Rectangle {
+    in property <length> size: 40px * Ui.s;
+    width: root.size; height: root.size;
+    Path {
+        width: root.size; height: root.size;
+        viewbox-width: 48; viewbox-height: 48;
+        commands: "M 24 4 A 20 20 0 1 1 4 24";
+        stroke: Ui.accent; stroke-width: root.size / 9;
+        transform-rotation: mod(animation-tick() / 1ms, 1000) * 0.36deg;
+    }
+}
+
 export component Row inherits Rectangle {
     in property <int> target;
     in property <string> caption;
@@ -79,6 +93,8 @@ export component Row inherits Rectangle {
     in property <bool> has-icon;
     in property <bool> checked;
     in property <bool> selected;
+    // A Spinner beside the detail while it is awaited.
+    in property <bool> busy;
     property <bool> active: target >= 0 && Ui.focus-id == target;
     background: target >= 0 && Ui.pressed-id == target ? Ui.accent : active ? white : selected ? Ui.raised : Ui.card;
     border-radius: Ui.r * (28px * Ui.s);
@@ -88,6 +104,7 @@ export component Row inherits Rectangle {
         if root.has-icon: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
         Label { text: root.caption; size: 32; color: root.active ? Ui.dark : white; horizontal-stretch: 1; }
         Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
+        if root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
         if root.checked: Rectangle { width: 38px * Ui.s; Image { width: parent.width; height: self.width; source: @image-url("art/check.svg"); colorize: root.active ? Ui.dark : Ui.accent; } }
     }
     if target >= 0: Hit { target: root.target; }
@@ -183,20 +200,6 @@ export component Logo inherits HorizontalLayout {
         width: tv.preferred-width + root.height * 0.44;
         background: #7CDAB3; border-radius: root.height * 0.25;
         tv := Text { text: "TV"; color: #0B1B26; font-weight: 800; font-size: root.height * 0.78; }
-    }
-}
-
-// Turns while something is awaited: three quarters of a ring in the accent
-// colour, `size` wide and high, a turn a second.
-export component Spinner inherits Rectangle {
-    in property <length> size: 40px * Ui.s;
-    width: root.size; height: root.size;
-    Path {
-        width: root.size; height: root.size;
-        viewbox-width: 48; viewbox-height: 48;
-        commands: "M 24 4 A 20 20 0 1 1 4 24";
-        stroke: Ui.accent; stroke-width: root.size / 9;
-        transform-rotation: mod(animation-tick() / 1ms, 1000) * 0.36deg;
     }
 }
 

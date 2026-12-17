@@ -56,19 +56,21 @@ fn cable_row(link: &Link) -> i32 {
 }
 
 /// The Wi-Fi row, numbered as the `setup.net.wifi.*` texts: 1 no adapter,
-/// 2 switched off, 3 not connected, 4 connected. It does not depend on the
-/// cable, so a Wi-Fi adapter plugged in next to a cable can still be used.
+/// 2 switched off, 3 not connected, 4 connected, 5 connecting, as an adapter
+/// just plugged in does to a saved network. It does not depend on the cable,
+/// so a Wi-Fi adapter plugged in next to a cable can still be used.
 fn wifi_row(link: &Link) -> i32 {
     match link.wifi {
         _ if link.network.is_some() => 4,
         None => 1,
         Some(false) => 2,
+        Some(true) if link.connecting => 5,
         Some(true) => 3,
     }
 }
 
-/// Whether the Wi-Fi row has a button: 2 "Turn on Wi-Fi", 3 "Choose a Wi-Fi
-/// network" and 4 "Change network", which both open the Wi-Fi list.
+/// Whether the Wi-Fi row has a button: 2 "Turn on Wi-Fi", 3 and 5 "Choose a
+/// Wi-Fi network" and 4 "Change network", which open the Wi-Fi list.
 fn has_action(wifi: i32) -> bool {
     wifi >= 2
 }
@@ -348,6 +350,10 @@ mod tests {
         link.plugged = true;
         link.wifi = Some(true);
         assert_eq!(rows(&link), (2, 3, 3));
+        // NetworkManager connects an adapter just plugged in to a saved network.
+        link.connecting = true;
+        assert_eq!(rows(&link), (2, 5, 3));
+        link.connecting = false;
         // Connected by cable, a Wi-Fi adapter still offers its button.
         link.wired = true;
         assert_eq!(rows(&link), (1, 3, 2));

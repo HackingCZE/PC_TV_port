@@ -96,17 +96,19 @@ export component Setup inherits Rectangle {
         }
         if Ui.setup-view == 0 && Ui.setup-wifi > 0: Row {
             x: 96px * Ui.s; y: (Ui.setup-cable > 0 ? 532px : 450px) * Ui.s; width: 1728px * Ui.s; height: 72px * Ui.s;
-            target: -1; caption: "Wi-Fi"; detail: Ui.setup-wifi-text; checked: Ui.setup-wifi == 4;
+            target: -1; caption: "Wi-Fi"; detail: Ui.setup-wifi-text; checked: Ui.setup-wifi == 4; busy: Ui.setup-wifi == 5;
         }
-        if Ui.setup-view == 0: Label {
+        // Until the line is known, as before the first check or after a
+        // connection, a spinner turns beside it.
+        if Ui.setup-view == 0: Outcome {
             x: 96px * Ui.s; y: (Ui.setup-cable > 0 ? 626px : Ui.setup-wifi > 0 ? 544px : 450px) * Ui.s;
-            width: 1728px * Ui.s; height: 190px * Ui.s; size: 30; wrap: word-wrap; vertical-alignment: top;
+            width: 1728px * Ui.s; height: 190px * Ui.s; busy: !Ui.demo && Ui.setup-internet == "";
             text: Ui.setup-internet == "" ? Ui.t("setup.net.0") : Ui.setup-internet;
         }
         // Focus id 5 is `ACTION` in src/setup.rs.
         if Ui.setup-view == 0 && Ui.setup-wifi >= 2: Button {
             x: 96px * Ui.s; y: (Ui.setup-cable > 0 ? 700px : 618px) * Ui.s; width: 656px * Ui.s; target: 5;
-            caption: Ui.t(["setup.net.on", "setup.net.choose", "setup.net.change"][Ui.setup-wifi - 2]);
+            caption: Ui.t(["setup.net.on", "setup.net.choose", "setup.net.change", "setup.net.choose"][Ui.setup-wifi - 2]);
         }
     }
     // Step 3, Chrome: a line numbered as `chrome_line` in src/setup.rs, and
