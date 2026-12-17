@@ -42,6 +42,31 @@ pub fn attach(menu: &MenuWindow) {
     });
     let weak = menu.as_weak();
     net.on_refresh(move || request(&weak.unwrap(), Action::Refresh(false)));
+    // The wizard's Network step asks every two seconds. A request made while
+    // a check still runs finds no receiver waiting and is dropped.
+    let (tx, rx) = mpsc::sync_channel(0);
+    menu.global::<Ui>().on_check_network(move || {
+        let _ = tx.try_send(crate::i18n::current());
+    });
+    let weak = menu.as_weak();
+    thread::spawn(move || {
+        while let Ok(language) = rx.recv() {
+            crate::i18n::use_language(language);
+            let link = link();
+            if weak
+                .upgrade_in_event_loop(move |menu| crate::setup::show_network(&menu, &link))
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+}
+
+/// The Settings page's "Turn on" for Wi-Fi, offered by the wizard.
+pub fn wifi_on(menu: &MenuWindow) {
+    menu.global::<Net>().set_tab(0);
+    request(menu, Action::Power(true));
 }
 
 /// What the wizard's Network step shows. Reading it changes nothing.

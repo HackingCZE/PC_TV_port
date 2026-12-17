@@ -1,4 +1,4 @@
-import { Ui } from "state.slint";
+import { Ui, Page } from "state.slint";
 import { Label, Button, Row, Heading, Clock, Hints } from "widgets.slint";
 
 // The first-run wizard. All five steps share this frame, see src/setup.rs.
@@ -26,7 +26,28 @@ export component Setup inherits Rectangle {
             target: i; caption: Ui.languages[1 - i]; selected: Ui.language == 1 - i; checked: self.selected;
         }
     }
-    // Step 2, Network: its content comes in a later change.
+    // Step 2, Network: checked when shown and then every two seconds.
+    if Ui.setup-step == 1: Rectangle {
+        init => { if !Ui.demo { Ui.check-network(); } }
+        Timer {
+            interval: 2s; running: !Ui.demo && Ui.page == Page.setup && Ui.setup-step == 1;
+            triggered => { Ui.check-network(); }
+        }
+        Rectangle {
+            x: 96px * Ui.s; y: 470px * Ui.s; width: 1400px * Ui.s; height: 190px * Ui.s;
+            background: Ui.card; border-radius: Ui.r * (26px * Ui.s);
+            Label {
+                x: 40px * Ui.s; width: parent.width - 80px * Ui.s; size: 32; wrap: word-wrap;
+                color: Ui.setup-network == 1 || Ui.setup-network == 2 ? Ui.accent : white;
+                text: Ui.setup-network == 0 ? Ui.t("setup.net.0") : Ui.setup-network-text;
+            }
+        }
+        // Focus id 5 is `ACTION` in src/setup.rs.
+        if Ui.setup-network == 5 || Ui.setup-network == 6: Button {
+            x: 96px * Ui.s; y: 690px * Ui.s; width: 656px * Ui.s; target: 5;
+            caption: Ui.t(Ui.setup-network == 5 ? "setup.net.choose" : "setup.net.on");
+        }
+    }
     // Step 3, Chrome download: its content comes in a later change.
     // Step 4, Password: its content comes in a later change.
     // Step 5, Favourite sites: its content comes in a later change.

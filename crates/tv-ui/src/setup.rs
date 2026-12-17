@@ -9,6 +9,8 @@ const NETWORK: i32 = 1;
 pub const BACK: i32 = 2;
 const SKIP: i32 = 3;
 const CONTINUE: i32 = 4;
+// The Network step's "Choose a Wi-Fi network" (state 5) or "Turn on Wi-Fi" (6).
+const ACTION: i32 = 5;
 
 /// The step after `step`, or `None` once the last one is done.
 fn next(step: i32) -> Option<i32> {
@@ -47,6 +49,30 @@ fn network_state(link: &Link) -> i32 {
     }
 }
 
+fn has_action(state: i32) -> bool {
+    matches!(state, 5 | 6)
+}
+
+/// Shows a network check. Focus moves to Continue once the box gets
+/// connected, and when the step's button goes away under it.
+pub fn show_network(window: &MenuWindow, link: &Link) {
+    let ui = window.global::<Ui>();
+    if ui.get_page() != Page::Setup || ui.get_setup_step() != NETWORK {
+        return;
+    }
+    let state = network_state(link);
+    let text = i18n::t(&format!("setup.net.{state}"))
+        .replace("{host}", link.host.as_deref().unwrap_or_default())
+        .replace("{name}", link.network.as_deref().unwrap_or_default());
+    ui.set_setup_network_text(text.into());
+    if state != ui.get_setup_network()
+        && (matches!(state, 1 | 2) || ui.get_focus_id() == ACTION && !has_action(state))
+    {
+        ui.set_focus_id(CONTINUE);
+    }
+    ui.set_setup_network(state);
+}
+
 /// The one place that decides whether the wizard is shown at the start.
 /// `PC_TV_SETUP=0` suppresses it.
 pub fn pending(ui: &Ui) -> bool {
@@ -71,6 +97,12 @@ pub fn activate(window: &MenuWindow, id: i32) {
             i18n::select(window, 1 - id);
             return ui.set_focus_id(CONTINUE);
         }
+        ACTION if ui.get_setup_network() == 5 => {
+            ui.set_section(5);
+            go(&ui, Page::Settings, 10);
+            return crate::connectivity::activate(window, 10);
+        }
+        ACTION if ui.get_setup_network() == 6 => return crate::connectivity::wifi_on(window),
         BACK => Some(previous(step)),
         SKIP => skip(step),
         CONTINUE => next(step),
@@ -78,6 +110,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
     };
     if let Some(step) = target {
         ui.set_setup_step(step);
+        ui.set_setup_network(0);
         go(&ui, Page::Setup, CONTINUE);
     } else {
         ui.set_setup_done(true);
@@ -91,7 +124,11 @@ pub fn activate(window: &MenuWindow, id: i32) {
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let first = ui.get_setup_step() == 0;
     let rows = if first { 2 } else { 0 };
-    if id < rows {
+    if id == ACTION {
+        if dy > 0 { CONTINUE } else { ACTION }
+    } else if dy < 0 && has_action(ui.get_setup_network()) {
+        ACTION
+    } else if id < rows {
         if id + dy < rows {
             (id + dy).max(0)
         } else {
