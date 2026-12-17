@@ -423,6 +423,45 @@ fn setup_wizard_walks_five_steps_to_home() {
 }
 
 #[test]
+fn setup_network_step_opens_wifi_and_back_returns_to_it() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    setup::start(&menu);
+    setup::activate(&menu, 4);
+    let wifi = connectivity::Link {
+        wifi: Some(true),
+        ..Default::default()
+    };
+    setup::show_network(&menu, &wifi);
+    assert_eq!((ui.get_setup_network(), ui.get_focus_id()), (5, 4));
+    for key in [Key::UpArrow, Key::Return] {
+        press(&menu, key);
+    }
+    assert_eq!((ui.get_page(), ui.get_section()), (Page::Settings, 5));
+    press(&menu, Key::Escape);
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Setup, 5));
+    navigation::go(&ui, Page::Connection, 0);
+    press(&menu, Key::Home);
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Setup, 5));
+    // Getting connected moves to Continue once, and names the network.
+    let home = connectivity::Link {
+        network: Some("Home".into()),
+        internet: true,
+        ..wifi
+    };
+    setup::show_network(&menu, &home);
+    assert_eq!(
+        (ui.get_focus_id(), ui.get_setup_network_text()),
+        (4, "Connected to Home.".into())
+    );
+    press(&menu, Key::LeftArrow);
+    setup::show_network(&menu, &home);
+    assert_eq!(ui.get_focus_id(), 3);
+}
+
+#[test]
 fn about_page_opens_from_updates_and_back_returns_there() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(false).unwrap();

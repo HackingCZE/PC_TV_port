@@ -73,6 +73,21 @@ pub fn show_network(window: &MenuWindow, link: &Link) {
     ui.set_setup_network(state);
 }
 
+/// Whether the Wi-Fi screens were opened from the unfinished wizard's
+/// Network step. Leaving them then returns there.
+pub fn away(ui: &Ui) -> bool {
+    !ui.get_setup_done() && ui.get_setup_step() == NETWORK
+}
+
+pub fn resume(ui: &Ui) {
+    let id = if has_action(ui.get_setup_network()) {
+        ACTION
+    } else {
+        CONTINUE
+    };
+    go(ui, Page::Setup, id);
+}
+
 /// The one place that decides whether the wizard is shown at the start.
 /// `PC_TV_SETUP=0` suppresses it.
 pub fn pending(ui: &Ui) -> bool {

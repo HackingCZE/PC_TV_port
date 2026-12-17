@@ -532,7 +532,8 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         if c == char::from(Key::Escape) || c == char::from(Key::Home) {
             crate::connectivity::password_action(window, 0);
-            if c == char::from(Key::Home) {
+            // Home does not leave the wizard either.
+            if c == char::from(Key::Home) && ui.get_page() != Page::Setup {
                 go(&ui, Page::Home, 3);
             }
             return;
@@ -548,13 +549,17 @@ pub fn key(window: &MenuWindow, text: &str) {
         go(&ui, Page::Home, 3);
         return;
     }
-    // The wizard is not left for Home: Back goes one step back.
-    if page == Page::Setup
+    // The wizard is not left for Home: Back goes one step back, and from the
+    // Wi-Fi screens it opened, back to it.
+    let detour = page == Page::Settings && crate::setup::away(&ui);
+    if (page == Page::Setup || detour)
         && [Key::Escape, Key::Backspace, Key::Home]
             .iter()
             .any(|k| c == char::from(*k))
     {
-        if c != char::from(Key::Home) {
+        if detour {
+            crate::setup::resume(&ui);
+        } else if c != char::from(Key::Home) {
             crate::setup::activate(window, crate::setup::BACK);
         }
         return;
