@@ -1,5 +1,5 @@
 import { Ui } from "state.slint";
-import { Label, Clock, Heading, Button, KeyButton, Hints, Row, Volume, Hit } from "widgets.slint";
+import { Label, Clock, Heading, Button, KeyButton, Hints, Row, Volume, Hit, Field } from "widgets.slint";
 import { PowerActions } from "settings.slint";
 import { SiteTile } from "home.slint";
 import { Wallpaper } from "wallpaper.slint";
@@ -60,22 +60,6 @@ export component Switcher inherits Rectangle {
     if Ui.demo: Button { x: 96px * Ui.s; y: 838px * Ui.s; width: 360px * Ui.s; target: Ui.active.length * 2; caption: Ui.t("close.all"); }
     Label { x: Ui.demo ? 500px * Ui.s : 96px * Ui.s; y: 838px * Ui.s; height: 80px * Ui.s; text: Ui.t("memory.label") + Ui.percentage + (Ui.demo ? Ui.t("video.auto") : Ui.t("switch.hint")); size: 28; }
     Hints { items: [{key: "OK", caption: Ui.demo ? Ui.t("switch") : Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.screen")}]; }
-}
-
-export component Field inherits Rectangle {
-    in property <int> target;
-    in property <string> caption;
-    in property <string> value;
-    property <bool> active: Ui.field == target;
-    x: 96px * Ui.s; width: 980px * Ui.s; height: 124px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
-    background: active ? white : Ui.card;
-    border-width: Ui.focus-id == target ? 5px * Ui.s : 0px; border-color: Ui.accent;
-    Label { x: 28px * Ui.s; y: 14px * Ui.s; text: root.caption; size: 24; color: root.active ? Ui.raised : Ui.muted; }
-    Label {
-        x: 28px * Ui.s; width: parent.width - 56px * Ui.s; y: 52px * Ui.s; size: 36;
-        text: root.value + (root.active ? "│" : ""); overflow: elide; color: root.active ? Ui.dark : white;
-    }
-    Hit { target: root.target; }
 }
 
 // Every saved site, six to a row, then the tile that adds one.

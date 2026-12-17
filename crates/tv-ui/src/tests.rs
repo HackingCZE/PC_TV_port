@@ -439,10 +439,10 @@ fn setup_wizard_walks_five_steps_to_home() {
             for key in [Key::Backspace, Key::Tab, Key::UpArrow, Key::Return] {
                 press(&menu, key);
             }
-            let masks: Vec<String> = ui.get_setup_masks().iter().map(String::from).collect();
+            let masks: Vec<String> = ui.get_masks().iter().map(String::from).collect();
             assert_eq!(
                 (ui.get_focus_id(), masks),
-                (56, vec!["•".into(), "•".into()])
+                (56, vec!["•".into(), "•".into(), String::new()])
             );
             // The capitals key, two above Space.
             ui.invoke_activate(34);
@@ -455,7 +455,7 @@ fn setup_wizard_walks_five_steps_to_home() {
                     (ui.get_setup_password(), ui.get_setup_note()),
                     (3, expected.into())
                 );
-                assert!(ui.get_setup_masks().iter().all(|mask| mask.is_empty()));
+                assert!(ui.get_masks().iter().all(|mask| mask.is_empty()));
             };
             set(t("password.mismatch"));
             ui.invoke_activate(10);
@@ -485,7 +485,7 @@ fn setup_wizard_walks_five_steps_to_home() {
     }
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 3));
     // Nothing typed stays behind.
-    assert!(ui.get_setup_masks().iter().all(|mask| mask.is_empty()));
+    assert!(ui.get_masks().iter().all(|mask| mask.is_empty()));
     assert!(ui.get_setup_done());
 }
 
@@ -540,10 +540,10 @@ fn setup_network_step_chooses_wifi_on_the_step() {
     );
     menu.window()
         .dispatch_event(WindowEvent::KeyPressed { text: "a".into() });
-    assert_eq!(ui.get_setup_masks().row_data(0).unwrap(), "•");
+    assert_eq!(ui.get_masks().row_data(0).unwrap(), "•");
     press(&menu, Key::Escape);
     assert_eq!((ui.get_setup_view(), ui.get_focus_id()), (2, 61));
-    assert!(ui.get_setup_masks().iter().all(|mask| mask.is_empty()));
+    assert!(ui.get_masks().iter().all(|mask| mask.is_empty()));
     press(&menu, Key::Escape);
     assert_eq!((ui.get_setup_step(), ui.get_setup_view()), (1, 0));
     // Getting connected moves to Continue once, and names the network.

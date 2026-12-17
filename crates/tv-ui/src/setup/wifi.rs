@@ -34,7 +34,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
         (LIST, ACTION) => search(window),
         (LIST, ROWS..) if free => pick(window, id - ROWS),
         (PASSWORD, CONNECT) if free => {
-            let [password, _] = entry::take(&ui);
+            let [password, ..] = entry::take(&ui);
             entry::open(&ui, 0);
             join(window, password);
         }

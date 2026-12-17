@@ -71,6 +71,45 @@ export component KeyButton inherits Button {
     }
 }
 
+export component Field inherits Rectangle {
+    in property <int> target;
+    in property <string> caption;
+    in property <string> value;
+    property <bool> active: Ui.field == target;
+    x: 96px * Ui.s; width: 980px * Ui.s; height: 124px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
+    background: active ? white : Ui.card;
+    border-width: Ui.focus-id == target ? 5px * Ui.s : 0px; border-color: Ui.accent;
+    Label { x: 28px * Ui.s; y: 14px * Ui.s; text: root.caption; size: 24; color: root.active ? Ui.raised : Ui.muted; }
+    Label {
+        x: 28px * Ui.s; width: parent.width - 56px * Ui.s; y: 52px * Ui.s; size: 36;
+        text: root.value + (root.active ? "│" : ""); overflow: elide; color: root.active ? Ui.dark : white;
+    }
+    Hit { target: root.target; }
+}
+
+// The masked text entry, see src/entry.rs. A field of `slot` 0 to 2, focus
+// id 10 + slot, shown with bullets.
+export component SecretField inherits Field {
+    in property <int> slot;
+    target: 10 + root.slot;
+    value: Ui.masks[root.slot];
+}
+
+// The entry's keys, focus ids 13 to 56 in rows of eleven: ten letters, then
+// delete, capitals, symbols and space, as on the Wi-Fi password screen. They
+// fill the width given, 1728 at full size.
+export component EntryKeys inherits Rectangle {
+    property <length> u: root.width / 1728;
+    for key[i] in Ui.letters: KeyButton {
+        x: mod(i, 10) * 144 * root.u; y: floor(i / 10) * 74 * root.u; width: 132 * root.u; height: 64 * root.u;
+        caption: key; size: 32; target: 13 + i + floor(i / 10); radius: 20 * root.u;
+    }
+    for item[i] in [Ui.t("delete"), "Aa", "#+=", Ui.t("space")]: KeyButton {
+        x: 1440 * root.u; y: i * 74 * root.u; width: 288 * root.u; height: 64 * root.u;
+        caption: item; target: 23 + i * 11; radius: 20 * root.u; fill: Ui.raised;
+    }
+}
+
 // Turns while something is awaited: three quarters of a ring in the accent
 // colour, `size` wide and high, a turn a second.
 export component Spinner inherits Rectangle {

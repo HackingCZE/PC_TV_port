@@ -1,11 +1,10 @@
 //! The first-run wizard: which step follows which, and the glue to the page.
+use crate::entry::{self, FIELD};
 use crate::{MenuWindow, Page, Ui, connectivity::Link, i18n, navigation::go, password};
 use slint::{ComponentHandle, Model};
 use std::{path::Path, sync::atomic::Ordering};
 
-pub mod entry;
 pub mod wifi;
-use entry::FIELD;
 
 // Steps, counted from 0: Language, Network, Chrome, Password, Favourite sites.
 const STEPS: i32 = 5;
@@ -141,7 +140,7 @@ fn set_password(window: &MenuWindow) {
     if ui.get_setup_password() == 1 {
         return;
     }
-    let [new, again] = entry::take(&ui);
+    let [new, again, _] = entry::take(&ui);
     let refusal = match password::check(&new, &again) {
         Err(id) => id,
         // passwd is the system's, which neither the preview nor WSL may change.

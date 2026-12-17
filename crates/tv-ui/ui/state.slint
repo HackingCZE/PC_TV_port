@@ -32,9 +32,9 @@ export global Ui {
     in-out property <string> setup-network;
     // The Chrome step's line, numbered as in src/setup.rs, 0 on other steps.
     in-out property <int> setup-chrome;
-    // Bullets for what the wizard's masked fields hold, by slot, see
-    // src/setup/entry.rs. `field` is the focus id of the one typed into.
-    in-out property <[string]> setup-masks;
+    // Bullets for what the masked fields hold, by slot, see src/entry.rs.
+    // `field` is the focus id of the one typed into.
+    in-out property <[string]> masks;
     // The Password step: the default password, and Set password numbered as
     // in src/setup.rs with the reason for a refusal. The note also says what
     // went wrong on the Network step.

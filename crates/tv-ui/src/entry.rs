@@ -1,9 +1,10 @@
-//! The wizard's masked text entry: one or two fields, typed into from the
-//! physical keyboard as on the site form, or from the keys on the screen as
-//! on the Wi-Fi password screen. A step shows a `SecretField` for each field,
-//! slot 0 and 1 with the focus ids `FIELD` and `FIELD + 1`, and `EntryKeys`
-//! with the focus ids `KEYS` to `LAST`. It calls `open` when it is shown,
-//! passes its focus ids to `navigate` and gets the typed text from `take`.
+//! The masked text entry of the wizard and of Settings' Change password:
+//! one to three fields, typed into from the physical keyboard as on the site
+//! form, or from the keys on the screen as on the Wi-Fi password screen. A
+//! view shows a `SecretField` for each field, slot 0 to 2 with the focus ids
+//! `FIELD` to `FIELD + 2`, and `EntryKeys` with the focus ids `KEYS` to
+//! `LAST`. It calls `open` when it is shown, passes its focus ids to
+//! `navigate` and gets the typed text from `take`.
 use crate::{Ui, navigation};
 use slint::{Model, ModelRc, SharedString, platform::Key};
 use std::cell::RefCell;
@@ -16,7 +17,7 @@ const LAST: i32 = KEYS + 43;
 #[derive(Default)]
 struct Entry {
     // What the fields hold. The page shows only bullets.
-    typed: [String; 2],
+    typed: [String; 3],
     // How many fields are shown, 0 while the entry is closed.
     fields: i32,
     // The keys shown, see `connectivity::key_set`.
@@ -27,12 +28,12 @@ thread_local! {
     static ENTRY: RefCell<Entry> = Default::default();
 }
 
-fn show(ui: &Ui, typed: &[String; 2]) {
+fn show(ui: &Ui, typed: &[String; 3]) {
     let masks: Vec<SharedString> = typed
         .iter()
         .map(|value| "•".repeat(value.chars().count()).into())
         .collect();
-    ui.set_setup_masks(ModelRc::from(masks.as_slice()));
+    ui.set_masks(ModelRc::from(masks.as_slice()));
 }
 
 /// Shows `fields` empty fields, the first one selected, and letters on the
@@ -48,7 +49,7 @@ pub fn open(ui: &Ui, fields: i32) {
 }
 
 /// Empties the fields and returns what they held.
-pub fn take(ui: &Ui) -> [String; 2] {
+pub fn take(ui: &Ui) -> [String; 3] {
     show(ui, &Default::default());
     ENTRY.with_borrow_mut(|entry| std::mem::take(&mut entry.typed))
 }
@@ -57,7 +58,7 @@ pub fn take(ui: &Ui) -> [String; 2] {
 /// deletes its last character.
 fn type_text(ui: &Ui, text: &str) {
     ENTRY.with_borrow_mut(|entry| {
-        let value = &mut entry.typed[(ui.get_field() - FIELD).clamp(0, 1) as usize];
+        let value = &mut entry.typed[(ui.get_field() - FIELD).clamp(0, 2) as usize];
         if text.is_empty() {
             value.pop();
         } else if value.len() + text.len() <= 64 {

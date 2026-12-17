@@ -2,6 +2,7 @@ mod about;
 mod chrome;
 mod connectivity;
 mod device;
+mod entry;
 mod i18n;
 mod icons;
 mod intro;

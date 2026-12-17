@@ -1,28 +1,6 @@
 import { Ui, Page } from "state.slint";
-import { Label, Button, KeyButton, Row, Heading, Clock, Hints, Outcome } from "widgets.slint";
-import { Field } from "panels.slint";
+import { Label, Button, Row, Heading, Clock, Hints, Outcome, SecretField, EntryKeys } from "widgets.slint";
 import { WifiList } from "connectivity.slint";
-
-// The wizard's masked text entry, see src/setup/entry.rs. A field of `slot`
-// 0 or 1, focus id 10 + slot, shown with bullets.
-export component SecretField inherits Field {
-    in property <int> slot;
-    target: 10 + root.slot;
-    value: Ui.setup-masks[root.slot];
-}
-
-// The entry's keys, focus ids 13 to 56 in rows of eleven: ten letters, then
-// delete, capitals, symbols and space, as on the Wi-Fi password screen.
-export component EntryKeys inherits Rectangle {
-    for key[i] in Ui.letters: KeyButton {
-        x: mod(i, 10) * 144px * Ui.s; y: floor(i / 10) * 74px * Ui.s; width: 132px * Ui.s; height: 64px * Ui.s;
-        caption: key; size: 32; target: 13 + i + floor(i / 10); radius: 20px * Ui.s;
-    }
-    for item[i] in [Ui.t("delete"), "Aa", "#+=", Ui.t("space")]: KeyButton {
-        x: 1440px * Ui.s; y: i * 74px * Ui.s; width: 288px * Ui.s; height: 64px * Ui.s;
-        caption: item; target: 23 + i * 11; radius: 20px * Ui.s; fill: Ui.raised;
-    }
-}
 
 // The first-run wizard. All five steps share this frame, see src/setup.rs.
 export component Setup inherits Rectangle {

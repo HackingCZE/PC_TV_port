@@ -550,7 +550,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         return;
     }
     // Typing into the wizard's fields, Backspace included.
-    if page == Page::Setup && crate::setup::entry::typed(&ui, text) {
+    if page == Page::Setup && crate::entry::typed(&ui, text) {
         return;
     }
     // The wizard is not left for Home: Back goes one step back.
