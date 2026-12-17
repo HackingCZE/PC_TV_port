@@ -430,21 +430,7 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
         (1 | 2, 10) => {
             let set = if net.get_key_set() == row { 0 } else { row };
             net.set_key_set(set);
-            navigation::keyboard(&ui, false);
-            if set == 1 {
-                let keys: Vec<SharedString> = ui
-                    .get_letters()
-                    .iter()
-                    .map(|s| s.to_uppercase().into())
-                    .collect();
-                ui.set_letters(ModelRc::from(keys.as_slice()));
-            } else if set == 2 {
-                let keys: Vec<SharedString> = r##"!@#$%^&*()_+-={}[]|\:;'"<>,.?/~`12345678"##
-                    .chars()
-                    .map(|c| c.to_string().into())
-                    .collect();
-                ui.set_letters(ModelRc::from(keys.as_slice()));
-            }
+            key_set(&ui, set);
         }
         _ => {
             if let Some(key) = ui.get_letters().row_data((row * 10 + col) as usize) {
@@ -452,4 +438,23 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
             }
         }
     }
+}
+
+/// The keys for a password: letters (0), capitals (1) or symbols (2). The
+/// wizard's text entry uses them too.
+pub(crate) fn key_set(ui: &Ui, set: i32) {
+    navigation::keyboard(ui, false);
+    let keys: Vec<SharedString> = match set {
+        1 => ui
+            .get_letters()
+            .iter()
+            .map(|s| s.to_uppercase().into())
+            .collect(),
+        2 => r##"!@#$%^&*()_+-={}[]|\:;'"<>,.?/~`12345678"##
+            .chars()
+            .map(|c| c.to_string().into())
+            .collect(),
+        _ => return,
+    };
+    ui.set_letters(ModelRc::from(keys.as_slice()));
 }
