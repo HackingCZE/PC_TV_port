@@ -139,8 +139,13 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             },
         );
     });
+    let mut access = crate::remote::Access::new(popups);
+    if !ui.get_demo() && !cfg!(test) {
+        access.restore();
+        ui.set_phones(ModelRc::from(access.names().as_slice()));
+    }
     let service = Rc::new(RefCell::new(Listener {
-        access: std::sync::Arc::new(std::sync::Mutex::new(crate::remote::Access::new(popups))),
+        access: std::sync::Arc::new(std::sync::Mutex::new(access)),
         ..Listener::default()
     }));
     let state = service.clone();
@@ -148,6 +153,9 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
     ui.on_phone_tick(move || {
         state.borrow_mut().poll(&weak.unwrap());
     });
+    if !ui.get_demo() && slint::Model::row_count(&ui.get_phones()) > 0 {
+        ui.invoke_phone_tick();
+    }
     let state = service.clone();
     let weak = menu.as_weak();
     ui.on_cancel_pin(move || {

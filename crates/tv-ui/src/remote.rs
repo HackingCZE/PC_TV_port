@@ -15,6 +15,7 @@ use tiny_http::{Header, Method, Request, Response};
 
 mod pointer;
 mod recovery;
+mod sessions;
 use recovery::Phone;
 
 pub const LIFETIME: u64 = 120;
@@ -31,6 +32,7 @@ pub struct Access {
     windows_http: bool,
     code: Option<Code>,
     phones: Vec<Phone>,
+    listener: Option<sessions::ListenerId>,
     endpoint: Option<Ipv4Addr>,
     language: usize,
 }
@@ -100,9 +102,13 @@ impl Access {
     pub fn remove(&mut self, i: usize) {
         if i < self.phones.len() {
             self.phones.remove(i);
+            self.remember();
         }
     }
     fn pair(&mut self, pin: &str, name: String) -> Result<String, u16> {
+        if self.phones.len() >= 100 {
+            return Err(429);
+        }
         if self.remaining() == 0 {
             return Err(429);
         }
@@ -298,8 +304,7 @@ impl Remote {
             || (installed && mask == Ipv4Addr::new(255, 255, 255, 0));
         {
             let mut state = access.lock().unwrap();
-            state.windows_http = http_scope.is_some();
-            state.bind(dynamic.then_some(*addr.ip()));
+            state.listen_at(addr, http_scope.is_some(), dynamic);
         }
         let weak = Arc::downgrade(&access);
         let worker = std::thread::spawn(move || {
@@ -482,6 +487,7 @@ fn handle(
         };
         match result {
             Ok(token) => {
+                access.remember();
                 reply.code = 200;
                 reply.body = mode(&access).into();
                 let scope = if req.secure() {

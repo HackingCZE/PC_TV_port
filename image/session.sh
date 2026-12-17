@@ -21,5 +21,10 @@ openbox &
 bin=/opt/pctv
 current=$(readlink -f "${XDG_DATA_HOME:-$HOME/.local/share}/pc-tv-port/current")
 if [ -x "$current/tv-service" ] && [ -x "$current/tv-ui" ]; then bin=$current; fi
-"$bin/tv-service" &
+# Keep the session cookies in the service across X and menu restarts.
+# Older images without a user manager can still start a local service.
+if ! systemctl --user is-active --quiet pc-tv-service.service &&
+   ! systemd-run --user --collect --unit=pc-tv-service "$bin/tv-service"; then
+    "$bin/tv-service" &
+fi
 exec "$bin/tv-ui" > "$HOME/tv-ui.log" 2>&1

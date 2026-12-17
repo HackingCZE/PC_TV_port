@@ -14,14 +14,18 @@ fn random_hex<const N: usize>() -> Result<String, u16> {
     Ok(out)
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Phone {
     pub name: String,
     pub token: String,
+    pub last_seen: std::cell::Cell<i64>,
     recovery: Option<Recovery>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Recovery {
     original: Ipv4Addr,
+    #[serde(skip)]
     moved: Option<Instant>,
     id: String,
     ticket: String,
@@ -34,6 +38,7 @@ impl Phone {
         Ok(Self {
             name,
             token: random_hex::<32>()?,
+            last_seen: std::cell::Cell::new(chrono::Local::now().timestamp()),
             recovery: match ip {
                 Some(original) => Some(Recovery {
                     original,
