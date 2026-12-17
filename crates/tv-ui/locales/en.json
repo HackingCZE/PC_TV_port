@@ -437,6 +437,7 @@
     "setup.net.6": "Wi-Fi is switched off. Turn it on here, or with the Wi-Fi switch or key on the laptop.",
     "setup.net.7": "No network adapter found. Plug in a network cable or a USB Wi-Fi adapter. This page checks again by itself.",
     "setup.net.8": "In WSL, Windows manages the network.\n{host}",
+    "setup.net.9": "No network cable is plugged in. Plug in a cable, or a USB Wi-Fi adapter for wireless. This page checks again by itself.",
     "setup.net.choose": "Choose a Wi-Fi network",
     "setup.net.on": "Turn on Wi-Fi",
     "setup.chrome": "Google Chrome",

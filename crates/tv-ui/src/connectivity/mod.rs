@@ -78,6 +78,8 @@ pub struct Link {
     pub wired: bool,
     /// A cable is plugged in, connected or not.
     pub plugged: bool,
+    /// An Ethernet port exists.
+    pub port: bool,
     /// A Wi-Fi adapter exists, and whether its radio is on.
     pub wifi: Option<bool>,
     /// The Wi-Fi network in use.
@@ -112,6 +114,7 @@ pub fn link() -> Link {
         host: None,
         wired,
         plugged: ports.iter().any(|p| radios::carrier(&p.id)),
+        port: !ports.is_empty(),
         wifi: wifi.map(|r| r.enabled == Some(true)),
         internet: (wired || network.is_some()) && traffic::ping().is_some(),
         network,

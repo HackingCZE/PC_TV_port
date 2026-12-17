@@ -437,6 +437,7 @@
     "setup.net.6": "Wi-Fi je vypnuté. Zapněte ho zde, nebo vypínačem či klávesou Wi-Fi na notebooku.",
     "setup.net.7": "Nenašel se žádný síťový adaptér. Připojte síťový kabel nebo USB adaptér Wi-Fi. Tato stránka to sama zkontroluje znovu.",
     "setup.net.8": "Ve WSL síť spravují Windows.\n{host}",
+    "setup.net.9": "Není zapojený síťový kabel. Zapojte kabel, nebo pro bezdrátové připojení USB adaptér Wi-Fi. Tato stránka to sama zkontroluje znovu.",
     "setup.net.choose": "Vybrat síť Wi-Fi",
     "setup.net.on": "Zapnout Wi-Fi",
     "setup.chrome": "Google Chrome",

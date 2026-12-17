@@ -44,6 +44,8 @@ fn network_state(link: &Link) -> i32 {
         match link.wifi {
             Some(true) => 5,
             Some(false) => 6,
+            // A port without a cable is not a missing adapter.
+            None if link.port => 9,
             None => 7,
         }
     }
@@ -176,6 +178,7 @@ mod tests {
             host: None,
             wired,
             plugged,
+            port: false,
             wifi,
             network: network.map(Into::into),
             internet,
@@ -189,6 +192,13 @@ mod tests {
             (link(false, false, Some(true), None, false), 5),
             (link(false, false, Some(false), None, false), 6),
             (link(false, false, None, None, false), 7),
+            (
+                Link {
+                    port: true,
+                    ..link(false, false, None, None, false)
+                },
+                9,
+            ),
         ];
         for (link, state) in cases {
             assert_eq!(network_state(&link), state);
