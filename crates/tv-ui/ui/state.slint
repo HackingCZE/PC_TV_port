@@ -26,9 +26,10 @@ export global Ui {
     in-out property <string> setup-internet;
     callback check-network();
     // The Network step's Wi-Fi views, numbered as in src/setup/wifi.rs, 0
-    // the overview, and the networks the list shows.
+    // the overview, the networks the list shows and the name of the one chosen.
     in-out property <int> setup-view;
     in-out property <[RadioItem]> setup-networks;
+    in-out property <string> setup-network;
     // The Chrome step's line, numbered as in src/setup.rs, 0 on other steps.
     in-out property <int> setup-chrome;
     // Bullets for what the wizard's masked fields hold, by slot, see

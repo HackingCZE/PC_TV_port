@@ -55,8 +55,9 @@ export component Setup inherits Rectangle {
     // Ethernet row where there is a port, a Wi-Fi row and a line about the
     // internet, which under WSL is the only thing shown. The Wi-Fi button
     // opens the views of src/setup/wifi.rs in their place: the networks
-    // found, focus ids 60 on, or Search again, focus id 5, where none were.
-    // A search that has not ended after half a minute shows the list as it is.
+    // found, focus ids 60 on, or Search again, focus id 5, where none were,
+    // and the wait while one connects. A search that has not ended after half
+    // a minute shows the list as it is.
     if Ui.setup-step == 1: Rectangle {
         init => { if !Ui.demo { Ui.check-network(); } }
         Timer {
@@ -68,9 +69,12 @@ export component Setup inherits Rectangle {
             triggered => { Ui.setup-note = Ui.t("setup.wifi.slow"); Ui.setup-view = 2; }
         }
         if Ui.setup-view > 0 || Ui.setup-note != "": Outcome {
-            x: 96px * Ui.s; y: 376px * Ui.s; width: 1728px * Ui.s; height: 56px * Ui.s; busy: Ui.setup-view == 1;
-            text: Ui.setup-note != "" ? Ui.setup-note
-                : Ui.t(["", "setup.wifi.searching", Ui.setup-networks.length == 0 ? "setup.wifi.none" : "setup.net.choose"][Ui.setup-view]);
+            x: 96px * Ui.s; y: 376px * Ui.s; width: 1728px * Ui.s; height: 56px * Ui.s;
+            busy: Ui.setup-view == 1 || Ui.setup-view == 4;
+            text: Ui.setup-note != "" ? Ui.setup-note : [
+                "", Ui.t("setup.wifi.searching"), Ui.t(Ui.setup-networks.length == 0 ? "setup.wifi.none" : "setup.net.choose"),
+                "", Ui.t("setup.wifi.connecting") + " " + Ui.setup-network + "…"
+            ][Ui.setup-view];
         }
         if Ui.setup-view == 2: WifiList {
             x: 96px * Ui.s; y: 450px * Ui.s; width: 1728px * Ui.s; height: 312px * Ui.s; first: 60; networks: Ui.setup-networks;

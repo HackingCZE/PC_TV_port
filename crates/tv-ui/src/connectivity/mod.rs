@@ -3,6 +3,7 @@ mod traffic;
 
 use crate::{MenuWindow, Net, Page, RadioItem, Ui, i18n::t, navigation};
 use radios::Action;
+pub use radios::{Failure, join};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::{sync::mpsc, thread};
 

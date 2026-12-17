@@ -1,28 +1,34 @@
 //! The Network step's Wi-Fi views, shown on the wizard's page in place of the
 //! overview with the Ethernet and Wi-Fi rows: the networks found and a search
-//! for them. `Ui.setup-view` says which is shown and `Ui.setup-note` what
-//! went wrong.
-use super::{ACTION, BACK, entry};
-use crate::{MenuWindow, RadioItem, Ui, i18n::t};
+//! for them and the wait while one connects. `Ui.setup-view` says which is
+//! shown and `Ui.setup-note` what went wrong.
+use super::{ACTION, BACK, CONTINUE, entry};
+use crate::{MenuWindow, RadioItem, Ui, connectivity::Failure, i18n::t};
 use slint::{ComponentHandle, Model, ModelRc};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const OVERVIEW: i32 = 0;
 pub const SEARCHING: i32 = 1;
 pub const LIST: i32 = 2;
+pub const CONNECTING: i32 = 4;
 // The focus ids of the list's rows. Its button, Search again where nothing
 // was found, is `ACTION`.
 pub const ROWS: i32 = 60;
 
 // A search runs on a thread of its own. Searching again meanwhile waits for it.
 static SCANNING: AtomicBool = AtomicBool::new(false);
+// So does a connection, for 40 seconds at most. No other one starts until it
+// has ended, which matters only where the step was left and opened again.
+static JOINING: AtomicBool = AtomicBool::new(false);
 
-/// OK on the Wi-Fi button or on Search again.
+/// OK on the Wi-Fi button, Search again or a network.
 pub fn activate(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
+    let free = !JOINING.load(Ordering::Relaxed);
     match (ui.get_setup_view(), id) {
         (OVERVIEW, ACTION) if super::has_action(ui.get_setup_wifi()) => search(window),
         (LIST, ACTION) => search(window),
+        (LIST, ROWS..) if free => pick(window, id - ROWS),
         _ => {}
     }
 }
@@ -86,11 +92,93 @@ fn refocus(id: i32, old: Option<&str>, networks: &[RadioItem]) -> i32 {
     }
 }
 
-/// Back: from the list to the overview.
+/// The network in use leads back to the overview, another one connects,
+/// a secured one with the password NetworkManager has saved for it.
+fn pick(window: &MenuWindow, row: i32) {
+    let ui = window.global::<Ui>();
+    let Some(network) = ui.get_setup_networks().row_data(row as usize) else {
+        return;
+    };
+    if network.connected {
+        return overview(&ui, "");
+    }
+    ui.set_setup_network(network.name);
+    join(window, String::new());
+}
+
+/// Connects to `Ui.setup-network` on a thread, `password` empty for an open
+/// network, while the wait is shown. The preview always connects.
+fn join(window: &MenuWindow, password: String) {
+    let ui = window.global::<Ui>();
+    let from = ui.get_setup_view();
+    ui.set_setup_view(CONNECTING);
+    ui.set_setup_note("".into());
+    ui.set_focus_id(CONTINUE);
+    if ui.get_demo() {
+        return joined(&ui, from, Ok(()));
+    }
+    JOINING.store(true, Ordering::Relaxed);
+    let name = ui.get_setup_network().to_string();
+    let weak = window.as_weak();
+    std::thread::spawn(move || {
+        let result = crate::connectivity::join(&name, &password);
+        JOINING.store(false, Ordering::Relaxed);
+        let _ =
+            weak.upgrade_in_event_loop(move |window| joined(&window.global::<Ui>(), from, result));
+    });
+}
+
+/// A connection started from the view `from` has ended, unless the wait was
+/// left. Connected, the overview shows it until the next check.
+fn joined(ui: &Ui, from: i32, result: Result<(), Failure>) {
+    if ui.get_setup_view() != CONNECTING {
+        return;
+    }
+    let name = ui.get_setup_network();
+    let (view, note) = outcome(&result, from);
+    let note = note.map_or_else(String::new, |note| t(note).replace("{name}", &name));
+    match view {
+        LIST => list(ui, &note),
+        _ => {
+            overview(ui, "");
+            ui.set_setup_wifi(4);
+            ui.set_setup_wifi_text(t("setup.net.wifi.4").replace("{name}", &name).into());
+            if !ui.get_demo() {
+                ui.set_setup_internet("".into());
+                ui.invoke_check_network();
+            }
+            ui.set_focus_id(CONTINUE);
+        }
+    }
+}
+
+/// The view a connection started from the view `from` leads to, and what it
+/// says there: the password or the list to try again, the list when the
+/// network is gone, or the overview once connected.
+fn outcome(result: &Result<(), Failure>, from: i32) -> (i32, Option<&'static str>) {
+    match result {
+        Ok(()) => (OVERVIEW, None),
+        Err(Failure::Gone) => (LIST, Some("setup.wifi.gone")),
+        Err(Failure::Password) => (from, Some("setup.wifi.wrong")),
+        Err(Failure::Timeout) => (from, Some("setup.wifi.timeout")),
+        Err(Failure::Other) => (from, Some("setup.wifi.failed")),
+    }
+}
+
+/// Back: from the list to the overview. The wait for a connection ends by
+/// itself, see `connectivity::join`.
 pub fn back(ui: &Ui) {
     if matches!(ui.get_setup_view(), SEARCHING | LIST) {
         overview(ui, "");
     }
+}
+
+/// The list again, focused on the network chosen.
+fn list(ui: &Ui, note: &str) {
+    ui.set_setup_view(LIST);
+    ui.set_setup_note(note.into());
+    let networks: Vec<RadioItem> = ui.get_setup_networks().iter().collect();
+    ui.set_focus_id(refocus(ROWS, Some(&ui.get_setup_network()), &networks));
 }
 
 fn overview(ui: &Ui, note: &str) {
@@ -174,6 +262,27 @@ mod tests {
         assert_eq!(
             (interrupted(LIST, 3), interrupted(OVERVIEW, 1)),
             (None, None)
+        );
+        // A connection that has begun ends by itself, with its own outcome.
+        assert_eq!(interrupted(CONNECTING, 1), None);
+    }
+
+    #[test]
+    fn a_failed_connection_says_why_where_it_can_be_tried_again() {
+        assert_eq!(outcome(&Ok(()), LIST), (OVERVIEW, None));
+        let failed = |failure, from| outcome(&Err(failure), from);
+        assert_eq!(
+            failed(Failure::Password, LIST),
+            (LIST, Some("setup.wifi.wrong"))
+        );
+        assert_eq!(failed(Failure::Gone, LIST), (LIST, Some("setup.wifi.gone")));
+        assert_eq!(
+            failed(Failure::Timeout, LIST),
+            (LIST, Some("setup.wifi.timeout"))
+        );
+        assert_eq!(
+            failed(Failure::Other, LIST),
+            (LIST, Some("setup.wifi.failed"))
         );
     }
 }

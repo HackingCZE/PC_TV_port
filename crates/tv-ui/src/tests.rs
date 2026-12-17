@@ -556,6 +556,15 @@ fn setup_network_step_opens_wifi_and_back_returns_to_it() {
     setup::show_network(&menu, &cable);
     press(&menu, Key::UpArrow);
     assert_eq!((ui.get_setup_cable(), ui.get_focus_id()), (1, 5));
+    // A network picked from the list connects, in the preview without nmcli,
+    // and the overview names it.
+    for key in [Key::Return, Key::DownArrow, Key::Return] {
+        press(&menu, key);
+    }
+    assert_eq!(
+        (ui.get_setup_view(), ui.get_setup_wifi_text(), ui.get_focus_id()),
+        (0, "Connected to Home 5 GHz.".into(), 4)
+    );
 }
 
 #[test]
