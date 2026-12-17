@@ -1,13 +1,6 @@
-use crate::{MenuWindow, Page, Ui, navigation, preferences, remote::Remote, t};
-use slint::{ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer};
+use crate::{MenuWindow, Page, Ui, navigation, remote::Remote, t};
+use slint::{ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer};
 use std::{cell::RefCell, rc::Rc};
-
-pub fn valid_name(name: &str) -> bool {
-    (1..=20).contains(&name.len())
-        && !name.starts_with('-')
-        && !name.ends_with('-')
-        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-}
 
 fn qr(url: &str) -> Image {
     // Keep the four-module quiet zone inside the image. The card adds no extra padding.
@@ -30,25 +23,6 @@ fn qr(url: &str) -> Image {
     Image::from_rgb8(buffer)
 }
 
-fn pairing_url(host: &str, http: bool, windows: bool) -> String {
-    if !http {
-        format!("https://{host}/")
-    } else if windows && host != "pctv.local" {
-        format!("http://{host}/pc-tv/")
-    } else {
-        format!("http://{host}/")
-    }
-}
-
-fn update_qr(ui: &Ui) {
-    let url = if ui.get_qr_ip() {
-        ui.get_phone_ip()
-    } else {
-        ui.get_phone_url()
-    };
-    ui.set_qr(qr(&url));
-}
-
 fn refresh(ui: &Ui, remote: &Remote) {
     let mut state = remote.access.lock().unwrap();
     if let Some(pin) = state.renew_expired() {
@@ -64,6 +38,11 @@ fn refresh(ui: &Ui, remote: &Remote) {
 
 pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
     let ui = menu.global::<Ui>();
+    if ui.get_demo() {
+        let url = "http://192.168.1.42/";
+        ui.set_phone_url(url.into());
+        ui.set_qr(qr(url));
+    }
     let cursor = slint::Timer::default();
     let weak = menu.as_weak();
     ui.on_cursor_activity(move || {
@@ -96,7 +75,6 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
         }
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
-        ui.set_draft("".into());
         ui.set_phone_pin("".into());
         ui.set_validity(0);
     });
@@ -105,21 +83,6 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
         let mut current = service.borrow_mut();
-        let editing = ui.get_page() == Page::PhoneEdit;
-        if editing && action == SAVE {
-            let name = ui.get_draft().to_ascii_lowercase();
-            if !valid_name(&name) {
-                menu.set_message(t("pair.invalid").into());
-                return;
-            }
-            if ui.get_host_name() != name {
-                current.take();
-                ui.set_phones(ModelRc::default());
-                ui.set_host_name(name.into());
-            }
-            preferences::changed(&menu);
-        }
-        let fresh = current.is_none();
         if current.is_none() {
             *current = Remote::start(&menu, popups.clone());
         }
@@ -140,127 +103,31 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             menu.set_message(t("pair.wait").into());
             return;
         }
-        if fresh || action == OPEN || action == RESET {
-            let Some(pin) = state.issue() else {
-                menu.set_message(t("pair.error").into());
-                return;
-            };
-            ui.set_phone_pin(pin.into());
-        }
-        drop(state);
-        let named = remote.advertise(&ui.get_host_name());
-        let addr = remote.ip_authority();
-        let host = if named {
-            remote.access.lock().unwrap().host.clone()
-        } else {
-            menu.set_message(t("pair.fallback").into());
-            addr.clone()
+        let Some(pin) = state.issue() else {
+            menu.set_message(t("pair.error").into());
+            return;
         };
-        let http = remote.addr.port() == 80 && !cfg!(test);
-        let windows = remote.on_windows_http();
-        let url = pairing_url(&host, http, windows);
-        ui.set_phone_ip(pairing_url(&addr, http, windows).into());
-        ui.set_local_http(http);
+        drop(state);
+        let url = remote.url();
+        ui.set_phone_pin(pin.into());
+        ui.set_local_http(url.starts_with("http://"));
         ui.set_long_url(url.len() > 31);
+        ui.set_qr(qr(&url));
         ui.set_phone_url(url.into());
-        ui.set_qr_ip(!named);
-        update_qr(&ui);
-        ui.set_draft("".into());
         refresh(&ui, remote);
         navigation::go(&ui, Page::Pairing, 0);
     });
 }
 
-const OPEN: i32 = 0;
 const RESET: i32 = -1;
-const SAVE: i32 = -2;
-const CANCEL: i32 = -3;
 
 pub fn action(ui: &Ui, id: i32) {
-    if ui.get_page() == Page::Pairing {
-        match id {
-            0 => {
-                ui.set_section(4);
-                navigation::go(ui, Page::Settings, 10);
-            }
-            1 => {
-                ui.set_draft(ui.get_host_name());
-                navigation::keyboard(ui, false);
-                let keys = ui
-                    .get_letters()
-                    .iter()
-                    .filter(|v| v.as_bytes()[0].is_ascii_alphanumeric() || v == "-")
-                    .collect::<Vec<_>>();
-                ui.set_letters(ModelRc::from(keys.as_slice()));
-                navigation::go(ui, Page::PhoneEdit, 1);
-            }
-            2 => ui.invoke_manage_phone(RESET),
-            3 => {
-                ui.set_qr_ip(!ui.get_qr_ip());
-                update_qr(ui);
-            }
-            _ => {}
-        }
-        return;
-    }
     match id {
-        0 => ui.invoke_manage_phone(CANCEL),
-        1 => type_char(ui, ""),
-        2 => ui.invoke_manage_phone(SAVE),
-        _ => {
-            if let Some(c) = ui.get_letters().row_data((id - 3) as usize) {
-                type_char(ui, &c);
-            }
+        0 => {
+            ui.set_section(4);
+            navigation::go(ui, Page::Settings, 10);
         }
+        1 => ui.invoke_manage_phone(RESET),
+        _ => {}
     }
-}
-
-pub fn type_char(ui: &Ui, text: &str) {
-    let mut value = ui.get_draft().to_string();
-    if text.is_empty() {
-        value.pop();
-    } else if value.len() + text.len() <= 20
-        && text.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-    {
-        value.push_str(&text.to_ascii_lowercase());
-    }
-    ui.set_draft(value.into());
-}
-
-#[test]
-fn phone_domains_are_single_local_labels() {
-    for s in [
-        "",
-        "a.example",
-        "-a",
-        "a-",
-        "a:80",
-        "ab/c",
-        "ab cd",
-        "abcdefghijklmnopqrstuv",
-    ] {
-        assert!(!valid_name(s));
-    }
-    assert!(valid_name("living-room-2"));
-}
-
-#[test]
-fn phone_urls_follow_device_name_and_windows_reservations() {
-    assert_eq!(pairing_url("pctv.local", true, true), "http://pctv.local/");
-    assert_eq!(
-        pairing_url("192.168.1.111", true, true),
-        "http://192.168.1.111/pc-tv/"
-    );
-    assert_eq!(
-        pairing_url("living-room.local", true, true),
-        "http://living-room.local/pc-tv/"
-    );
-    assert_eq!(
-        pairing_url("living-room.local", true, false),
-        "http://living-room.local/"
-    );
-    assert_eq!(
-        pairing_url("192.168.1.111", true, false),
-        "http://192.168.1.111/"
-    );
 }

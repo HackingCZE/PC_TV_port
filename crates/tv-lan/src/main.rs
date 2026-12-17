@@ -1,5 +1,4 @@
 //! Windows companion for WSL NAT. HTTPS passthrough or explicitly configured local HTTP.
-use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
 use std::process::{Child, Command, Stdio};
@@ -42,7 +41,7 @@ fn copy_tls(phone: TcpStream, target: SocketAddrV4) -> io::Result<()> {
     Ok(())
 }
 
-fn start_http(ip: Ipv4Addr, target: SocketAddrV4, name: &str) -> io::Result<Child> {
+fn start_http(ip: Ipv4Addr, target: SocketAddrV4) -> io::Result<Child> {
     let mut relay = Command::new("powershell.exe")
         .args([
             "-NoProfile",
@@ -57,7 +56,6 @@ fn start_http(ip: Ipv4Addr, target: SocketAddrV4, name: &str) -> io::Result<Chil
         ])
         .env("PCTV_OWNER", std::process::id().to_string())
         .env("PCTV_LAN", ip.to_string())
-        .env("PCTV_HOST", format!("{name}.local"))
         .env("PCTV_TARGET", target.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -77,15 +75,9 @@ fn start_http(ip: Ipv4Addr, target: SocketAddrV4, name: &str) -> io::Result<Chil
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let target: SocketAddrV4 = args.next().ok_or("Missing WSL endpoint")?.parse()?;
-    let name = args.next().ok_or("Missing host name")?;
     let (ip, mask) = home_interface()?;
     let subnet = move |addr: Ipv4Addr| u32::from(addr) & u32::from(mask);
-    if !target.ip().is_private()
-        || subnet(*target.ip()) == subnet(ip)
-        || target.port() < 1024
-        || !(1..=20).contains(&name.len())
-        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-    {
+    if !target.ip().is_private() || subnet(*target.ip()) == subnet(ip) || target.port() < 1024 {
         return Err("Invalid PC TV endpoint".into());
     }
     let http = args.next().is_some_and(|mode| mode == "http");
@@ -95,30 +87,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         {
             return Err("HTTP requires the configured private /24 LAN address".into());
         }
-        (None, Some(start_http(ip, target, &name)?))
+        (None, Some(start_http(ip, target)?))
     } else {
         (Some(TcpListener::bind((ip, 443))?), None)
     };
-    let mdns = ServiceDaemon::new().ok();
-    let advertised = mdns.as_ref().is_some_and(|daemon| {
-        daemon.disable_interface(IfKind::All).is_ok()
-            && daemon.enable_interface(IfKind::Addr(ip.into())).is_ok()
-            && ServiceInfo::new(
-                if http {
-                    "_http._tcp.local."
-                } else {
-                    "_https._tcp.local."
-                },
-                &name,
-                &format!("{name}.local."),
-                IpAddr::V4(ip),
-                if http { 80 } else { 443 },
-                None,
-            )
-            .and_then(|info| daemon.register(info))
-            .is_ok()
-    });
-    println!("{ip} {advertised}");
+    println!("{ip}");
     io::stdout().flush()?;
     if let Some(listener) = listener {
         thread::spawn(move || {
@@ -144,9 +117,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(mut relay) = relay {
         let _ = relay.kill();
         let _ = relay.wait();
-    }
-    if let Some(daemon) = mdns {
-        let _ = daemon.shutdown();
     }
     Ok(())
 }

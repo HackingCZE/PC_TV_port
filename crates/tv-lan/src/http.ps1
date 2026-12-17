@@ -6,7 +6,6 @@ $ip = $env:PCTV_LAN
 $network = $ip.Substring(0, $ip.LastIndexOf('.') + 1)
 $listener = [Net.HttpListener]::new()
 $listener.Prefixes.Add(('http://{0}:80/pc-tv/' -f $ip))
-if ($env:PCTV_HOST -eq 'pctv.local') { $listener.Prefixes.Add('http://pctv.local:80/') }
 $handler = [Net.Http.HttpClientHandler]::new()
 $handler.AllowAutoRedirect = $false
 $handler.UseCookies = $false
@@ -24,12 +23,12 @@ function Send-PhoneRequest($context) {
     if ($request.LocalEndPoint.Address.ToString() -ne $ip -or
         $peer.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or
         !$peer.ToString().StartsWith($network) -or
-        $authority -notin @($ip, $env:PCTV_HOST)) { return }
+        $authority -ne $ip) { return }
     # Rebuild the request against the fixed WSL endpoint. No arbitrary destinations or headers.
     $path = $request.RawUrl
     if ($path.StartsWith('/pc-tv/')) {
         $path = $path.Substring('/pc-tv'.Length)
-    } elseif ($authority -ne 'pctv.local') { return }
+    } else { return }
     if ($path -eq '/pointer/stream' -and $request.IsWebSocketRequest) {
         $origin = $request.Headers['Origin']
         $cookie = $request.Headers['Cookie']

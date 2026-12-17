@@ -2157,29 +2157,18 @@ fn pairing_loopback_preview() {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
         ui.invoke_activate(10);
-        assert!(ui.get_phone_url().starts_with("https://pctv.local:"));
         assert_eq!(ui.get_reset_delay(), 20);
-        let pin = ui.get_phone_pin();
-        ui.invoke_activate(2);
-        assert_eq!(ui.get_phone_pin(), pin);
-        ui.invoke_activate(3);
-        assert!(ui.get_qr_ip());
-        ui.invoke_activate(1);
-        ui.set_draft("living-room".into());
-        ui.invoke_activate(2);
-        let host = ui
-            .get_phone_url()
-            .trim_start_matches("https://")
-            .trim_end_matches('/')
-            .to_string();
-        assert!(host.starts_with("living-room.local:"));
         let pin = ui.get_phone_pin().to_string();
-        assert_eq!(pin.len(), 4);
-        let ip = ui
-            .get_phone_ip()
-            .trim_start_matches("https://")
+        ui.invoke_activate(1);
+        assert_eq!(ui.get_phone_pin(), pin.as_str());
+        let url = ui.get_phone_url().to_string();
+        assert!(url.starts_with("http://127.0.0.1:"));
+        let ip = url
+            .trim_start_matches("http://")
             .trim_end_matches('/')
             .to_string();
+        let host = ip.clone();
+        assert!(call(&ip, "pctv.local", "GET", "/", "", "").contains("403 Forbidden"));
         let page = call(&ip, &host, "GET", "/", "", "");
         assert!(page.contains(t("phone.pin")) && !page.contains("{{"));
         assert!(call(&ip, "example.org", "GET", "/", "", "").contains("403 Forbidden"));

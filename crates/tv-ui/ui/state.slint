@@ -1,4 +1,4 @@
-export enum Page { home, panel, switcher, settings, connection, favorite, pairing, phone-edit, video, photos, files, list, browser, ram, sleep, power, mobile }
+export enum Page { home, panel, switcher, settings, connection, favorite, pairing, video, photos, files, list, browser, ram, sleep, power, mobile }
 
 export struct Site { name: string, initials: string, tint: color }
 
@@ -7,18 +7,14 @@ export global Ui {
     in-out property <Page> page: Page.home;
     in-out property <int> focus-id: 3;
     in-out property <bool> demo;
-    in-out property <string> host-name: "pctv";
     in-out property <string> phone-url;
     in-out property <bool> long-url;
     in-out property <bool> local-http;
-    in-out property <bool> qr-ip;
-    in-out property <string> phone-ip;
     in-out property <string> phone-pin;
     in-out property <image> qr;
     in-out property <int> validity;
     in-out property <bool> pin-locked;
     in-out property <int> reset-delay;
-    in-out property <string> draft;
     in-out property <[string]> phones;
     in-out property <float> cursor-x: 0.5;
     in-out property <float> cursor-y: 0.5;

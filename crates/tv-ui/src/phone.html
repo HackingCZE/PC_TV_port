@@ -39,7 +39,13 @@ main { margin:clamp(22px,6svh,54px) auto }
 #arrows button:first-child { grid-column:2 }
 #arrows button:nth-child(2) { grid-column:1 }
 #arrows button:last-child { grid-column:2 }
-#track { display:grid; place-items:center; height:clamp(200px,44svh,380px); user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; border-radius:26px; background:radial-gradient(#466069 1px,transparent 1.5px) 50% 50% / 19px 19px var(--card); margin-bottom:12px }
+main:has(#touchpad:not([hidden])) { margin:18px auto }
+.pad-info { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 8px; align-items:center; font-size:14px; color:var(--muted) }
+.pad-info label { margin:0; font-size:inherit }
+.pad-info output { margin-left:4px; color:white; font-variant-numeric:tabular-nums }
+.pad-info #speed { color:var(--accent) }
+#sensitivity { display:block; width:100%; height:40px; margin:0 0 8px; padding:0; accent-color:var(--accent); background:transparent; cursor:pointer }
+#track { display:grid; place-items:center; height:clamp(190px,calc(100svh - 478px),380px); user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; border-radius:26px; background:radial-gradient(#466069 1px,transparent 1.5px) 50% 50% / 19px 19px var(--card); margin-bottom:12px }
 #track span { text-align:center; max-width:80%; color:var(--muted); background:var(--card); border-radius:16px; padding:16px 22px; font-size:15px; font-weight:500; pointer-events:none }
 #track:active { box-shadow:inset 0 0 0 2px var(--accent) }
 #touchpad button { width:100%; min-height:64px }
@@ -89,6 +95,11 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
       <button data-key="down" aria-label="{{phone.down}}"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
     </section>
     <section id="touchpad" hidden>
+      <div class="pad-info">
+        <label for="sensitivity">{{touch.sensitivity}} <output id="speed" for="sensitivity">100%</output></label>
+        <span>{{touch.latency}} <output id="latency" aria-live="off">— ms</output></span>
+      </div>
+      <input id="sensitivity" type="range" min="25" max="300" step="5" value="100">
       <div id="track"><span>{{touch.hint}}</span></div>
       <button class="primary" id="click">{{click}}</button>
     </section>
@@ -188,12 +199,21 @@ document.addEventListener("visibilitychange", () => {
 });
 const typing = $("typing");
 for (const tab of document.querySelectorAll("[data-panel]")) {
+  // A swipe can suppress the next synthetic click on mobile Chrome.
+  tab.onpointerup = event => {
+    if (event.isPrimary && event.pointerType === "touch" &&
+        document.elementFromPoint(event.clientX, event.clientY) === tab) tab.click();
+  };
   tab.onclick = () => {
+    if (tab.getAttribute("aria-pressed") === "true") {
+      if (tab.dataset.panel === "keyboard") typing.focus();
+      return;
+    }
     for (const other of tab.parentElement.children) {
       other.setAttribute("aria-pressed", other === tab);
       $(other.dataset.panel).hidden = other !== tab;
     }
-    if (tab.dataset.panel === "touchpad") connectPad(); else stopPad();
+    if (tab.dataset.panel === "touchpad") startPad(); else stopPad();
     if (tab.dataset.panel === "keyboard") typing.focus();
   };
 }
@@ -223,14 +243,80 @@ for (const button of document.querySelectorAll("[data-key]")) {
   window.addEventListener("blur", stop);
 }
 
+const sensitivity = $("sensitivity");
+const speedKey = "pc-tv.pointerSpeed";
+try {
+  const saved = Number(localStorage.getItem(speedKey));
+  if (saved >= 25 && saved <= 300) sensitivity.value = saved;
+} catch {}
+function showSpeed() {
+  $("speed").textContent = sensitivity.value + "%";
+  sensitivity.setAttribute("aria-valuetext", $("speed").textContent);
+}
+showSpeed();
+sensitivity.oninput = () => {
+  showSpeed();
+  try { localStorage.setItem(speedKey, sensitivity.value); } catch {}
+};
+
+const sentAt = [];
+let lastSample = -Infinity, lastPaint = -Infinity, probeTimer, checking = false;
+function padVisible() {
+  return !document.hidden && !$("remote").hidden && !$("touchpad").hidden;
+}
+function measured(start) {
+  if (!padVisible()) return;
+  const now = performance.now();
+  lastSample = now;
+  if (now - lastPaint < 250) return;
+  lastPaint = now;
+  const ms = now - start;
+  $("latency").textContent = (ms < 0.1 ? "<0.1" : ms.toFixed(ms < 10 ? 1 : 0)) + " ms";
+}
+function clearLatency() {
+  lastSample = lastPaint = -Infinity;
+  $("latency").textContent = "— ms";
+}
+function sendPacket(packet) {
+  if (!sentAt.length) watchdog = setTimeout(stalled, 1500);
+  sentAt.push(performance.now());
+  stream.send(packet);
+}
+function stalled() {
+  disconnect();
+  flush();
+}
+async function probe() {
+  if (!padVisible() || checking || posting || sentAt.length || performance.now() - lastSample < 750) return;
+  connectPad();
+  if (stream) {
+    // Kind 3 is acknowledged by the TV's UI thread without generating any input.
+    if (stream.readyState === WebSocket.OPEN) sendPacket(new Uint8Array([3,0,0,0,0]));
+    return;
+  }
+  checking = true;
+  const start = performance.now();
+  const ok = await post("/status");
+  checking = false;
+  if (!stream && padVisible()) {
+    if (ok) measured(start); else clearLatency();
+  }
+}
+function startPad() {
+  clearInterval(probeTimer);
+  probeTimer = setInterval(probe, 1000);
+  probe();
+}
+
 const track = $("track"), fingers = new Map();
 let tap, dx = 0, dy = 0, scroll = 0;
-let stream, inFlight = 0, posting = false, watchdog, retryAt = 0;
+let stream, posting = false, watchdog, retryAt = 0;
 let clicks = 0;
 function disconnect() {
   const previous = stream;
   stream = null;
-  inFlight = 0;
+  sentAt.length = 0;
+  clearLatency();
   clearTimeout(watchdog);
   if (previous) previous.close();
 }
@@ -242,12 +328,12 @@ function connectPad() {
   let socket;
   try { socket = new WebSocket(url); } catch { return; }
   stream = socket;
-  socket.onopen = flush;
+  socket.onopen = () => { flush(); probe(); };
   socket.onmessage = () => {
-    if (stream !== socket) return;
-    --inFlight;
+    if (stream !== socket || !sentAt.length) return;
+    measured(sentAt.shift());
     clearTimeout(watchdog);
-    if (inFlight) watchdog = setTimeout(() => { disconnect(); flush(); }, 1500);
+    if (sentAt.length) watchdog = setTimeout(stalled, 1500);
     flush();
   };
   socket.onclose = () => {
@@ -258,7 +344,7 @@ function connectPad() {
   };
 }
 function flush() {
-  if (posting || inFlight >= 2 || $("remote").hidden) return;
+  if (posting || sentAt.length >= 2 || $("remote").hidden) return;
   const clamp = value => Math.max(-32767, Math.min(32767, Math.round(value)));
   const x = clamp(dx), y = clamp(dy), wheel = clamp(scroll);
   if (!(x || y || wheel || clicks)) return;
@@ -271,12 +357,14 @@ function flush() {
     packet.setUint8(0, kind);
     packet.setInt16(1, x);
     packet.setInt16(3, kind === 1 ? wheel : y);
-    stream.send(packet.buffer);
-    if (++inFlight === 1) watchdog = setTimeout(() => { disconnect(); flush(); }, 1500);
+    sendPacket(packet.buffer);
   } else {
     posting = true;
     const action = kind === 0 ? "move?x=" + x + "&y=" + y : kind === 1 ? "scroll?y=" + wheel : "click";
-    command("/pointer/" + action).finally(() => { posting = false; flush(); });
+    const start = performance.now();
+    command("/pointer/" + action).then(ok => {
+      if (ok) measured(start); else clearLatency();
+    }).finally(() => { posting = false; flush(); });
   }
 }
 $("click").onclick = () => { clicks++; flush(); };
@@ -294,8 +382,9 @@ function moveFinger(event) {
   if (tap && Math.hypot(event.clientX-tap.clientX,event.clientY-tap.clientY) < 3) return;
   tap = null;
   if (fingers.size === 1) {
-    dx += 2 * (event.clientX - last.x);
-    dy += 2 * (event.clientY - last.y);
+    const gain = 2 * sensitivity.valueAsNumber / 100;
+    dx += gain * (event.clientX - last.x);
+    dy += gain * (event.clientY - last.y);
   } else {
     scroll += (last.y - event.clientY) / fingers.size;
   }
@@ -313,12 +402,13 @@ track.onpointerup = event => {
 };
 track.onpointercancel = track.onlostpointercapture = event => { tap = null; fingers.delete(event.pointerId); };
 function stopPad() {
+  clearInterval(probeTimer);
   fingers.clear();
   tap = null;
   dx = dy = scroll = clicks = 0;
   disconnect();
 }
-document.addEventListener("visibilitychange", () => document.hidden ? stopPad() : connectPad());
+document.addEventListener("visibilitychange", () => document.hidden ? stopPad() : (padVisible() && startPad()));
 
 let live = true;
 function setMode(enabled) {

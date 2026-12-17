@@ -153,8 +153,7 @@ component Network inherits Rectangle {
             detail: [Ui.t("signal"), Ui.t("saved"), Ui.t("password")][i]; checked: i == 0; icon: @image-url("art/wifi.svg"); has-icon: true;
         }
         Subtitle { y: 430px * Ui.s; text: Ui.t("remote.address"); }
-        Row { y: 490px * Ui.s; caption: "http://pctv.local:8080"; detail: Ui.t("remote.main"); target: 13; }
-        Row { y: 600px * Ui.s; caption: "http://192.168.1.42:8080"; detail: Ui.t("remote.backup"); target: 14; }
+        Row { y: 490px * Ui.s; caption: "http://192.168.1.42/"; detail: Ui.t("remote.main"); target: 13; }
         Note { y: 730px * Ui.s; text: Ui.t("remote.hint"); }
     }
 }

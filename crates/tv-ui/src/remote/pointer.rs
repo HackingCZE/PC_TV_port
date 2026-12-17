@@ -106,12 +106,10 @@ pub(super) fn upgrade(
     let ip = super::authority(&addr.ip().to_string(), addr.port());
     let valid = {
         let access = state.lock().unwrap();
-        let valid_host = |name: &str| !name.is_empty() && (name == ip || name == access.host);
         let source = if let Some(internal) = relay {
-            // HTTP.sys checks the external Host before connecting to the private WSL socket.
-            host == internal.to_string() && origin.strip_prefix("http://").is_some_and(valid_host)
+            host == internal.to_string() && origin == format!("http://{ip}")
         } else {
-            valid_host(host) && origin == format!("{scheme}://{host}")
+            host == ip && origin == format!("{scheme}://{ip}")
         };
         source && access.authorized(&cookie, addr.port())
     };
@@ -152,8 +150,13 @@ pub(super) fn upgrade(
             let Message::Binary(bytes) = message else {
                 break;
             };
-            let Some(event) = Event::packet(&bytes) else {
-                break;
+            // The idle RTT probe takes the same queue as movement, without waking the TV.
+            let event = match &bytes[..] {
+                [3, 0, 0, 0, 0] => None,
+                data => match Event::packet(data) {
+                    Some(event) => Some(event),
+                    None => break,
+                },
             };
             if !weak
                 .upgrade()
@@ -164,11 +167,13 @@ pub(super) fn upgrade(
             let sent = ack.clone();
             if menu
                 .upgrade_in_event_loop(move |menu| {
-                    let ui = menu.global::<Ui>();
-                    let waking = ui.get_asleep() || ui.get_countdown() > 0;
-                    ui.invoke_activity();
-                    if !waking && !matches!(ui.get_page(), Page::Pairing | Page::PhoneEdit) {
-                        event.dispatch(&menu);
+                    if let Some(event) = event {
+                        let ui = menu.global::<Ui>();
+                        let waking = ui.get_asleep() || ui.get_countdown() > 0;
+                        ui.invoke_activity();
+                        if !waking && ui.get_page() != Page::Pairing {
+                            event.dispatch(&menu);
+                        }
                     }
                     let _ = sent.send(());
                 })

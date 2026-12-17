@@ -6,4 +6,3 @@ publish.workspace = true
 
 [dependencies]
 if-addrs = "0.14"
-mdns-sd = { version = "0.17", default-features = false }

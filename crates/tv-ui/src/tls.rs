@@ -45,7 +45,6 @@ fn issue(
         cert.append_extension(KeyUsage::new().critical().digital_signature().build()?)?;
         cert.append_extension(ExtendedKeyUsage::new().server_auth().build()?)?;
         let san = SubjectAlternativeName::new()
-            .dns(name)
             .ip(&ip.to_string())
             .build(&cert.x509v3_context(Some(ca), None))?;
         cert.append_extension(san)?;
@@ -70,10 +69,10 @@ fn issue(
     Ok((cert.build(), key))
 }
 
-pub fn identity(dir: &Path, label: &str, ip: Ipv4Addr) -> Result<(SslConfig, Vec<u8>)> {
+pub fn identity(dir: &Path, ip: Ipv4Addr) -> Result<(SslConfig, Vec<u8>)> {
     fs::create_dir_all(dir)?;
     let path = dir.join("phone-identity.pem");
-    let host = format!("{label}.local");
+    let host = ip.to_string();
     if let Ok(pem) = fs::read(&path)
         && let Ok(chain) = X509::stack_from_pem(&pem)
         && let [server, ca] = chain.as_slice()
@@ -82,7 +81,6 @@ pub fn identity(dir: &Path, label: &str, ip: Ipv4Addr) -> Result<(SslConfig, Vec
         && server.verify(ca.public_key()?.as_ref())?
         && server.not_after() > Asn1Time::days_from_now(1)?.as_ref()
         && let Some(san) = server.subject_alt_names()
-        && san.iter().any(|entry| entry.dnsname() == Some(&host))
         && san
             .iter()
             .any(|entry| entry.ipaddress() == Some(ip.octets().as_slice()))
@@ -114,9 +112,9 @@ pub fn identity(dir: &Path, label: &str, ip: Ipv4Addr) -> Result<(SslConfig, Vec
 fn phone_tls_reuses_only_the_matching_identity() {
     let dir = tempfile::tempdir().unwrap();
     let ip = Ipv4Addr::new(192, 168, 1, 111);
-    let (first, ca) = identity(dir.path(), "pctv", ip).unwrap();
+    let (first, ca) = identity(dir.path(), ip).unwrap();
     assert_eq!(
-        identity(dir.path(), "pctv", ip).unwrap().0.certificate,
+        identity(dir.path(), ip).unwrap().0.certificate,
         first.certificate
     );
     assert!(
@@ -124,7 +122,12 @@ fn phone_tls_reuses_only_the_matching_identity() {
             .unwrap()
             .contains("PRIVATE KEY")
     );
-    assert_ne!(identity(dir.path(), "den", ip).unwrap().1, ca);
+    assert_ne!(
+        identity(dir.path(), Ipv4Addr::new(192, 168, 1, 112))
+            .unwrap()
+            .1,
+        ca
+    );
     let meta = fs::metadata(dir.path().join("phone-identity.pem")).unwrap();
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o077,

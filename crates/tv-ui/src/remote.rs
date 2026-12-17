@@ -1,6 +1,5 @@
 //! The listener is started only from Pair phone. No requests are forwarded to a shell.
 use crate::{MenuWindow, Page, Ui, chrome::PopupPolicy, t};
-use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use slint::{
     ComponentHandle,
     platform::{Key, WindowEvent},
@@ -30,7 +29,6 @@ pub struct Access {
     windows_http: bool,
     code: Option<Code>,
     phones: Vec<(String, String)>,
-    pub host: String,
     language: usize,
 }
 
@@ -116,7 +114,6 @@ impl Access {
 // The WSL parent owns the helper for the lifetime of the remote.
 struct Bridge {
     child: Child,
-    named: bool,
 }
 impl Drop for Bridge {
     fn drop(&mut self) {
@@ -136,7 +133,6 @@ fn authority(host: &str, port: u16) -> String {
 pub struct Remote {
     pub addr: SocketAddrV4,
     pub access: Arc<Mutex<Access>>,
-    mdns: Option<ServiceDaemon>,
     bridge: Option<Bridge>,
     worker: Option<std::thread::JoinHandle<()>>,
     stop: Arc<std::sync::atomic::AtomicBool>,
@@ -147,9 +143,6 @@ impl Drop for Remote {
         self.bridge.take();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
-        }
-        if let Some(d) = &self.mdns {
-            let _ = d.shutdown();
         }
     }
 }
@@ -183,8 +176,15 @@ impl Remote {
         self.bridge.is_some() && self.addr.port() == 80
     }
 
-    pub fn ip_authority(&self) -> String {
-        authority(&self.addr.ip().to_string(), self.addr.port())
+    pub fn url(&self) -> String {
+        let ip = authority(&self.addr.ip().to_string(), self.addr.port());
+        if self.on_windows_http() {
+            format!("http://{ip}/pc-tv/")
+        } else if self.addr.port() == 80 || self.addr.ip().is_loopback() {
+            format!("http://{ip}/")
+        } else {
+            format!("https://{ip}/")
+        }
     }
 
     fn listen(
@@ -193,7 +193,6 @@ impl Remote {
         loopback: bool,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let (ip, mask) = lan(loopback).ok_or("no local IPv4 network")?;
-        let name = window.global::<Ui>().get_host_name();
         let installed = !loopback && std::env::var("PC_TV_LAN_HTTP").as_deref() == Ok("1");
         let wsl = !loopback && !installed && window.global::<crate::Net>().get_host();
         // HTTP is an explicit per-installation choice tied to one trusted WSL host address.
@@ -228,7 +227,7 @@ impl Remote {
             let path =
                 std::env::var_os("PC_TV_LAN_HELPER").ok_or("Start WSL with scripts/dev.sh")?;
             let mut command = Command::new(path);
-            command.arg(addr.to_string()).arg(name.as_str());
+            command.arg(addr.to_string());
             if let Some(ip) = http_ip {
                 command.arg("http").arg(ip.to_string());
             }
@@ -238,23 +237,20 @@ impl Remote {
                 .spawn()?;
             let mut reply = String::new();
             BufReader::new(child.stdout.take().unwrap()).read_line(&mut reply)?;
-            let mut helper = Bridge {
-                child,
-                named: false,
-            };
-            let (lan_ip, named) = reply
-                .trim()
-                .split_once(' ')
-                .ok_or("Windows could not start the LAN helper")?;
-            addr = SocketAddrV4::new(lan_ip.parse()?, if http_ip.is_some() { 80 } else { 443 });
-            helper.named = named == "true";
-            bridge = Some(helper);
+            bridge = Some(Bridge { child });
+            if reply.trim().is_empty() {
+                return Err("Windows LAN helper stopped. Check the Ethernet or Wi-Fi IP and HTTP path reservation.".into());
+            }
+            addr = SocketAddrV4::new(
+                reply.trim().parse()?,
+                if http_ip.is_some() { 80 } else { 443 },
+            );
         }
         let tls = if loopback || installed || http_ip.is_some() {
             None
         } else {
             let dir = crate::config_dir().ok_or("missing configuration directory")?;
-            let (identity, public) = crate::tls::identity(&dir, &name, *addr.ip())?;
+            let (identity, public) = crate::tls::identity(&dir, *addr.ip())?;
             std::fs::write(dir.join("pc-tv-root.crt"), &public)?;
             if let Some(export) = std::env::var_os("PC_TV_CERT_EXPORT") {
                 std::fs::write(export, public)?;
@@ -321,53 +317,7 @@ impl Remote {
             stop,
             worker: Some(worker),
             access,
-            mdns: None,
         })
-    }
-
-    pub fn advertise(&mut self, name: &str) -> bool {
-        let host = authority(&format!("{name}.local"), self.addr.port());
-        let mut access = self.access.lock().unwrap();
-        if access.host == host && self.mdns.is_some() {
-            return true;
-        }
-        access.host = host;
-        drop(access);
-        if let Some(helper) = &self.bridge {
-            return helper.named;
-        }
-        if let Some(d) = self.mdns.take() {
-            let _ = d.shutdown();
-        }
-        if self.addr.ip().is_loopback() {
-            return true;
-        }
-        let Ok(d) = ServiceDaemon::new() else {
-            return false;
-        };
-        let ip = std::net::IpAddr::V4(*self.addr.ip());
-        let ok = d.disable_interface(IfKind::All).is_ok()
-            && d.enable_interface(IfKind::Addr(ip)).is_ok()
-            && ServiceInfo::new(
-                if self.addr.port() == 80 {
-                    "_http._tcp.local."
-                } else {
-                    "_https._tcp.local."
-                },
-                name,
-                &format!("{name}.local."),
-                ip,
-                self.addr.port(),
-                None,
-            )
-            .and_then(|service| d.register(service))
-            .is_ok();
-        if ok {
-            self.mdns = Some(d);
-        } else {
-            let _ = d.shutdown();
-        }
-        ok
     }
 }
 
@@ -432,9 +382,7 @@ fn handle(
         }
     };
     let host = header(req, "Host");
-    if (host != access.host && host != authority(&addr.ip().to_string(), addr.port()))
-        || host.is_empty()
-    {
+    if host != authority(&addr.ip().to_string(), addr.port()) {
         return reply;
     }
     let origin = header(req, "Origin");
@@ -459,7 +407,7 @@ fn handle(
                 reply.body = mode(&access).into();
                 let scope = if req.secure() {
                     "Path=/; Secure"
-                } else if access.windows_http && host != "pctv.local" {
+                } else if access.windows_http {
                     "Path=/pc-tv/"
                 } else {
                     "Path=/"
@@ -478,7 +426,7 @@ fn handle(
                             .collect::<Vec<slint::SharedString>>()
                             .as_slice(),
                     ));
-                    if matches!(ui.get_page(), Page::Pairing | Page::PhoneEdit) {
+                    if ui.get_page() == Page::Pairing {
                         ui.set_section(4);
                         crate::navigation::go(&ui, Page::Settings, 10);
                     }
@@ -525,7 +473,7 @@ fn input(menu: &MenuWindow, url: &str, text: &str) {
     let ui = menu.global::<Ui>();
     let waking = ui.get_asleep() || ui.get_countdown() > 0;
     ui.invoke_activity();
-    if waking || matches!(ui.get_page(), Page::Pairing | Page::PhoneEdit) {
+    if waking || ui.get_page() == Page::Pairing {
         return;
     }
     let window = menu.window();
@@ -594,17 +542,18 @@ fn phone_code_expiry_cooldown_and_revocation() {
 }
 
 #[test]
-#[ignore = "Requires the reserved Windows HTTP paths, WSLg, node.exe, Chrome and Playwright"]
+#[ignore = "Requires the reserved Windows IP path, WSLg, node.exe, Chrome and Playwright"]
 fn phone_touchpad_lan() {
     use std::io::Write;
     assert!(std::env::var_os("PC_TV_LAN_HELPER").is_some());
     let menu = crate::dashboard(false).unwrap();
     menu.show().unwrap();
-    let mut remote = Remote::listen(&menu, PopupPolicy::default(), false).unwrap();
-    assert!(remote.on_windows_http() && remote.advertise("pctv"));
+    let remote = Remote::listen(&menu, PopupPolicy::default(), false).unwrap();
+    assert!(remote.on_windows_http());
     let pin = remote.access.lock().unwrap().issue().unwrap();
     let mut browser = Command::new("node.exe")
         .arg("tests/phone-touch.cjs")
+        .arg(remote.url())
         .stdin(Stdio::piped())
         .spawn()
         .unwrap();
@@ -637,6 +586,6 @@ fn phone_touchpad_lan() {
         .window()
         .size()
         .to_logical(menu.window().scale_factor());
-    assert!(((ui.get_cursor_x() - 0.5) * size.width - 172.).abs() < 2.);
-    assert!(((ui.get_cursor_y() - 0.5) * size.height + 88.).abs() < 2.);
+    assert!(((ui.get_cursor_x() - 0.5) * size.width - 252.).abs() < 2.);
+    assert!(((ui.get_cursor_y() - 0.5) * size.height + 128.).abs() < 2.);
 }
