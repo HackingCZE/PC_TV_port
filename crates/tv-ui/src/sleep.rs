@@ -47,6 +47,18 @@ pub fn attach(menu: &MenuWindow) {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
         ui.set_countdown(0);
+        // Every wake passes here: a refused hibernate and the first input
+        // after a real one. vmwgfx drops the host pointer image when a refused
+        // hibernate re-initialises the device, and X sends the image again
+        // only when the window's cursor changes. winit sends and flushes one
+        // request per call, so hiding and showing in a row reaches the server
+        // as two changes. Nothing sleeps under WSL, so it is skipped there.
+        if ui.get_asleep() && !menu.global::<Net>().get_host() {
+            menu.window().with_winit_window(|window| {
+                window.set_cursor_visible(false);
+                window.set_cursor_visible(true);
+            });
+        }
         ui.set_asleep(false);
     });
     let weak = menu.as_weak();
