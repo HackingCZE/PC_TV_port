@@ -54,8 +54,8 @@ cat > "$home/pctv.env" <<'X'
 RES=1920x1080
 # Empty picks the renderer automatically. Or: winit-software, winit-femtovg
 SLINT_BACKEND=
-# 1 shows redraws per second in the corner, 0 hides it.
-PC_TV_FPS=1
+# 1 shows redraws per second in the corner, 0 leaves it to Settings → Power.
+PC_TV_FPS=0
 # HTTP only on a trusted LAN. Set 0 for HTTPS on port 8443.
 PC_TV_LAN_HTTP=1
 # Extra Chrome switches, for example "--disable-gpu".

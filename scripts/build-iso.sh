@@ -2,7 +2,11 @@
 # Build target/pc-tv.iso: the Debian network installer plus PC TV and the
 # answers that make it install into a system that boots straight into the menu.
 # Needs xorriso (sudo apt install xorriso) and network access.
+# PC_TV_BENCH=1 builds the test bench's image: it adds an SSH server and the
+# "Automatic install" entry, which erases the first disk without asking. A
+# public image has neither.
 set -euo pipefail
+bench=${PC_TV_BENCH:-0}
 cd "$(dirname "$0")/.."
 if ! command -v cargo >/dev/null && [[ -f "$HOME/.cargo/env" ]]; then
     source "$HOME/.cargo/env"
@@ -27,6 +31,7 @@ cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" imag
 cp -r crates/tv-ui/intro "$stage/pctv/"
 # Optional sample files for the Video and Photos apps.
 [[ -d target/test-media ]] && cp -r target/test-media/. "$stage/pctv/media/"
+cp image/preseed.cfg "$stage/"
 
 kernel="auto=true priority=critical locale=en_US.UTF-8 keymap=us file=/cdrom/preseed.cfg"
 erase="partman-auto/disk=/dev/sda partman/confirm=true partman/confirm_nooverwrite=true"
@@ -41,10 +46,6 @@ label install
     menu default
     kernel /install.amd/vmlinuz
     append initrd=/install.amd/initrd.gz $kernel vga=788 --- quiet
-label auto
-    menu label ^Automatic install (ERASES the first disk without asking)
-    kernel /install.amd/vmlinuz
-    append initrd=/install.amd/initrd.gz $kernel $erase vga=788 --- quiet
 X
 cat > "$stage/grub.cfg" <<X
 set timeout=-1
@@ -52,13 +53,24 @@ menuentry "Install PC TV (asks which disk to erase)" {
     linux /install.amd/vmlinuz $kernel --- quiet
     initrd /install.amd/initrd.gz
 }
+X
+if [[ $bench == 1 ]]; then
+    sed -i 's/^tasksel tasksel\/first multiselect standard$/&, ssh-server/' "$stage/preseed.cfg"
+    cat >> "$stage/isolinux.cfg" <<X
+label auto
+    menu label ^Automatic install (ERASES the first disk without asking)
+    kernel /install.amd/vmlinuz
+    append initrd=/install.amd/initrd.gz $kernel $erase vga=788 --- quiet
+X
+    cat >> "$stage/grub.cfg" <<X
 menuentry "Automatic install (ERASES the first disk without asking)" {
     linux /install.amd/vmlinuz $kernel $erase --- quiet
     initrd /install.amd/initrd.gz
 }
 X
+fi
 rm -f target/pc-tv.iso
 xorriso -indev "$base" -outdev target/pc-tv.iso -boot_image any replay \
-    -map "$stage/pctv" /pctv -map image/preseed.cfg /preseed.cfg \
+    -map "$stage/pctv" /pctv -map "$stage/preseed.cfg" /preseed.cfg \
     -map "$stage/isolinux.cfg" /isolinux/isolinux.cfg -map "$stage/grub.cfg" /boot/grub/grub.cfg
 ls -lh target/pc-tv.iso
