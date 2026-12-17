@@ -1,8 +1,10 @@
 use crate::{RadioItem, i18n::t};
 use serde::Deserialize;
 use std::{
-    io::Write,
+    io::{Read, Write},
     process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
 
 pub(super) struct Radio {
@@ -373,31 +375,98 @@ pub(super) fn execute(tab: i32, action: Action) -> bool {
             run("bluetoothctl", &["--timeout", "15", "connect", id])
                 .is_some_and(|s| s.contains("Connection successful"))
         }
-        Action::Connect(device, password) => {
-            let ssid = device.name.as_str();
-            // Keep the passphrase out of process arguments, files and logs.
-            let mut cmd = Command::new("nmcli");
-            cmd.args(["--wait", "25"]);
-            if !password.is_empty() {
-                cmd.arg("--ask");
-            }
-            let Ok(mut child) = cmd
-                .args(["device", "wifi", "connect", &ssid])
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-            else {
-                return false;
-            };
-            if let Some(mut input) = child.stdin.take()
-                && !password.is_empty()
-            {
-                let _ = writeln!(input, "{password}");
-            }
-            child.wait().is_ok_and(|s| s.success())
-        }
+        Action::Connect(device, password) => join(&device.name, &password).is_ok(),
     }
+}
+
+/// Why joining a Wi-Fi network failed.
+#[derive(Debug, PartialEq)]
+pub enum Failure {
+    /// The network refused the password, or wanted one and got none.
+    Password,
+    /// No network of that name is in reach.
+    Gone,
+    /// It took longer than nmcli waits, or longer than `join` lets it run.
+    Timeout,
+    Other,
+}
+
+/// Why `nmcli device wifi connect` failed, from its exit status, see EXIT
+/// STATUS in nmcli(1), and what it wrote to stderr.
+fn failure(code: Option<i32>, error: &str) -> Failure {
+    match code {
+        _ if error.contains("Secrets were required") => Failure::Password,
+        // After a wrong password NetworkManager asks for it again, and nmcli
+        // quits with 1 and says nothing when it finds stdin closed.
+        Some(1) if error.trim().is_empty() => Failure::Password,
+        Some(3) => Failure::Timeout,
+        Some(10) => Failure::Gone,
+        _ if error.contains("could not be found") => Failure::Gone,
+        _ => Failure::Other,
+    }
+}
+
+/// Joins the Wi-Fi network `ssid` with nmcli. The password is answered to
+/// nmcli's prompt on stdin, so it stays out of process arguments, files and
+/// logs. nmcli gives up after 25 seconds, and is stopped after 40 should it
+/// hang anyway, so a wait for it always ends.
+pub fn join(ssid: &str, password: &str) -> Result<(), Failure> {
+    let mut cmd = Command::new("nmcli");
+    cmd.env("LC_ALL", "C").args(["--wait", "25"]);
+    if !password.is_empty() {
+        cmd.arg("--ask");
+    }
+    let mut child = cmd
+        .args(["device", "wifi", "connect", ssid])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| Failure::Other)?;
+    if let Some(mut input) = child.stdin.take()
+        && !password.is_empty()
+    {
+        let _ = writeln!(input, "{password}");
+    }
+    let deadline = Instant::now() + Duration::from_secs(40);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(200)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Failure::Timeout);
+            }
+        }
+    };
+    if status.success() {
+        return Ok(());
+    }
+    let mut error = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = stderr.read_to_string(&mut error);
+    }
+    Err(failure(status.code(), &error))
+}
+
+#[test]
+fn network_join_failures_from_nmcli() {
+    let secrets = "Error: Connection activation failed: Secrets were required, but not provided.";
+    assert_eq!(failure(Some(4), secrets), Failure::Password);
+    assert_eq!(failure(Some(1), ""), Failure::Password);
+    assert_eq!(
+        failure(Some(3), "Error: Timeout 25 sec expired."),
+        Failure::Timeout
+    );
+    let gone = "Error: No network with SSID 'Cafe' found.";
+    assert_eq!(failure(Some(10), gone), Failure::Gone);
+    let lost = "Error: Connection activation failed: The Wi-Fi network could not be found.";
+    assert_eq!(failure(Some(4), lost), Failure::Gone);
+    assert_eq!(
+        failure(Some(1), "Error: No Wi-Fi device found."),
+        Failure::Other
+    );
 }
 
 #[test]
