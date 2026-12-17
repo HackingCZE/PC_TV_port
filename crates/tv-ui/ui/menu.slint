@@ -83,7 +83,8 @@ export component MenuWindow inherits Window {
                 // also after the hold took effect and the page changed.
                 if held == "" && !fired { held = event.text; }
             } else {
-                if Ui.page == Page.connection || Ui.page == Page.favorite { Ui.physical-key(event.text, true); }
+                // Lights the key on the screen where keys are shown.
+                Ui.physical-key(event.text, true);
                 Ui.key(event.text);
                 if Ui.page == Page.browser && !Ui.demo { Web.area = WebArea.toolbar; }
             }

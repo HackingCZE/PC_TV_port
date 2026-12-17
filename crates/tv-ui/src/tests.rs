@@ -2434,6 +2434,18 @@ fn keyboard_highlights_follow_input_without_moving_focus() {
     assert_eq!(net.get_mask(), "•");
     up("q");
     assert_eq!(ui.get_held().row_data(13), Some(false));
+    // The entry of Change password and of the wizard has the same keys
+    // eleven focus ids on, up to Space at its end.
+    navigation::go(&ui, Page::Settings, 0);
+    crate::password::open(&ui);
+    down("q");
+    down(" ");
+    assert_eq!(ui.get_held().row_data(24), Some(true));
+    assert_eq!(ui.get_held().row_data(56), Some(true));
+    // Let go once the keys are gone, it leaves none lit.
+    crate::password::close(&ui);
+    up("q");
+    assert_eq!(ui.get_held().row_count(), 0);
 }
 
 #[test]

@@ -48,6 +48,11 @@ pub fn open(ui: &Ui, fields: i32) {
     crate::connectivity::key_set(ui, 0);
 }
 
+/// Whether fields and keys are shown.
+pub fn is_open() -> bool {
+    ENTRY.with_borrow(|entry| entry.fields > 0)
+}
+
 /// Empties the fields and returns what they held.
 pub fn take(ui: &Ui) -> [String; 3] {
     show(ui, &Default::default());

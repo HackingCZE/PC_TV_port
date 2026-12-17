@@ -458,33 +458,34 @@ fn favorite_move(id: i32, dx: i32, dy: i32, editing: bool) -> i32 {
 }
 
 // Highlight the displayed layout without moving the remote selection.
+// The keys of the Wi-Fi password screen and of the entry of the wizard and
+// Change password (see entry.rs) come in rows of eleven: ten letters, then
+// delete, capitals, symbols and space. `first` is the focus id of the first
+// letter. The site form's keys are laid out differently.
 pub fn physical_key(window: &MenuWindow, text: &str, pressed: bool) {
     let ui = window.global::<Ui>();
-    let wifi = ui.get_page() == Page::Connection;
-    if (wifi && !window.global::<crate::Net>().get_editable())
-        || (!wifi && ui.get_page() != Page::Favorite)
-    {
+    let first = if crate::entry::is_open() {
+        Some(crate::entry::KEYS as usize)
+    } else if ui.get_page() == Page::Connection && window.global::<crate::Net>().get_editable() {
+        Some(2)
+    } else if ui.get_page() == Page::Favorite {
+        None
+    } else {
+        // A key let go after its keys went away leaves none lit for the next time.
+        if !pressed {
+            ui.set_held(ModelRc::default());
+        }
         return;
-    }
+    };
     let Some(c) = text.chars().next() else { return };
-    let id = match c {
-        ' ' => {
-            if wifi {
-                45
-            } else {
-                51
-            }
-        }
-        c if c == char::from(Key::Backspace) => {
-            if wifi {
-                12
-            } else {
-                49
-            }
-        }
-        c if !wifi && c == char::from(Key::Tab) => 52,
-        c if wifi && c == char::from(Key::Shift) => 23,
-        c if c == char::from(Key::Return) => ui.get_focus_id() as usize,
+    let id = match (c, first) {
+        (' ', Some(first)) => first + 43,
+        (' ', None) => 51,
+        (c, Some(first)) if c == char::from(Key::Backspace) => first + 10,
+        (c, None) if c == char::from(Key::Backspace) => 49,
+        (c, None) if c == char::from(Key::Tab) => 52,
+        (c, Some(first)) if c == char::from(Key::Shift) => first + 21,
+        (c, _) if c == char::from(Key::Return) => ui.get_focus_id() as usize,
         _ => {
             let letters = ui.get_letters();
             let index = letters.iter().position(|k| k == text).or_else(|| {
@@ -493,21 +494,23 @@ pub fn physical_key(window: &MenuWindow, text: &str, pressed: bool) {
                     .position(|k| k.to_lowercase() == text.to_lowercase())
             });
             let Some(i) = index else { return };
-            if wifi { 2 + i + i / 10 } else { 9 + i }
+            first.map_or(9 + i, |first| first + i + i / 10)
         }
     };
     set_held(ui, id, pressed);
 }
 
 fn set_held(ui: Ui, id: usize, pressed: bool) {
-    if id >= 53 {
+    // Up to the entry's Space, the last of all keys.
+    const KEYS: usize = crate::entry::LAST as usize + 1;
+    if id >= KEYS {
         return;
     }
     if ui.get_held().row_count() == 0 {
         if !pressed {
             return;
         }
-        ui.set_held(ModelRc::new(slint::VecModel::from(vec![false; 53])));
+        ui.set_held(ModelRc::new(slint::VecModel::from(vec![false; KEYS])));
     }
     ui.get_held().set_row_data(id, pressed);
 }
