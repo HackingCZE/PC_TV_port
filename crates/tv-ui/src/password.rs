@@ -120,6 +120,8 @@ pub fn check(new: &str, again: &str) -> Result<(), &'static str> {
 /// error is passwd's own reason, empty when it gave none.
 pub fn change(current: &str, new: &str) -> Result<(), String> {
     let mut child = Command::new("passwd")
+        // Its reasons are matched in English, see `explain`.
+        .env("LC_ALL", "C")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
