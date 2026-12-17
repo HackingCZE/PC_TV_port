@@ -1,6 +1,8 @@
 //! The rows of Settings → Updates → About this device.
 //! Whatever cannot be read is shown as a dash, never as a guess.
 use crate::i18n::t;
+use crate::{MenuWindow, Page, Spec, Ui};
+use slint::{ComponentHandle, ModelRc};
 use std::{fs, process::Command};
 
 const PACKAGES: [&str; 5] = [
@@ -124,7 +126,7 @@ pub fn collect() -> Vec<Row> {
     let ram = (ram > 0).then(|| format!("{} GiB", crate::device::gib(ram)));
     add("about.memory", t("about.total"), ram);
 
-    add("about.graphics", t("gpu"), crate::device::gpu_name());
+    add("about.graphics", t("about.model"), crate::device::gpu_name());
 
     // ponytail: the first disk with a model. Look up the disk under / when
     // a machine with several disks shows the wrong one.
@@ -156,6 +158,32 @@ pub fn collect() -> Vec<Row> {
     let cec = names("/dev").iter().any(|name| name.starts_with("cec"));
     add("about.display", "HDMI-CEC", flag(cec));
     rows
+}
+
+/// Shows the page at once and fills in the rows when they have been read.
+pub fn open(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    ui.set_about(Default::default());
+    crate::navigation::go(&ui, Page::About, 0);
+    let language = crate::i18n::current();
+    let weak = window.as_weak();
+    std::thread::spawn(move || {
+        crate::i18n::use_language(language);
+        let rows = collect();
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            let specs: Vec<Spec> = rows
+                .into_iter()
+                .map(|row| Spec {
+                    group: row.group.into(),
+                    caption: row.caption.into(),
+                    detail: row.value.into(),
+                })
+                .collect();
+            window
+                .global::<Ui>()
+                .set_about(ModelRc::from(specs.as_slice()));
+        });
+    });
 }
 
 #[test]

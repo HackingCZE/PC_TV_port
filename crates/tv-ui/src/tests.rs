@@ -384,6 +384,29 @@ fn language_switch_updates_existing_ui_and_navigation() {
 }
 
 #[test]
+fn about_page_opens_from_updates_and_back_returns_there() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(false).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_section(7);
+    navigation::go(&ui, Page::Settings, 10);
+    press(&menu, Key::DownArrow);
+    assert_eq!(ui.get_focus_id(), 11);
+    press(&menu, Key::Return);
+    assert_eq!(ui.get_page(), Page::About);
+    // The rows are read on another thread, so there is nothing to move to yet.
+    press(&menu, Key::DownArrow);
+    assert_eq!(ui.get_focus_id(), 0);
+    press(&menu, Key::Escape);
+    assert_eq!(
+        (ui.get_page(), ui.get_section(), ui.get_focus_id()),
+        (Page::Settings, 7, 11)
+    );
+    menu.hide().unwrap();
+}
+
+#[test]
 fn dashboard_sections_and_shared_volume() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();

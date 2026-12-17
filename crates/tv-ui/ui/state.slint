@@ -1,4 +1,7 @@
-export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, video, photos, files, list, browser, ram, sleep, power, mobile }
+export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, video, photos, files, list, browser, ram, sleep, power, mobile }
+
+// One line of "About this device": the group it belongs to, what it is and its value.
+export struct Spec { group: string, caption: string, detail: string }
 
 export struct Site { name: string, initials: string, tint: color, icon: image }
 
@@ -61,6 +64,8 @@ export global Ui {
     in-out property <bool> media-clock;
     in-out property <bool> chrome-clock;
     in-out property <string> version;
+    // Filled in each time the page is opened.
+    in-out property <[Spec]> about;
     in-out property <string> latest;
     in-out property <string> update-status: "updates.source";
     in-out property <bool> auto-update: true;
