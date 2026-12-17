@@ -17,7 +17,9 @@ export global Web {
     in-out property <bool> after-escape;
     changed area => { self.after-escape = false; }
     in-out property <int> selected;
+    // A ticket of the running Chrome, or -1 for the question whether to download Chrome.
     in-out property <int> pending;
+    callback installed(bool);
     in-out property <bool> tab-prompt;
     in-out property <bool> allow;
     callback answer(bool);
@@ -84,8 +86,12 @@ component WindowPrompt inherits Rectangle {
         width: 900px * Ui.s; height: 330px * Ui.s;
         background: Ui.panel; border-radius: Ui.r * (32px * Ui.s);
         border-color: Ui.raised; border-width: 2px * Ui.s;
-        Label { y: 62px * Ui.s; text: Web.tab-prompt ? Ui.t("tab.confirm") : Ui.t("window.confirm"); size: 44; }
-        for option[i] in [Ui.t("no"), Ui.t("yes")]: Rectangle {
+        Label {
+            y: (Web.pending < 0 ? 30px : 62px) * Ui.s; width: 800px * Ui.s; wrap: word-wrap; horizontal-alignment: center;
+            text: Web.pending < 0 ? Ui.t("chrome.install.ask") : Web.tab-prompt ? Ui.t("tab.confirm") : Ui.t("window.confirm");
+            size: Web.pending < 0 ? 30 : 44;
+        }
+        for option[i] in Web.pending < 0 ? [Ui.t("cancel"), Ui.t("chrome.install.download")] : [Ui.t("no"), Ui.t("yes")]: Rectangle {
             property <bool> selected: Web.allow == (i == 1);
             x: (52 + 412 * i) * 1px * Ui.s; y: 168px * Ui.s;
             width: 384px * Ui.s; height: 108px * Ui.s;
