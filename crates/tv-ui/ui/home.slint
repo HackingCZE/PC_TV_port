@@ -1,6 +1,6 @@
 import { Wallpaper } from "wallpaper.slint";
 import { Ui, Site, Page } from "state.slint";
-import { Label, Clock, Button, Ring, Hit, Hints } from "widgets.slint";
+import { Label, Clock, Button, Ring, Hit, Hints, Logo } from "widgets.slint";
 
 export component AppTile inherits Rectangle {
     in property <int> index;
@@ -126,4 +126,6 @@ export component Home inherits Rectangle {
         : on-site
         ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("hold.ok"), caption: Ui.t("slot.move")}, {key: Ui.t("hold.back"), caption: Ui.t("site.edit")}]
         : [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.return")}]; }
+    // In the corner, on the line of the key hints.
+    logo := Logo { x: 1824px * Ui.s - self.preferred-width; y: 972px * Ui.s; opacity: 0.85; }
 }

@@ -55,9 +55,10 @@ pub fn attach(window: &MenuWindow) {
         let Some(path) = pick(&files, nanos).filter(|_| !cfg!(test)) else {
             return;
         };
-        // A black screen with one logo: 1280 pixels wide is sharp enough and
-        // needs less than half the work of 1920 in the software renderer.
-        let width = (window.window().size().width.clamp(640, 1280) / 32) * 32;
+        // Drawn at the window's own size, so the menu never scales the frame:
+        // a scaled frame looks blocky. The player scales the 1080p video itself.
+        let size = window.window().size();
+        let width = (size.width.clamp(640, 3840) / 16) * 16;
         let player = video::start(path.clone(), (width, width * 9 / 16), ui.get_volume());
         *playing.borrow_mut() = Some((player, Instant::now()));
         ui.set_intro_frame(Image::default());
@@ -84,6 +85,8 @@ pub fn attach(window: &MenuWindow) {
         if ended || since.elapsed() > LONGEST {
             // Dropping the playback closes its command channel, which ends the player.
             *current = None;
+            // The video ends on black; the overlay then fades out over the menu.
+            ui.set_intro_frame(Image::default());
             ui.set_intro(false);
         }
     });

@@ -172,6 +172,20 @@ export component Heading inherits Label {
     x: 96px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; size: 56; weight: 700;
 }
 
+// The PC TV logo: "PC" beside a mint badge with "TV", as at the end of the intro.
+// `height` sets its size; it does not follow the text size setting.
+export component Logo inherits HorizontalLayout {
+    height: 52px * Ui.s;
+    spacing: self.height * 0.18;
+    alignment: start;
+    Text { text: "PC"; color: white; font-weight: 800; font-size: root.height * 0.78; vertical-alignment: center; }
+    Rectangle {
+        width: tv.preferred-width + root.height * 0.44;
+        background: #7CDAB3; border-radius: root.height * 0.25;
+        tv := Text { text: "TV"; color: #0B1B26; font-weight: 800; font-size: root.height * 0.78; }
+    }
+}
+
 export component Hints inherits HorizontalLayout {
     in property <[{key: string, caption: string}]> items;
     x: 96px * Ui.s; y: 970px * Ui.s;
