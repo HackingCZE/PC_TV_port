@@ -6,6 +6,9 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
     if ui.get_page() == Page::Pairing && page != Page::Pairing {
         ui.invoke_cancel_pin();
     }
+    if page != Page::Settings {
+        crate::password::close(ui);
+    }
     ui.set_page(page);
     focus(ui, id);
 }
@@ -183,8 +186,12 @@ fn active_app(window: &MenuWindow, index: i32, close: bool) {
 fn setting(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
     if id < 9 {
+        crate::password::close(&ui);
         settings(&ui, id);
         return;
+    }
+    if ui.get_password_view() {
+        return crate::password::activate(window, id);
     }
     let option = id - 10;
     let languages = ui.get_languages().row_count() as i32;
@@ -226,9 +233,10 @@ fn setting(window: &MenuWindow, id: i32) {
             power(window, option);
             return;
         }
-        (8, 3) => crate::show_fps(&ui, !ui.get_fps_on()),
-        (8, 4) => ui.set_wrap(!ui.get_wrap()),
-        (8, 5) => ui.set_intro_sound(!ui.get_intro_sound()),
+        (8, 3) => return crate::password::open(&ui),
+        (8, 4) => crate::show_fps(&ui, !ui.get_fps_on()),
+        (8, 5) => ui.set_wrap(!ui.get_wrap()),
+        (8, 6) => ui.set_intro_sound(!ui.get_intro_sound()),
         _ => {
             preview(window);
             return;
@@ -328,6 +336,9 @@ pub(crate) fn grid(id: i32, rows: &[i32], dx: i32, dy: i32) -> i32 {
 fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let ui = window.global::<Ui>();
     let section = ui.get_section();
+    if ui.get_password_view() {
+        return crate::password::navigate(id, dx, dy);
+    }
     if id < 9 {
         if dx == 1 {
             return 10;
@@ -376,8 +387,9 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         7 if ui.get_demo() => &[2, 1],
         // Check for updates (10) above About this device (11).
         7 => &[1, 1],
-        8 if !ui.get_demo() => &[3, 1, 1, 1],
-        8 => &[3],
+        // The power buttons, Password and the switches the preview has not.
+        8 if !ui.get_demo() => &[3, 1, 1, 1, 1],
+        8 => &[3, 1],
         _ => &[1],
     };
     let next = 10 + grid(id - 10, rows, dx, dy);
@@ -549,9 +561,15 @@ pub fn key(window: &MenuWindow, text: &str) {
         go(&ui, Page::Home, 3);
         return;
     }
-    // Typing into the wizard's fields, Backspace included.
-    if page == Page::Setup && crate::entry::typed(&ui, text) {
+    // Typing into the fields of the wizard or of Settings' Change password,
+    // Backspace included. Back closes the view.
+    let password = page == Page::Settings && ui.get_password_view();
+    if (page == Page::Setup || password) && crate::entry::typed(&ui, text) {
         return;
+    }
+    if password && c == char::from(Key::Escape) {
+        crate::password::close(&ui);
+        return ui.set_focus_id(crate::password::ROW);
     }
     // The wizard is not left for Home: Back goes one step back.
     if page == Page::Setup

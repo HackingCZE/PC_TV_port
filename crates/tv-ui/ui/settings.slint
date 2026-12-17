@@ -2,7 +2,7 @@ import { Wallpaper } from "wallpaper.slint";
 import { Connections, Net } from "connectivity.slint";
 import { Monitor } from "device.slint";
 import { Ui } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList } from "widgets.slint";
+import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome } from "widgets.slint";
 
 component Subtitle inherits Label {
     x: 0; height: 44px * Ui.s; size: 32;
@@ -226,19 +226,34 @@ export component PowerActions inherits Rectangle {
 
 component Power inherits Rectangle {
     PowerActions { y: 0; height: 258px * Ui.s; first: 10; }
-    Subtitle { y: 324px * Ui.s; text: Ui.t("power.laptop"); }
+    // Opens ChangePassword, see src/password.rs.
+    Row { y: 282px * Ui.s; caption: Ui.t("setup.password"); detail: Ui.t("password.detail"); target: 13; }
+    if Ui.demo: Subtitle { y: 400px * Ui.s; text: Ui.t("power.laptop"); }
     if Ui.demo: Rectangle {
         for item[i] in [Ui.t("power.lid"), Ui.t("power.wake"), Ui.t("power.ac")]: Row {
-            y: 394px * Ui.s + i * 110px * Ui.s; caption: item; target: -1;
+            y: 452px * Ui.s + i * 104px * Ui.s; caption: item; target: -1;
             detail: [Ui.t("power.tv"), Ui.t("power.mouse"), Ui.t("power.bios")][i];
         }
     }
     if !Ui.demo: Note { y: 394px * Ui.s; text: Ui.t("power.unavailable"); }
     // For measuring: redraws per second in the corner of the screen. The
     // design preview fills this space with its sample rows.
-    if !Ui.demo: ToggleRow { y: 470px * Ui.s; caption: Ui.t("fps.show"); value: Ui.fps-on; target: 13; }
-    if !Ui.demo: ToggleRow { y: 580px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 14; }
-    if !Ui.demo: ToggleRow { y: 690px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 15; }
+    if !Ui.demo: ToggleRow { y: 470px * Ui.s; caption: Ui.t("fps.show"); value: Ui.fps-on; target: 14; }
+    if !Ui.demo: ToggleRow { y: 580px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 15; }
+    if !Ui.demo: ToggleRow { y: 690px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 16; }
+}
+
+// Shown in place of Power from its Password row, see src/password.rs: the
+// current password and the new one typed twice, focus ids 10 to 12, the keys
+// and Change password, focus id 57, under them.
+component ChangePassword inherits Rectangle {
+    if Ui.setup-password == 0: Subtitle { y: 0; text: Ui.t("password.detail"); }
+    if Ui.setup-password > 0: PasswordOutcome { y: 0; height: 56px * Ui.s; }
+    for caption[i] in [Ui.t("password.current"), Ui.t("password.new"), Ui.t("password.again")]: SecretField {
+        x: i * 432px * Ui.s; y: 72px * Ui.s; width: 408px * Ui.s; height: 112px * Ui.s; slot: i; caption: caption;
+    }
+    EntryKeys { x: 0; y: 208px * Ui.s; height: 212px * Ui.s; }
+    Button { x: 0; y: 444px * Ui.s; width: 420px * Ui.s; target: 57; caption: Ui.t("password.change"); }
 }
 
 export component Settings inherits Rectangle {
@@ -266,7 +281,10 @@ export component Settings inherits Rectangle {
         if Ui.section == 5: Network {}
         if Ui.section == 6: Monitor {}
         if Ui.section == 7: Updates {}
-        if Ui.section == 8: Power {}
+        if Ui.section == 8 && !Ui.password-view: Power {}
+        if Ui.section == 8 && Ui.password-view: ChangePassword {}
     }
-    Hints { x: 552px * Ui.s; items: [{key: "▲ ▼", caption: Ui.t("move")}, {key: "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
+    Hints { x: 552px * Ui.s; items: Ui.password-view
+        ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]
+        : [{key: "▲ ▼", caption: Ui.t("move")}, {key: "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
 }

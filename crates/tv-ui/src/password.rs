@@ -1,5 +1,6 @@
 //! Changing the password of the user this program runs as, without root,
 //! from the wizard's Password step and from Settings.
+use crate::entry::{self, FIELD};
 use crate::{MenuWindow, Ui, i18n};
 use slint::ComponentHandle;
 use std::io::Write;
@@ -10,6 +11,43 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// image/preseed.cfg. Change both together.
 pub const DEFAULT: &str = "pctv";
 
+/// The Password row of Settings' Power section, which opens the Change
+/// password view: the current password and the new one typed twice in the
+/// fields of `entry`, its keys, and Change password, `CHANGE`, under them.
+pub const ROW: i32 = 13;
+const CHANGE: i32 = entry::LAST + 1;
+
+/// Opens the view, its fields empty and the current password selected.
+pub fn open(ui: &Ui) {
+    entry::open(ui, 3);
+    ui.set_setup_password(0);
+    ui.set_password_view(true);
+    ui.set_focus_id(FIELD);
+}
+
+/// Closes the view, if it is open, and forgets what was typed.
+pub fn close(ui: &Ui) {
+    if ui.get_password_view() {
+        entry::open(ui, 0);
+        ui.set_password_view(false);
+    }
+}
+
+/// OK in the view on a field, a key or Change password.
+pub fn activate(window: &MenuWindow, id: i32) {
+    let ui = window.global::<Ui>();
+    if id == CHANGE {
+        let [current, new, again] = entry::take(&ui);
+        submit(window, current, new, again);
+    } else {
+        entry::activate(&ui, id);
+    }
+}
+
+pub fn navigate(id: i32, dx: i32, dy: i32) -> i32 {
+    entry::navigate(id, dx, dy, &[FIELD, FIELD + 1, FIELD + 2], &[CHANGE])
+}
+
 // One change at a time, also after the page has given up waiting for it.
 static CHANGING: AtomicBool = AtomicBool::new(false);
 
@@ -18,8 +56,9 @@ static CHANGING: AtomicBool = AtomicBool::new(false);
 /// changed, 3 refused with `Ui.setup-note` saying why.
 pub fn submit(window: &MenuWindow, current: String, new: String, again: String) {
     let ui = window.global::<Ui>();
+    // Waiting again, as on a view opened anew, for the change still running.
     if CHANGING.load(Ordering::Relaxed) {
-        return;
+        return ui.set_setup_password(1);
     }
     let refusal = match check(&new, &again) {
         _ if current.is_empty() => "password.current.empty",

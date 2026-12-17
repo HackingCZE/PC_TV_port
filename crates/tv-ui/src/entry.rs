@@ -12,7 +12,7 @@ use std::cell::RefCell;
 pub const FIELD: i32 = 10;
 pub const KEYS: i32 = 13;
 // Four rows of eleven: ten letters, then delete, capitals, symbols, space.
-const LAST: i32 = KEYS + 43;
+pub const LAST: i32 = KEYS + 43;
 
 #[derive(Default)]
 struct Entry {

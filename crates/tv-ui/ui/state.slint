@@ -35,12 +35,14 @@ export global Ui {
     // Bullets for what the masked fields hold, by slot, see src/entry.rs.
     // `field` is the focus id of the one typed into.
     in-out property <[string]> masks;
-    // The Password step: the default password, and Set password numbered as
-    // in src/setup.rs with the reason for a refusal. The note also says what
-    // went wrong on the Network step.
+    // The Password step: the default password, and Set password, or Change
+    // password in Settings, numbered as in src/password.rs with the reason for
+    // a refusal. The note also says what went wrong on the Network step.
     in-out property <string> setup-default;
     in-out property <int> setup-password;
     in-out property <string> setup-note;
+    // Settings' Change password view is shown in place of the Power section.
+    in-out property <bool> password-view;
     in-out property <string> phone-url;
     in-out property <bool> long-url;
     in-out property <bool> local-http;
