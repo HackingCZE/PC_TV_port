@@ -461,6 +461,8 @@
     "setup.chrome.none": "Google Chrome is installed separately on this system.",
     "setup.password": "Password",
     "setup.password.text": "Choose a password that protects this device.",
+    "setup.password.keep": "Keep the default password",
+    "setup.password.own": "Set my own password",
     "password.new": "New password",
     "password.again": "Repeat the password",
     "password.set": "Set password",

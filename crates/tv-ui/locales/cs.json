@@ -461,6 +461,8 @@
     "setup.chrome.none": "Na tomto systému se Google Chrome instaluje zvlášť.",
     "setup.password": "Heslo",
     "setup.password.text": "Zvolte heslo, které toto zařízení ochrání.",
+    "setup.password.keep": "Ponechat výchozí heslo",
+    "setup.password.own": "Nastavit vlastní heslo",
     "password.new": "Nové heslo",
     "password.again": "Zopakujte heslo",
     "password.set": "Nastavit heslo",

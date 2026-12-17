@@ -428,17 +428,36 @@ fn setup_wizard_walks_five_steps_to_home() {
             press(&menu, Key::DownArrow);
         }
         if step == 3 {
+            // The choice comes first, and Continue keeps the default password.
+            assert_eq!(ui.get_setup_view(), 0);
+            assert!(ui.get_setup_default().ends_with(": pctv"));
+            for key in [Key::Return, Key::Escape] {
+                press(&menu, key);
+            }
+            // Up to the marked default and down to an own password, which
+            // shows the fields with the first one focused.
+            for key in [Key::UpArrow, Key::DownArrow, Key::Return] {
+                press(&menu, key);
+            }
+            assert_eq!(
+                (ui.get_setup_step(), ui.get_setup_view(), ui.get_focus_id()),
+                (3, 3, 10)
+            );
             // Typed on the keyboard, Backspace deleting instead of going
-            // back and Tab moving to the second field. Up from Continue to
+            // back and Tab moving to the second field. Right and down to
             // Space at the end of the keys, which types into that field. The
             // fields show bullets.
             for text in ["a", "b"] {
                 menu.window()
                     .dispatch_event(WindowEvent::KeyPressed { text: text.into() });
             }
-            for key in [Key::Backspace, Key::Tab, Key::UpArrow, Key::Return] {
+            for key in [Key::Backspace, Key::Tab, Key::RightArrow] {
                 press(&menu, key);
             }
+            for _ in 0..4 {
+                press(&menu, Key::DownArrow);
+            }
+            press(&menu, Key::Return);
             let masks: Vec<String> = ui.get_masks().iter().map(String::from).collect();
             assert_eq!(
                 (ui.get_focus_id(), masks),
@@ -447,25 +466,26 @@ fn setup_wizard_walks_five_steps_to_home() {
             // The capitals key, two above Space.
             ui.invoke_activate(34);
             assert_eq!(ui.get_letters().row_data(10).unwrap(), "Q");
-            // Set password says what is wrong and empties the fields. The
-            // preview runs no passwd.
+            // Continue sets the password, or says what is wrong, empties the
+            // fields and focuses the first one. The preview runs no passwd.
             let set = |expected: &str| {
-                ui.invoke_activate(12);
+                ui.invoke_activate(4);
                 assert_eq!(
                     (ui.get_setup_password(), ui.get_setup_note()),
                     (3, expected.into())
                 );
                 assert!(ui.get_masks().iter().all(|mask| mask.is_empty()));
+                assert_eq!((ui.get_focus_id(), ui.get_field()), (10, 10));
             };
             set(t("password.mismatch"));
-            ui.invoke_activate(10);
             for text in ["x", "\t", "x"] {
                 menu.window()
                     .dispatch_event(WindowEvent::KeyPressed { text: text.into() });
             }
             set(t("password.none"));
-            assert!(ui.get_setup_default().ends_with(": pctv"));
-            press(&menu, Key::DownArrow);
+            // Back returns to the choice, not to the previous step.
+            press(&menu, Key::Escape);
+            assert_eq!((ui.get_setup_view(), ui.get_setup_password()), (0, 0));
         }
         if step == 4 {
             // The default sites are marked. OK on no sites empties the home

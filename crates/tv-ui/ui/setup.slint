@@ -103,21 +103,26 @@ export component Setup inherits Rectangle {
             x: 96px * Ui.s; y: 570px * Ui.s; width: 656px * Ui.s; target: 5; caption: Ui.t("setup.chrome.download");
         }
     }
-    // Step 4, Password: the new password typed twice, the default password
-    // beside it, Set password, focus id 12, and the keys.
-    if Ui.setup-step == 3: Rectangle {
+    // Step 4, Password: the default password or an own one, focus ids 6 and
+    // 7, then for an own one, view 3, the new password typed twice and the
+    // keys, set by Continue, see `own` in src/setup.rs. Once it is changed,
+    // the wizard moves on after a second.
+    if Ui.setup-step == 3 && Ui.setup-view == 0: Rectangle {
+        for item[i] in ["keep", "own"]: Row {
+            x: 96px * Ui.s; y: 470px * Ui.s + i * 112px * Ui.s; width: 1728px * Ui.s;
+            target: 6 + i; caption: Ui.t("setup.password." + item); detail: i == 0 ? Ui.setup-default : "";
+            selected: i == 0; checked: self.selected;
+        }
+    }
+    if Ui.setup-step == 3 && Ui.setup-view == 3: Rectangle {
         if Ui.setup-password > 0: PasswordOutcome {
             x: 96px * Ui.s; y: 376px * Ui.s; width: 1728px * Ui.s; height: 56px * Ui.s;
         }
+        Timer { interval: 1s; running: Ui.setup-password == 2; triggered => { Ui.activate(4); } }
         for caption[i] in [Ui.t("password.new"), Ui.t("password.again")]: SecretField {
-            x: 96px * Ui.s + i * 540px * Ui.s; y: 440px * Ui.s; width: 516px * Ui.s; height: 112px * Ui.s;
+            x: 96px * Ui.s + i * 876px * Ui.s; y: 440px * Ui.s; width: 852px * Ui.s; height: 112px * Ui.s;
             slot: i; caption: caption;
         }
-        Label {
-            x: 1176px * Ui.s; y: 440px * Ui.s; width: 352px * Ui.s; height: 112px * Ui.s;
-            size: 28; weight: 400; color: Ui.muted; wrap: word-wrap; text: Ui.setup-default;
-        }
-        Button { x: 1544px * Ui.s; y: 456px * Ui.s; width: 280px * Ui.s; target: 12; caption: Ui.t("password.set"); }
         EntryKeys { x: 96px * Ui.s; y: 568px * Ui.s; width: 1728px * Ui.s; height: 286px * Ui.s; }
     }
     // Step 5, Favourite sites: the default sites or none, focus ids 6 and 7.
@@ -129,11 +134,12 @@ export component Setup inherits Rectangle {
             selected: (Ui.sites.length == 0) == (i == 1); checked: self.selected;
         }
     }
-    for item[i] in [Ui.t("back"), Ui.t("setup.skip"), Ui.t("setup.continue")]: Button {
+    // Continue sets an own password.
+    for item[i] in [Ui.t("back"), Ui.t("setup.skip"), Ui.t(Ui.setup-step == 3 && Ui.setup-view == 3 ? "password.set" : "setup.continue")]: Button {
         // There is nothing to go back to from the first step.
         visible: i > 0 || Ui.setup-step > 0;
-        // Lower under the keys of the Password step and of a Wi-Fi password.
-        x: 96px * Ui.s + i * 340px * Ui.s; y: (Ui.setup-step == 3 || Ui.setup-view == 3 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
+        // Lower under the keys of an own password and of a Wi-Fi password.
+        x: 96px * Ui.s + i * 340px * Ui.s; y: (Ui.setup-view == 3 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
         target: 2 + i; caption: item;
     }
     Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]; }

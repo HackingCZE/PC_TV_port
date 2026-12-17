@@ -19,10 +19,41 @@ pub const CONTINUE: i32 = 4;
 // The step's own button above the others: the Network step's Wi-Fi button,
 // see `wifi_row`, or the Chrome step's download button.
 const ACTION: i32 = 5;
-// The Favourite sites step's rows: the default sites, then none.
+// The Favourite sites step's rows: the default sites, then none. The
+// Password step's rows have the same ids: the default password, then an own one.
 const DEFAULTS: i32 = 6;
-// The Password step's Set password, right of its two fields (see `entry`).
-const SET: i32 = 12;
+const OWN_ROW: i32 = DEFAULTS + 1;
+// The Password step's views in `Ui.setup-view`: the choice, and the fields
+// for an own password (see `entry`), numbered as the Wi-Fi password's view.
+const CHOICE: i32 = wifi::OVERVIEW;
+const OWN: i32 = wifi::PASSWORD;
+
+/// What OK does on the Password step where it differs from the other steps,
+/// see `own`.
+#[derive(Debug, PartialEq)]
+enum Own {
+    /// Shows the choice, Continue focused, or the fields for an own password.
+    Show(i32),
+    /// Sets the password typed, see `set_password`.
+    Set,
+    Wait,
+}
+
+/// OK on `id` in the Password step's `view`, with the change in `state` as
+/// `Ui.setup-password`. Continue in the fields sets the password, waits
+/// while it is being changed and moves on once it has been, as it does by
+/// itself after a second. Back returns to the choice, except meanwhile.
+fn own(view: i32, id: i32, state: i32) -> Option<Own> {
+    match (view, id) {
+        (CHOICE, DEFAULTS) => Some(Own::Show(CHOICE)),
+        (CHOICE, OWN_ROW) => Some(Own::Show(OWN)),
+        (OWN, BACK) if state == 1 || state == 2 => Some(Own::Wait),
+        (OWN, BACK) => Some(Own::Show(CHOICE)),
+        (OWN, CONTINUE) if state == 1 => Some(Own::Wait),
+        (OWN, CONTINUE) if state != 2 => Some(Own::Set),
+        _ => None,
+    }
+}
 
 /// The step after `step`, or `None` once the last one is done.
 fn next(step: i32) -> Option<i32> {
@@ -131,11 +162,23 @@ fn has_button(ui: &Ui) -> bool {
     }
 }
 
-/// The Password step's Set password changes the password from the default,
-/// see `password::submit`. The fields are emptied either way.
+/// Shows one of the Password step's views, nothing typed and nothing said.
+fn show_own(ui: &Ui, view: i32) {
+    entry::open(ui, if view == OWN { 2 } else { 0 });
+    ui.set_setup_view(view);
+    ui.set_setup_password(0);
+    ui.set_focus_id(if view == OWN { FIELD } else { CONTINUE });
+}
+
+/// Changes the password from the default to the one typed, see
+/// `password::submit`, and empties the fields. The first one is selected
+/// for another try, also for a refusal that comes after a while.
 fn set_password(window: &MenuWindow) {
-    let [new, again, _] = entry::take(&window.global::<Ui>());
+    let ui = window.global::<Ui>();
+    let [new, again, _] = entry::take(&ui);
     password::submit(window, password::DEFAULT.into(), new, again);
+    ui.set_field(FIELD);
+    ui.set_focus_id(FIELD);
 }
 
 /// Shows a network check. On the overview, focus moves to Continue once the
@@ -208,6 +251,14 @@ pub fn activate(window: &MenuWindow, id: i32) {
     if entry::activate(&ui, id) {
         return;
     }
+    if step == PASSWORD {
+        match own(ui.get_setup_view(), id, ui.get_setup_password()) {
+            Some(Own::Show(view)) => return show_own(&ui, view),
+            Some(Own::Set) => return set_password(window),
+            Some(Own::Wait) => return,
+            None => {}
+        }
+    }
     let target = match id {
         0 | 1 if step == 0 => {
             i18n::select(window, 1 - id);
@@ -225,14 +276,13 @@ pub fn activate(window: &MenuWindow, id: i32) {
         ACTION | wifi::CONNECT | wifi::ROWS.. if step == NETWORK => {
             return wifi::activate(window, id);
         }
-        SET if step == PASSWORD => return set_password(window),
         BACK => Some(previous(step)),
         SKIP => skip(step),
         CONTINUE => next(step),
         _ => return,
     };
     // Nothing typed stays behind once a step is left.
-    entry::open(&ui, if target == Some(PASSWORD) { 2 } else { 0 });
+    entry::open(&ui, 0);
     if let Some(step) = target {
         ui.set_setup_step(step);
         ui.set_setup_view(wifi::OVERVIEW);
@@ -256,9 +306,9 @@ pub fn activate(window: &MenuWindow, id: i32) {
 /// between the buttons. Only OK on a language or sites row chooses it.
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let step = ui.get_setup_step();
-    if step == PASSWORD || ui.get_setup_view() == wifi::PASSWORD {
+    if ui.get_setup_view() == wifi::PASSWORD {
         let top: &[i32] = if step == PASSWORD {
-            &[FIELD, FIELD + 1, SET]
+            &[FIELD, FIELD + 1]
         } else {
             &[FIELD, wifi::CONNECT]
         };
@@ -268,6 +318,7 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let (top, rows, marked) = match step {
         0 => (0, 2, 1 - ui.get_language()),
         SITES => (DEFAULTS, 2, (ui.get_sites().row_count() == 0) as i32),
+        PASSWORD => (DEFAULTS, 2, 0),
         NETWORK if ui.get_setup_view() == wifi::LIST => {
             (wifi::ROWS, ui.get_setup_networks().row_count() as i32, 0)
         }
