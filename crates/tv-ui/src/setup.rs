@@ -356,6 +356,30 @@ mod tests {
     }
 
     #[test]
+    fn the_password_step_offers_the_fields_after_the_choice() {
+        assert_eq!(own(CHOICE, OWN_ROW, 0), Some(Own::Show(OWN)));
+        assert_eq!(own(CHOICE, DEFAULTS, 0), Some(Own::Show(CHOICE)));
+        // Continue and Back of the choice are those of every step.
+        assert_eq!(
+            (own(CHOICE, CONTINUE, 0), own(CHOICE, BACK, 3)),
+            (None, None)
+        );
+        // Continue sets the password, again after a refusal, and moves on
+        // once it has been changed. Back returns to the choice.
+        assert_eq!(
+            (own(OWN, CONTINUE, 0), own(OWN, CONTINUE, 3)),
+            (Some(Own::Set), Some(Own::Set))
+        );
+        assert_eq!((own(OWN, CONTINUE, 2), own(OWN, SKIP, 0)), (None, None));
+        assert_eq!(own(OWN, BACK, 3), Some(Own::Show(CHOICE)));
+        // Neither while the password is being changed.
+        assert_eq!(
+            (own(OWN, CONTINUE, 1), own(OWN, BACK, 1)),
+            (Some(Own::Wait), Some(Own::Wait))
+        );
+    }
+
+    #[test]
     fn network_rows_follow_the_facts() {
         // The Ethernet row, the Wi-Fi row and the internet line, as the facts
         // are added one by one.
