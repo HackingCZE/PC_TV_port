@@ -640,7 +640,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Pairing if !ui.get_demo() && ui.get_phone_url().is_empty() => 0,
         Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 1),
         Page::Connection => crate::connectivity::move_connection(window, id, dx, dy),
-        Page::Setup => crate::setup::navigate(window, id, dx, dy),
+        Page::Setup => crate::setup::navigate(&ui, id, dx, dy),
         Page::About => (id + dy).clamp(0, (ui.get_about().row_count() as i32 - 1).max(0)),
         Page::Favorite => favorite_move(id, dx, dy, ui.get_editing() >= 0),
         Page::Switcher if ui.get_demo() => ring(id, &[n, n, 1], dx, dy, wrap),

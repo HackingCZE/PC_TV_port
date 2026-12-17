@@ -397,9 +397,16 @@ fn setup_wizard_walks_five_steps_to_home() {
         (Page::Setup, 0, "No")
     );
     press(&menu, Key::DownArrow);
-    assert_eq!((ui.get_focus_id(), t("no")), (1, "Ne"));
-    press(&menu, Key::UpArrow);
-    // OK on a language confirms it and moves to Continue. Back returns a step.
+    // Moving over a language changes nothing. OK confirms it and moves to
+    // Continue, and Up from there returns to the language in use.
+    assert_eq!((ui.get_focus_id(), t("no")), (1, "No"));
+    press(&menu, Key::Return);
+    assert_eq!((ui.get_focus_id(), t("no")), (4, "Ne"));
+    for key in [Key::UpArrow, Key::UpArrow] {
+        press(&menu, key);
+    }
+    assert_eq!((ui.get_focus_id(), t("no")), (0, "Ne"));
+    // Back returns a step.
     for key in [Key::Return, Key::Return, Key::Escape] {
         press(&menu, key);
     }

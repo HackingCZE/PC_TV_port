@@ -65,28 +65,23 @@ pub fn activate(window: &MenuWindow, id: i32) {
 }
 
 /// Up and down go through the step's rows to the buttons, left and right
-/// between the buttons. Moving onto a language row switches to it.
-pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
-    let ui = window.global::<Ui>();
+/// between the buttons. Only OK on a language row switches the language.
+pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let first = ui.get_setup_step() == 0;
     let rows = if first { 2 } else { 0 };
-    let next = if id < rows {
+    if id < rows {
         if id + dy < rows {
             (id + dy).max(0)
         } else {
             CONTINUE
         }
     } else if dy < 0 && first {
-        // Back up to the row of the language in use, so nothing changes.
+        // Back up to the row of the language in use.
         (1 - ui.get_language()).clamp(0, 1)
     } else {
         // Back is hidden on the first step.
         (id + dx).clamp(if first { SKIP } else { BACK }, CONTINUE)
-    };
-    if id < rows && next < rows && next != id {
-        i18n::select(window, 1 - next);
     }
-    next
 }
 
 #[cfg(test)]
