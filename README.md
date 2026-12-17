@@ -35,7 +35,9 @@ Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to th
 
 **Standalone Debian image.** Scan the QR or open `http://<LAN-IP>/`. HTTP leaves the PIN, session cookie and typed text unencrypted. Use only on a trusted LAN.
 
-**Automatic address changes.** If the LAN address changes, the TV hides the old code and retries while pairing is open. The next code points to the new IP. Open Pair phone again if needed, then rescan and enter the new PIN. Sessions end when the listener is replaced.
+**Automatic reconnection.** Leave the paired browser tab open on your trusted home Wi-Fi. After an interruption it retries the original address. With dynamic HTTP on a private /24, it can also find the same TV at a new IP, switch the tab to that address and restore the selected controls and sensitivity. Keep the tab visible during recovery. The TV accepts a one-time reconnection for five minutes after the address changes. The search makes up to four passes over the original /24 and stops when the TV is verified.
+
+If you close or reload the old page after the address changes, restart PC TV, move to a different subnet or miss the recovery window, use **Pair phone** again. The same applies if the browser blocks local requests. The TV refreshes the QR automatically.
 
 **WSL development.** Local HTTP shares port 80 with IIS. Open `http://<LAN-IP>/pc-tv/` or scan the QR. The Windows HTTP service must already be reachable on your trusted LAN. HTTP leaves pairing and control traffic unencrypted.
 

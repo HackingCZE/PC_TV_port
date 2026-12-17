@@ -3,7 +3,7 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 (async () => {
-    const pin = fs.readFileSync(0, "utf8").trim();
+    const {pin, previous} = JSON.parse(fs.readFileSync(0, "utf8"));
     const browser = await chromium.launch({channel: "chrome", headless: true});
     try {
         const page = await browser.newPage({viewport:{width:390,height:844}, hasTouch:true, isMobile:true});
@@ -11,12 +11,15 @@ const fs = require("node:fs");
         page.on("pageerror", error => console.error(error.message));
         page.on("websocket", ws => ws.on("socketerror", error => console.error(error)));
         assert.match(process.argv[2], /^http:\/\/\d+\.\d+\.\d+\.\d+\/pc-tv\/$/);
+        await page.route("**/find/**", route => route.abort());
         const response = await page.goto(process.argv[2]);
+        const original = {body: await response.text(), headers: response.headers()};
         assert(response.ok());
         for (const digit of pin) await page.locator("#digits button").filter({hasText:digit}).tap();
         await page.locator("#connect").tap();
         await page.locator('[data-panel="touchpad"]').tap();
         await page.waitForFunction(() => stream?.readyState === WebSocket.OPEN && lastSample > 0);
+        const canMove = await page.evaluate(() => !!recovery);
         const speed = page.locator("#sensitivity");
         assert.equal(await speed.inputValue(), "100");
         await speed.focus();
@@ -71,5 +74,10 @@ const fs = require("node:fs");
         await page.locator('[data-panel="arrows"]').tap();
         await page.locator("#touchpad").waitFor({state:"hidden"});
         assert.equal(await page.locator("#latency").textContent(), "— ms");
+        assert.equal(canMove, !!previous);
+        if (previous) {
+            await page.close();
+            await require("./phone-reconnect.cjs")(browser, original, previous, process.argv[2]);
+        }
     } finally { await browser.close(); }
 })().catch(err => {console.error(err); process.exitCode = 1;});

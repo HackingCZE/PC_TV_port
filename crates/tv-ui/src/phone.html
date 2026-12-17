@@ -66,6 +66,8 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
 </header>
 <p id="notice" role="alert" hidden></p>
 <span id="bad" hidden>{{phone.bad_pin}}</span>
+<span id="finding" hidden>{{phone.finding}}</span>
+<span id="rescan" hidden>{{phone.rescan}}</span>
 <span id="offline" hidden>{{phone.offline}}</span>
 <span id="connected" hidden>{{connected}}</span>
 <form id="pairing" hidden>
@@ -124,10 +126,15 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
 "use strict";
 const $ = id => document.getElementById(id);
 let draft = "";
+let handoff = /^#resume=([0-9a-f]{64}):(arrows|touchpad|keyboard):(\d{2,3})$/.exec(location.hash);
 if (location.hash) history.replaceState(null, "", location.pathname);
 $("host").textContent = location.host;
 
+// Held only by this tab. The PIN and session cookie never go to discovery candidates.
+let recovery, finding = false, lastContact = 0, checkingStatus = false;
 function showRemote(connected, error) {
+  $("remote").inert = finding;
+  if (!connected) recovery = null;
   $("pairing").hidden = connected;
   $("remote").hidden = !connected;
   $("status").textContent = connected && !error ? $("connected").textContent : "";
@@ -136,28 +143,47 @@ function showRemote(connected, error) {
   if (!connected) { draft = $("typing").value = ""; stopPad(); }
 }
 
+async function prepareRecovery() {
+  if (recovery || location.protocol !== "http:" || location.port) return;
+  try {
+    const reply = await fetch("./recovery", {
+      method:"POST", headers:{"X-PC-TV":"remote"}, redirect:"error", signal:AbortSignal.timeout(3000)
+    });
+    if (!reply.ok) return;
+    const data = await reply.json();
+    if (/^[a-f0-9]{32}$/.test(data.id) && /^[a-f0-9]{64}$/.test(data.ticket) &&
+        /^[a-f0-9]{8128}$/.test(data.proofs)) recovery = data;
+  } catch {}
+}
+
 async function post(path, body, pin) {
+  if (finding && path !== "/status") return false;
   const headers = {"X-PC-TV":pin || "remote"};
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), recovery && path === "/status" ? 1800 : 4500);
   try {
     const response = await fetch("." + path, {method:"POST", headers, body, signal:controller.signal, redirect:"error"});
     if (response.ok) {
-      if (path === "/pair" || path === "/status" || path.startsWith("/popups/")) {
-        $("popups").setAttribute("aria-checked", (await response.text()) === "block");
+      if (path === "/pair" || path === "/resume" || path === "/status" || path.startsWith("/popups/")) {
+        const mode = await response.text();
+        if (mode !== "block" && mode !== "ask") throw Error("Unexpected remote");
+        $("popups").setAttribute("aria-checked", mode === "block");
+        if ($("remote").hidden) await prepareRecovery();
       }
-      showRemote(true);
+      lastContact = Date.now();
+      if (!finding) showRemote(true);
       return true;
     }
-    if (response.status === 403 || response.status === 429) {
-      showRemote(false, pin ? "bad" : "");
+    if ((response.status === 403 || response.status === 429) &&
+        (!recovery || await response.text() === "unpaired")) {
+      showRemote(false, path === "/resume" ? "rescan" : pin ? "bad" : "");
       return false;
     }
   } catch {}
-  showRemote(!$("remote").hidden, "offline");
+  if (recovery) findTV();
+  else showRemote(!$("remote").hidden, "offline");
   return false;
 }
-post("/status");
 
 const pin = $("pin");
 function checkPin() {
@@ -194,9 +220,14 @@ popups.onclick = async () => {
   await command(popups.getAttribute("aria-checked") === "true" ? "/popups/ask" : "/popups/block");
   popups.disabled = false;
 };
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !$("remote").hidden) command("/status");
-});
+async function checkConnection() {
+  if (document.hidden || $("remote").hidden || checkingStatus || finding) return;
+  checkingStatus = true;
+  try { await post("/status"); } finally { checkingStatus = false; }
+}
+document.addEventListener("visibilitychange", checkConnection);
+window.addEventListener("online", checkConnection);
+setInterval(() => { if (recovery && Date.now() - lastContact >= 4000) checkConnection(); }, 4000);
 const typing = $("typing");
 for (const tab of document.querySelectorAll("[data-panel]")) {
   // A swipe can suppress the next synthetic click on mobile Chrome.
@@ -262,7 +293,7 @@ sensitivity.oninput = () => {
 const sentAt = [];
 let lastSample = -Infinity, lastPaint = -Infinity, probeTimer, checking = false;
 function padVisible() {
-  return !document.hidden && !$("remote").hidden && !$("touchpad").hidden;
+  return !finding && !document.hidden && !$("remote").hidden && !$("touchpad").hidden;
 }
 function measured(start) {
   if (!padVisible()) return;
@@ -331,6 +362,7 @@ function connectPad() {
   socket.onopen = () => { flush(); probe(); };
   socket.onmessage = () => {
     if (stream !== socket || !sentAt.length) return;
+    lastContact = Date.now();
     measured(sentAt.shift());
     clearTimeout(watchdog);
     if (sentAt.length) watchdog = setTimeout(stalled, 1500);
@@ -461,4 +493,72 @@ $("send").onclick = async () => {
   }
   $("send").disabled = false;
 };
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function findTV() {
+  if (finding || !recovery || document.hidden || !navigator.onLine) return;
+  finding = true;
+  stopPad();
+  showRemote(true, "finding");
+  const account = recovery;
+  const [a,b,c,old] = location.hostname.split(".").map(Number);
+  const local = a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  const deadline = Date.now() + 300000;
+  // First allow a short Wi-Fi interruption to resolve on the original IP.
+  for (const wait of [1500, 3000, 15000, 30000]) {
+    await delay(wait);
+    if (document.hidden || !navigator.onLine || Date.now() >= deadline) break;
+    if (await post("/status")) {
+      finding = false;
+      showRemote(true);
+      if (padVisible()) startPad();
+      return;
+    }
+    if (!local || recovery !== account || Date.now() >= deadline) break;
+    let offset = 0, found = false;
+    const search = async () => {
+      while (!found && offset < 253 && !document.hidden && navigator.onLine && Date.now() < deadline) {
+        // Check adjacent DHCP leases first. Only request the PC TV proof on this /24.
+        const n = ++offset;
+        const host = 1 + (old - 1 + (n % 2 ? (n+1)/2 : -n/2) + 254) % 254;
+        const base = new URL(location.pathname, "http://" + [a,b,c,host].join("."));
+        try {
+          const result = await fetch(new URL("find/" + account.id, base), {
+            credentials:"omit", cache:"no-store", redirect:"error", referrerPolicy:"no-referrer",
+            signal:AbortSignal.timeout(900)
+          });
+          if (!result.ok || result.headers.get("Content-Length") !== "32") continue;
+          const proof = await result.text();
+          if (found || document.hidden || recovery !== account || proof !== account.proofs.slice((host-1)*32, host*32)) continue;
+          found = true;
+          const panel = document.querySelector("nav [aria-pressed=true]").dataset.panel;
+          base.hash = "resume=" + account.ticket + ":" + panel + ":" + sensitivity.value;
+          location.replace(base.href);
+        } catch {}
+      }
+    };
+    await Promise.all(Array.from({length:6}, search));
+    if (found) return;
+  }
+  finding = false;
+  if (recovery !== account) return;
+  if (document.hidden || !navigator.onLine) {
+    showRemote(true, "offline");
+    return;
+  }
+  recovery = null;
+  showRemote(false, "rescan");
+  $("pairing").hidden = true;
+}
+
+async function openRemote() {
+  if (!handoff) return post("/status");
+  const [,ticket,panel,speed] = handoff;
+  handoff = null;
+  if (!await post("/resume", undefined, ticket)) return;
+  sensitivity.value = speed;
+  sensitivity.oninput();
+  document.querySelector('[data-panel="' + panel + '"]').click();
+}
+openRemote();
 </script>

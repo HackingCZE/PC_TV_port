@@ -58,6 +58,8 @@
     "phone.right": "Right",
     "phone.left": "Left",
     "phone.send": "Send",
+    "phone.finding": "Reconnecting to your TV…",
+    "phone.rescan": "Could not reconnect. Scan the current QR code on the TV.",
     "phone.offline": "TV unavailable. Check your connection and try again.",
     "phone.bad_pin": "Check the PIN or open a new code on the TV.",
     "phone.preview": "Phone preview",

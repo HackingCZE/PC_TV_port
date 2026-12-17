@@ -42,13 +42,14 @@ fn refresh(ui: &Ui, remote: &Remote) {
 
 #[derive(Default)]
 struct Listener {
+    access: std::sync::Arc<std::sync::Mutex<crate::remote::Access>>,
     current: Option<Remote>,
     pending: Option<std::thread::JoinHandle<Option<Remote>>>,
     retry: Option<Instant>,
 }
 
 impl Listener {
-    fn poll(&mut self, menu: &MenuWindow, popups: &crate::chrome::PopupPolicy) {
+    fn poll(&mut self, menu: &MenuWindow) {
         let ui = menu.global::<Ui>();
         if self.pending.as_ref().is_some_and(|task| task.is_finished()) {
             self.current = self.pending.take().unwrap().join().ok().flatten();
@@ -64,24 +65,41 @@ impl Listener {
             ui.set_validity(0);
             ui.set_reset_delay(0);
             ui.set_pin_locked(false);
-            ui.set_phones(ModelRc::default());
+            self.access.lock().unwrap().cancel();
             if ui.get_page() == Page::Pairing {
                 ui.set_focus_id(0);
             }
-            if ui.get_page() == Page::Settings && ui.get_section() == 4 && ui.get_focus_id() > 10 {
-                ui.set_focus_id(10);
-            }
         }
-        if ui.get_page() != Page::Pairing {
+        let paired = {
+            use slint::Model;
+            let mut state = self.access.lock().unwrap();
+            let expired = state.expire_moved();
+            let count = ui.get_phones().row_count();
+            if expired || state.count() != count {
+                let names = state.names();
+                ui.set_phones(ModelRc::from(names.as_slice()));
+                if ui.get_page() == Page::Settings
+                    && ui.get_section() == 4
+                    && ui.get_focus_id() > 10 + names.len() as i32
+                {
+                    ui.set_focus_id(10);
+                }
+            }
+            state.count() > 0
+        };
+        if ui.get_page() != Page::Pairing && !paired {
             return;
         }
         let Some(remote) = &self.current else {
             if self.pending.is_none() && self.retry.is_none_or(|t| t <= Instant::now()) {
                 self.retry = None;
-                self.pending = Some(Remote::start(menu, popups.clone()));
+                self.pending = Some(Remote::start(menu, self.access.clone()));
             }
             return;
         };
+        if ui.get_page() != Page::Pairing {
+            return;
+        }
         // Publish the code only after both the listener and any Windows relay are ready.
         if ui.get_phone_url().is_empty() {
             let Some(pin) = remote.access.lock().unwrap().issue() else {
@@ -121,11 +139,14 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             },
         );
     });
-    let service = Rc::new(RefCell::new(Listener::default()));
+    let service = Rc::new(RefCell::new(Listener {
+        access: std::sync::Arc::new(std::sync::Mutex::new(crate::remote::Access::new(popups))),
+        ..Listener::default()
+    }));
     let state = service.clone();
     let weak = menu.as_weak();
     ui.on_phone_tick(move || {
-        state.borrow_mut().poll(&weak.unwrap(), &popups);
+        state.borrow_mut().poll(&weak.unwrap());
     });
     let state = service.clone();
     let weak = menu.as_weak();
@@ -135,11 +156,7 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
         if ui.get_demo() {
             return;
         }
-        let mut listener = state.borrow_mut();
-        listener.pending.take();
-        if let Some(remote) = listener.current.as_ref() {
-            remote.access.lock().unwrap().cancel();
-        }
+        state.borrow().access.lock().unwrap().cancel();
         ui.set_phone_pin("".into());
         ui.set_validity(0);
         ui.set_phone_url("".into());
@@ -155,17 +172,17 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             return;
         }
         let current = service.borrow();
-        let Some(remote) = &current.current else {
-            return;
-        };
         if action > 0 {
-            let mut state = remote.access.lock().unwrap();
+            let mut state = current.access.lock().unwrap();
             state.remove((action - 1) as usize);
             let names = state.names();
             ui.set_phones(ModelRc::from(names.as_slice()));
             ui.set_focus_id((10 + action).min(10 + names.len() as i32));
             return;
         }
+        let Some(remote) = &current.current else {
+            return;
+        };
         let mut state = remote.access.lock().unwrap();
         if action == RESET && state.cooldown() > 0 {
             menu.set_message(t("pair.wait").into());
@@ -201,20 +218,17 @@ fn phone_rebinds_and_replaces_the_qr_when_the_interface_changes() {
     let menu = crate::dashboard(false).unwrap();
     let ui = menu.global::<Ui>();
     ui.set_page(Page::Pairing);
-    let popups = crate::chrome::PopupPolicy::default();
+    let mut service = Listener::default();
     // Simulate the former address. Test discovery now returns 127.0.0.1.
     let old = Remote::listen(
         menu.as_weak(),
         false,
-        popups.clone(),
+        service.access.clone(),
         (Ipv4Addr::new(127, 0, 0, 2), Ipv4Addr::new(255, 0, 0, 0)),
     )
     .unwrap();
-    let mut service = Listener {
-        current: Some(old),
-        ..Listener::default()
-    };
-    service.poll(&menu, &popups);
+    service.current = Some(old);
+    service.poll(&menu);
     let first = ui.get_phone_url();
     assert!(first.starts_with("http://127.0.0.2:"));
     let pixels = |image: Image| image.to_rgba8_premultiplied().unwrap().as_slice().to_vec();
@@ -223,7 +237,7 @@ fn phone_rebinds_and_replaces_the_qr_when_the_interface_changes() {
     while ui.get_phone_url() == first || ui.get_phone_url().is_empty() {
         assert!(Instant::now() < deadline, "listener did not recover");
         std::thread::sleep(Duration::from_millis(25));
-        service.poll(&menu, &popups);
+        service.poll(&menu);
         if ui.get_phone_url().is_empty() {
             assert_eq!(ui.get_qr().size().width, 0);
             assert!(ui.get_phone_pin().is_empty());

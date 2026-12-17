@@ -14,6 +14,8 @@ use std::{
 use tiny_http::{Header, Method, Request, Response};
 
 mod pointer;
+mod recovery;
+use recovery::Phone;
 
 pub const LIFETIME: u64 = 120;
 
@@ -28,11 +30,19 @@ pub struct Access {
     popups: PopupPolicy,
     windows_http: bool,
     code: Option<Code>,
-    phones: Vec<(String, String)>,
+    phones: Vec<Phone>,
+    endpoint: Option<Ipv4Addr>,
     language: usize,
 }
 
 impl Access {
+    pub fn new(popups: PopupPolicy) -> Self {
+        Self {
+            popups,
+            ..Self::default()
+        }
+    }
+
     pub fn issue(&mut self) -> Option<String> {
         if self.cooldown() > 0 {
             return None;
@@ -78,8 +88,14 @@ impl Access {
     pub fn cancel(&mut self) {
         self.code = None;
     }
+    pub fn count(&self) -> usize {
+        self.phones.len()
+    }
     pub fn names(&self) -> Vec<slint::SharedString> {
-        self.phones.iter().map(|(_, n)| n.as_str().into()).collect()
+        self.phones
+            .iter()
+            .map(|phone| phone.name.as_str().into())
+            .collect()
     }
     pub fn remove(&mut self, i: usize) {
         if i < self.phones.len() {
@@ -95,19 +111,21 @@ impl Access {
             code.attempts -= 1;
             return Err(if code.attempts == 0 { 429 } else { 403 });
         }
-        let mut bytes = [0u8; 32];
-        getrandom::fill(&mut bytes).map_err(|_| 503u16)?;
-        let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        self.phones.push((token.clone(), name));
+        let phone = Phone::new(name, self.endpoint)?;
+        let token = phone.token.clone();
+        self.phones.push(phone);
         self.cancel();
         Ok(token)
     }
     fn authorized(&self, cookie: &str, port: u16) -> bool {
+        self.paired(cookie, port).is_some()
+    }
+    fn paired(&self, cookie: &str, port: u16) -> Option<&Phone> {
         let prefix = format!("pctv_{port}=");
         cookie
             .split(';')
             .filter_map(|s| s.trim().strip_prefix(&prefix))
-            .any(|v| self.phones.iter().any(|(token, _)| token == v))
+            .find_map(|v| self.phones.iter().find(|p| !v.is_empty() && p.token == v))
     }
 }
 
@@ -168,12 +186,12 @@ fn lan(loopback: bool) -> Option<(Ipv4Addr, Ipv4Addr)> {
 impl Remote {
     pub fn start(
         window: &MenuWindow,
-        popups: PopupPolicy,
+        access: Arc<Mutex<Access>>,
     ) -> std::thread::JoinHandle<Option<Self>> {
         let host = window.global::<crate::Net>().get_host();
         let menu = window.as_weak();
         std::thread::spawn(move || {
-            Self::listen(menu, host, popups, lan(cfg!(test))?)
+            Self::listen(menu, host, access, lan(cfg!(test))?)
                 .map_err(|e| eprintln!("Phone listener: {e}"))
                 .ok()
         })
@@ -205,7 +223,7 @@ impl Remote {
     pub(super) fn listen(
         menu: slint::Weak<MenuWindow>,
         host: bool,
-        popups: PopupPolicy,
+        access: Arc<Mutex<Access>>,
         (ip, mask): (Ipv4Addr, Ipv4Addr),
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let loopback = ip.is_loopback();
@@ -276,11 +294,13 @@ impl Remote {
         let server = tiny_http::Server::from_listener(listener, tls).map_err(|e| e.to_string())?;
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopping = stop.clone();
-        let access = Arc::new(Mutex::new(Access {
-            popups,
-            windows_http: http_scope.is_some(),
-            ..Access::default()
-        }));
+        let dynamic = http_scope.as_ref().is_some_and(|s| s.ends_with("/24"))
+            || (installed && mask == Ipv4Addr::new(255, 255, 255, 0));
+        {
+            let mut state = access.lock().unwrap();
+            state.windows_http = http_scope.is_some();
+            state.bind(dynamic.then_some(*addr.ip()));
+        }
         let weak = Arc::downgrade(&access);
         let worker = std::thread::spawn(move || {
             let mut checked = Instant::now();
@@ -315,13 +335,26 @@ impl Remote {
                     reply = handle(&mut req, &state, &menu, addr, client);
                 }
                 let mut response = Response::from_string(reply.body).with_status_code(reply.code);
+                if let Some(origin) = reply.allow_origin {
+                    response.add_header(
+                        Header::from_bytes("Access-Control-Allow-Origin", origin).unwrap(),
+                    );
+                }
                 let mut policy = String::from(
                     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
                 );
-                if req.method() == &Method::Get && reply.code == 200 {
+                if req.method() == &Method::Get && req.url() == "/" && reply.code == 200 {
                     // Host was validated by handle. Some browsers require an explicit WS origin.
                     let protocol = if req.secure() { "wss" } else { "ws" };
                     policy.push_str(&format!(" {protocol}://{}", header(&req, "Host")));
+                    if dynamic {
+                        let path = if http_scope.is_some() {
+                            "/pc-tv/find/"
+                        } else {
+                            "/find/"
+                        };
+                        policy.push_str(&format!(" http://*{path}"));
+                    }
                 }
                 policy.push_str("; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
                 for (key, value) in [
@@ -353,6 +386,7 @@ struct Reply {
     code: u16,
     body: String,
     cookie: Option<String>,
+    allow_origin: Option<String>,
 }
 impl Default for Reply {
     fn default() -> Self {
@@ -360,6 +394,7 @@ impl Default for Reply {
             code: 403,
             body: String::new(),
             cookie: None,
+            allow_origin: None,
         }
     }
 }
@@ -414,6 +449,16 @@ fn handle(
         return reply;
     }
     let origin = header(req, "Origin");
+    if req.method() == &Method::Get
+        && let Some(id) = req.url().strip_prefix("/find/")
+    {
+        if let Some(proof) = access.proof(id, origin) {
+            reply.code = 200;
+            reply.allow_origin = Some(origin.to_owned());
+            reply.body = proof.to_owned();
+        }
+        return reply;
+    }
     let scheme = if req.secure() { "https" } else { "http" };
     if !origin.is_empty() && origin != format!("{scheme}://{host}") {
         return reply;
@@ -428,8 +473,14 @@ fn handle(
         return reply;
     }
     let value = header(req, "X-PC-TV");
-    if req.url() == "/pair" {
-        match access.pair(value, client.to_string()) {
+    if matches!(req.url(), "/pair" | "/resume") {
+        let resume = req.url() == "/resume";
+        let result = if resume {
+            access.resume(value)
+        } else {
+            access.pair(value, client.to_string())
+        };
+        match result {
             Ok(token) => {
                 reply.code = 200;
                 reply.body = mode(&access).into();
@@ -444,7 +495,10 @@ fn handle(
                     "pctv_{}={token}; {scope}; HttpOnly; SameSite=Strict",
                     addr.port()
                 ));
-                let names: Vec<String> = access.phones.iter().map(|(_, n)| n.clone()).collect();
+                if resume {
+                    return reply;
+                }
+                let names: Vec<String> = access.phones.iter().map(|p| p.name.clone()).collect();
                 let _ = menu.upgrade_in_event_loop(move |window| {
                     let ui = window.global::<Ui>();
                     ui.set_phones(slint::ModelRc::from(
@@ -465,7 +519,16 @@ fn handle(
         }
         return reply;
     }
-    if value != "remote" || !access.authorized(header(req, "Cookie"), addr.port()) {
+    let Some(phone) = access
+        .paired(header(req, "Cookie"), addr.port())
+        .filter(|_| value == "remote")
+    else {
+        reply.body = "unpaired".into();
+        return reply;
+    };
+    if req.url() == "/recovery" {
+        reply.code = 200;
+        reply.body = phone.credentials().unwrap_or_default();
         return reply;
     }
     if matches!(req.url(), "/status" | "/popups/ask" | "/popups/block") {
@@ -579,12 +642,26 @@ fn phone_touchpad_lan() {
     let remote = Remote::listen(
         menu.as_weak(),
         true,
-        PopupPolicy::default(),
+        Default::default(),
         lan(false).unwrap(),
     )
     .unwrap();
     assert!(remote.on_windows_http());
-    let pin = remote.access.lock().unwrap().issue().unwrap();
+    // Simulate the prior lease in memory. All real requests go to this test listener.
+    let setup = {
+        let mut state = remote.access.lock().unwrap();
+        let previous = state.endpoint.map(|ip| {
+            let [a, b, c, d] = ip.octets();
+            let old = Ipv4Addr::new(a, b, c, if d > 10 { d - 10 } else { d + 10 });
+            state.bind(Some(old));
+            let pin = state.issue().unwrap();
+            state.pair(&pin, "previous".into()).unwrap();
+            let credentials = state.phones[0].credentials().unwrap();
+            state.bind(Some(ip));
+            serde_json::json!({"old": format!("http://{old}/pc-tv/"), "credentials": credentials})
+        });
+        serde_json::json!({"pin": state.issue().unwrap(), "previous": previous}).to_string()
+    };
     let mut browser = Command::new("node.exe")
         .arg("tests/phone-touch.cjs")
         .arg(remote.url())
@@ -595,7 +672,7 @@ fn phone_touchpad_lan() {
         .stdin
         .take()
         .unwrap()
-        .write_all(pin.as_bytes())
+        .write_all(setup.as_bytes())
         .unwrap();
     let worker = std::thread::spawn(move || {
         let start = Instant::now();

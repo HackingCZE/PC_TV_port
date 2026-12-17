@@ -58,6 +58,8 @@
     "phone.right": "Vpravo",
     "phone.left": "Vlevo",
     "phone.send": "Odeslat",
+    "phone.finding": "Znovu se připojuji k televizi…",
+    "phone.rescan": "Připojení se nezdařilo. Naskenujte aktuální QR kód na televizi.",
     "phone.offline": "Televize není dostupná. Zkontrolujte připojení a zkuste to znovu.",
     "phone.bad_pin": "Zkontrolujte PIN nebo na televizi zobrazte nový kód.",
     "phone.preview": "Náhled telefonu",
