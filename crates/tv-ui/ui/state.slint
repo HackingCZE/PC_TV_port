@@ -5,6 +5,9 @@ export struct Spec { group: string, caption: string, detail: string }
 
 export struct Site { name: string, initials: string, tint: color, icon: image }
 
+// A Wi-Fi network, Bluetooth device or Ethernet port, as src/connectivity reads them.
+export struct RadioItem { name: string, id: string, detail: string, connected: bool, security: string, paired: bool }
+
 export global Ui {
     in-out property <float> s: 1;
     in-out property <Page> page: Page.home;

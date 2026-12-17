@@ -1,7 +1,6 @@
-import { Ui } from "state.slint";
+import { Ui, RadioItem } from "state.slint";
 import { Label, Button, KeyButton, Row, FocusList, Heading, Hints } from "widgets.slint";
 
-export struct RadioItem { name: string, id: string, detail: string, connected: bool, security: string, paired: bool }
 export global Net {
     in-out property <bool> host;
     in-out property <int> tab;
@@ -74,6 +73,25 @@ export component Connections inherits Rectangle {
     if Net.devices.length == 0: Label {
         x: 0; y: 554px * Ui.s; width: parent.width; color: Ui.muted; size: 26; wrap: word-wrap;
         text: Net.busy ? Ui.t("loading") : Net.adapter == [Ui.t("net.no_wifi"), Ui.t("net.no_bt"), Ui.t("net.no_lan")][Net.tab] ? Ui.t("net.plug") : Net.tab == 2 ? Ui.t("net.lan_hint") : Net.tab == 1 ? Ui.t("net.bt_hint") : Ui.t("net.wifi_hint");
+    }
+}
+
+// Wi-Fi networks, one row each with its name, signal and security, a lock on
+// a secured one and a check mark on the one in use. The rows have the focus
+// ids from `first` on and scroll by one past either edge.
+export component WifiList inherits Rectangle {
+    in property <[RadioItem]> networks;
+    in property <int> first;
+    in property <int> capacity: 3;
+    list := FocusList {
+        width: root.width; height: root.height;
+        first: root.first; count: root.networks.length; capacity: root.capacity;
+        for i in list.rows: Row {
+            property <RadioItem> network: root.networks[list.start + i];
+            y: i * 108px * Ui.s; target: root.first + list.start + i;
+            caption: network.name; detail: network.detail; checked: network.connected; has-icon: true;
+            icon: network.security == "" ? @image-url("art/wifi.svg") : @image-url("art/lock.svg");
+        }
     }
 }
 
