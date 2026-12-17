@@ -77,7 +77,7 @@ The user heard music on YouTube stutter and seemingly doubled. PipeWire counted 
 Built on 2026-12-16. Seen in the test machine: the five default tiles show their sites' icons, and the form shows both switches. Saving a favorite with a switch set and opening it was not tried.
 
 - A favorite (`Bookmark` in `sites.rs`) carries `tv` and `ring`. TV mode follows the favorite, not the address. An older `sites.json` loads with `tv` off and the ring on.
-- Defaults: YouTube in TV mode without the ring, then Netflix, Disney+, HBO Max and ČT iVysílání in the plain Chrome. Those services use DRM. How they play without a graphics chip is not measured. In TV mode they will probably refuse the PlayStation name.
+- Defaults: YouTube in TV mode without the ring, then Netflix, Disney+ and HBO Max in the plain Chrome, and the fifth place free. The wizard's last step saves these or no sites at all. Those services use DRM. How they play without a graphics chip is not measured. In TV mode they will probably refuse the PlayStation name.
 - The ring is switched off by address: `sites::show` fills `chrome::RING_OFF` and `focus.js` compares the page address with that list (`pcTvRingOff`). A running Chrome keeps the list it started with.
 - The form has two switches under the colours (`panels.slint`, ids 53 and 54 in `navigation.rs`).
 - The form's "Get icon" button (id 55, `sites::preview_icon`) fetches the icon of the typed address at once and shows it on the preview tile. Tried in the test machine with seznamzpravy.cz. Without an icon a message says so and the tile keeps its colour.

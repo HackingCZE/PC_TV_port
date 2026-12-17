@@ -1,6 +1,6 @@
 //! The first-run wizard: which step follows which, and the glue to the page.
 use crate::{MenuWindow, Page, Ui, connectivity::Link, i18n, navigation::go, password};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::{path::Path, sync::atomic::Ordering};
 
 pub mod entry;
@@ -11,13 +11,16 @@ const STEPS: i32 = 5;
 const NETWORK: i32 = 1;
 const CHROME: i32 = 2;
 const PASSWORD: i32 = 3;
+const SITES: i32 = 4;
 // Focus ids. The language rows are 0 (English) and 1 (Čeština).
 pub const BACK: i32 = 2;
 const SKIP: i32 = 3;
-const CONTINUE: i32 = 4;
+pub const CONTINUE: i32 = 4;
 // The step's own button above the others: the Network step's Wi-Fi button,
 // see `wifi_row`, or the Chrome step's download button.
 const ACTION: i32 = 5;
+// The Favourite sites step's rows: the default sites, then none.
+const DEFAULTS: i32 = 6;
 // The Password step's Set password, right of its two fields (see `entry`).
 const SET: i32 = 12;
 
@@ -188,6 +191,13 @@ pub fn show_network(window: &MenuWindow, link: &Link) {
     ui.set_setup_internet(line.into());
 }
 
+/// The Favourite sites row under `id`, as whether it starts with no sites.
+/// main.rs saves the choice, as the site form does.
+pub fn sites_row(ui: &Ui, id: i32) -> Option<bool> {
+    let shown = ui.get_page() == Page::Setup && ui.get_setup_step() == SITES;
+    (shown && (DEFAULTS..DEFAULTS + 2).contains(&id)).then_some(id > DEFAULTS)
+}
+
 /// Whether the Wi-Fi screens were opened from the unfinished wizard's
 /// Network step. Leaving them then returns there.
 pub fn away(ui: &Ui) -> bool {
@@ -268,30 +278,35 @@ pub fn activate(window: &MenuWindow, id: i32) {
 }
 
 /// Up and down go through the step's rows to the buttons, left and right
-/// between the buttons. Only OK on a language row switches the language.
+/// between the buttons. Only OK on a language or sites row chooses it.
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
-    if ui.get_setup_step() == PASSWORD {
+    let step = ui.get_setup_step();
+    if step == PASSWORD {
         let top = [FIELD, FIELD + 1, SET];
         return entry::navigate(id, dx, dy, &top, &[BACK, SKIP, CONTINUE]);
     }
-    let first = ui.get_setup_step() == 0;
-    let rows = if first { 2 } else { 0 };
+    // The first of the step's rows, how many there are and which is marked.
+    let (top, rows, marked) = match step {
+        0 => (0, 2, 1 - ui.get_language()),
+        SITES => (DEFAULTS, 2, (ui.get_sites().row_count() == 0) as i32),
+        _ => (0, 0, 0),
+    };
     if id == ACTION {
         if dy > 0 { CONTINUE } else { ACTION }
     } else if dy < 0 && has_button(ui) {
         ACTION
-    } else if id < rows {
-        if id + dy < rows {
-            (id + dy).max(0)
+    } else if (top..top + rows).contains(&id) {
+        if id + dy < top + rows {
+            (id + dy).max(top)
         } else {
             CONTINUE
         }
-    } else if dy < 0 && first {
-        // Back up to the row of the language in use.
-        (1 - ui.get_language()).clamp(0, 1)
+    } else if dy < 0 && rows > 0 {
+        // Back up to the row of the language in use, or of the chosen sites.
+        top + marked.clamp(0, 1)
     } else {
         // Back is hidden on the first step.
-        (id + dx).clamp(if first { SKIP } else { BACK }, CONTINUE)
+        (id + dx).clamp(if step == 0 { SKIP } else { BACK }, CONTINUE)
     }
 }
 

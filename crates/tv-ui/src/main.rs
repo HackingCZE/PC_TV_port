@@ -380,6 +380,19 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
                 }
                 Err(message) => window.set_message(message.into()),
             }
+        } else if let Some(empty) = setup::sites_row(&ui, id) {
+            // The wizard's default sites or none, saved as the form saves.
+            if !writable {
+                return window.set_message(t("sites.error").into());
+            }
+            let saved = sites::store(&ui, &mut bookmarks.borrow_mut(), sites::chosen(empty));
+            if let Err(message) = saved {
+                return window.set_message(message.into());
+            }
+            if !demo {
+                sites::fetch_icons(&window, &bookmarks.borrow());
+            }
+            ui.set_focus_id(setup::CONTINUE);
         } else {
             navigation::activate(&window, id);
         }

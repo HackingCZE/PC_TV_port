@@ -467,6 +467,20 @@ fn setup_wizard_walks_five_steps_to_home() {
             assert!(ui.get_setup_default().ends_with(": pctv"));
             press(&menu, Key::DownArrow);
         }
+        if step == 4 {
+            // The default sites are marked. OK on no sites empties the home
+            // screen and moves to Continue, and Up returns to the mark.
+            for key in [Key::UpArrow, Key::DownArrow, Key::Return] {
+                press(&menu, key);
+            }
+            assert_eq!((ui.get_sites().row_count(), ui.get_focus_id()), (0, 4));
+            press(&menu, Key::UpArrow);
+            assert_eq!(ui.get_focus_id(), 7);
+            for key in [Key::UpArrow, Key::Return] {
+                press(&menu, key);
+            }
+            assert_eq!((ui.get_sites().row_count(), ui.get_focus_id()), (4, 4));
+        }
         press(&menu, Key::Return);
     }
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 3));
@@ -590,20 +604,25 @@ fn hold_places_edits_and_deletes_a_site() {
     menu.show().unwrap();
     let ui = menu.global::<Ui>();
     let names = |ui: &Ui| -> Vec<String> { ui.get_home().iter().map(|s| s.name.into()).collect() };
-    assert_eq!(names(&ui), ["YouTube", "Netflix", "Disney+", "HBO Max", "ČT iVysílání"]);
-    // OK held on the fifth site of "All sites", then put into the first place:
+    assert_eq!(names(&ui), ["YouTube", "Netflix", "Disney+", "HBO Max", ""]);
+    // OK held on the fourth site of "All sites", then put into the first place:
     // the two sites change places.
-    crate::navigation::go(&ui, Page::Sites, 4);
+    crate::navigation::go(&ui, Page::Sites, 3);
     ui.invoke_hold(true);
-    assert_eq!((ui.get_page(), ui.get_focus_id(), ui.get_moving()), (Page::Home, 11, 4));
+    assert_eq!(
+        (ui.get_page(), ui.get_focus_id(), ui.get_moving()),
+        (Page::Home, 10, 3)
+    );
     press(&menu, Key::UpArrow);
-    assert_eq!(ui.get_focus_id(), 11);
+    assert_eq!(ui.get_focus_id(), 10);
     // Right from the last place goes round to the first.
-    press(&menu, Key::RightArrow);
+    for key in [Key::RightArrow, Key::RightArrow] {
+        press(&menu, key);
+    }
     assert_eq!(ui.get_focus_id(), 7);
     press(&menu, Key::Return);
     assert_eq!(ui.get_moving(), -1);
-    assert_eq!(names(&ui), ["ČT iVysílání", "Netflix", "Disney+", "HBO Max", "YouTube"]);
+    assert_eq!(names(&ui), ["HBO Max", "Netflix", "Disney+", "YouTube", ""]);
     // Back held on the second place opens the form on Netflix. Deleting
     // leaves that place free.
     crate::navigation::go(&ui, Page::Home, 8);
@@ -612,8 +631,8 @@ fn hold_places_edits_and_deletes_a_site() {
     ui.invoke_activate(56);
     // The form was opened from the home screen and goes back to that tile.
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 8));
-    assert_eq!(ui.get_sites().row_count(), 4);
-    assert_eq!(names(&ui), ["ČT iVysílání", "", "Disney+", "HBO Max", "YouTube"]);
+    assert_eq!(ui.get_sites().row_count(), 3);
+    assert_eq!(names(&ui), ["HBO Max", "", "Disney+", "YouTube", ""]);
     menu.hide().unwrap();
 }
 
@@ -626,12 +645,12 @@ fn edit_and_save_a_favorite_in_preview() {
     // The last home tile leads to all sites, whose last tile adds one.
     ui.invoke_activate(12);
     assert_eq!(ui.get_page(), Page::Sites);
-    ui.invoke_activate(5);
+    ui.invoke_activate(4);
     assert_eq!(ui.get_page(), Page::Favorite);
     assert_eq!(ui.get_letters().row_count(), 40);
     ui.set_address("file:///tmp".into());
     ui.invoke_activate(7);
-    assert_eq!(ui.get_sites().row_count(), 5);
+    assert_eq!(ui.get_sites().row_count(), 4);
     assert_eq!(ui.get_page(), Page::Favorite);
     ui.set_address("example.org".into());
     press(&menu, Key::Tab);
@@ -644,17 +663,18 @@ fn edit_and_save_a_favorite_in_preview() {
     assert_eq!(ui.get_name(), "Čaě");
     ui.invoke_activate(7);
     assert_eq!(ui.get_page(), Page::Sites);
-    assert_eq!(ui.get_sites().row_count(), 6);
-    assert_eq!(ui.get_sites().row_data(5).unwrap().initials, "Č");
-    // The five places on the home screen were taken, so it stays off it.
-    assert!(ui.get_home().iter().all(|site| site.initials != "Č"));
-    // The new site ends the first row of six. Right goes round to its start,
-    // and the tile that adds a site is alone on the next row.
-    press(&menu, Key::RightArrow);
+    assert_eq!(ui.get_sites().row_count(), 5);
+    assert_eq!(ui.get_sites().row_data(4).unwrap().initials, "Č");
+    // It takes the free fifth place on the home screen.
+    assert_eq!(ui.get_home().row_data(4).unwrap().initials, "Č");
+    // The new site and the tile that adds one end the first row of six.
+    // Right from that tile goes round to the row's start, Left back to it.
+    for key in [Key::RightArrow, Key::RightArrow] {
+        press(&menu, key);
+    }
     assert_eq!(ui.get_focus_id(), 0);
     press(&menu, Key::LeftArrow);
-    press(&menu, Key::DownArrow);
-    assert_eq!(ui.get_focus_id(), 6);
+    assert_eq!(ui.get_focus_id(), 5);
     press(&menu, Key::Return);
     assert_eq!(ui.get_page(), Page::Favorite);
     menu.hide().unwrap();

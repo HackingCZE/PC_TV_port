@@ -116,7 +116,15 @@ export component Setup inherits Rectangle {
         Button { x: 1544px * Ui.s; y: 456px * Ui.s; width: 280px * Ui.s; target: 12; caption: Ui.t("password.set"); }
         EntryKeys { x: 96px * Ui.s; y: 568px * Ui.s; width: 1728px * Ui.s; height: 286px * Ui.s; }
     }
-    // Step 5, Favourite sites: its content comes in a later change.
+    // Step 5, Favourite sites: the default sites or none, focus ids 6 and 7.
+    // The mark follows the saved list.
+    if Ui.setup-step == 4: Rectangle {
+        for item[i] in ["defaults", "none"]: Row {
+            x: 96px * Ui.s; y: 470px * Ui.s + i * 112px * Ui.s; width: 1728px * Ui.s;
+            target: 6 + i; caption: Ui.t("setup.sites." + item); detail: Ui.t("setup.sites." + item + ".detail");
+            selected: (Ui.sites.length == 0) == (i == 1); checked: self.selected;
+        }
+    }
     for item[i] in [Ui.t("back"), Ui.t("setup.skip"), Ui.t("setup.continue")]: Button {
         // There is nothing to go back to from the first step.
         visible: i > 0 || Ui.setup-step > 0;

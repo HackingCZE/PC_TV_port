@@ -29,6 +29,8 @@ fn yes() -> bool {
     true
 }
 
+/// The sites of the preview and of a new installation. The fifth place on the
+/// home screen stays free.
 pub fn defaults() -> Vec<Bookmark> {
     [
         // YouTube's interface for televisions. The plain site stays
@@ -37,7 +39,6 @@ pub fn defaults() -> Vec<Bookmark> {
         ("Netflix", "https://www.netflix.com/", false),
         ("Disney+", "https://www.disneyplus.com/", false),
         ("HBO Max", "https://www.hbomax.com/", false),
-        ("ČT iVysílání", "https://www.ceskatelevize.cz/ivysilani/", false),
     ]
     .into_iter()
     .enumerate()
@@ -256,8 +257,13 @@ pub fn add(ui: &Ui, sites: &mut Vec<Bookmark>) -> Result<(), &'static str> {
     store(ui, sites, next)
 }
 
+/// The wizard's choice: the default sites, or none with every place free.
+pub fn chosen(empty: bool) -> Vec<Bookmark> {
+    if empty { Vec::new() } else { defaults() }
+}
+
 /// Write the changed list, then show it. A failed write changes nothing.
-fn store(ui: &Ui, sites: &mut Vec<Bookmark>, next: Vec<Bookmark>) -> Result<(), &'static str> {
+pub fn store(ui: &Ui, sites: &mut Vec<Bookmark>, next: Vec<Bookmark>) -> Result<(), &'static str> {
     if !ui.get_demo() {
         let file = path().ok_or(t("site.config"))?;
         let temp = file.with_extension("tmp");
@@ -309,4 +315,12 @@ pub fn edit(ui: &Ui, sites: &[Bookmark], row: usize) {
             .unwrap_or_default(),
     );
     ui.set_editing(row as i32);
+}
+
+#[test]
+fn the_wizard_offers_four_sites_and_a_free_place_or_none() {
+    let names: Vec<_> = chosen(false).into_iter().map(|site| site.name).collect();
+    assert_eq!(names, ["YouTube", "Netflix", "Disney+", "HBO Max"]);
+    assert_eq!((at(&chosen(false), 3), at(&chosen(false), 4)), (Some(3), None));
+    assert!(chosen(true).is_empty());
 }
