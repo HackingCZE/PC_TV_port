@@ -1,6 +1,7 @@
 import { Ui, Page } from "state.slint";
 import { Label, Button, KeyButton, Row, Heading, Clock, Hints, Outcome } from "widgets.slint";
 import { Field } from "panels.slint";
+import { WifiList } from "connectivity.slint";
 
 // The wizard's masked text entry, see src/setup/entry.rs. A field of `slot`
 // 0 or 1, focus id 10 + slot, shown with bullets.
@@ -38,8 +39,8 @@ export component Setup inherits Rectangle {
     }
     Label { x: 96px * Ui.s; y: 300px * Ui.s; height: 64px * Ui.s; size: 48; text: Ui.t(root.key); }
     Label {
-        // The outcome of Set password takes its place.
-        visible: Ui.setup-step != 3 || Ui.setup-password == 0;
+        // The outcome of Set password, and the Network step's own line, take its place.
+        visible: Ui.setup-step == 3 ? Ui.setup-password == 0 : Ui.setup-step != 1 || (Ui.setup-view == 0 && Ui.setup-note == "");
         x: 96px * Ui.s; y: 376px * Ui.s; width: 1400px * Ui.s; height: 48px * Ui.s; size: 30; weight: 400; color: Ui.muted;
         horizontal-alignment: left; text: Ui.t(root.key + ".text");
     }
@@ -52,28 +53,46 @@ export component Setup inherits Rectangle {
     }
     // Step 2, Network: checked when shown and then every two seconds. An
     // Ethernet row where there is a port, a Wi-Fi row and a line about the
-    // internet, which under WSL is the only thing shown.
+    // internet, which under WSL is the only thing shown. The Wi-Fi button
+    // opens the views of src/setup/wifi.rs in their place: the networks
+    // found, focus ids 60 on, or Search again, focus id 5, where none were.
+    // A search that has not ended after half a minute shows the list as it is.
     if Ui.setup-step == 1: Rectangle {
         init => { if !Ui.demo { Ui.check-network(); } }
         Timer {
             interval: 2s; running: !Ui.demo && Ui.page == Page.setup && Ui.setup-step == 1;
             triggered => { Ui.check-network(); }
         }
-        if Ui.setup-cable > 0: Row {
+        Timer {
+            interval: 30s; running: Ui.setup-view == 1;
+            triggered => { Ui.setup-note = Ui.t("setup.wifi.slow"); Ui.setup-view = 2; }
+        }
+        if Ui.setup-view > 0 || Ui.setup-note != "": Outcome {
+            x: 96px * Ui.s; y: 376px * Ui.s; width: 1728px * Ui.s; height: 56px * Ui.s; busy: Ui.setup-view == 1;
+            text: Ui.setup-note != "" ? Ui.setup-note
+                : Ui.t(["", "setup.wifi.searching", Ui.setup-networks.length == 0 ? "setup.wifi.none" : "setup.net.choose"][Ui.setup-view]);
+        }
+        if Ui.setup-view == 2: WifiList {
+            x: 96px * Ui.s; y: 450px * Ui.s; width: 1728px * Ui.s; height: 312px * Ui.s; first: 60; networks: Ui.setup-networks;
+        }
+        if Ui.setup-view == 2 && Ui.setup-networks.length == 0: Button {
+            x: 96px * Ui.s; y: 450px * Ui.s; width: 656px * Ui.s; target: 5; caption: Ui.t("net.scan");
+        }
+        if Ui.setup-view == 0 && Ui.setup-cable > 0: Row {
             x: 96px * Ui.s; y: 450px * Ui.s; width: 1728px * Ui.s; height: 72px * Ui.s; target: -1;
             caption: "Ethernet"; detail: Ui.t("setup.net.cable." + Ui.setup-cable); checked: Ui.setup-cable == 1;
         }
-        if Ui.setup-wifi > 0: Row {
+        if Ui.setup-view == 0 && Ui.setup-wifi > 0: Row {
             x: 96px * Ui.s; y: (Ui.setup-cable > 0 ? 532px : 450px) * Ui.s; width: 1728px * Ui.s; height: 72px * Ui.s;
             target: -1; caption: "Wi-Fi"; detail: Ui.setup-wifi-text; checked: Ui.setup-wifi == 4;
         }
-        Label {
+        if Ui.setup-view == 0: Label {
             x: 96px * Ui.s; y: (Ui.setup-cable > 0 ? 626px : Ui.setup-wifi > 0 ? 544px : 450px) * Ui.s;
             width: 1728px * Ui.s; height: 190px * Ui.s; size: 30; wrap: word-wrap; vertical-alignment: top;
             text: Ui.setup-internet == "" ? Ui.t("setup.net.0") : Ui.setup-internet;
         }
         // Focus id 5 is `ACTION` in src/setup.rs.
-        if Ui.setup-wifi >= 2: Button {
+        if Ui.setup-view == 0 && Ui.setup-wifi >= 2: Button {
             x: 96px * Ui.s; y: (Ui.setup-cable > 0 ? 700px : 618px) * Ui.s; width: 656px * Ui.s; target: 5;
             caption: Ui.t(["setup.net.on", "setup.net.choose", "setup.net.change"][Ui.setup-wifi - 2]);
         }
