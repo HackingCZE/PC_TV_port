@@ -65,6 +65,39 @@ fn playing(chrome: u32) -> bool {
         .is_ok_and(|reply| reply.stdout.windows(7).any(|part| part == b"Playing"))
 }
 
+const CHROME: &str = "/usr/bin/google-chrome-stable";
+// image/install.sh puts this script on the installed system and lets the
+// session user run it as root. It is absent in development.
+const INSTALLER: &str = "/opt/pctv/install-chrome.sh";
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+/// The download is offered only where the image provides its installer.
+fn offers_install(chrome: &Path, installer: &Path) -> bool {
+    !chrome.exists() && installer.exists()
+}
+
+// The script's messages go to the log of tv-ui. A run that ends well but
+// leaves no Chrome behind counts as failed.
+fn install(window: &MenuWindow) {
+    if INSTALLING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        let done = Command::new("sudo")
+            .args(["-n", INSTALLER])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+            && Path::new(CHROME).exists();
+        INSTALLING.store(false, Ordering::Relaxed);
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            window.global::<Web>().invoke_installed(done);
+        });
+    });
+}
+
 const TV_PAGE: &str = "https://www.youtube.com/tv";
 // A PlayStation 4. YouTube sends a Samsung television back to the desktop
 // site. Cobalt 26 in this name was reported to stop every video after 45 seconds.
@@ -130,7 +163,7 @@ fn run(
     let display = display::Display::new()?;
     display.resize(size, &[])?;
     let (child, mut pages) = focus::launch(
-        Command::new("/usr/bin/google-chrome-stable")
+        Command::new(CHROME)
             .process_group(0)
             .env("DISPLAY", &display.name)
             .env("LANGUAGE", crate::i18n::chrome_locale().0)
@@ -410,7 +443,12 @@ impl PopupPolicy {
 }
 
 #[derive(Clone, Default)]
-pub struct Browser(Rc<RefCell<Option<Chrome>>>, PopupPolicy);
+pub struct Browser(
+    Rc<RefCell<Option<Chrome>>>,
+    PopupPolicy,
+    // What to open once the Chrome being downloaded is installed.
+    Rc<RefCell<Option<(Option<String>, bool)>>>,
+);
 
 impl Browser {
     pub fn popup_policy(&self) -> PopupPolicy {
@@ -419,6 +457,22 @@ impl Browser {
 
     pub fn open(&self, window: &MenuWindow, address: Option<&str>, television: bool) {
         let ui = window.global::<Ui>();
+        // Without Chrome the browser page asks whether to download it, or
+        // waits for a download that already runs.
+        let installing = INSTALLING.load(Ordering::Relaxed);
+        if installing || offers_install(Path::new(CHROME), Path::new(INSTALLER)) {
+            // A Chrome that failed to start is still held. Nothing can run here.
+            self.0.replace(None);
+            self.2.replace(Some((address.map(str::to_owned), television)));
+            let web = window.global::<Web>();
+            web.set_ready(false);
+            web.set_fullscreen(false);
+            web.set_status(if installing { t("chrome.install.wait") } else { "" }.into());
+            web.set_pending(if installing { 0 } else { -1 });
+            web.set_allow(true);
+            navigation::go(&ui, Page::Browser, 0);
+            return;
+        }
         // The television page and the plain browser are two Chromes and only
         // one runs at a time. Opening one closes a paused other.
         let other = self
@@ -561,8 +615,40 @@ impl Browser {
         web.on_answer(move |allow| {
             let window = weak.unwrap();
             let web = window.global::<Web>();
+            // A negative number is the question whether to download Chrome.
+            if web.get_pending() < 0 {
+                web.set_pending(0);
+                if allow {
+                    web.set_status(t("chrome.install.wait").into());
+                    install(&window);
+                } else {
+                    web.invoke_close();
+                }
+                return;
+            }
             state.send(Event::Answer(web.get_pending() as u32, allow));
             web.set_pending(0);
+        });
+        let state = browser.clone();
+        let weak = window.as_weak();
+        web.on_installed(move |done| {
+            let window = weak.unwrap();
+            let ui = window.global::<Ui>();
+            // The user may have left the waiting page. Then only a note is shown.
+            let waiting = ui.get_page() == Page::Browser && state.0.borrow().is_none();
+            let wanted = state.2.take();
+            match (done, waiting) {
+                (true, true) => {
+                    if let Some((address, television)) = wanted {
+                        state.open(&window, address.as_deref(), television);
+                    }
+                }
+                (true, false) => window.set_message(t("chrome.install.done").into()),
+                (false, true) => {
+                    window.global::<Web>().set_status(t("chrome.install.failed").into())
+                }
+                (false, false) => window.set_message(t("chrome.install.failed").into()),
+            }
         });
         let state = browser.clone();
         let weak = window.as_weak();
@@ -716,4 +802,13 @@ impl Browser {
         });
         browser
     }
+}
+
+#[test]
+fn chrome_download_is_offered_only_with_the_installer_and_without_chrome() {
+    let dir = tempfile::tempdir().unwrap();
+    let (present, absent) = (dir.path(), dir.path().join("absent"));
+    assert!(offers_install(&absent, present));
+    assert!(!offers_install(present, present));
+    assert!(!offers_install(&absent, &absent));
 }

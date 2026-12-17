@@ -3,18 +3,22 @@
 # straight into PC TV: no boot menu, no login screen and no desktop.
 set -e
 cd /opt/pctv
-chmod +x tv-ui tv-service session.sh
+chmod +x tv-ui tv-service session.sh install-chrome.sh
 
 # Chrome is not in Debian. A failed download leaves the rest of the system usable.
-if wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; then
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/chrome.deb || true
+./install-chrome.sh || true
+# The session user may run that one script as root, so that PC TV can offer the
+# download later. Nothing else is allowed. Keep the script and its folder
+# writable by root alone. sudo ignores the file while its name has a dot.
+chown root:root . install-chrome.sh
+chmod 755 . install-chrome.sh
+echo 'tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh' > /etc/sudoers.d/pctv.new
+chmod 0440 /etc/sudoers.d/pctv.new
+if visudo -cf /etc/sudoers.d/pctv.new; then
+    mv /etc/sudoers.d/pctv.new /etc/sudoers.d/pctv
+else
+    rm -f /etc/sudoers.d/pctv.new
 fi
-rm -f /tmp/chrome.deb
-# PC TV starts Chrome with a switch that Chrome warns about in a bar on every
-# start. The switch only stops Chrome from telling pages that a program drives
-# it, see run in crates/tv-ui/src/chrome.rs. This policy hides the bar.
-mkdir -p /etc/opt/chrome/policies/managed
-echo '{"CommandLineFlagSecurityWarningsEnabled": false}' > /etc/opt/chrome/policies/managed/pctv.json
 
 sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=0/; s/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"/' /etc/default/grub
 update-grub
