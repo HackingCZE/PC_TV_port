@@ -610,6 +610,62 @@ fn about_page_opens_from_updates_and_back_returns_there() {
 }
 
 #[test]
+fn settings_changes_the_password_in_its_own_view() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_section(8);
+    navigation::go(&ui, Page::Settings, 10);
+    // The Password row under the power buttons opens the view on the current
+    // password.
+    for key in [Key::DownArrow, Key::Return] {
+        press(&menu, key);
+    }
+    assert_eq!((ui.get_password_view(), ui.get_focus_id()), (true, 10));
+    // The current and the new password typed on the keyboard, Tab moving on,
+    // and the repeated one with the first key on the screen.
+    for text in ["a", "\t", "1", "\t"] {
+        menu.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.into() });
+    }
+    for key in [Key::DownArrow, Key::Return] {
+        press(&menu, key);
+    }
+    let masks: Vec<String> = ui.get_masks().iter().map(String::from).collect();
+    assert_eq!((ui.get_focus_id(), masks), (13, vec!["•".into(); 3]));
+    // Down to Change password. The preview runs no passwd, and every attempt
+    // empties the fields.
+    for _ in 0..4 {
+        press(&menu, Key::DownArrow);
+    }
+    assert_eq!(ui.get_focus_id(), 57);
+    let change = |expected: &str| {
+        press(&menu, Key::Return);
+        assert_eq!(
+            (ui.get_setup_password(), ui.get_setup_note()),
+            (3, expected.into())
+        );
+        assert!(ui.get_masks().iter().all(|mask| mask.is_empty()));
+    };
+    change(t("password.none"));
+    change(t("password.current.empty"));
+    // Back returns to the row, and leaving the page closes the view.
+    press(&menu, Key::Escape);
+    assert_eq!(
+        (ui.get_page(), ui.get_password_view(), ui.get_focus_id()),
+        (Page::Settings, false, 13)
+    );
+    press(&menu, Key::Return);
+    menu.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: "x".into() });
+    press(&menu, Key::Home);
+    assert_eq!((ui.get_page(), ui.get_password_view()), (Page::Home, false));
+    assert!(ui.get_masks().iter().all(|mask| mask.is_empty()));
+    menu.hide().unwrap();
+}
+
+#[test]
 fn dashboard_sections_and_shared_volume() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
