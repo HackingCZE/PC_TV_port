@@ -446,6 +446,8 @@
     "setup.wifi.searching": "Hledání sítí Wi-Fi…",
     "setup.wifi.none": "Nenašla se žádná síť Wi-Fi. Přesuňte se blíž k routeru a vyhledejte znovu.",
     "setup.wifi.slow": "Hledání trvalo příliš dlouho. Vyhledejte znovu.",
+    "setup.wifi.adapter": "Adaptér Wi-Fi byl odpojen. Zapojte ho znovu.",
+    "setup.wifi.off": "Wi-Fi se vypnulo. Zapněte ho a vyberte síť.",
     "setup.chrome": "Google Chrome",
     "setup.chrome.text": "Stránky se otevírají v Google Chrome, který se jednou stáhne.",
     "setup.chrome.download": "Stáhnout Google Chrome",

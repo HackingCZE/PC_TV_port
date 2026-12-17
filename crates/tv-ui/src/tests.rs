@@ -519,6 +519,16 @@ fn setup_network_step_opens_wifi_and_back_returns_to_it() {
         (ui.get_setup_step(), ui.get_setup_view(), ui.get_focus_id()),
         (1, 0, 5)
     );
+    // An adapter pulled out while the list is open returns to the overview,
+    // which says so until the adapter is back.
+    press(&menu, Key::Return);
+    setup::show_network(&menu, &connectivity::Link::default());
+    assert_eq!(
+        (ui.get_setup_view(), ui.get_setup_note(), ui.get_focus_id()),
+        (0, t("setup.wifi.adapter").into(), 4)
+    );
+    setup::show_network(&menu, &wifi);
+    assert_eq!(ui.get_setup_note(), "");
     navigation::go(&ui, Page::Connection, 0);
     press(&menu, Key::Home);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Setup, 5));

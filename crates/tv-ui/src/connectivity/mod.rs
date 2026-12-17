@@ -84,6 +84,9 @@ pub struct Link {
     pub wifi: Option<bool>,
     /// The Wi-Fi network in use.
     pub network: Option<String>,
+    /// The Wi-Fi networks the adapter sees, as the Settings page lists them.
+    /// nmcli scans again where its list is older than half a minute.
+    pub networks: Vec<RadioItem>,
     /// 1.1.1.1 answers a ping.
     pub internet: bool,
 }
@@ -115,7 +118,8 @@ pub fn link() -> Link {
         wired,
         plugged: ports.iter().any(|p| radios::carrier(&p.id)),
         port: !ports.is_empty(),
-        wifi: wifi.map(|r| r.enabled == Some(true)),
+        wifi: wifi.as_ref().map(|r| r.enabled == Some(true)),
+        networks: wifi.map_or_else(Vec::new, |r| r.devices),
         internet: (wired || network.is_some()) && traffic::ping().is_some(),
         network,
     }

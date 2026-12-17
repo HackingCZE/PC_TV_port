@@ -100,6 +100,34 @@ fn overview(ui: &Ui, note: &str) {
     super::resume(ui);
 }
 
+/// The Network step's check, every two seconds, with the Wi-Fi row `wifi`
+/// numbered as in `setup::wifi_row` and the networks the adapter sees. An
+/// adapter pulled out or switched off returns to the overview, which says so,
+/// and the list follows the networks.
+pub fn checked(ui: &Ui, wifi: i32, networks: &[RadioItem]) {
+    let view = ui.get_setup_view();
+    if let Some(note) = interrupted(view, wifi) {
+        return overview(ui, t(note));
+    }
+    if view == OVERVIEW && wifi >= 3 {
+        // The adapter the note is about is back.
+        ui.set_setup_note("".into());
+    } else if view == LIST {
+        listed(ui, networks);
+    }
+}
+
+/// What the view `view` says on its way back to the overview when the Wi-Fi
+/// row has become `wifi`.
+fn interrupted(view: i32, wifi: i32) -> Option<&'static str> {
+    match wifi {
+        _ if !matches!(view, SEARCHING | LIST) => None,
+        1 => Some("setup.wifi.adapter"),
+        2 => Some("setup.wifi.off"),
+        _ => None,
+    }
+}
+
 /// The networks the preview's Settings page shows.
 fn sample() -> Vec<RadioItem> {
     [
@@ -137,5 +165,15 @@ mod tests {
             (BACK, ROWS)
         );
         assert_eq!(refocus(ROWS, Some("Home"), &[]), ACTION);
+    }
+
+    #[test]
+    fn a_missing_or_switched_off_adapter_ends_the_list() {
+        assert_eq!(interrupted(LIST, 1), Some("setup.wifi.adapter"));
+        assert_eq!(interrupted(SEARCHING, 2), Some("setup.wifi.off"));
+        assert_eq!(
+            (interrupted(LIST, 3), interrupted(OVERVIEW, 1)),
+            (None, None)
+        );
     }
 }

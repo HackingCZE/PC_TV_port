@@ -169,8 +169,9 @@ fn refuse(ui: &Ui, why: &str) {
     ui.set_setup_password(3);
 }
 
-/// Shows a network check. Focus moves to Continue once the box gets
-/// connected by cable or Wi-Fi, and when the Wi-Fi button goes away under it.
+/// Shows a network check. On the overview, focus moves to Continue once the
+/// box gets connected by cable or Wi-Fi, and when the Wi-Fi button goes away
+/// under it.
 pub fn show_network(window: &MenuWindow, link: &Link) {
     let ui = window.global::<Ui>();
     if ui.get_page() != Page::Setup || ui.get_setup_step() != NETWORK {
@@ -182,8 +183,9 @@ pub fn show_network(window: &MenuWindow, link: &Link) {
     }
     let (cable, wifi) = (cable_row(link), wifi_row(link));
     let was_connected = ui.get_setup_cable() == 1 || ui.get_setup_wifi() == 4;
-    if (cable == 1 || wifi == 4) && !was_connected
-        || ui.get_focus_id() == ACTION && !has_action(wifi)
+    if ui.get_setup_view() == wifi::OVERVIEW
+        && ((cable == 1 || wifi == 4) && !was_connected
+            || ui.get_focus_id() == ACTION && !has_action(wifi))
     {
         ui.set_focus_id(CONTINUE);
     }
@@ -194,6 +196,7 @@ pub fn show_network(window: &MenuWindow, link: &Link) {
     ui.set_setup_wifi_text(text.into());
     let line = i18n::t(&format!("setup.net.internet.{}", internet_line(link)));
     ui.set_setup_internet(line.into());
+    wifi::checked(&ui, wifi, &link.networks);
 }
 
 /// The Favourite sites row under `id`, as whether it starts with no sites.
