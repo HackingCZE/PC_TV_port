@@ -318,7 +318,8 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let (top, rows, marked) = match step {
         0 => (0, 2, 1 - ui.get_language()),
         SITES => (DEFAULTS, 2, (ui.get_sites().row_count() == 0) as i32),
-        PASSWORD => (DEFAULTS, 2, 0),
+        // Continue already keeps the default, so Up offers the other choice.
+        PASSWORD => (DEFAULTS, 2, 1),
         NETWORK if ui.get_setup_view() == wifi::LIST => {
             (wifi::ROWS, ui.get_setup_networks().row_count() as i32, 0)
         }
@@ -335,8 +336,8 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
             CONTINUE
         }
     } else if dy < 0 && rows > 0 {
-        // Back up to the row of the language in use, of the chosen sites or
-        // of the first network.
+        // Back up to the row of the language in use, of the chosen sites, of
+        // an own password or of the first network.
         top + marked.clamp(0, 1)
     } else {
         // Back is hidden on the first step.

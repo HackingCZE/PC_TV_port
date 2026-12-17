@@ -434,9 +434,9 @@ fn setup_wizard_walks_five_steps_to_home() {
             for key in [Key::Return, Key::Escape] {
                 press(&menu, key);
             }
-            // Up to the marked default and down to an own password, which
-            // shows the fields with the first one focused.
-            for key in [Key::UpArrow, Key::DownArrow, Key::Return] {
+            // Up lands on an own password, which shows the fields with the
+            // first one focused.
+            for key in [Key::UpArrow, Key::Return] {
                 press(&menu, key);
             }
             assert_eq!(
@@ -660,13 +660,16 @@ fn settings_changes_the_password_in_its_own_view() {
         press(&menu, Key::DownArrow);
     }
     assert_eq!(ui.get_focus_id(), 57);
+    // Each attempt empties the fields and starts again at the first one.
     let change = |expected: &str| {
+        ui.set_focus_id(57);
         press(&menu, Key::Return);
         assert_eq!(
             (ui.get_setup_password(), ui.get_setup_note()),
             (3, expected.into())
         );
         assert!(ui.get_masks().iter().all(|mask| mask.is_empty()));
+        assert_eq!(ui.get_focus_id(), 10);
     };
     change(t("password.none"));
     change(t("password.current.empty"));

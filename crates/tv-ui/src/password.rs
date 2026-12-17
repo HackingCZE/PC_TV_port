@@ -39,6 +39,9 @@ pub fn activate(window: &MenuWindow, id: i32) {
     if id == CHANGE {
         let [current, new, again] = entry::take(&ui);
         submit(window, current, new, again);
+        // The fields are empty now; the next try starts at the first one.
+        ui.set_field(FIELD);
+        ui.set_focus_id(FIELD);
     } else {
         entry::activate(&ui, id);
     }
