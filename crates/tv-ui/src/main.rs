@@ -1,3 +1,4 @@
+mod about;
 mod chrome;
 mod connectivity;
 mod device;

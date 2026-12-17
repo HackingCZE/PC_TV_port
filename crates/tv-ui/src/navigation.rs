@@ -220,6 +220,7 @@ fn setting(window: &MenuWindow, id: i32) {
             return;
         }
         (7, 0) if !ui.get_demo() => return crate::updates::check(window),
+        (7, 1) if !ui.get_demo() => return crate::about::open(window),
         (7, 2) => ui.set_auto_update(!ui.get_auto_update()),
         (8, 0..=2) => {
             power(window, option);
@@ -282,6 +283,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
         }
         Page::Pairing if ui.get_demo() => settings(&ui, 4),
         Page::Pairing => crate::phone::action(&ui, id),
+        // The rows only show values.
+        Page::About => {}
         Page::Mobile => ui.set_mobile(id.clamp(0, 4)),
         _ => go(&ui, Page::Home, 3),
     }
@@ -369,6 +372,8 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         5 => return crate::connectivity::navigate(window, id, dx, dy),
         6 => return crate::device::navigate(window, id, dx, dy),
         7 if ui.get_demo() => &[2, 1],
+        // Check for updates (10) above About this device (11).
+        7 => &[1, 1],
         8 if !ui.get_demo() => &[3, 1, 1],
         8 => &[3],
         _ => &[1],
@@ -545,6 +550,8 @@ pub fn key(window: &MenuWindow, text: &str) {
     if c == char::from(Key::Escape) || c == char::from(Key::Home) {
         if c == char::from(Key::Escape) && page == Page::Pairing {
             settings(&ui, 4)
+        } else if c == char::from(Key::Escape) && page == Page::About {
+            go(&ui, Page::Settings, 11)
         } else {
             go(&ui, Page::Home, 3)
         }
@@ -621,6 +628,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Pairing if !ui.get_demo() && ui.get_phone_url().is_empty() => 0,
         Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 1),
         Page::Connection => crate::connectivity::move_connection(window, id, dx, dy),
+        Page::About => (id + dy).clamp(0, (ui.get_about().row_count() as i32 - 1).max(0)),
         Page::Favorite => favorite_move(id, dx, dy, ui.get_editing() >= 0),
         Page::Switcher if ui.get_demo() => ring(id, &[n, n, 1], dx, dy, wrap),
         Page::Switcher if ui.get_chrome_paused() => ring(id, &[n, 1], dx, dy, wrap),

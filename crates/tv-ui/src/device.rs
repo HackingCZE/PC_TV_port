@@ -27,7 +27,7 @@ struct Sample {
     disk: Option<(u64, u64)>,
 }
 
-fn kib(data: &str, field: &str) -> u64 {
+pub(crate) fn kib(data: &str, field: &str) -> u64 {
     data.lines()
         .find_map(|l| {
             l.strip_prefix(field)?
@@ -84,6 +84,32 @@ fn gpu(nvml: Option<&Nvml>) -> (String, Option<u32>) {
     (t("gpu.missing").into(), None)
 }
 
+/// Used and total bytes of the root file system.
+pub(crate) fn disk() -> Option<(u64, u64)> {
+    let s = rustix::fs::statvfs("/").ok()?;
+    Some((
+        (s.f_blocks - s.f_bfree) * s.f_frsize,
+        s.f_blocks * s.f_frsize,
+    ))
+}
+
+fn nvml() -> Option<Nvml> {
+    let wsl = Path::new("/usr/lib/wsl/lib/libnvidia-ml.so.1");
+    if wsl.is_file() {
+        Nvml::builder().lib_path(wsl.as_os_str()).init().ok()
+    } else {
+        Nvml::init().ok()
+    }
+}
+
+/// The graphics card for the About page, without its memory in use.
+/// None when `gpu` found no card it can measure.
+pub(crate) fn gpu_name() -> Option<String> {
+    let (label, _) = gpu(nvml().as_ref());
+    let name = label.split(" · ").next()?;
+    (name != t("gpu.missing")).then(|| name.to_string())
+}
+
 impl Probe {
     fn sample(&mut self) -> Sample {
         let cpu = fs::read_to_string("/proc/stat").unwrap_or_default();
@@ -131,24 +157,18 @@ impl Probe {
         }
         self.ticks = ticks;
         let (gpu_label, gpu) = gpu(self.nvml.as_ref());
-        let disk = rustix::fs::statvfs("/").ok().map(|s| {
-            (
-                (s.f_blocks - s.f_bfree) * s.f_frsize,
-                s.f_blocks * s.f_frsize,
-            )
-        });
         Sample {
             cpu: (dt > 0).then(|| 100. * busy as f64 / dt as f64),
             tasks,
             ram: breakdown(&fs::read_to_string("/proc/meminfo").unwrap_or_default()),
             gpu_label,
             gpu,
-            disk,
+            disk: disk(),
         }
     }
 }
 
-fn gib(kib: u64) -> String {
+pub(crate) fn gib(kib: u64) -> String {
     format!("{:.1}", kib as f64 / 1048576.).replace('.', t("decimal"))
 }
 
@@ -239,12 +259,7 @@ pub fn attach(window: &MenuWindow) {
         while let Ok(language) = rx.recv() {
             crate::i18n::use_language(language);
             if !initialized {
-                let wsl = Path::new("/usr/lib/wsl/lib/libnvidia-ml.so.1");
-                probe.nvml = if wsl.is_file() {
-                    Nvml::builder().lib_path(wsl.as_os_str()).init().ok()
-                } else {
-                    Nvml::init().ok()
-                };
+                probe.nvml = nvml();
                 initialized = true;
             }
             let data = probe.sample();

@@ -169,8 +169,9 @@ component Updates inherits Rectangle {
         Button { x: 0; y: 308px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 10;
             icon: @image-url("art/updates.svg"); has-icon: true;
             caption: Ui.t(Ui.update-status == "updates.checking" ? "updates.checking" : "updates.check"); }
-        if Ui.update-status != "updates.checking": Note { y: 466px * Ui.s; text: Ui.t(Ui.update-status); }
-        if Ui.latest != "": Row { y: 604px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
+        Button { x: 0; y: 420px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 11; caption: Ui.t("about.title"); }
+        if Ui.update-status != "updates.checking": Note { y: 540px * Ui.s; text: Ui.t(Ui.update-status); }
+        if Ui.latest != "": Row { y: 660px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
     }
     if Ui.demo: Rectangle {
         Rectangle {
@@ -185,6 +186,24 @@ component Updates inherits Rectangle {
         Row { y: 488px * Ui.s; caption: Ui.t("updates.installed"); detail: Ui.t("updates.version"); target: -1; }
         Note { y: 634px * Ui.s; text: Ui.t("updates.hint"); }
     }
+}
+
+export component About inherits Rectangle {
+    Heading { text: Ui.t("about.title"); }
+    Clock {}
+    specs := FocusList {
+        x: 96px * Ui.s; y: 186px * Ui.s; width: 1728px * Ui.s; height: 744px * Ui.s;
+        first: 0; count: Ui.about.length; capacity: 7;
+        for i in specs.rows: Rectangle {
+            y: i * 108px * Ui.s; height: 96px * Ui.s;
+            // A group is named beside its first row, and beside the top row while the list is scrolled into it.
+            if i == 0 || Ui.about[specs.start + i].group != Ui.about[specs.start + i - 1].group: Label {
+                x: 0; width: 330px * Ui.s; size: 28; color: Ui.accent; text: Ui.about[specs.start + i].group;
+            }
+            Row { x: 350px * Ui.s; width: parent.width - self.x; target: specs.start + i; caption: Ui.about[specs.start + i].caption; detail: Ui.about[specs.start + i].detail; }
+        }
+    }
+    Hints { items: [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.t("back"), caption: Ui.t("updates")}]; }
 }
 
 export component PowerActions inherits Rectangle {
