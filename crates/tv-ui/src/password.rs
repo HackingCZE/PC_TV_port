@@ -1,11 +1,68 @@
-//! Changing the password of the user this program runs as, without root.
-//! The wizard uses it, and Settings can later.
+//! Changing the password of the user this program runs as, without root,
+//! from the wizard's Password step and from Settings.
+use crate::{MenuWindow, Ui, i18n};
+use slint::ComponentHandle;
 use std::io::Write;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The password the installation gives the user: `passwd/user-password` in
 /// image/preseed.cfg. Change both together.
 pub const DEFAULT: &str = "pctv";
+
+// One change at a time, also after the page has given up waiting for it.
+static CHANGING: AtomicBool = AtomicBool::new(false);
+
+/// Set password and Change password: checks what was typed, then changes the
+/// password on a thread. `Ui.setup-password` follows it: 1 changing, 2
+/// changed, 3 refused with `Ui.setup-note` saying why.
+pub fn submit(window: &MenuWindow, current: String, new: String, again: String) {
+    let ui = window.global::<Ui>();
+    if CHANGING.load(Ordering::Relaxed) {
+        return;
+    }
+    let refusal = match check(&new, &again) {
+        _ if current.is_empty() => "password.current.empty",
+        Err(id) => id,
+        // passwd is the system's, which neither the preview nor WSL may change.
+        Ok(()) if ui.get_demo() || window.global::<crate::Net>().get_host() => "password.none",
+        Ok(()) => {
+            CHANGING.store(true, Ordering::Relaxed);
+            ui.set_setup_password(1);
+            let weak = window.as_weak();
+            std::thread::spawn(move || {
+                let result = change(&current, &new);
+                CHANGING.store(false, Ordering::Relaxed);
+                let _ = weak.upgrade_in_event_loop(move |window| {
+                    let ui = window.global::<Ui>();
+                    // A page that was left or has given up waiting keeps what it says.
+                    match result {
+                        _ if ui.get_setup_password() != 1 => {}
+                        Ok(()) => ui.set_setup_password(2),
+                        Err(reason) => refuse(&ui, explain(&reason)),
+                    }
+                });
+            });
+            return;
+        }
+    };
+    refuse(&ui, i18n::t(refusal));
+}
+
+fn refuse(ui: &Ui, why: &str) {
+    ui.set_setup_note(why.into());
+    ui.set_setup_password(3);
+}
+
+/// What the page says about passwd's reason: a wrong current password in
+/// plain words, a failure where passwd gave no reason, otherwise the reason.
+fn explain(reason: &str) -> &str {
+    match reason {
+        "" => i18n::t("password.failed"),
+        "Authentication token manipulation error" => i18n::t("password.wrong"),
+        _ => reason,
+    }
+}
 
 /// What is wrong with a new password typed twice, as a text id.
 pub fn check(new: &str, again: &str) -> Result<(), &'static str> {
@@ -73,5 +130,14 @@ mod tests {
             "Authentication token manipulation error"
         );
         assert_eq!(reason("\n"), "");
+    }
+
+    #[test]
+    fn a_wrong_current_password_is_named() {
+        let wrong = "Authentication token manipulation error";
+        assert_eq!(explain(wrong), i18n::t("password.wrong"));
+        assert_eq!(explain(""), i18n::t("password.failed"));
+        let short = "You must choose a longer password.";
+        assert_eq!(explain(short), short);
     }
 }

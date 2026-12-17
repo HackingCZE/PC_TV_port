@@ -471,6 +471,8 @@
     "password.done": "The password has been changed.",
     "password.failed": "The password could not be changed.",
     "password.none": "Changing the password is not available here.",
+    "password.current.empty": "Type the current password.",
+    "password.wrong": "The current password is wrong.",
     "setup.sites": "Favorite websites",
     "setup.sites.text": "Pick the websites you want on the home screen.",
     "setup.sites.defaults": "Default sites",

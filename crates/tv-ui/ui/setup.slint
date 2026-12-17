@@ -1,5 +1,5 @@
 import { Ui, Page } from "state.slint";
-import { Label, Button, Row, Heading, Clock, Hints, Outcome, SecretField, EntryKeys } from "widgets.slint";
+import { Label, Button, Row, Heading, Clock, Hints, Outcome, SecretField, EntryKeys, PasswordOutcome } from "widgets.slint";
 import { WifiList } from "connectivity.slint";
 
 // The first-run wizard. All five steps share this frame, see src/setup.rs.
@@ -104,17 +104,10 @@ export component Setup inherits Rectangle {
         }
     }
     // Step 4, Password: the new password typed twice, the default password
-    // beside it, Set password, focus id 12, and the keys. A change that has
-    // not ended after half a minute counts as failed.
+    // beside it, Set password, focus id 12, and the keys.
     if Ui.setup-step == 3: Rectangle {
-        if Ui.setup-password > 0: Outcome {
+        if Ui.setup-password > 0: PasswordOutcome {
             x: 96px * Ui.s; y: 376px * Ui.s; width: 1728px * Ui.s; height: 56px * Ui.s;
-            busy: Ui.setup-password == 1; done: Ui.setup-password == 2;
-            text: [Ui.t("password.wait"), Ui.t("password.done"), Ui.setup-note][Ui.setup-password - 1];
-        }
-        Timer {
-            interval: 30s; running: Ui.setup-password == 1;
-            triggered => { Ui.setup-note = Ui.t("password.failed"); Ui.setup-password = 3; }
         }
         for caption[i] in [Ui.t("password.new"), Ui.t("password.again")]: SecretField {
             x: 96px * Ui.s + i * 540px * Ui.s; y: 440px * Ui.s; width: 516px * Ui.s; height: 112px * Ui.s;

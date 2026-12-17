@@ -471,6 +471,8 @@
     "password.done": "Heslo bylo změněno.",
     "password.failed": "Heslo se nepodařilo změnit.",
     "password.none": "Změna hesla tu není k dispozici.",
+    "password.current.empty": "Zadejte současné heslo.",
+    "password.wrong": "Současné heslo není správné.",
     "setup.sites": "Oblíbené stránky",
     "setup.sites.text": "Vyberte stránky, které chcete mít na domovské obrazovce.",
     "setup.sites.defaults": "Výchozí stránky",

@@ -131,43 +131,11 @@ fn has_button(ui: &Ui) -> bool {
     }
 }
 
-/// The Password step's Set password: checks the two fields, then changes the
-/// password from the default on a thread. The fields are emptied either way.
-/// `Ui.setup-password` follows it: 1 changing, 2 changed, 3 refused with
-/// `Ui.setup-note` saying why.
+/// The Password step's Set password changes the password from the default,
+/// see `password::submit`. The fields are emptied either way.
 fn set_password(window: &MenuWindow) {
-    let ui = window.global::<Ui>();
-    if ui.get_setup_password() == 1 {
-        return;
-    }
-    let [new, again, _] = entry::take(&ui);
-    let refusal = match password::check(&new, &again) {
-        Err(id) => id,
-        // passwd is the system's, which neither the preview nor WSL may change.
-        Ok(()) if ui.get_demo() || window.global::<crate::Net>().get_host() => "password.none",
-        Ok(()) => {
-            ui.set_setup_password(1);
-            let weak = window.as_weak();
-            std::thread::spawn(move || {
-                let result = password::change(password::DEFAULT, &new);
-                let _ = weak.upgrade_in_event_loop(move |window| {
-                    let ui = window.global::<Ui>();
-                    match result {
-                        Ok(()) => ui.set_setup_password(2),
-                        Err(reason) if reason.is_empty() => refuse(&ui, i18n::t("password.failed")),
-                        Err(reason) => refuse(&ui, &reason),
-                    }
-                });
-            });
-            return;
-        }
-    };
-    refuse(&ui, i18n::t(refusal));
-}
-
-fn refuse(ui: &Ui, why: &str) {
-    ui.set_setup_note(why.into());
-    ui.set_setup_password(3);
+    let [new, again, _] = entry::take(&window.global::<Ui>());
+    password::submit(window, password::DEFAULT.into(), new, again);
 }
 
 /// Shows a network check. On the overview, focus moves to Continue once the

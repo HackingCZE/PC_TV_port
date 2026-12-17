@@ -261,6 +261,18 @@ export component Outcome inherits Rectangle {
     }
 }
 
+// How Set password or Change password went, `Ui.setup-password` numbered as
+// in src/password.rs, shown while it is above 0. A change that has not ended
+// after half a minute counts as failed.
+export component PasswordOutcome inherits Outcome {
+    busy: Ui.setup-password == 1; done: Ui.setup-password == 2;
+    text: [Ui.t("password.wait"), Ui.t("password.done"), Ui.setup-note][Ui.setup-password - 1];
+    Timer {
+        interval: 30s; running: Ui.setup-password == 1;
+        triggered => { Ui.setup-note = Ui.t("password.failed"); Ui.setup-password = 3; }
+    }
+}
+
 export component Hints inherits HorizontalLayout {
     in property <[{key: string, caption: string}]> items;
     x: 96px * Ui.s; y: 970px * Ui.s;
