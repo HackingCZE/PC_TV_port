@@ -3,7 +3,7 @@
 //! only plays a video, through the same player as the Video app.
 use crate::media::video::{self, Playback, Update};
 use crate::{MenuWindow, Ui};
-use slint::{ComponentHandle, Image};
+use slint::{ComponentHandle, Image, winit_030::WinitWindowAccessor};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -14,8 +14,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// comes back without any frame too, if the player never starts.
 const LONGEST: Duration = Duration::from_secs(5);
 
-/// Next to the program, in the installed system, or in the source tree.
-fn videos() -> Vec<PathBuf> {
+/// Next to the program, in the installed system, or in the source tree. The
+/// 4K videos are named `-4k`; they are taken for a screen taller than 1080.
+fn videos(large: bool) -> Vec<PathBuf> {
     let beside = std::env::current_exe()
         .ok()
         .and_then(|exe| Some(exe.parent()?.join("intro")));
@@ -32,7 +33,17 @@ fn videos() -> Vec<PathBuf> {
         .unwrap_or_default();
     files.retain(|path| path.extension().is_some_and(|ext| ext == "mp4"));
     files.sort();
-    files
+    let (big, small): (Vec<_>, Vec<_>) = files.into_iter().partition(|path| is_4k(path));
+    if large && !big.is_empty() || small.is_empty() {
+        big
+    } else {
+        small
+    }
+}
+
+fn is_4k(path: &std::path::Path) -> bool {
+    path.file_stem()
+        .is_some_and(|s| s.to_string_lossy().ends_with("-4k"))
 }
 
 /// Any of the files. The clock is random enough to choose among five.
@@ -51,15 +62,24 @@ pub fn attach(window: &MenuWindow) {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos());
-        let files = videos();
+        // At start the window is not at its final size yet, so the screen
+        // decides. Frames are drawn at the video's own size: one drawn at the
+        // early window size came out small and was blurred by scaling it up.
+        let screen = window
+            .window()
+            .with_winit_window(|w| w.current_monitor().map(|m| m.size().height))
+            .flatten()
+            .unwrap_or(1080);
+        let files = videos(screen > 1080);
         let Some(path) = pick(&files, nanos).filter(|_| !cfg!(test)) else {
             return;
         };
-        // Drawn at the window's own size, so the menu never scales the frame:
-        // a scaled frame looks blocky. The player scales the 1080p video itself.
-        let size = window.window().size();
-        let width = (size.width.clamp(640, 3840) / 16) * 16;
-        let player = video::start(path.clone(), (width, width * 9 / 16), ui.get_volume());
+        let size = if is_4k(path) {
+            (3840, 2160)
+        } else {
+            (1920, 1080)
+        };
+        let player = video::start(path.clone(), size, ui.get_volume());
         *playing.borrow_mut() = Some((player, Instant::now()));
         ui.set_intro_frame(Image::default());
         ui.set_intro(true);

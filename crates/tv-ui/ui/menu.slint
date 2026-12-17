@@ -179,7 +179,8 @@ export component MenuWindow inherits Window {
         TouchArea { clicked => { Ui.activity(); } }
     }
     // The logo video covers everything and takes no input until it ends. It
-    // leaves through black: a short pause, then the menu fades in beneath it.
+    // leaves through black: a second of it, then the menu fades in beneath it
+    // over a second and a half, already taking input.
     Rectangle {
         width: root.width; height: root.height;
         background: black;
@@ -190,7 +191,7 @@ export component MenuWindow inherits Window {
         states [
             playing when Ui.intro: {
                 opacity: 1;
-                out { animate opacity { delay: 250ms; duration: 700ms; easing: ease-in-out; } }
+                out { animate opacity { delay: 1000ms; duration: 1500ms; easing: ease-in-out; } }
             }
         ]
     }
