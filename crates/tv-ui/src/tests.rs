@@ -546,9 +546,6 @@ fn setup_network_step_chooses_wifi_on_the_step() {
     assert!(ui.get_setup_masks().iter().all(|mask| mask.is_empty()));
     press(&menu, Key::Escape);
     assert_eq!((ui.get_setup_step(), ui.get_setup_view()), (1, 0));
-    navigation::go(&ui, Page::Connection, 0);
-    press(&menu, Key::Home);
-    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Setup, 5));
     // Getting connected moves to Continue once, and names the network.
     let home = connectivity::Link {
         network: Some("Home".into()),

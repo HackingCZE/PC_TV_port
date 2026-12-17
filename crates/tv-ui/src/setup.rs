@@ -206,13 +206,9 @@ pub fn sites_row(ui: &Ui, id: i32) -> Option<bool> {
     (shown && (DEFAULTS..DEFAULTS + 2).contains(&id)).then_some(id > DEFAULTS)
 }
 
-/// Whether the Wi-Fi screens were opened from the unfinished wizard's
-/// Network step. Leaving them then returns there.
-pub fn away(ui: &Ui) -> bool {
-    !ui.get_setup_done() && ui.get_setup_step() == NETWORK
-}
-
-pub fn resume(ui: &Ui) {
+/// Focuses the Network step's overview: its Wi-Fi button where there is one,
+/// otherwise Continue.
+fn resume(ui: &Ui) {
     let id = if has_action(ui.get_setup_wifi()) {
         ACTION
     } else {

@@ -184,10 +184,6 @@ fn request(menu: &MenuWindow, action: Action) {
             let net = menu.global::<Net>();
             net.set_busy(false);
             if ui.get_page() == Page::Connection {
-                if ok && !refresh && crate::setup::away(&ui) {
-                    // A network chosen for the wizard leads back to it.
-                    return crate::setup::resume(&ui);
-                }
                 net.set_progress(t(if ok { message } else { "net.failed" }).into());
                 net.set_finished(ok);
                 ui.set_focus_id(0);
@@ -389,11 +385,7 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
     }
     if id == 0 {
         set_password(&net, String::new());
-        if crate::setup::away(&ui) {
-            crate::setup::resume(&ui);
-        } else {
-            navigation::go(&ui, Page::Settings, 10 + net.get_tab());
-        }
+        navigation::go(&ui, Page::Settings, 10 + net.get_tab());
         return;
     }
     if net.get_busy() || net.get_finished() {
