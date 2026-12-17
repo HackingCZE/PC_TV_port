@@ -2,7 +2,33 @@
 
 PC TV aims to turn an older laptop into a TV box that runs with the lid closed. Select its HDMI input on the TV, choose an app within seconds, and let the laptop go to sleep when idle.
 
-**Development build** · Chrome, Video, Photos and Files share one Slint window. See the [project plan](docs/plan.md) and [architecture guide](docs/architecture.md).
+Chrome, Video, Photos and Files share one window you control with the arrow keys, a mouse or a paired phone. See the [project plan](docs/plan.md) and [architecture guide](docs/architecture.md).
+
+[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
+
+## Install
+
+> **Warning:** The installer erases the whole disk you choose. Installing next to Windows or another system (dual boot) is not supported yet. Back up everything on that disk first, or use a spare laptop or disk.
+
+You need:
+
+- A 64-bit (amd64) laptop or PC, ideally with 8 GB of RAM and at least 16 GB of disk space.
+- A USB stick of 2 GB or more. Everything on it is erased.
+- An internet connection during the installation, preferably by cable, because Debian's packages and Google Chrome are downloaded then.
+
+1. Download `pc-tv-<version>.iso` from [Releases](../../releases/latest).
+2. Write it to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) in DD mode on Windows, or with `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress` on Linux, where `/dev/sdX` is the stick.
+3. Plug the stick into the laptop and start it from the stick. Most laptops show a boot menu on F12, F11, F9 or Esc right after power-on. Otherwise move USB to the top of the boot order in the BIOS or UEFI settings.
+4. Choose **Install PC TV**. The installer asks only which disk to erase and then installs on its own. It takes 15–30 minutes, depending on the connection.
+5. After the restart PC TV starts its setup: language, network, Google Chrome, password and favorite sites. Each step can be skipped.
+
+The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Power → Password**. The time zone is Europe/Prague in this version.
+
+## License
+
+PC TV is released under the [MIT License](LICENSE). Its user interface uses [Slint](https://slint.dev) under the Slint Royalty-free Desktop, Mobile, and Web Applications License, the font [Inter](https://github.com/google/fonts/tree/main/ofl/inter) the [OFL](crates/tv-ui/ui/fonts/OFL.txt), and the intro sounds are listed in [CREDITS](tools/intro/CREDITS.md). Debian and Google Chrome are downloaded during the installation under their own licenses.
+
+# Development
 
 ## Run in VS Code and WSL 2
 
@@ -177,14 +203,11 @@ bash scripts/build-iso.sh
 
 Run it in the same Ubuntu as the rest. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Files in `target/test-media` are copied in as sample videos and photos.
 
-The image starts with two entries:
+The image starts with **Install PC TV**, which asks which disk to erase and nothing else. For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
 
-- **Install PC TV** asks which disk to erase and nothing else.
-- **Automatic install** erases the first disk without asking. Use it only in a virtual machine with a blank disk.
+The installed system needs a network connection during the installation, because Debian's packages and Google Chrome are downloaded then. It has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
 
-The installed system needs a network connection during the installation, because Debian's packages and Google Chrome are downloaded then. It has one account, `tv` with the password `pctv`, and an SSH server. Both are meant for the test bench. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
-
-Planned and not built yet: the installer will ask its questions instead of taking fixed answers, such as the language, the time zone, the account and its password.
+Planned and not built yet: installing next to another system, and choosing the time zone.
 
 To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The Debian installer hangs at 13 % with two cores. Raise the count after the installation.
 
