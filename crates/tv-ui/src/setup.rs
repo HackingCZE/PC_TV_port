@@ -4,6 +4,7 @@ use slint::{ComponentHandle, Model};
 use std::{path::Path, sync::atomic::Ordering};
 
 pub mod entry;
+pub mod wifi;
 use entry::FIELD;
 
 // Steps, counted from 0: Language, Network, Chrome, Password, Favourite sites.
@@ -122,7 +123,11 @@ pub fn installed(ui: &Ui, done: bool) -> bool {
 
 /// Whether the step shows its own button, `ACTION`.
 fn has_button(ui: &Ui) -> bool {
-    has_action(ui.get_setup_wifi()) || matches!(ui.get_setup_chrome(), 2 | 4)
+    match ui.get_setup_view() {
+        wifi::OVERVIEW => has_action(ui.get_setup_wifi()) || matches!(ui.get_setup_chrome(), 2 | 4),
+        // Search again, where no network was found.
+        view => view == wifi::LIST && ui.get_setup_networks().row_count() == 0,
+    }
 }
 
 /// The Password step's Set password: checks the two fields, then changes the
@@ -247,11 +252,9 @@ pub fn activate(window: &MenuWindow, id: i32) {
             return ui.set_focus_id(CONTINUE);
         }
         ACTION if ui.get_setup_wifi() == 2 => return crate::connectivity::wifi_on(window),
-        ACTION if has_action(ui.get_setup_wifi()) => {
-            ui.set_section(5);
-            go(&ui, Page::Settings, 10);
-            return crate::connectivity::activate(window, 10);
-        }
+        // The Wi-Fi views do not leave the step, see `wifi`.
+        BACK if ui.get_setup_view() != wifi::OVERVIEW => return wifi::back(&ui),
+        ACTION | wifi::ROWS.. if step == NETWORK => return wifi::activate(window, id),
         SET if step == PASSWORD => return set_password(window),
         BACK => Some(previous(step)),
         SKIP => skip(step),
@@ -262,6 +265,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
     entry::open(&ui, if target == Some(PASSWORD) { 2 } else { 0 });
     if let Some(step) = target {
         ui.set_setup_step(step);
+        ui.set_setup_view(wifi::OVERVIEW);
+        ui.set_setup_note("".into());
         ui.set_setup_cable(0);
         ui.set_setup_wifi(0);
         ui.set_setup_internet("".into());
@@ -289,6 +294,9 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let (top, rows, marked) = match step {
         0 => (0, 2, 1 - ui.get_language()),
         SITES => (DEFAULTS, 2, (ui.get_sites().row_count() == 0) as i32),
+        NETWORK if ui.get_setup_view() == wifi::LIST => {
+            (wifi::ROWS, ui.get_setup_networks().row_count() as i32, 0)
+        }
         _ => (0, 0, 0),
     };
     if id == ACTION {
@@ -302,7 +310,8 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
             CONTINUE
         }
     } else if dy < 0 && rows > 0 {
-        // Back up to the row of the language in use, or of the chosen sites.
+        // Back up to the row of the language in use, of the chosen sites or
+        // of the first network.
         top + marked.clamp(0, 1)
     } else {
         // Back is hidden on the first step.

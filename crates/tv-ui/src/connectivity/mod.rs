@@ -1,7 +1,7 @@
 mod radios;
 mod traffic;
 
-use crate::{MenuWindow, Net, Page, Ui, i18n::t, navigation};
+use crate::{MenuWindow, Net, Page, RadioItem, Ui, i18n::t, navigation};
 use radios::Action;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::{sync::mpsc, thread};
@@ -119,6 +119,12 @@ pub fn link() -> Link {
         internet: (wired || network.is_some()) && traffic::ping().is_some(),
         network,
     }
+}
+
+/// The Wi-Fi networks in reach, scanned afresh for the wizard's list. None
+/// without an adapter or with Wi-Fi switched off.
+pub fn scan() -> Vec<RadioItem> {
+    radios::read(0, true).map_or_else(Vec::new, |r| r.devices)
 }
 
 fn speed_test(menu: &MenuWindow) {

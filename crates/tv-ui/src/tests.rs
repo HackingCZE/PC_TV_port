@@ -503,12 +503,22 @@ fn setup_network_step_opens_wifi_and_back_returns_to_it() {
     };
     setup::show_network(&menu, &wifi);
     assert_eq!((ui.get_setup_wifi(), ui.get_focus_id()), (3, 4));
+    // The Wi-Fi button lists the networks on the step itself. The preview
+    // lists those of its Settings page without scanning, the first focused.
     for key in [Key::UpArrow, Key::Return] {
         press(&menu, key);
     }
-    assert_eq!((ui.get_page(), ui.get_section()), (Page::Settings, 5));
+    assert_eq!(
+        (ui.get_page(), ui.get_setup_view(), ui.get_focus_id()),
+        (Page::Setup, 2, 60)
+    );
+    assert_eq!(ui.get_setup_networks().row_count(), 3);
+    // Back returns to the overview, not to the previous step.
     press(&menu, Key::Escape);
-    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Setup, 5));
+    assert_eq!(
+        (ui.get_setup_step(), ui.get_setup_view(), ui.get_focus_id()),
+        (1, 0, 5)
+    );
     navigation::go(&ui, Page::Connection, 0);
     press(&menu, Key::Home);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Setup, 5));
