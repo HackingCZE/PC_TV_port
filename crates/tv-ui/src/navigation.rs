@@ -549,6 +549,10 @@ pub fn key(window: &MenuWindow, text: &str) {
         go(&ui, Page::Home, 3);
         return;
     }
+    // Typing into the wizard's fields, Backspace included.
+    if page == Page::Setup && crate::setup::entry::typed(&ui, text) {
+        return;
+    }
     // The wizard is not left for Home: Back goes one step back, and from the
     // Wi-Fi screens it opened, back to it.
     let detour = page == Page::Settings && crate::setup::away(&ui);

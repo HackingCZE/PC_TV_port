@@ -3,10 +3,14 @@ use crate::{MenuWindow, Page, Ui, connectivity::Link, i18n, navigation::go};
 use slint::ComponentHandle;
 use std::{path::Path, sync::atomic::Ordering};
 
+pub mod entry;
+use entry::FIELD;
+
 // Steps, counted from 0: Language, Network, Chrome, Password, Favourite sites.
 const STEPS: i32 = 5;
 const NETWORK: i32 = 1;
 const CHROME: i32 = 2;
+const PASSWORD: i32 = 3;
 // Focus ids. The language rows are 0 (English) and 1 (Čeština).
 pub const BACK: i32 = 2;
 const SKIP: i32 = 3;
@@ -14,6 +18,8 @@ const CONTINUE: i32 = 4;
 // The step's own button above the others: the Network step's Wi-Fi button,
 // see `wifi_row`, or the Chrome step's download button.
 const ACTION: i32 = 5;
+// The Password step's Set password, right of its two fields (see `entry`).
+const SET: i32 = 12;
 
 /// The step after `step`, or `None` once the last one is done.
 fn next(step: i32) -> Option<i32> {
@@ -177,6 +183,9 @@ pub fn start(window: &MenuWindow) {
 pub fn activate(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
     let step = ui.get_setup_step();
+    if entry::activate(&ui, id) {
+        return;
+    }
     let target = match id {
         0 | 1 if step == 0 => {
             i18n::select(window, 1 - id);
@@ -199,6 +208,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
         CONTINUE => next(step),
         _ => return,
     };
+    // Nothing typed stays behind once a step is left.
+    entry::open(&ui, if target == Some(PASSWORD) { 2 } else { 0 });
     if let Some(step) = target {
         ui.set_setup_step(step);
         ui.set_setup_cable(0);
@@ -216,6 +227,10 @@ pub fn activate(window: &MenuWindow, id: i32) {
 /// Up and down go through the step's rows to the buttons, left and right
 /// between the buttons. Only OK on a language row switches the language.
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
+    if ui.get_setup_step() == PASSWORD {
+        let top = [FIELD, FIELD + 1, SET];
+        return entry::navigate(id, dx, dy, &top, &[BACK, SKIP, CONTINUE]);
+    }
     let first = ui.get_setup_step() == 0;
     let rows = if first { 2 } else { 0 };
     if id == ACTION {

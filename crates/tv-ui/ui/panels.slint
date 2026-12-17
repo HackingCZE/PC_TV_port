@@ -62,7 +62,7 @@ export component Switcher inherits Rectangle {
     Hints { items: [{key: "OK", caption: Ui.demo ? Ui.t("switch") : Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.screen")}]; }
 }
 
-component Field inherits Rectangle {
+export component Field inherits Rectangle {
     in property <int> target;
     in property <string> caption;
     in property <string> value;

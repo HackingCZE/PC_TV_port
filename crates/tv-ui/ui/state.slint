@@ -24,6 +24,9 @@ export global Ui {
     callback check-network();
     // The Chrome step's line, numbered as in src/setup.rs, 0 on other steps.
     in-out property <int> setup-chrome;
+    // Bullets for what the wizard's masked fields hold, by slot, see
+    // src/setup/entry.rs. `field` is the focus id of the one typed into.
+    in-out property <[string]> setup-masks;
     in-out property <string> phone-url;
     in-out property <bool> long-url;
     in-out property <bool> local-http;

@@ -1,5 +1,27 @@
 import { Ui, Page } from "state.slint";
-import { Label, Button, Row, Heading, Clock, Hints, Outcome } from "widgets.slint";
+import { Label, Button, KeyButton, Row, Heading, Clock, Hints, Outcome } from "widgets.slint";
+import { Field } from "panels.slint";
+
+// The wizard's masked text entry, see src/setup/entry.rs. A field of `slot`
+// 0 or 1, focus id 10 + slot, shown with bullets.
+export component SecretField inherits Field {
+    in property <int> slot;
+    target: 10 + root.slot;
+    value: Ui.setup-masks[root.slot];
+}
+
+// The entry's keys, focus ids 13 to 56 in rows of eleven: ten letters, then
+// delete, capitals, symbols and space, as on the Wi-Fi password screen.
+export component EntryKeys inherits Rectangle {
+    for key[i] in Ui.letters: KeyButton {
+        x: mod(i, 10) * 144px * Ui.s; y: floor(i / 10) * 74px * Ui.s; width: 132px * Ui.s; height: 64px * Ui.s;
+        caption: key; size: 32; target: 13 + i + floor(i / 10); radius: 20px * Ui.s;
+    }
+    for item[i] in [Ui.t("delete"), "Aa", "#+=", Ui.t("space")]: KeyButton {
+        x: 1440px * Ui.s; y: i * 74px * Ui.s; width: 288px * Ui.s; height: 64px * Ui.s;
+        caption: item; target: 23 + i * 11; radius: 20px * Ui.s; fill: Ui.raised;
+    }
+}
 
 // The first-run wizard. All five steps share this frame, see src/setup.rs.
 export component Setup inherits Rectangle {
@@ -68,12 +90,22 @@ export component Setup inherits Rectangle {
             x: 96px * Ui.s; y: 570px * Ui.s; width: 656px * Ui.s; target: 5; caption: Ui.t("setup.chrome.download");
         }
     }
-    // Step 4, Password: its content comes in a later change.
+    // Step 4, Password: the new password typed twice, Set password, focus id
+    // 12, and the keys.
+    if Ui.setup-step == 3: Rectangle {
+        for caption[i] in [Ui.t("password.new"), Ui.t("password.again")]: SecretField {
+            x: 96px * Ui.s + i * 540px * Ui.s; y: 440px * Ui.s; width: 516px * Ui.s; height: 112px * Ui.s;
+            slot: i; caption: caption;
+        }
+        Button { x: 1544px * Ui.s; y: 456px * Ui.s; width: 280px * Ui.s; target: 12; caption: Ui.t("password.set"); }
+        EntryKeys { x: 96px * Ui.s; y: 568px * Ui.s; width: 1728px * Ui.s; height: 286px * Ui.s; }
+    }
     // Step 5, Favourite sites: its content comes in a later change.
     for item[i] in [Ui.t("back"), Ui.t("setup.skip"), Ui.t("setup.continue")]: Button {
         // There is nothing to go back to from the first step.
         visible: i > 0 || Ui.setup-step > 0;
-        x: 96px * Ui.s + i * 340px * Ui.s; y: 830px * Ui.s; width: 316px * Ui.s;
+        // Lower under the Password step's keys.
+        x: 96px * Ui.s + i * 340px * Ui.s; y: (Ui.setup-step == 3 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
         target: 2 + i; caption: item;
     }
     Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]; }

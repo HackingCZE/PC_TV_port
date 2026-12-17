@@ -1,0 +1,145 @@
+//! The wizard's masked text entry: one or two fields, typed into from the
+//! physical keyboard as on the site form, or from the keys on the screen as
+//! on the Wi-Fi password screen. A step shows a `SecretField` for each field,
+//! slot 0 and 1 with the focus ids `FIELD` and `FIELD + 1`, and `EntryKeys`
+//! with the focus ids `KEYS` to `LAST`. It calls `open` when it is shown,
+//! passes its focus ids to `navigate` and gets the typed text from `take`.
+use crate::{Ui, navigation};
+use slint::{Model, ModelRc, SharedString, platform::Key};
+use std::cell::RefCell;
+
+pub const FIELD: i32 = 10;
+pub const KEYS: i32 = 13;
+// Four rows of eleven: ten letters, then delete, capitals, symbols, space.
+const LAST: i32 = KEYS + 43;
+
+#[derive(Default)]
+struct Entry {
+    // What the fields hold. The page shows only bullets.
+    typed: [String; 2],
+    // How many fields are shown, 0 while the entry is closed.
+    fields: i32,
+    // The keys shown, see `connectivity::key_set`.
+    keys: i32,
+}
+
+thread_local! {
+    static ENTRY: RefCell<Entry> = Default::default();
+}
+
+fn show(ui: &Ui, typed: &[String; 2]) {
+    let masks: Vec<SharedString> = typed
+        .iter()
+        .map(|value| "•".repeat(value.chars().count()).into())
+        .collect();
+    ui.set_setup_masks(ModelRc::from(masks.as_slice()));
+}
+
+/// Shows `fields` empty fields, the first one selected, and letters on the
+/// keys. With 0 the entry is closed and takes no typing.
+pub fn open(ui: &Ui, fields: i32) {
+    ENTRY.set(Entry {
+        fields,
+        ..Default::default()
+    });
+    show(ui, &Default::default());
+    ui.set_field(FIELD);
+    crate::connectivity::key_set(ui, 0);
+}
+
+/// Types into the selected field, `Ui.field`, or with an empty `text`
+/// deletes its last character.
+fn type_text(ui: &Ui, text: &str) {
+    ENTRY.with_borrow_mut(|entry| {
+        let value = &mut entry.typed[(ui.get_field() - FIELD).clamp(0, 1) as usize];
+        if text.is_empty() {
+            value.pop();
+        } else if value.len() + text.len() <= 64 {
+            value.push_str(text);
+        }
+        show(ui, &entry.typed);
+    });
+}
+
+/// A key of the physical keyboard: Backspace deletes, Tab moves to the next
+/// field and a character is typed. Returns whether the entry took it.
+pub fn typed(ui: &Ui, text: &str) -> bool {
+    let fields = ENTRY.with_borrow(|entry| entry.fields);
+    match text.chars().next() {
+        _ if fields == 0 => return false,
+        Some(c) if c == char::from(Key::Backspace) => type_text(ui, ""),
+        Some(c) if c == char::from(Key::Tab) => {
+            ui.set_field(FIELD + (ui.get_field() - FIELD + 1).rem_euclid(fields))
+        }
+        Some(c) if !c.is_control() && !('\u{e000}'..='\u{f8ff}').contains(&c) => {
+            type_text(ui, text)
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// OK on a field selects it, on a key types it. Returns whether `id` belongs
+/// to the entry.
+pub fn activate(ui: &Ui, id: i32) -> bool {
+    let fields = ENTRY.with_borrow(|entry| entry.fields);
+    if (FIELD..FIELD + fields).contains(&id) {
+        ui.set_field(id);
+    } else if fields > 0 && (KEYS..=LAST).contains(&id) {
+        press(ui, id - KEYS);
+    } else {
+        return false;
+    }
+    true
+}
+
+/// A key on the screen, counted from the first letter.
+fn press(ui: &Ui, key: i32) {
+    match (key / 11, key % 11) {
+        (0, 10) => type_text(ui, ""),
+        (row @ (1 | 2), 10) => {
+            let keys = ENTRY.with_borrow_mut(|entry| {
+                entry.keys = if entry.keys == row { 0 } else { row };
+                entry.keys
+            });
+            crate::connectivity::key_set(ui, keys);
+        }
+        (3, 10) => type_text(ui, " "),
+        (row, column) => {
+            if let Some(c) = ui.get_letters().row_data((row * 10 + column) as usize) {
+                type_text(ui, &c)
+            }
+        }
+    }
+}
+
+/// Moves among `top`, the focus ids of the row above the keys, the four rows
+/// of keys and `bottom`, the row under them.
+pub fn navigate(id: i32, dx: i32, dy: i32, top: &[i32], bottom: &[i32]) -> i32 {
+    let ids: Vec<i32> = top
+        .iter()
+        .copied()
+        .chain(KEYS..=LAST)
+        .chain(bottom.iter().copied())
+        .collect();
+    let index = ids.iter().position(|&i| i == id).unwrap_or(ids.len() - 1);
+    let rows = [top.len() as i32, 11, 11, 11, 11, bottom.len() as i32];
+    ids[navigation::grid(index as i32, &rows, dx, dy) as usize]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moves_between_the_row_above_the_keys_and_the_buttons() {
+        let go = |id, dx, dy| navigate(id, dx, dy, &[FIELD, FIELD + 1, 12], &[2, 3, 4]);
+        // Up from the last button to Space, the end of the last row of keys,
+        // and from the first key to the first field.
+        assert_eq!((go(4, 0, -1), go(KEYS, 0, -1)), (LAST, FIELD));
+        // Down from the button above the keys to Delete, and from the first
+        // letter of the last row to the first button.
+        assert_eq!((go(12, 0, 1), go(KEYS + 33, 0, 1)), (KEYS + 10, 2));
+        assert_eq!(go(FIELD, 1, 0), FIELD + 1);
+    }
+}

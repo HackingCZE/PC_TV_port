@@ -427,9 +427,33 @@ fn setup_wizard_walks_five_steps_to_home() {
             assert_eq!((ui.get_focus_id(), ui.get_setup_chrome()), (5, 4));
             press(&menu, Key::DownArrow);
         }
+        if step == 3 {
+            // Typed on the keyboard, Backspace deleting instead of going
+            // back and Tab moving to the second field. Up from Continue to
+            // Space at the end of the keys, which types into that field. The
+            // fields show bullets.
+            for text in ["a", "b"] {
+                menu.window()
+                    .dispatch_event(WindowEvent::KeyPressed { text: text.into() });
+            }
+            for key in [Key::Backspace, Key::Tab, Key::UpArrow, Key::Return] {
+                press(&menu, key);
+            }
+            let masks: Vec<String> = ui.get_setup_masks().iter().map(String::from).collect();
+            assert_eq!(
+                (ui.get_focus_id(), masks),
+                (56, vec!["•".into(), "•".into()])
+            );
+            // The capitals key, two above Space.
+            ui.invoke_activate(34);
+            assert_eq!(ui.get_letters().row_data(10).unwrap(), "Q");
+            press(&menu, Key::DownArrow);
+        }
         press(&menu, Key::Return);
     }
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 3));
+    // Nothing typed stays behind.
+    assert!(ui.get_setup_masks().iter().all(|mask| mask.is_empty()));
     assert!(ui.get_setup_done());
 }
 
