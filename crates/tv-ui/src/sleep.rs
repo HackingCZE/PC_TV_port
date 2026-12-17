@@ -53,13 +53,17 @@ pub fn attach(menu: &MenuWindow) {
         // only when the window's cursor changes. winit sends and flushes one
         // request per call, so hiding and showing in a row reaches the server
         // as two changes. Nothing sleeps under WSL, so it is skipped there.
-        if ui.get_asleep() && !menu.global::<Net>().get_host() {
+        let woke = ui.get_asleep();
+        if woke && !menu.global::<Net>().get_host() {
             menu.window().with_winit_window(|window| {
                 window.set_cursor_visible(false);
                 window.set_cursor_visible(true);
             });
         }
         ui.set_asleep(false);
+        if woke {
+            ui.invoke_intro_start();
+        }
     });
     let weak = menu.as_weak();
     menu.window().on_winit_window_event(move |_, event| {

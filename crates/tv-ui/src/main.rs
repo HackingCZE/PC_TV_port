@@ -4,6 +4,7 @@ mod connectivity;
 mod device;
 mod i18n;
 mod icons;
+mod intro;
 mod media;
 mod navigation;
 mod phone;
@@ -250,6 +251,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     device::attach(&window);
     connectivity::attach(&window);
     sleep::attach(&window);
+    intro::attach(&window);
     let browser = chrome::Browser::attach(&window);
     phone::attach(&window, browser.popup_policy());
     let launch_browser = browser.clone();
@@ -407,6 +409,9 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.invoke_activate(10);
     } else if setup::pending(&window.global::<Ui>()) {
         setup::start(&window);
+    }
+    if !demo && std::env::var_os("PC_TV_INTRO").is_none_or(|v| v != "0") {
+        window.global::<Ui>().invoke_intro_start();
     }
     if !demo {
         let weak = window.as_weak();

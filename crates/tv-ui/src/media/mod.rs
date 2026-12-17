@@ -1,5 +1,5 @@
 mod files;
-mod video;
+pub(crate) mod video;
 
 use crate::i18n::t;
 use crate::{FileItem, Media, MenuWindow, Page, Ui, navigation::go};

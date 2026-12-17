@@ -24,6 +24,7 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/pctv/media"
 cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh "$stage/pctv/"
+cp -r crates/tv-ui/intro "$stage/pctv/"
 # Optional sample files for the Video and Photos apps.
 [[ -d target/test-media ]] && cp -r target/test-media/. "$stage/pctv/media/"
 

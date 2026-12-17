@@ -47,6 +47,7 @@ export component MenuWindow inherits Window {
         width: live-browser ? root.width : 1920px * Ui.s;
         height: live-browser ? root.height : 1080px * Ui.s;
         key-pressed(event) => {
+            if Ui.intro { return accept; }
             if Ui.asleep || Ui.countdown > 0 { Ui.activity(); return accept; }
             Ui.activity();
             if Ui.page == Page.browser && !Ui.demo {
@@ -177,6 +178,14 @@ export component MenuWindow inherits Window {
         }
         TouchArea { clicked => { Ui.activity(); } }
     }
+    // The logo video covers everything and takes no input until it ends.
+    if Ui.intro: Rectangle {
+        width: root.width; height: root.height;
+        background: black;
+        Image { width: parent.width; height: parent.height; source: Ui.intro-frame; image-fit: contain; }
+        TouchArea {}
+    }
+    Timer { interval: 16ms; running: Ui.intro; triggered => { Ui.intro-tick(); } }
     Timer { interval: 500ms; running: Ui.fps-on; triggered => { Ui.fps = Ui.read-fps(); } }
     Timer { interval: 3800ms; running: root.message != "" && !root.launching;
         triggered => { root.message = ""; }

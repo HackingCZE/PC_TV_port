@@ -100,6 +100,11 @@ export global Ui {
     in-out property <int> seconds: 900;
     in-out property <bool> asleep;
     in-out property <int> countdown;
+    // The logo video at start and after waking, drawn over everything.
+    in-out property <bool> intro;
+    in-out property <image> intro-frame;
+    callback intro-start();
+    callback intro-tick();
     callback activity();
     callback idle-tick();
     out property <color> dark: #0B1417;
