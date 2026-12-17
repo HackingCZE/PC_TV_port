@@ -255,7 +255,11 @@ impl Session {
                 }
                 FileItem {
                     name: e.name.as_str().into(),
-                    detail: e.detail.as_str().into(),
+                    detail: if e.kind == Kind::Other && e.path.extension().is_some_and(|s| s == "json") {
+                        t("language.import").into()
+                    } else {
+                        e.detail.as_str().into()
+                    },
                     kind: e.kind as i32,
                     ..Default::default()
                 }
@@ -311,7 +315,19 @@ impl Session {
             return;
         }
         if kind == Kind::Other {
-            window.set_message(t("file.unsupported").into());
+            if path.extension().is_some_and(|s| s == "json") && !window.global::<Ui>().get_demo() {
+                let weak = window.as_weak();
+                thread::spawn(move || {
+                    let result = if crate::i18n::import(&path).is_some() {
+                        "language.imported"
+                    } else {
+                        "language.invalid"
+                    };
+                    let _ = weak.upgrade_in_event_loop(move |w| w.set_message(t(result).into()));
+                });
+            } else {
+                window.set_message(t("file.unsupported").into());
+            }
             return;
         }
         let media = window.global::<Media>();

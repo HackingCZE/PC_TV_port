@@ -1,5 +1,5 @@
 import { Ui, Page } from "state.slint";
-import { Label, Button, Row, Heading, Clock, Hints, Outcome, SecretField, EntryKeys, PasswordOutcome } from "widgets.slint";
+import { Label, Button, Row, FocusList, Heading, Clock, Hints, Outcome, SecretField, EntryKeys, PasswordOutcome } from "widgets.slint";
 import { WifiList } from "connectivity.slint";
 
 // The first-run wizard. All five steps share this frame, see src/setup.rs.
@@ -22,11 +22,19 @@ export component Setup inherits Rectangle {
         x: 96px * Ui.s; y: 376px * Ui.s; width: 1400px * Ui.s; height: 48px * Ui.s; size: 30; weight: 400; color: Ui.muted;
         horizontal-alignment: left; text: Ui.t(root.key + ".text");
     }
-    // Step 1, Language: English above Čeština, which are the built-in languages 1 and 0.
-    if Ui.setup-step == 0: Rectangle {
-        for i in 2: Row {
-            x: 96px * Ui.s; y: 470px * Ui.s + i * 112px * Ui.s; width: 900px * Ui.s;
-            target: i; caption: Ui.languages[1 - i]; selected: Ui.language == 1 - i; checked: self.selected;
+    // The first two languages are displayed in reverse catalog order.
+    if Ui.setup-step == 0: languages := FocusList {
+        x: 96px * Ui.s; y: 460px * Ui.s; width: 900px * Ui.s; height: 324px * Ui.s;
+        count: Ui.languages.length; capacity: 3;
+        current: Ui.focus-id < 2 ? Ui.focus-id : Ui.focus-id >= 5 ? Ui.focus-id - 3
+            : Ui.language < 2 ? 1 - Ui.language : Ui.language;
+        select-row(row) => { Ui.focus-id = row < 2 ? row : row + 3; }
+        for i in languages.rows: Row {
+            property <int> row: languages.start + i;
+            property <int> index: row < 2 ? 1 - row : row;
+            y: i * 112px * Ui.s; width: parent.width;
+            target: row < 2 ? row : row + 3;
+            caption: Ui.languages[index]; selected: Ui.language == index; checked: self.selected;
         }
     }
     // Step 2, Network: checked when shown and then every two seconds. An

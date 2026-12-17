@@ -99,13 +99,20 @@ component Appearance inherits Rectangle {
 
 component Language inherits Rectangle {
     Subtitle { y: 0; text: Ui.t("language.system"); }
-    Flickable {
-        y: 64px * Ui.s; height: 224px * Ui.s; width: parent.width;
-        content-height: ceil(Ui.languages.length / 3) * 112px * Ui.s;
-        content-y: -max(0, floor((min(Ui.focus-id - 10, Ui.languages.length - 1)) / 3) - 1) * 112px * Ui.s;
-        Choices {
-            y: 0; width: parent.width; columns: min(3, Ui.languages.length); first: 10;
-            chosen: Ui.language; items: Ui.languages;
+    languages := FocusList {
+        y: 64px * Ui.s; height: 212px * Ui.s; width: parent.width;
+        count: ceil(Ui.languages.length / 3); capacity: 2;
+        current: floor(((Ui.focus-id >= 10 && Ui.focus-id < 10 + Ui.languages.length)
+            ? Ui.focus-id - 10 : Ui.language) / 3);
+        select-row(row) => { Ui.focus-id = 10 + min(Ui.languages.length - 1,
+            row * 3 + mod(max(0, Ui.focus-id - 10), 3)); }
+        for cell in min(languages.rows * 3, Ui.languages.length - languages.start * 3): Button {
+            property <int> index: languages.start * 3 + cell;
+            width: (parent.width + 20px * Ui.s) / min(3, Ui.languages.length) - 20px * Ui.s;
+            x: mod(cell, 3) * (self.width + 20px * Ui.s);
+            y: floor(cell / 3) * 112px * Ui.s; height: 92px * Ui.s; size: 26;
+            target: 10 + index; caption: Ui.languages[index];
+            icon: @image-url("art/check.svg"); has-icon: Ui.language == index;
         }
     }
     Subtitle { y: 318px * Ui.s; text: Ui.t("keyboard.layout"); }

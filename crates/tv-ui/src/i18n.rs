@@ -5,7 +5,7 @@ use std::{
     cell::Cell,
     collections::BTreeMap,
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     sync::LazyLock,
 };
 
@@ -20,45 +20,90 @@ struct Language {
 const CS: &str = include_str!("../locales/cs.json");
 const EN: &str = include_str!("../locales/en.json");
 
-fn load(dir: &Path) -> Vec<Language> {
-    let mut list: Vec<Language> = [CS, EN].map(|s| serde_json::from_str(s).unwrap()).into();
+const SHIPPED: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
+
+fn parse(code: &str, data: &[u8]) -> Option<Language> {
+    let lang: Language = serde_json::from_slice(data).ok()?;
+    if code != lang.code
+        || lang.name.trim().is_empty()
+        || lang.strings.is_empty()
+        || [&lang.code, &lang.locale].iter().any(|s| {
+            s.is_empty() || !s.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        })
+    {
+        return None;
+    }
+    Some(lang)
+}
+
+fn read(path: &Path) -> Option<(Language, Vec<u8>)> {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    // A user-selected file may be on removable media. Don't follow links or read devices.
+    let file = fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(1_048_577).read_to_end(&mut bytes).ok()?;
+    if bytes.len() > 1_048_576 {
+        return None;
+    }
+    Some((parse(path.file_stem()?.to_str()?, &bytes)?, bytes))
+}
+
+/// Files imports new languages. A USB file cannot silently replace a bundled catalog.
+pub fn import(path: &Path) -> Option<()> {
+    use std::io::Write;
+    let (lang, bytes) = read(path)?;
+    if matches!(lang.code.as_str(), "en" | "cs")
+        || SHIPPED.iter().any(|(code, _)| *code == lang.code)
+    {
+        return None;
+    }
+    let dir = crate::config_dir()?.join("locales");
+    fs::create_dir_all(&dir).ok()?;
+    let mut temp = tempfile::NamedTempFile::new_in(&dir).ok()?;
+    temp.write_all(&bytes).ok()?;
+    temp.persist(dir.join(format!("{}.json", lang.code))).ok()?;
+    Some(())
+}
+
+fn extend(list: &mut Vec<Language>, dir: &Path) {
     for file in fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = file.path();
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let Some(lang) = fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Language>(&bytes).ok())
-        else {
+        let Some((lang, _)) = read(&path) else {
             eprintln!("Invalid translation file {}", path.display());
             continue;
         };
-        if path.file_stem().and_then(|s| s.to_str()) != Some(&lang.code)
-            || lang.name.trim().is_empty()
-            || [&lang.code, &lang.locale].iter().any(|s| {
-                s.is_empty()
-                    || !s
-                        .bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-            })
-        {
-            continue;
-        }
         if let Some(base) = list.iter_mut().find(|l| l.code == lang.code) {
             base.strings.extend(lang.strings);
         } else {
             list.push(lang);
         }
     }
+}
+
+fn load(dir: &Path) -> Vec<Language> {
+    let mut list: Vec<Language> = [CS, EN].map(|s| serde_json::from_str(s).unwrap()).into();
+    for &(code, bytes) in SHIPPED {
+        list.push(parse(code, bytes).expect("invalid bundled language"));
+    }
+    extend(&mut list, dir);
+    if let Some(extra) = std::env::var_os("PC_TV_LOCALES_DIR") {
+        extend(&mut list, Path::new(&extra));
+    }
     list[2..].sort_by(|a, b| a.code.cmp(&b.code));
     list
 }
 
 static LANGUAGES: LazyLock<Vec<Language>> = LazyLock::new(|| {
-    let dir = std::env::var_os("PC_TV_LOCALES_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("locales"));
+    let dir = crate::config_dir().map(|d| d.join("locales")).unwrap_or_default();
     load(&dir)
 });
 
@@ -168,7 +213,7 @@ mod tests {
         )
         .unwrap();
         let languages = load(dir.path());
-        assert_eq!(languages[2].strings["yes"], "Áno");
+        assert_eq!(languages.iter().find(|l| l.code == "sk").unwrap().strings["yes"], "Áno");
         assert_eq!(languages[0].code, "cs");
     }
 }

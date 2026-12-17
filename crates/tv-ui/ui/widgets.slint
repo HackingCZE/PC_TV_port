@@ -164,7 +164,10 @@ export component FocusList inherits TouchArea {
     in property <int> first;
     in property <int> count;
     in property <int> capacity;
-    private property <int> selection: clamp(Ui.focus-id - first, 0, max(0, count - 1));
+    in property <int> current: Ui.focus-id - first;
+    callback select-row(int);
+    select-row(row) => { Ui.focus-id = first + row; }
+    private property <int> selection: clamp(current, 0, max(0, count - 1));
     private property <int> offset;
     out property <int> start: clamp(offset, 0, max(0, count - capacity));
     out property <int> rows: min(count, capacity);
@@ -173,7 +176,7 @@ export component FocusList inherits TouchArea {
     function scroll-to(row: int) {
         let local = selection - start;
         self.offset = clamp(row, 0, count - capacity);
-        Ui.focus-id = first + start + clamp(local, 0, capacity - 1);
+        root.select-row(start + clamp(local, 0, capacity - 1));
         Ui.pointer-activity();
     }
     scroll-event(event) => {
