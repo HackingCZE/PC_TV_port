@@ -201,9 +201,9 @@ sudo apt install xorriso   # once
 bash scripts/build-iso.sh
 ```
 
-Run it in the same Ubuntu as the rest. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Files in `target/test-media` are copied in as sample videos and photos.
+Run it in the same Ubuntu as the rest. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`.
 
-The image starts with **Install PC TV**, which asks which disk to erase and nothing else. For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
+The image starts with **Install PC TV**, which asks which disk to erase and nothing else. For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server, the files in `target/test-media` as sample videos and photos, and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
 
 The installed system needs a network connection during the installation, because Debian's packages and Google Chrome are downloaded then. It has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
 

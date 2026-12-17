@@ -2,9 +2,9 @@
 # Build target/pc-tv.iso: the Debian network installer plus PC TV and the
 # answers that make it install into a system that boots straight into the menu.
 # Needs xorriso (sudo apt install xorriso) and network access.
-# PC_TV_BENCH=1 builds the test bench's image: it adds an SSH server and the
-# "Automatic install" entry, which erases the first disk without asking. A
-# public image has neither.
+# PC_TV_BENCH=1 builds the test bench's image: it adds an SSH server, the
+# sample files of target/test-media and the "Automatic install" entry, which
+# erases the first disk without asking. A public image has none of them.
 set -euo pipefail
 bench=${PC_TV_BENCH:-0}
 cd "$(dirname "$0")/.."
@@ -29,8 +29,10 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/pctv/media"
 cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh "$stage/pctv/"
 cp -r crates/tv-ui/intro "$stage/pctv/"
-# Optional sample files for the Video and Photos apps.
-[[ -d target/test-media ]] && cp -r target/test-media/. "$stage/pctv/media/"
+# The test bench's sample files for the Video and Photos apps.
+if [[ $bench == 1 && -d target/test-media ]]; then
+    cp -r target/test-media/. "$stage/pctv/media/"
+fi
 cp image/preseed.cfg "$stage/"
 
 kernel="auto=true priority=critical locale=en_US.UTF-8 keymap=us file=/cdrom/preseed.cfg"
