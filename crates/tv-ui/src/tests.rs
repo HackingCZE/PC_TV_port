@@ -426,6 +426,11 @@ fn setup_wizard_walks_five_steps_to_home() {
             }
             assert_eq!((ui.get_focus_id(), ui.get_setup_chrome()), (5, 4));
             press(&menu, Key::DownArrow);
+            // Continue waits while a download runs.
+            ui.set_setup_chrome(3);
+            press(&menu, Key::Return);
+            assert_eq!((ui.get_setup_step(), ui.get_focus_id()), (2, 4));
+            ui.set_setup_chrome(4);
         }
         if step == 3 {
             // The choice comes first, and Continue keeps the default password.

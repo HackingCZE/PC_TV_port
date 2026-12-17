@@ -248,7 +248,7 @@ pub fn start(window: &MenuWindow) {
 pub fn activate(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
     let step = ui.get_setup_step();
-    if entry::activate(&ui, id) {
+    if entry::activate(&ui, id) || (id == CONTINUE && ui.get_setup_busy()) {
         return;
     }
     if step == PASSWORD {

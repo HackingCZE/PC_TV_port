@@ -42,6 +42,14 @@ export global Ui {
     in-out property <string> setup-default;
     in-out property <int> setup-password;
     in-out property <string> setup-note;
+    // The step waits for something it shows a spinner for, and Continue waits
+    // too, see src/setup.rs: a search for Wi-Fi networks, a connection, the
+    // first check of the network, a Wi-Fi adapter connecting where no cable
+    // is, a download of Chrome or a change of the password. Skip still works.
+    out property <bool> setup-busy: setup-step == 1
+        ? setup-view == 1 || setup-view == 4 || (setup-view == 0 && !demo && setup-internet == "")
+            || (setup-wifi == 5 && setup-cable != 1)
+        : setup-step == 2 ? setup-chrome == 3 : setup-step == 3 && setup-password == 1;
     // Settings' Change password view is shown in place of the Power section.
     in-out property <bool> password-view;
     in-out property <string> phone-url;

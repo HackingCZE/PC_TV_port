@@ -43,7 +43,10 @@ export component Button inherits Rectangle {
     in property <color> fill: Ui.card;
     in property <float> size: 30;
     in property <length> radius: 28px * Ui.s;
-    private property <bool> pressing: hit.pressed || (target >= 0 && Ui.pressed-id == target);
+    // Dimmed while what it does has to wait. OK on it is ignored elsewhere.
+    in property <bool> enabled: true;
+    opacity: enabled ? 1 : 0.4;
+    private property <bool> pressing: enabled && (hit.pressed || (target >= 0 && Ui.pressed-id == target));
     in property <color> ink: pressing || (highlighted && !outline) ? Ui.dark : white;
     border-radius: Ui.r * (radius);
     background: pressing ? Ui.accent : highlighted && !outline ? white : fill;
@@ -115,12 +118,18 @@ export component EntryKeys inherits Rectangle {
 export component Spinner inherits Rectangle {
     in property <length> size: 40px * Ui.s;
     width: root.size; height: root.size;
+    // The software renderer ignores transform-rotation, so the arc's own ends
+    // move: three quarters of a circle, one turn a second.
+    property <angle> turn: mod(animation-tick() / 1ms, 1000) * 0.36deg;
     Path {
         width: root.size; height: root.size;
         viewbox-width: 48; viewbox-height: 48;
-        commands: "M 24 4 A 20 20 0 1 1 4 24";
         stroke: Ui.accent; stroke-width: root.size / 9;
-        transform-rotation: mod(animation-tick() / 1ms, 1000) * 0.36deg;
+        MoveTo { x: 24 + 20 * cos(root.turn - 90deg); y: 24 + 20 * sin(root.turn - 90deg); }
+        ArcTo {
+            x: 24 + 20 * cos(root.turn + 180deg); y: 24 + 20 * sin(root.turn + 180deg);
+            radius-x: 20; radius-y: 20; large-arc: true; sweep: true;
+        }
     }
 }
 

@@ -140,7 +140,7 @@ export component Setup inherits Rectangle {
         visible: i > 0 || Ui.setup-step > 0;
         // Lower under the keys of an own password and of a Wi-Fi password.
         x: 96px * Ui.s + i * 340px * Ui.s; y: (Ui.setup-view == 3 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
-        target: 2 + i; caption: item;
+        target: 2 + i; caption: item; enabled: i < 2 || !Ui.setup-busy;
     }
     Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]; }
 }
