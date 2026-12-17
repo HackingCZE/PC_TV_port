@@ -228,6 +228,7 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         (8, 3) => crate::show_fps(&ui, !ui.get_fps_on()),
         (8, 4) => ui.set_wrap(!ui.get_wrap()),
+        (8, 5) => ui.set_intro_sound(!ui.get_intro_sound()),
         _ => {
             preview(window);
             return;
@@ -375,7 +376,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         7 if ui.get_demo() => &[2, 1],
         // Check for updates (10) above About this device (11).
         7 => &[1, 1],
-        8 if !ui.get_demo() => &[3, 1, 1],
+        8 if !ui.get_demo() => &[3, 1, 1, 1],
         8 => &[3],
         _ => &[1],
     };

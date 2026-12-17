@@ -79,7 +79,15 @@ pub fn attach(window: &MenuWindow) {
         } else {
             (1920, 1080)
         };
-        let player = video::start(path.clone(), size, ui.get_volume());
+        let player = video::start(
+            path.clone(),
+            size,
+            if ui.get_intro_sound() {
+                ui.get_volume()
+            } else {
+                0
+            },
+        );
         *playing.borrow_mut() = Some((player, Instant::now()));
         ui.set_intro_frame(Image::default());
         ui.set_intro(true);

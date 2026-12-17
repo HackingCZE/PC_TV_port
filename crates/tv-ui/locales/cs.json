@@ -515,6 +515,7 @@
     "clock.chrome": "Hodiny v Chromu na celé obrazovce",
     "fps.show": "Zobrazit FPS (ladění)",
     "wrap": "Na konci řady pokračovat z druhé strany",
+    "intro.sound": "Přehrávat zvuk úvodního loga",
     "settings.save_error": "Nastavení se nepodařilo uložit."
   }
 }

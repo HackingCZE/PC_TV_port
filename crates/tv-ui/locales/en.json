@@ -515,6 +515,7 @@
     "clock.chrome": "Clock in fullscreen Chrome",
     "fps.show": "Show frame rate (debugging)",
     "wrap": "Go round at the end of a row",
+    "intro.sound": "Play the sound of the logo intro",
     "settings.save_error": "Could not save preferences."
   }
 }

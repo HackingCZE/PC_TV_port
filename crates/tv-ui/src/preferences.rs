@@ -18,6 +18,8 @@ struct Preferences {
     fps: bool,
     // Stored the other way round, so that a file without it means "go round".
     stop_at_row_end: bool,
+    // Stored the other way round too: a file without it means "with sound".
+    intro_silent: bool,
     sleep_seconds: Option<i32>,
     // Stored as "done", so that a file without it, as on a fresh installation
     // or one from before the wizard, means "not done yet" and shows it.
@@ -36,6 +38,7 @@ impl Preferences {
             twelve_hour: ui.get_format() == 1,
             fps: ui.get_fps_on(),
             stop_at_row_end: !ui.get_wrap(),
+            intro_silent: !ui.get_intro_sound(),
             sleep_seconds: (ui.get_seconds() != 900).then(|| ui.get_seconds()),
             setup_done: ui.get_setup_done(),
         }
@@ -52,6 +55,7 @@ impl Preferences {
         ui.set_format(i32::from(self.twelve_hour));
         ui.set_fps_on(self.fps);
         ui.set_wrap(!self.stop_at_row_end);
+        ui.set_intro_sound(!self.intro_silent);
         ui.set_setup_done(self.setup_done);
     }
 
