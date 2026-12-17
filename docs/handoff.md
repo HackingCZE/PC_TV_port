@@ -22,11 +22,11 @@ Seen in the VirtualBox machine on YouTube: after an exit from fullscreen the pic
 - Fix from 2026-12-16: `image/session.sh` exports `PC_TV_FULLSCREEN=1` and `main` in `main.rs` then asks for fullscreen itself. `Browser::fullscreen` then leaves the window alone. The menu fills the screen in the machine with this build. The exit from fullscreen on YouTube was not yet tried.
 - The test machine runs this build from `~/bench/tv-ui` through `~/.xinitrc`. Undo with `echo 'exec /opt/pctv/session.sh' > ~/.xinitrc`. The installed `/opt/pctv` is unchanged and needs a new image or a copy.
 
-### 3. Frame readout: switch in Settings, built and not yet tried by hand
+### 3. Frame readout: switch in Settings
 
 - The readout is switched in Settings under Power (`fps.show`, id 13 in section 8) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
 - Over fullscreen Chrome the page from before fullscreen showed around the text, because the hole left in the native surface was larger than the box. The box now fills the hole exactly (`menu.slint`, `chrome/surface.rs`). The surface is made again when the switch changes.
-- Only seen so far: with the switch off no readout shows. The switch itself and fullscreen Chrome with the readout were not tried after the change.
+- The user tried the switch, the readout over fullscreen Chrome and the rows going round, and reports that they work (2026-12-17).
 
 ### 3b. Clock over players nested in frames of other sites: fixed
 
@@ -42,7 +42,7 @@ In place since then, and confirmed by the user on that site: Chrome announces it
 
 ### 3d. Rows go round
 
-Left and right go round to the other end of a row on the pages that move over a grid: Home, "All sites", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch under Settings, Power turns it off (`wrap`, saved as `stop_at_row_end`). The frame readout switch sits there too, above it, moved up after it first overlapped the key hints. Neither switch was seen on screen after that move.
+Left and right go round to the other end of a row on the pages that move over a grid: Home, "All sites", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch under Settings, Power turns it off (`wrap`, saved as `stop_at_row_end`). The frame readout switch sits there too, above it, moved up after it first overlapped the key hints.
 
 ### 3c. Key hints
 
