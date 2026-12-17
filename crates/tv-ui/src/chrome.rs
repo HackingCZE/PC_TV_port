@@ -65,11 +65,11 @@ fn playing(chrome: u32) -> bool {
         .is_ok_and(|reply| reply.stdout.windows(7).any(|part| part == b"Playing"))
 }
 
-const CHROME: &str = "/usr/bin/google-chrome-stable";
+pub(crate) const CHROME: &str = "/usr/bin/google-chrome-stable";
 // image/install.sh puts this script on the installed system and lets the
 // session user run it as root. It is absent in development.
-const INSTALLER: &str = "/opt/pctv/install-chrome.sh";
-static INSTALLING: AtomicBool = AtomicBool::new(false);
+pub(crate) const INSTALLER: &str = "/opt/pctv/install-chrome.sh";
+pub(crate) static INSTALLING: AtomicBool = AtomicBool::new(false);
 
 /// The download is offered only where the image provides its installer.
 fn offers_install(chrome: &Path, installer: &Path) -> bool {
@@ -78,7 +78,7 @@ fn offers_install(chrome: &Path, installer: &Path) -> bool {
 
 // The script's messages go to the log of tv-ui. A run that ends well but
 // leaves no Chrome behind counts as failed.
-fn install(window: &MenuWindow) {
+pub(crate) fn install(window: &MenuWindow) {
     if INSTALLING.swap(true, Ordering::Relaxed) {
         return;
     }
@@ -634,6 +634,10 @@ impl Browser {
         web.on_installed(move |done| {
             let window = weak.unwrap();
             let ui = window.global::<Ui>();
+            // The wizard's Chrome step shows the outcome itself.
+            if crate::setup::installed(&ui, done) {
+                return;
+            }
             // The user may have left the waiting page. Then only a note is shown.
             let waiting = ui.get_page() == Page::Browser && state.0.borrow().is_none();
             let wanted = state.2.take();

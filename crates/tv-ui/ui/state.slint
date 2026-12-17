@@ -22,6 +22,8 @@ export global Ui {
     in-out property <string> setup-wifi-text;
     in-out property <string> setup-internet;
     callback check-network();
+    // The Chrome step's line, numbered as in src/setup.rs, 0 on other steps.
+    in-out property <int> setup-chrome;
     in-out property <string> phone-url;
     in-out property <bool> long-url;
     in-out property <bool> local-http;

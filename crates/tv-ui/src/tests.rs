@@ -416,6 +416,17 @@ fn setup_wizard_walks_five_steps_to_home() {
             (ui.get_page(), ui.get_setup_step(), ui.get_focus_id()),
             (Page::Setup, step, 4)
         );
+        if step == 2 {
+            // The Chrome step says what it found, and a failed download
+            // offers its button again. The preview downloads nothing.
+            assert!(ui.get_setup_chrome() > 0);
+            assert!(setup::installed(&ui, false));
+            for key in [Key::UpArrow, Key::Return] {
+                press(&menu, key);
+            }
+            assert_eq!((ui.get_focus_id(), ui.get_setup_chrome()), (5, 4));
+            press(&menu, Key::DownArrow);
+        }
         press(&menu, Key::Return);
     }
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 3));

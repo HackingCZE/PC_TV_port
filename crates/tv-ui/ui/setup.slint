@@ -54,7 +54,17 @@ export component Setup inherits Rectangle {
             caption: Ui.t(["setup.net.on", "setup.net.choose", "setup.net.change"][Ui.setup-wifi - 2]);
         }
     }
-    // Step 3, Chrome download: its content comes in a later change.
+    // Step 3, Chrome: a line numbered as `chrome_line` in src/setup.rs, and
+    // the download button, focus id 5, where Chrome can be downloaded.
+    if Ui.setup-step == 2: Rectangle {
+        Label {
+            x: 96px * Ui.s; y: 450px * Ui.s; width: 1728px * Ui.s; height: 110px * Ui.s; size: 30; wrap: word-wrap; vertical-alignment: top;
+            text: Ui.t(["loading", "chrome.install.done", "chrome.install.ask", "chrome.install.wait", "chrome.install.failed", "setup.chrome.none"][Ui.setup-chrome]);
+        }
+        if Ui.setup-chrome == 2 || Ui.setup-chrome == 4: Button {
+            x: 96px * Ui.s; y: 570px * Ui.s; width: 656px * Ui.s; target: 5; caption: Ui.t("setup.chrome.download");
+        }
+    }
     // Step 4, Password: its content comes in a later change.
     // Step 5, Favourite sites: its content comes in a later change.
     for item[i] in [Ui.t("back"), Ui.t("setup.skip"), Ui.t("setup.continue")]: Button {

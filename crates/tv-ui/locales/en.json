@@ -445,6 +445,8 @@
     "setup.net.on": "Turn on Wi-Fi",
     "setup.chrome": "Google Chrome",
     "setup.chrome.text": "Websites open in Google Chrome, which is downloaded once.",
+    "setup.chrome.download": "Download Google Chrome",
+    "setup.chrome.none": "Google Chrome is installed separately on this system.",
     "setup.password": "Password",
     "setup.password.text": "Choose a password that protects this device.",
     "setup.sites": "Favorite websites",

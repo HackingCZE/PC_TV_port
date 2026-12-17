@@ -445,6 +445,8 @@
     "setup.net.on": "Zapnout Wi-Fi",
     "setup.chrome": "Google Chrome",
     "setup.chrome.text": "Stránky se otevírají v Google Chrome, který se jednou stáhne.",
+    "setup.chrome.download": "Stáhnout Google Chrome",
+    "setup.chrome.none": "Na tomto systému se Google Chrome instaluje zvlášť.",
     "setup.password": "Heslo",
     "setup.password.text": "Zvolte heslo, které toto zařízení ochrání.",
     "setup.sites": "Oblíbené stránky",

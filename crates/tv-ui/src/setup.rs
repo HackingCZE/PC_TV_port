@@ -1,15 +1,18 @@
 //! The first-run wizard: which step follows which, and the glue to the page.
 use crate::{MenuWindow, Page, Ui, connectivity::Link, i18n, navigation::go};
 use slint::ComponentHandle;
+use std::{path::Path, sync::atomic::Ordering};
 
 // Steps, counted from 0: Language, Network, Chrome, Password, Favourite sites.
 const STEPS: i32 = 5;
 const NETWORK: i32 = 1;
+const CHROME: i32 = 2;
 // Focus ids. The language rows are 0 (English) and 1 (Čeština).
 pub const BACK: i32 = 2;
 const SKIP: i32 = 3;
 const CONTINUE: i32 = 4;
-// The Network step's Wi-Fi button, see `wifi_row`.
+// The step's own button above the others: the Network step's Wi-Fi button,
+// see `wifi_row`, or the Chrome step's download button.
 const ACTION: i32 = 5;
 
 /// The step after `step`, or `None` once the last one is done.
@@ -70,6 +73,47 @@ fn internet_line(link: &Link) -> i32 {
     } else {
         2
     }
+}
+
+/// The Chrome step's line, numbered as in setup.slint: 1 installed, 2 missing
+/// with a download button, 3 downloading, 4 the download failed and the
+/// button stays to try again, 5 no installer, as in development, where
+/// Chrome is installed separately.
+fn chrome_line(chrome: bool, installer: bool, installing: bool) -> i32 {
+    if installing {
+        3
+    } else if chrome {
+        1
+    } else if installer {
+        2
+    } else {
+        5
+    }
+}
+
+fn chrome_now() -> i32 {
+    use crate::chrome::{CHROME, INSTALLER, INSTALLING};
+    let exists = |path| Path::new(path).exists();
+    chrome_line(
+        exists(CHROME),
+        exists(INSTALLER),
+        INSTALLING.load(Ordering::Relaxed),
+    )
+}
+
+/// The download started on the Chrome step has ended. Returns whether the
+/// step is shown and took the news.
+pub fn installed(ui: &Ui, done: bool) -> bool {
+    let shown = ui.get_page() == Page::Setup && ui.get_setup_step() == CHROME;
+    if shown {
+        ui.set_setup_chrome(if done { 1 } else { 4 });
+    }
+    shown
+}
+
+/// Whether the step shows its own button, `ACTION`.
+fn has_button(ui: &Ui) -> bool {
+    has_action(ui.get_setup_wifi()) || matches!(ui.get_setup_chrome(), 2 | 4)
 }
 
 /// Shows a network check. Focus moves to Continue once the box gets
@@ -138,6 +182,12 @@ pub fn activate(window: &MenuWindow, id: i32) {
             i18n::select(window, 1 - id);
             return ui.set_focus_id(CONTINUE);
         }
+        // The download goes on when the wizard moves on. The preview never runs it.
+        ACTION if step == CHROME && !ui.get_demo() => {
+            crate::chrome::install(window);
+            ui.set_setup_chrome(chrome_now());
+            return ui.set_focus_id(CONTINUE);
+        }
         ACTION if ui.get_setup_wifi() == 2 => return crate::connectivity::wifi_on(window),
         ACTION if has_action(ui.get_setup_wifi()) => {
             ui.set_section(5);
@@ -154,6 +204,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
         ui.set_setup_cable(0);
         ui.set_setup_wifi(0);
         ui.set_setup_internet("".into());
+        ui.set_setup_chrome(if step == CHROME { chrome_now() } else { 0 });
         go(&ui, Page::Setup, CONTINUE);
     } else {
         ui.set_setup_done(true);
@@ -169,7 +220,7 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let rows = if first { 2 } else { 0 };
     if id == ACTION {
         if dy > 0 { CONTINUE } else { ACTION }
-    } else if dy < 0 && has_action(ui.get_setup_wifi()) {
+    } else if dy < 0 && has_button(ui) {
         ACTION
     } else if id < rows {
         if id + dy < rows {
@@ -221,5 +272,15 @@ mod tests {
         (link.wired, link.plugged) = (false, false);
         assert_eq!(rows(&link), (3, 4, 1));
         assert_eq!([1, 2, 3, 4].map(has_action), [false, true, true, true]);
+    }
+
+    #[test]
+    fn chrome_line_follows_chrome_the_installer_and_a_download() {
+        // Chrome, the installer, a download running.
+        assert_eq!(chrome_line(true, true, false), 1);
+        assert_eq!(chrome_line(false, true, false), 2);
+        assert_eq!(chrome_line(false, true, true), 3);
+        assert_eq!(chrome_line(true, false, false), 1);
+        assert_eq!(chrome_line(false, false, false), 5);
     }
 }
