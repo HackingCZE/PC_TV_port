@@ -7,6 +7,7 @@ mod icons;
 mod intro;
 mod media;
 mod navigation;
+mod password;
 mod phone;
 mod preferences;
 mod remote;

@@ -47,6 +47,12 @@ pub fn open(ui: &Ui, fields: i32) {
     crate::connectivity::key_set(ui, 0);
 }
 
+/// Empties the fields and returns what they held.
+pub fn take(ui: &Ui) -> [String; 2] {
+    show(ui, &Default::default());
+    ENTRY.with_borrow_mut(|entry| std::mem::take(&mut entry.typed))
+}
+
 /// Types into the selected field, `Ui.field`, or with an empty `text`
 /// deletes its last character.
 fn type_text(ui: &Ui, text: &str) {

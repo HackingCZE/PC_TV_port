@@ -447,6 +447,24 @@ fn setup_wizard_walks_five_steps_to_home() {
             // The capitals key, two above Space.
             ui.invoke_activate(34);
             assert_eq!(ui.get_letters().row_data(10).unwrap(), "Q");
+            // Set password says what is wrong and empties the fields. The
+            // preview runs no passwd.
+            let set = |expected: &str| {
+                ui.invoke_activate(12);
+                assert_eq!(
+                    (ui.get_setup_password(), ui.get_setup_note()),
+                    (3, expected.into())
+                );
+                assert!(ui.get_setup_masks().iter().all(|mask| mask.is_empty()));
+            };
+            set(t("password.mismatch"));
+            ui.invoke_activate(10);
+            for text in ["x", "\t", "x"] {
+                menu.window()
+                    .dispatch_event(WindowEvent::KeyPressed { text: text.into() });
+            }
+            set(t("password.none"));
+            assert!(ui.get_setup_default().ends_with(": pctv"));
             press(&menu, Key::DownArrow);
         }
         press(&menu, Key::Return);

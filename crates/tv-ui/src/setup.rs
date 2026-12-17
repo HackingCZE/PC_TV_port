@@ -1,5 +1,5 @@
 //! The first-run wizard: which step follows which, and the glue to the page.
-use crate::{MenuWindow, Page, Ui, connectivity::Link, i18n, navigation::go};
+use crate::{MenuWindow, Page, Ui, connectivity::Link, i18n, navigation::go, password};
 use slint::ComponentHandle;
 use std::{path::Path, sync::atomic::Ordering};
 
@@ -122,6 +122,45 @@ fn has_button(ui: &Ui) -> bool {
     has_action(ui.get_setup_wifi()) || matches!(ui.get_setup_chrome(), 2 | 4)
 }
 
+/// The Password step's Set password: checks the two fields, then changes the
+/// password from the default on a thread. The fields are emptied either way.
+/// `Ui.setup-password` follows it: 1 changing, 2 changed, 3 refused with
+/// `Ui.setup-note` saying why.
+fn set_password(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    if ui.get_setup_password() == 1 {
+        return;
+    }
+    let [new, again] = entry::take(&ui);
+    let refusal = match password::check(&new, &again) {
+        Err(id) => id,
+        // passwd is the system's, which neither the preview nor WSL may change.
+        Ok(()) if ui.get_demo() || window.global::<crate::Net>().get_host() => "password.none",
+        Ok(()) => {
+            ui.set_setup_password(1);
+            let weak = window.as_weak();
+            std::thread::spawn(move || {
+                let result = password::change(password::DEFAULT, &new);
+                let _ = weak.upgrade_in_event_loop(move |window| {
+                    let ui = window.global::<Ui>();
+                    match result {
+                        Ok(()) => ui.set_setup_password(2),
+                        Err(reason) if reason.is_empty() => refuse(&ui, i18n::t("password.failed")),
+                        Err(reason) => refuse(&ui, &reason),
+                    }
+                });
+            });
+            return;
+        }
+    };
+    refuse(&ui, i18n::t(refusal));
+}
+
+fn refuse(ui: &Ui, why: &str) {
+    ui.set_setup_note(why.into());
+    ui.set_setup_password(3);
+}
+
 /// Shows a network check. Focus moves to Continue once the box gets
 /// connected by cable or Wi-Fi, and when the Wi-Fi button goes away under it.
 pub fn show_network(window: &MenuWindow, link: &Link) {
@@ -203,6 +242,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
             go(&ui, Page::Settings, 10);
             return crate::connectivity::activate(window, 10);
         }
+        SET if step == PASSWORD => return set_password(window),
         BACK => Some(previous(step)),
         SKIP => skip(step),
         CONTINUE => next(step),
@@ -216,6 +256,9 @@ pub fn activate(window: &MenuWindow, id: i32) {
         ui.set_setup_wifi(0);
         ui.set_setup_internet("".into());
         ui.set_setup_chrome(if step == CHROME { chrome_now() } else { 0 });
+        ui.set_setup_password(0);
+        let default = i18n::t("password.default").replace("{password}", password::DEFAULT);
+        ui.set_setup_default(default.into());
         go(&ui, Page::Setup, CONTINUE);
     } else {
         ui.set_setup_done(true);
