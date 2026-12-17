@@ -435,7 +435,7 @@ fn setup_network_step_opens_wifi_and_back_returns_to_it() {
         ..Default::default()
     };
     setup::show_network(&menu, &wifi);
-    assert_eq!((ui.get_setup_network(), ui.get_focus_id()), (5, 4));
+    assert_eq!((ui.get_setup_wifi(), ui.get_focus_id()), (3, 4));
     for key in [Key::UpArrow, Key::Return] {
         press(&menu, key);
     }
@@ -453,12 +453,22 @@ fn setup_network_step_opens_wifi_and_back_returns_to_it() {
     };
     setup::show_network(&menu, &home);
     assert_eq!(
-        (ui.get_focus_id(), ui.get_setup_network_text()),
+        (ui.get_focus_id(), ui.get_setup_wifi_text()),
         (4, "Connected to Home.".into())
     );
     press(&menu, Key::LeftArrow);
     setup::show_network(&menu, &home);
     assert_eq!(ui.get_focus_id(), 3);
+    // Connected by cable, a Wi-Fi adapter still offers its button.
+    let cable = connectivity::Link {
+        port: true,
+        wired: true,
+        wifi: Some(true),
+        ..Default::default()
+    };
+    setup::show_network(&menu, &cable);
+    press(&menu, Key::UpArrow);
+    assert_eq!((ui.get_setup_cable(), ui.get_focus_id()), (1, 5));
 }
 
 #[test]

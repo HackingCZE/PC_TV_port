@@ -13,10 +13,14 @@ export global Ui {
     // The first-run wizard: the step shown, counted from 0, and whether it was finished.
     in-out property <int> setup-step;
     in-out property <bool> setup-done;
-    // The Network step: its state, numbered as in src/setup.rs (0 before the
-    // first check), the sentence shown for it, and a request to check again.
-    in-out property <int> setup-network;
-    in-out property <string> setup-network-text;
+    // The Network step, numbered as in src/setup.rs: the Ethernet row, the
+    // Wi-Fi row and its sentence (0 hides a row, as before the first check and
+    // under WSL), the line under them (empty before the first check), and a
+    // request to check again.
+    in-out property <int> setup-cable;
+    in-out property <int> setup-wifi;
+    in-out property <string> setup-wifi-text;
+    in-out property <string> setup-internet;
     callback check-network();
     in-out property <string> phone-url;
     in-out property <bool> long-url;

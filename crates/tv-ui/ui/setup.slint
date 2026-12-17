@@ -26,26 +26,32 @@ export component Setup inherits Rectangle {
             target: i; caption: Ui.languages[1 - i]; selected: Ui.language == 1 - i; checked: self.selected;
         }
     }
-    // Step 2, Network: checked when shown and then every two seconds.
+    // Step 2, Network: checked when shown and then every two seconds. An
+    // Ethernet row where there is a port, a Wi-Fi row and a line about the
+    // internet, which under WSL is the only thing shown.
     if Ui.setup-step == 1: Rectangle {
         init => { if !Ui.demo { Ui.check-network(); } }
         Timer {
             interval: 2s; running: !Ui.demo && Ui.page == Page.setup && Ui.setup-step == 1;
             triggered => { Ui.check-network(); }
         }
-        Rectangle {
-            x: 96px * Ui.s; y: 470px * Ui.s; width: 1400px * Ui.s; height: 190px * Ui.s;
-            background: Ui.card; border-radius: Ui.r * (26px * Ui.s);
-            Label {
-                x: 40px * Ui.s; width: parent.width - 80px * Ui.s; size: 32; wrap: word-wrap;
-                color: Ui.setup-network == 1 || Ui.setup-network == 2 ? Ui.accent : white;
-                text: Ui.setup-network == 0 ? Ui.t("setup.net.0") : Ui.setup-network-text;
-            }
+        if Ui.setup-cable > 0: Row {
+            x: 96px * Ui.s; y: 450px * Ui.s; width: 1728px * Ui.s; height: 72px * Ui.s; target: -1;
+            caption: "Ethernet"; detail: Ui.t("setup.net.cable." + Ui.setup-cable); checked: Ui.setup-cable == 1;
+        }
+        if Ui.setup-wifi > 0: Row {
+            x: 96px * Ui.s; y: (Ui.setup-cable > 0 ? 532px : 450px) * Ui.s; width: 1728px * Ui.s; height: 72px * Ui.s;
+            target: -1; caption: "Wi-Fi"; detail: Ui.setup-wifi-text; checked: Ui.setup-wifi == 4;
+        }
+        Label {
+            x: 96px * Ui.s; y: (Ui.setup-cable > 0 ? 626px : Ui.setup-wifi > 0 ? 544px : 450px) * Ui.s;
+            width: 1728px * Ui.s; height: 190px * Ui.s; size: 30; wrap: word-wrap; vertical-alignment: top;
+            text: Ui.setup-internet == "" ? Ui.t("setup.net.0") : Ui.setup-internet;
         }
         // Focus id 5 is `ACTION` in src/setup.rs.
-        if Ui.setup-network == 5 || Ui.setup-network == 6: Button {
-            x: 96px * Ui.s; y: 690px * Ui.s; width: 656px * Ui.s; target: 5;
-            caption: Ui.t(Ui.setup-network == 5 ? "setup.net.choose" : "setup.net.on");
+        if Ui.setup-wifi >= 2: Button {
+            x: 96px * Ui.s; y: (Ui.setup-cable > 0 ? 700px : 618px) * Ui.s; width: 656px * Ui.s; target: 5;
+            caption: Ui.t(["setup.net.on", "setup.net.choose", "setup.net.change"][Ui.setup-wifi - 2]);
         }
     }
     // Step 3, Chrome download: its content comes in a later change.

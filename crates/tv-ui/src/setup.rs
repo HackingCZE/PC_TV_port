@@ -9,7 +9,7 @@ const NETWORK: i32 = 1;
 pub const BACK: i32 = 2;
 const SKIP: i32 = 3;
 const CONTINUE: i32 = 4;
-// The Network step's "Choose a Wi-Fi network" (state 5) or "Turn on Wi-Fi" (6).
+// The Network step's Wi-Fi button, see `wifi_row`.
 const ACTION: i32 = 5;
 
 /// The step after `step`, or `None` once the last one is done.
@@ -27,52 +27,76 @@ fn skip(step: i32) -> Option<i32> {
     next(if step == NETWORK { step + 1 } else { step })
 }
 
-/// Which state the Network step shows for the facts, as numbered by the
-/// `setup.net.*` texts. 0 stays for "not checked yet".
-fn network_state(link: &Link) -> i32 {
-    if link.host.is_some() {
-        8
-    } else if (link.wired || link.network.is_some()) && !link.internet {
-        3
+/// The Network step's Ethernet row, numbered as the `setup.net.cable.*`
+/// texts: 0 hides it where there is no port, 1 connected, 2 a cable is
+/// plugged in and waits for the network, 3 no cable.
+fn cable_row(link: &Link) -> i32 {
+    if !link.port {
+        0
     } else if link.wired {
         1
-    } else if link.network.is_some() {
-        2
     } else if link.plugged {
-        4
+        2
     } else {
-        match link.wifi {
-            Some(true) => 5,
-            Some(false) => 6,
-            // A port without a cable is not a missing adapter.
-            None if link.port => 9,
-            None => 7,
-        }
+        3
     }
 }
 
-fn has_action(state: i32) -> bool {
-    matches!(state, 5 | 6)
+/// The Wi-Fi row, numbered as the `setup.net.wifi.*` texts: 1 no adapter,
+/// 2 switched off, 3 not connected, 4 connected. It does not depend on the
+/// cable, so a Wi-Fi adapter plugged in next to a cable can still be used.
+fn wifi_row(link: &Link) -> i32 {
+    match link.wifi {
+        _ if link.network.is_some() => 4,
+        None => 1,
+        Some(false) => 2,
+        Some(true) => 3,
+    }
+}
+
+/// Whether the Wi-Fi row has a button: 2 "Turn on Wi-Fi", 3 "Choose a Wi-Fi
+/// network" and 4 "Change network", which both open the Wi-Fi list.
+fn has_action(wifi: i32) -> bool {
+    wifi >= 2
+}
+
+/// The line under the rows, numbered as the `setup.net.internet.*` texts:
+/// 1 the internet works, 2 it cannot be reached, 3 nothing is connected.
+fn internet_line(link: &Link) -> i32 {
+    if !link.wired && link.network.is_none() {
+        3
+    } else if link.internet {
+        1
+    } else {
+        2
+    }
 }
 
 /// Shows a network check. Focus moves to Continue once the box gets
-/// connected, and when the step's button goes away under it.
+/// connected by cable or Wi-Fi, and when the Wi-Fi button goes away under it.
 pub fn show_network(window: &MenuWindow, link: &Link) {
     let ui = window.global::<Ui>();
     if ui.get_page() != Page::Setup || ui.get_setup_step() != NETWORK {
         return;
     }
-    let state = network_state(link);
-    let text = i18n::t(&format!("setup.net.{state}"))
-        .replace("{host}", link.host.as_deref().unwrap_or_default())
-        .replace("{name}", link.network.as_deref().unwrap_or_default());
-    ui.set_setup_network_text(text.into());
-    if state != ui.get_setup_network()
-        && (matches!(state, 1 | 2) || ui.get_focus_id() == ACTION && !has_action(state))
+    if let Some(host) = &link.host {
+        let text = i18n::t("setup.net.wsl").replace("{host}", host);
+        return ui.set_setup_internet(text.into());
+    }
+    let (cable, wifi) = (cable_row(link), wifi_row(link));
+    let was_connected = ui.get_setup_cable() == 1 || ui.get_setup_wifi() == 4;
+    if (cable == 1 || wifi == 4) && !was_connected
+        || ui.get_focus_id() == ACTION && !has_action(wifi)
     {
         ui.set_focus_id(CONTINUE);
     }
-    ui.set_setup_network(state);
+    ui.set_setup_cable(cable);
+    ui.set_setup_wifi(wifi);
+    let name = link.network.as_deref().unwrap_or_default();
+    let text = i18n::t(&format!("setup.net.wifi.{wifi}")).replace("{name}", name);
+    ui.set_setup_wifi_text(text.into());
+    let line = i18n::t(&format!("setup.net.internet.{}", internet_line(link)));
+    ui.set_setup_internet(line.into());
 }
 
 /// Whether the Wi-Fi screens were opened from the unfinished wizard's
@@ -82,7 +106,7 @@ pub fn away(ui: &Ui) -> bool {
 }
 
 pub fn resume(ui: &Ui) {
-    let id = if has_action(ui.get_setup_network()) {
+    let id = if has_action(ui.get_setup_wifi()) {
         ACTION
     } else {
         CONTINUE
@@ -114,12 +138,12 @@ pub fn activate(window: &MenuWindow, id: i32) {
             i18n::select(window, 1 - id);
             return ui.set_focus_id(CONTINUE);
         }
-        ACTION if ui.get_setup_network() == 5 => {
+        ACTION if ui.get_setup_wifi() == 2 => return crate::connectivity::wifi_on(window),
+        ACTION if has_action(ui.get_setup_wifi()) => {
             ui.set_section(5);
             go(&ui, Page::Settings, 10);
             return crate::connectivity::activate(window, 10);
         }
-        ACTION if ui.get_setup_network() == 6 => return crate::connectivity::wifi_on(window),
         BACK => Some(previous(step)),
         SKIP => skip(step),
         CONTINUE => next(step),
@@ -127,7 +151,9 @@ pub fn activate(window: &MenuWindow, id: i32) {
     };
     if let Some(step) = target {
         ui.set_setup_step(step);
-        ui.set_setup_network(0);
+        ui.set_setup_cable(0);
+        ui.set_setup_wifi(0);
+        ui.set_setup_internet("".into());
         go(&ui, Page::Setup, CONTINUE);
     } else {
         ui.set_setup_done(true);
@@ -143,7 +169,7 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let rows = if first { 2 } else { 0 };
     if id == ACTION {
         if dy > 0 { CONTINUE } else { ACTION }
-    } else if dy < 0 && has_action(ui.get_setup_network()) {
+    } else if dy < 0 && has_action(ui.get_setup_wifi()) {
         ACTION
     } else if id < rows {
         if id + dy < rows {
@@ -172,41 +198,28 @@ mod tests {
     }
 
     #[test]
-    fn network_state_follows_the_facts() {
-        // Cable connected, cable plugged in, Wi-Fi radio, Wi-Fi network, internet.
-        let link = |wired, plugged, wifi, network: Option<&str>, internet| Link {
-            host: None,
-            wired,
-            plugged,
-            port: false,
-            wifi,
-            network: network.map(Into::into),
-            internet,
-        };
-        let cases = [
-            (link(true, true, Some(true), None, true), 1),
-            (link(false, false, Some(true), Some("Home"), true), 2),
-            (link(false, false, Some(true), Some("Home"), false), 3),
-            (link(true, true, None, None, false), 3),
-            (link(false, true, Some(false), None, false), 4),
-            (link(false, false, Some(true), None, false), 5),
-            (link(false, false, Some(false), None, false), 6),
-            (link(false, false, None, None, false), 7),
-            (
-                Link {
-                    port: true,
-                    ..link(false, false, None, None, false)
-                },
-                9,
-            ),
-        ];
-        for (link, state) in cases {
-            assert_eq!(network_state(&link), state);
-        }
-        let host = Link {
-            host: Some("Wi-Fi".into()),
-            ..link(true, true, Some(true), None, true)
-        };
-        assert_eq!(network_state(&host), 8);
+    fn network_rows_follow_the_facts() {
+        // The Ethernet row, the Wi-Fi row and the internet line, as the facts
+        // are added one by one.
+        let rows = |link: &Link| (cable_row(link), wifi_row(link), internet_line(link));
+        let mut link = Link::default();
+        assert_eq!(rows(&link), (0, 1, 3));
+        link.port = true;
+        link.wifi = Some(false);
+        assert_eq!(rows(&link), (3, 2, 3));
+        link.plugged = true;
+        link.wifi = Some(true);
+        assert_eq!(rows(&link), (2, 3, 3));
+        // Connected by cable, a Wi-Fi adapter still offers its button.
+        link.wired = true;
+        assert_eq!(rows(&link), (1, 3, 2));
+        assert!(has_action(wifi_row(&link)));
+        link.internet = true;
+        link.network = Some("Home".into());
+        assert_eq!(rows(&link), (1, 4, 1));
+        // Wi-Fi alone reaches the internet too.
+        (link.wired, link.plugged) = (false, false);
+        assert_eq!(rows(&link), (3, 4, 1));
+        assert_eq!([1, 2, 3, 4].map(has_action), [false, true, true, true]);
     }
 }
