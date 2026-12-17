@@ -257,7 +257,9 @@ pub fn activate(window: &MenuWindow, id: i32) {
         ACTION if ui.get_setup_wifi() == 2 => return crate::connectivity::wifi_on(window),
         // The Wi-Fi views do not leave the step, see `wifi`.
         BACK if ui.get_setup_view() != wifi::OVERVIEW => return wifi::back(&ui),
-        ACTION | wifi::ROWS.. if step == NETWORK => return wifi::activate(window, id),
+        ACTION | wifi::CONNECT | wifi::ROWS.. if step == NETWORK => {
+            return wifi::activate(window, id);
+        }
         SET if step == PASSWORD => return set_password(window),
         BACK => Some(previous(step)),
         SKIP => skip(step),
@@ -289,9 +291,13 @@ pub fn activate(window: &MenuWindow, id: i32) {
 /// between the buttons. Only OK on a language or sites row chooses it.
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let step = ui.get_setup_step();
-    if step == PASSWORD {
-        let top = [FIELD, FIELD + 1, SET];
-        return entry::navigate(id, dx, dy, &top, &[BACK, SKIP, CONTINUE]);
+    if step == PASSWORD || ui.get_setup_view() == wifi::PASSWORD {
+        let top: &[i32] = if step == PASSWORD {
+            &[FIELD, FIELD + 1, SET]
+        } else {
+            &[FIELD, wifi::CONNECT]
+        };
+        return entry::navigate(id, dx, dy, top, &[BACK, SKIP, CONTINUE]);
     }
     // The first of the step's rows, how many there are and which is marked.
     let (top, rows, marked) = match step {

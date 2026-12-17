@@ -490,7 +490,7 @@ fn setup_wizard_walks_five_steps_to_home() {
 }
 
 #[test]
-fn setup_network_step_opens_wifi_and_back_returns_to_it() {
+fn setup_network_step_chooses_wifi_on_the_step() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
     menu.show().unwrap();
@@ -529,6 +529,23 @@ fn setup_network_step_opens_wifi_and_back_returns_to_it() {
     );
     setup::show_network(&menu, &wifi);
     assert_eq!(ui.get_setup_note(), "");
+    // A secured network asks for its password in one field. Back returns to
+    // the list with the field emptied, then to the overview.
+    for key in [Key::UpArrow, Key::Return, Key::DownArrow, Key::Return] {
+        press(&menu, key);
+    }
+    assert_eq!(
+        (ui.get_setup_view(), ui.get_focus_id(), ui.get_setup_network()),
+        (3, 10, t("demo.wifi").into())
+    );
+    menu.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: "a".into() });
+    assert_eq!(ui.get_setup_masks().row_data(0).unwrap(), "•");
+    press(&menu, Key::Escape);
+    assert_eq!((ui.get_setup_view(), ui.get_focus_id()), (2, 61));
+    assert!(ui.get_setup_masks().iter().all(|mask| mask.is_empty()));
+    press(&menu, Key::Escape);
+    assert_eq!((ui.get_setup_step(), ui.get_setup_view()), (1, 0));
     navigation::go(&ui, Page::Connection, 0);
     press(&menu, Key::Home);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Setup, 5));
@@ -556,9 +573,14 @@ fn setup_network_step_opens_wifi_and_back_returns_to_it() {
     setup::show_network(&menu, &cable);
     press(&menu, Key::UpArrow);
     assert_eq!((ui.get_setup_cable(), ui.get_focus_id()), (1, 5));
-    // A network picked from the list connects, in the preview without nmcli,
-    // and the overview names it.
+    // The preview connects without nmcli once the password is typed, and the
+    // overview names the network.
     for key in [Key::Return, Key::DownArrow, Key::Return] {
+        press(&menu, key);
+    }
+    menu.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: "x".into() });
+    for key in [Key::RightArrow, Key::Return] {
         press(&menu, key);
     }
     assert_eq!(

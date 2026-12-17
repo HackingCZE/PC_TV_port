@@ -448,6 +448,7 @@
     "setup.wifi.slow": "Hledání trvalo příliš dlouho. Vyhledejte znovu.",
     "setup.wifi.adapter": "Adaptér Wi-Fi byl odpojen. Zapojte ho znovu.",
     "setup.wifi.off": "Wi-Fi se vypnulo. Zapněte ho a vyberte síť.",
+    "setup.wifi.password": "Zadejte heslo k síti",
     "setup.wifi.connecting": "Připojování k síti",
     "setup.wifi.wrong": "Síť {name} heslo nepřijala. Zadejte ho znovu.",
     "setup.wifi.gone": "Síť {name} je mimo dosah. Přesuňte se blíž k routeru nebo vyberte jinou síť.",

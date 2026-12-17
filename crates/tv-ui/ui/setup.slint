@@ -56,8 +56,9 @@ export component Setup inherits Rectangle {
     // internet, which under WSL is the only thing shown. The Wi-Fi button
     // opens the views of src/setup/wifi.rs in their place: the networks
     // found, focus ids 60 on, or Search again, focus id 5, where none were,
-    // and the wait while one connects. A search that has not ended after half
-    // a minute shows the list as it is.
+    // then a secured network's password with Connect, focus id 12, and the
+    // wait while it connects. A search that has not ended after half a minute
+    // shows the list as it is.
     if Ui.setup-step == 1: Rectangle {
         init => { if !Ui.demo { Ui.check-network(); } }
         Timer {
@@ -73,7 +74,7 @@ export component Setup inherits Rectangle {
             busy: Ui.setup-view == 1 || Ui.setup-view == 4;
             text: Ui.setup-note != "" ? Ui.setup-note : [
                 "", Ui.t("setup.wifi.searching"), Ui.t(Ui.setup-networks.length == 0 ? "setup.wifi.none" : "setup.net.choose"),
-                "", Ui.t("setup.wifi.connecting") + " " + Ui.setup-network + "…"
+                Ui.t("setup.wifi.password") + " " + Ui.setup-network, Ui.t("setup.wifi.connecting") + " " + Ui.setup-network + "…"
             ][Ui.setup-view];
         }
         if Ui.setup-view == 2: WifiList {
@@ -81,6 +82,13 @@ export component Setup inherits Rectangle {
         }
         if Ui.setup-view == 2 && Ui.setup-networks.length == 0: Button {
             x: 96px * Ui.s; y: 450px * Ui.s; width: 656px * Ui.s; target: 5; caption: Ui.t("net.scan");
+        }
+        if Ui.setup-view == 3: Rectangle {
+            SecretField {
+                x: 96px * Ui.s; y: 440px * Ui.s; width: 1424px * Ui.s; height: 112px * Ui.s; slot: 0; caption: Ui.t("setup.password");
+            }
+            Button { x: 1544px * Ui.s; y: 456px * Ui.s; width: 280px * Ui.s; target: 12; caption: Ui.t("connect"); }
+            EntryKeys { x: 96px * Ui.s; y: 568px * Ui.s; width: 1728px * Ui.s; height: 286px * Ui.s; }
         }
         if Ui.setup-view == 0 && Ui.setup-cable > 0: Row {
             x: 96px * Ui.s; y: 450px * Ui.s; width: 1728px * Ui.s; height: 72px * Ui.s; target: -1;
@@ -151,8 +159,8 @@ export component Setup inherits Rectangle {
     for item[i] in [Ui.t("back"), Ui.t("setup.skip"), Ui.t("setup.continue")]: Button {
         // There is nothing to go back to from the first step.
         visible: i > 0 || Ui.setup-step > 0;
-        // Lower under the Password step's keys.
-        x: 96px * Ui.s + i * 340px * Ui.s; y: (Ui.setup-step == 3 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
+        // Lower under the keys of the Password step and of a Wi-Fi password.
+        x: 96px * Ui.s + i * 340px * Ui.s; y: (Ui.setup-step == 3 || Ui.setup-view == 3 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
         target: 2 + i; caption: item;
     }
     Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]; }

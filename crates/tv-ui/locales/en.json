@@ -448,6 +448,7 @@
     "setup.wifi.slow": "Searching took too long. Scan again.",
     "setup.wifi.adapter": "The Wi-Fi adapter was disconnected. Plug it in again.",
     "setup.wifi.off": "Wi-Fi was switched off. Turn it on to choose a network.",
+    "setup.wifi.password": "Type the password for",
     "setup.wifi.connecting": "Connecting to",
     "setup.wifi.wrong": "{name} did not accept the password. Type it again.",
     "setup.wifi.gone": "{name} is out of reach. Move closer to the router or choose another network.",

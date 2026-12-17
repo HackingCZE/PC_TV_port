@@ -1,8 +1,9 @@
 //! The Network step's Wi-Fi views, shown on the wizard's page in place of the
 //! overview with the Ethernet and Wi-Fi rows: the networks found and a search
-//! for them and the wait while one connects. `Ui.setup-view` says which is
-//! shown and `Ui.setup-note` what went wrong.
-use super::{ACTION, BACK, CONTINUE, entry};
+//! for them, the password of a secured network and the wait while it
+//! connects. `Ui.setup-view` says which is shown and `Ui.setup-note` what
+//! went wrong.
+use super::{ACTION, BACK, CONTINUE, FIELD, entry};
 use crate::{MenuWindow, RadioItem, Ui, connectivity::Failure, i18n::t};
 use slint::{ComponentHandle, Model, ModelRc};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,10 +11,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub const OVERVIEW: i32 = 0;
 pub const SEARCHING: i32 = 1;
 pub const LIST: i32 = 2;
+pub const PASSWORD: i32 = 3;
 pub const CONNECTING: i32 = 4;
 // The focus ids of the list's rows. Its button, Search again where nothing
 // was found, is `ACTION`.
 pub const ROWS: i32 = 60;
+// Connect, right of the password's field.
+pub const CONNECT: i32 = 12;
 
 // A search runs on a thread of its own. Searching again meanwhile waits for it.
 static SCANNING: AtomicBool = AtomicBool::new(false);
@@ -21,7 +25,7 @@ static SCANNING: AtomicBool = AtomicBool::new(false);
 // has ended, which matters only where the step was left and opened again.
 static JOINING: AtomicBool = AtomicBool::new(false);
 
-/// OK on the Wi-Fi button, Search again or a network.
+/// OK on the Wi-Fi button, Search again, a network or Connect.
 pub fn activate(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
     let free = !JOINING.load(Ordering::Relaxed);
@@ -29,6 +33,11 @@ pub fn activate(window: &MenuWindow, id: i32) {
         (OVERVIEW, ACTION) if super::has_action(ui.get_setup_wifi()) => search(window),
         (LIST, ACTION) => search(window),
         (LIST, ROWS..) if free => pick(window, id - ROWS),
+        (PASSWORD, CONNECT) if free => {
+            let [password, _] = entry::take(&ui);
+            entry::open(&ui, 0);
+            join(window, password);
+        }
         _ => {}
     }
 }
@@ -92,8 +101,8 @@ fn refocus(id: i32, old: Option<&str>, networks: &[RadioItem]) -> i32 {
     }
 }
 
-/// The network in use leads back to the overview, another one connects,
-/// a secured one with the password NetworkManager has saved for it.
+/// The network in use leads back to the overview, a secured one asks for
+/// its password and an open one connects.
 fn pick(window: &MenuWindow, row: i32) {
     let ui = window.global::<Ui>();
     let Some(network) = ui.get_setup_networks().row_data(row as usize) else {
@@ -103,7 +112,11 @@ fn pick(window: &MenuWindow, row: i32) {
         return overview(&ui, "");
     }
     ui.set_setup_network(network.name);
-    join(window, String::new());
+    if network.security.is_empty() {
+        join(window, String::new());
+    } else {
+        password(&ui, "");
+    }
 }
 
 /// Connects to `Ui.setup-network` on a thread, `password` empty for an open
@@ -138,6 +151,7 @@ fn joined(ui: &Ui, from: i32, result: Result<(), Failure>) {
     let (view, note) = outcome(&result, from);
     let note = note.map_or_else(String::new, |note| t(note).replace("{name}", &name));
     match view {
+        PASSWORD => password(ui, &note),
         LIST => list(ui, &note),
         _ => {
             overview(ui, "");
@@ -165,12 +179,25 @@ fn outcome(result: &Result<(), Failure>, from: i32) -> (i32, Option<&'static str
     }
 }
 
-/// Back: from the list to the overview. The wait for a connection ends by
-/// itself, see `connectivity::join`.
+/// Back: from the password to the list, from the list to the overview. The
+/// wait for a connection ends by itself, see `connectivity::join`.
 pub fn back(ui: &Ui) {
-    if matches!(ui.get_setup_view(), SEARCHING | LIST) {
-        overview(ui, "");
+    match ui.get_setup_view() {
+        SEARCHING | LIST => overview(ui, ""),
+        PASSWORD => {
+            entry::open(ui, 0);
+            list(ui, "");
+        }
+        _ => {}
     }
+}
+
+/// The password's view, its field empty.
+fn password(ui: &Ui, note: &str) {
+    ui.set_setup_view(PASSWORD);
+    ui.set_setup_note(note.into());
+    entry::open(ui, 1);
+    ui.set_focus_id(FIELD);
 }
 
 /// The list again, focused on the network chosen.
@@ -209,7 +236,7 @@ pub fn checked(ui: &Ui, wifi: i32, networks: &[RadioItem]) {
 /// row has become `wifi`.
 fn interrupted(view: i32, wifi: i32) -> Option<&'static str> {
     match wifi {
-        _ if !matches!(view, SEARCHING | LIST) => None,
+        _ if !matches!(view, SEARCHING | LIST | PASSWORD) => None,
         1 => Some("setup.wifi.adapter"),
         2 => Some("setup.wifi.off"),
         _ => None,
@@ -259,6 +286,7 @@ mod tests {
     fn a_missing_or_switched_off_adapter_ends_the_list() {
         assert_eq!(interrupted(LIST, 1), Some("setup.wifi.adapter"));
         assert_eq!(interrupted(SEARCHING, 2), Some("setup.wifi.off"));
+        assert_eq!(interrupted(PASSWORD, 1), Some("setup.wifi.adapter"));
         assert_eq!(
             (interrupted(LIST, 3), interrupted(OVERVIEW, 1)),
             (None, None)
@@ -269,20 +297,23 @@ mod tests {
 
     #[test]
     fn a_failed_connection_says_why_where_it_can_be_tried_again() {
-        assert_eq!(outcome(&Ok(()), LIST), (OVERVIEW, None));
+        assert_eq!(outcome(&Ok(()), PASSWORD), (OVERVIEW, None));
         let failed = |failure, from| outcome(&Err(failure), from);
         assert_eq!(
-            failed(Failure::Password, LIST),
-            (LIST, Some("setup.wifi.wrong"))
+            failed(Failure::Password, PASSWORD),
+            (PASSWORD, Some("setup.wifi.wrong"))
         );
-        assert_eq!(failed(Failure::Gone, LIST), (LIST, Some("setup.wifi.gone")));
+        assert_eq!(
+            failed(Failure::Gone, PASSWORD),
+            (LIST, Some("setup.wifi.gone"))
+        );
         assert_eq!(
             failed(Failure::Timeout, LIST),
             (LIST, Some("setup.wifi.timeout"))
         );
         assert_eq!(
-            failed(Failure::Other, LIST),
-            (LIST, Some("setup.wifi.failed"))
+            failed(Failure::Other, PASSWORD),
+            (PASSWORD, Some("setup.wifi.failed"))
         );
     }
 }
