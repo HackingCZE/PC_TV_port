@@ -2152,11 +2152,12 @@ fn pairing_loopback_preview() {
     ui.set_section(4);
     navigation::go(&ui, Page::Settings, 10);
     menu.show().unwrap();
+    ui.invoke_activate(10);
     let weak = menu.as_weak();
     slint::Timer::single_shot(Duration::from_millis(250), move || {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
-        ui.invoke_activate(10);
+        ui.invoke_phone_tick();
         assert_eq!(ui.get_reset_delay(), 20);
         let pin = ui.get_phone_pin().to_string();
         ui.invoke_activate(1);

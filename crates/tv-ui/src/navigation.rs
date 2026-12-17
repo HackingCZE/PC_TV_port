@@ -536,6 +536,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         Page::Panel => grid(id, &[3, 1, 1, 1, 1, 3], dx, dy),
         Page::Settings => settings_move(window, id, dx, dy),
+        Page::Pairing if !ui.get_demo() && ui.get_phone_url().is_empty() => 0,
         Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 1),
         Page::Connection => crate::connectivity::move_connection(window, id, dx, dy),
         Page::Favorite => favorite_move(id, dx, dy),

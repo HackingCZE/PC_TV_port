@@ -35,6 +35,7 @@
     "keep.all": "Nic nezavírat",
     "choose.manual": "Vybrat ručně",
     "close.all": "Zavřít všechny",
+    "pair.reconnecting": "Připojování k místní síti… QR kód se zobrazí automaticky. Pokud to trvá dlouho, zkontrolujte síť a port ovladače.",
     "pair.http": "Použijte stejnou důvěryhodnou síť. HTTP není šifrované.",
     "pair.locked": "Příliš mnoho pokusů. Vygenerujte nový PIN.",
     "pair.wait": "Počkejte, až časovač pro nový PIN dosáhne nuly.",

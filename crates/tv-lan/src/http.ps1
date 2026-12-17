@@ -1,11 +1,12 @@
-# Share only specifically reserved addresses with IIS. Never bind a wildcard.
+# The dynamic reservation is a weak wildcard for this path only. Check both IPs on every request.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
 $owner = Get-Process -Id $env:PCTV_OWNER
 $ip = $env:PCTV_LAN
 $network = $ip.Substring(0, $ip.LastIndexOf('.') + 1)
 $listener = [Net.HttpListener]::new()
-$listener.Prefixes.Add(('http://{0}:80/pc-tv/' -f $ip))
+$prefixHost = if ($env:PCTV_DYNAMIC -eq '1') { '*' } else { $ip }
+$listener.Prefixes.Add(('http://{0}:80/pc-tv/' -f $prefixHost))
 $handler = [Net.Http.HttpClientHandler]::new()
 $handler.AllowAutoRedirect = $false
 $handler.UseCookies = $false

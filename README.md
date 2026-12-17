@@ -35,7 +35,13 @@ Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to th
 
 **Standalone Debian image.** Scan the QR or open `http://<LAN-IP>/`. HTTP leaves the PIN, session cookie and typed text unencrypted. Use only on a trusted LAN.
 
-**WSL development.** Local HTTP shares port 80 with IIS. Open `http://<LAN-IP>/pc-tv/` or scan the QR. The helper accepts only the configured private IPv4 /24. Reserve `http://<LAN-IP>:80/pc-tv/` for the Windows user via [HTTP.sys URL ACL](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-http). The Windows HTTP service must already be reachable on the trusted LAN. Check what other sites share port 80 before changing any firewall rules. Put the matching LAN IP alone in `$XDG_CONFIG_HOME/pc-tv-port/phone-http-ip` inside WSL. For named development instances, the config directory is `~/.cache/pc-tv-<instance>/config/pc-tv-port`. A changed IP needs a matching reservation and file update. Remove the file and restart to return to HTTPS.
+**Automatic address changes.** If the LAN address changes, the TV hides the old code and retries while pairing is open. The next code points to the new IP. Open Pair phone again if needed, then rescan and enter the new PIN. Sessions end when the listener is replaced.
+
+**WSL development.** Local HTTP shares port 80 with IIS. Open `http://<LAN-IP>/pc-tv/` or scan the QR. The Windows HTTP service must already be reachable on your trusted LAN. HTTP leaves pairing and control traffic unencrypted.
+
+For automatic DHCP updates within one trusted private /24, reserve `http://*:80/pc-tv/` once for the Windows user via [HTTP.sys URL ACL](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-http). This [weak wildcard](https://learn.microsoft.com/en-us/windows/win32/http/routing-incoming-requests) covers the path across host addresses. Check for conflicts and remove any superseded PC TV reservation for the specific IP. Put the subnet alone, for example `192.168.1.0/24`, in `$XDG_CONFIG_HOME/pc-tv-port/phone-http-ip` inside WSL. For named development instances the config directory is `$HOME/.cache/pc-tv-<instance>/config/pc-tv-port`. Restart once. The helper checks the destination IP, Host header and client subnet. A different subnet needs explicit configuration.
+
+For a fixed address, keep the exact IP in that file and reserve only `http://<LAN-IP>:80/pc-tv/`. Remove the file and restart to return to HTTPS.
 
 **HTTPS** is the development default without that file. Transfer the public `pc-tv-root.crt` from the PC to your phone over a trusted channel and enable trust for it. WSL development exports it to `target/pc-tv-root.crt`. Never transfer `phone-identity.pem`. If the LAN IP changes, remove the old trust and repeat with the new certificate. The default WSL address is `https://<LAN-IP>/`. Allow only the helper on TCP 443 from your trusted local subnet for this mode.
 
@@ -43,7 +49,7 @@ WSL NAT requires Windows Rust with MSVC and the Windows SDK. Run `bash scripts/d
 
 Enter the four-digit PIN shown beside the two-minute countdown. A new random code appears automatically when the timer expires while pairing is open. After five wrong guesses, use **Reset PIN** on the TV to unlock pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone. Each browser has a separate session that you can remove in Phones. Closing PC TV ends all sessions.
 
-Slide one finger to move the TV cursor, tap to click and slide two fingers to scroll. Adjust **Sensitivity** from 25% to 300%. The original speed is 100%. The browser remembers the setting for this address. **Round trip** shows the measured time in milliseconds from sending a message to receiving a reply. This excludes the TV display refresh. The remote also supports arrows and live or batch typing. The listener binds to a private IPv4 interface and checks the client subnet.
+Slide one finger to move the TV cursor, tap to click and slide two fingers to scroll. Adjust **Sensitivity** from 25% to 300%. The original speed is 100%. The browser remembers the setting for this address. **Round trip** shows the measured time in milliseconds from sending a message to receiving a reply. This excludes the TV display refresh. The remote also supports arrows and live or batch typing. The remote accepts only requests to the selected private IPv4 address from its local subnet.
 
 ### Network and Bluetooth
 

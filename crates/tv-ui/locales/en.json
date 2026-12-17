@@ -35,6 +35,7 @@
     "keep.all": "Keep all open",
     "choose.manual": "Choose manually",
     "close.all": "Close all",
+    "pair.reconnecting": "Connecting to the local network… The QR code will appear automatically. Check the network and remote port if this takes too long.",
     "pair.http": "Use the same trusted LAN. HTTP is unencrypted.",
     "pair.locked": "Too many attempts. Generate a new PIN.",
     "pair.wait": "Wait until the reset timer reaches zero.",

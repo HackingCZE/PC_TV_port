@@ -166,10 +166,25 @@ fn lan(loopback: bool) -> Option<(Ipv4Addr, Ipv4Addr)> {
 }
 
 impl Remote {
-    pub fn start(window: &MenuWindow, popups: PopupPolicy) -> Option<Self> {
-        Self::listen(window, popups, cfg!(test))
-            .map_err(|e| eprintln!("Phone listener: {e}"))
-            .ok()
+    pub fn start(
+        window: &MenuWindow,
+        popups: PopupPolicy,
+    ) -> std::thread::JoinHandle<Option<Self>> {
+        let host = window.global::<crate::Net>().get_host();
+        let menu = window.as_weak();
+        std::thread::spawn(move || {
+            Self::listen(menu, host, popups, lan(cfg!(test))?)
+                .map_err(|e| eprintln!("Phone listener: {e}"))
+                .ok()
+        })
+    }
+
+    pub fn online(&mut self) -> bool {
+        self.worker.as_ref().is_some_and(|w| !w.is_finished())
+            && self
+                .bridge
+                .as_mut()
+                .is_none_or(|b| matches!(b.child.try_wait(), Ok(None)))
     }
 
     pub fn on_windows_http(&self) -> bool {
@@ -187,21 +202,22 @@ impl Remote {
         }
     }
 
-    fn listen(
-        window: &MenuWindow,
+    pub(super) fn listen(
+        menu: slint::Weak<MenuWindow>,
+        host: bool,
         popups: PopupPolicy,
-        loopback: bool,
+        (ip, mask): (Ipv4Addr, Ipv4Addr),
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let (ip, mask) = lan(loopback).ok_or("no local IPv4 network")?;
+        let loopback = ip.is_loopback();
         let installed = !loopback && std::env::var("PC_TV_LAN_HTTP").as_deref() == Ok("1");
-        let wsl = !loopback && !installed && window.global::<crate::Net>().get_host();
-        // HTTP is an explicit per-installation choice tied to one trusted WSL host address.
-        let http_ip = if wsl {
+        let wsl = !loopback && !installed && host;
+        // The helper verifies the private IPv4 address or explicitly trusted DHCP subnet.
+        let http_scope = if wsl {
             let path = crate::config_dir()
                 .ok_or("missing configuration directory")?
                 .join("phone-http-ip");
             match std::fs::read_to_string(path) {
-                Ok(ip) => Some(ip.trim().parse::<Ipv4Addr>()?),
+                Ok(scope) => Some(scope.trim().to_owned()),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
                 Err(e) => return Err(e.into()),
             }
@@ -228,8 +244,8 @@ impl Remote {
                 std::env::var_os("PC_TV_LAN_HELPER").ok_or("Start WSL with scripts/dev.sh")?;
             let mut command = Command::new(path);
             command.arg(addr.to_string());
-            if let Some(ip) = http_ip {
-                command.arg("http").arg(ip.to_string());
+            if let Some(scope) = &http_scope {
+                command.arg("http").arg(scope);
             }
             let mut child = command
                 .stdin(Stdio::piped())
@@ -243,10 +259,10 @@ impl Remote {
             }
             addr = SocketAddrV4::new(
                 reply.trim().parse()?,
-                if http_ip.is_some() { 80 } else { 443 },
+                if http_scope.is_some() { 80 } else { 443 },
             );
         }
-        let tls = if loopback || installed || http_ip.is_some() {
+        let tls = if loopback || installed || http_scope.is_some() {
             None
         } else {
             let dir = crate::config_dir().ok_or("missing configuration directory")?;
@@ -262,13 +278,19 @@ impl Remote {
         let stopping = stop.clone();
         let access = Arc::new(Mutex::new(Access {
             popups,
-            windows_http: http_ip.is_some(),
+            windows_http: http_scope.is_some(),
             ..Access::default()
         }));
         let weak = Arc::downgrade(&access);
-        let menu = window.as_weak();
         let worker = std::thread::spawn(move || {
+            let mut checked = Instant::now();
             while !stopping.load(std::sync::atomic::Ordering::Acquire) {
+                if checked.elapsed() >= Duration::from_secs(2) {
+                    if lan(loopback) != Some((ip, mask)) {
+                        break;
+                    }
+                    checked = Instant::now();
+                }
                 let Ok(request) = server.recv_timeout(Duration::from_millis(100)) else {
                     break;
                 };
@@ -281,7 +303,13 @@ impl Remote {
                 }) && u32::from(client) & u32::from(mask) == u32::from(ip) & u32::from(mask)
                 {
                     if req.url() == "/pointer/stream" {
-                        pointer::upgrade(req, &state, &menu, addr, http_ip.map(|_| internal));
+                        pointer::upgrade(
+                            req,
+                            &state,
+                            &menu,
+                            addr,
+                            http_scope.as_ref().map(|_| internal),
+                        );
                         continue;
                     }
                     reply = handle(&mut req, &state, &menu, addr, client);
@@ -548,7 +576,13 @@ fn phone_touchpad_lan() {
     assert!(std::env::var_os("PC_TV_LAN_HELPER").is_some());
     let menu = crate::dashboard(false).unwrap();
     menu.show().unwrap();
-    let remote = Remote::listen(&menu, PopupPolicy::default(), false).unwrap();
+    let remote = Remote::listen(
+        menu.as_weak(),
+        true,
+        PopupPolicy::default(),
+        lan(false).unwrap(),
+    )
+    .unwrap();
     assert!(remote.on_windows_http());
     let pin = remote.access.lock().unwrap().issue().unwrap();
     let mut browser = Command::new("node.exe")

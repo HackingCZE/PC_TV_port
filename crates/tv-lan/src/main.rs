@@ -41,7 +41,20 @@ fn copy_tls(phone: TcpStream, target: SocketAddrV4) -> io::Result<()> {
     Ok(())
 }
 
-fn start_http(ip: Ipv4Addr, target: SocketAddrV4) -> io::Result<Child> {
+// A bare IP keeps older, per-address reservations pinned. A /24 opts in to DHCP.
+fn http_scope(ip: Ipv4Addr, mask: Ipv4Addr, allowed: &str) -> io::Result<bool> {
+    let [a, b, c, _] = ip.octets();
+    let dynamic = allowed == format!("{a}.{b}.{c}.0/24");
+    if !ip.is_private()
+        || mask != Ipv4Addr::new(255, 255, 255, 0)
+        || (!dynamic && allowed != ip.to_string())
+    {
+        return Err(io::Error::other("Outside the trusted PC TV LAN"));
+    }
+    Ok(dynamic)
+}
+
+fn start_http(ip: Ipv4Addr, target: SocketAddrV4, dynamic: bool) -> io::Result<Child> {
     let mut relay = Command::new("powershell.exe")
         .args([
             "-NoProfile",
@@ -56,6 +69,7 @@ fn start_http(ip: Ipv4Addr, target: SocketAddrV4) -> io::Result<Child> {
         ])
         .env("PCTV_OWNER", std::process::id().to_string())
         .env("PCTV_LAN", ip.to_string())
+        .env("PCTV_DYNAMIC", if dynamic { "1" } else { "0" })
         .env("PCTV_TARGET", target.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -82,12 +96,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let http = args.next().is_some_and(|mode| mode == "http");
     let (listener, relay) = if http {
-        if mask != Ipv4Addr::new(255, 255, 255, 0)
-            || args.next().as_deref() != Some(&ip.to_string())
-        {
-            return Err("HTTP requires the configured private /24 LAN address".into());
-        }
-        (None, Some(start_http(ip, target)?))
+        let allowed = args.next().ok_or("Missing trusted PC TV LAN")?;
+        let dynamic = http_scope(ip, mask, &allowed)?;
+        (None, Some(start_http(ip, target, dynamic)?))
     } else {
         (Some(TcpListener::bind((ip, 443))?), None)
     };
@@ -113,10 +124,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     // The WSL parent owns the only writer. End the listener when it goes away.
-    let _ = io::stdin().read_line(&mut String::new());
+    let (closed, parent) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let _ = io::stdin().read_line(&mut String::new());
+        let _ = closed.send(());
+    });
+    let mut relay = relay;
+    while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+        parent.recv_timeout(Duration::from_secs(2))
+    {
+        // Exit so WSL can revoke the old sessions and bind a fresh endpoint.
+        if home_interface().ok() != Some((ip, mask))
+            || relay
+                .as_mut()
+                .is_some_and(|p| !matches!(p.try_wait(), Ok(None)))
+        {
+            break;
+        }
+    }
     if let Some(mut relay) = relay {
         let _ = relay.kill();
         let _ = relay.wait();
     }
     Ok(())
+}
+
+#[test]
+fn http_tracks_dhcp_only_on_the_trusted_lan() {
+    let mask = Ipv4Addr::new(255, 255, 255, 0);
+    let ip = Ipv4Addr::new(192, 168, 1, 101);
+    assert!(!http_scope(ip, mask, "192.168.1.101").unwrap());
+    assert!(http_scope(ip, mask, "192.168.1.111").is_err());
+    for last in [101, 111] {
+        assert!(http_scope(Ipv4Addr::new(192, 168, 1, last), mask, "192.168.1.0/24").unwrap());
+    }
+    assert!(http_scope(ip, mask, "192.168.2.0/24").is_err());
+    assert!(http_scope(ip, mask, "192.168.1.0/16").is_err());
+    assert!(http_scope(ip, Ipv4Addr::new(255, 255, 0, 0), "192.168.1.0/24").is_err());
+    assert!(http_scope(Ipv4Addr::new(192, 0, 2, 1), mask, "192.0.2.0/24").is_err());
 }

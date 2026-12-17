@@ -34,6 +34,11 @@ export component MenuWindow inherits Window {
         running: Ui.s != root.factor;
         triggered => { Ui.s = root.factor; }
     }
+    Timer {
+        running: !Ui.demo && (Ui.page == Page.pairing || Ui.phones.length > 0);
+        interval: Ui.page == Page.pairing ? 250ms : 2s;
+        triggered => { Ui.phone-tick(); }
+    }
     Timer { running: Ui.pressed-id >= 0; interval: 150ms; triggered => { Ui.pressed-id = -1; } }
     forward-focus: keys;
     keys := FocusScope {
