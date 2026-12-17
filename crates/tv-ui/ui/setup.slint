@@ -1,5 +1,5 @@
 import { Ui, Page } from "state.slint";
-import { Label, Button, Row, Heading, Clock, Hints } from "widgets.slint";
+import { Label, Button, Row, Heading, Clock, Hints, Outcome } from "widgets.slint";
 
 // The first-run wizard. All five steps share this frame, see src/setup.rs.
 export component Setup inherits Rectangle {
@@ -55,12 +55,15 @@ export component Setup inherits Rectangle {
         }
     }
     // Step 3, Chrome: a line numbered as `chrome_line` in src/setup.rs, and
-    // the download button, focus id 5, where Chrome can be downloaded.
+    // the download button, focus id 5, where Chrome can be downloaded. A
+    // download still running after a quarter of an hour counts as failed.
     if Ui.setup-step == 2: Rectangle {
-        Label {
-            x: 96px * Ui.s; y: 450px * Ui.s; width: 1728px * Ui.s; height: 110px * Ui.s; size: 30; wrap: word-wrap; vertical-alignment: top;
+        Outcome {
+            x: 96px * Ui.s; y: 450px * Ui.s; width: 1728px * Ui.s; height: 110px * Ui.s;
+            busy: Ui.setup-chrome == 3; done: Ui.setup-chrome == 1;
             text: Ui.t(["loading", "chrome.install.done", "chrome.install.ask", "chrome.install.wait", "chrome.install.failed", "setup.chrome.none"][Ui.setup-chrome]);
         }
+        Timer { interval: 900s; running: Ui.setup-chrome == 3; triggered => { Ui.setup-chrome = 4; } }
         if Ui.setup-chrome == 2 || Ui.setup-chrome == 4: Button {
             x: 96px * Ui.s; y: 570px * Ui.s; width: 656px * Ui.s; target: 5; caption: Ui.t("setup.chrome.download");
         }
