@@ -64,6 +64,7 @@ fn wallpaper_survives_restart() {
             .env_remove("WAYLAND_DISPLAY")
             .env("XDG_CONFIG_HOME", dir.path())
             .env("SLINT_BACKEND", "winit-software")
+            .env("PC_TV_SETUP", "0")
             .spawn()
             .unwrap());
         let (window, sky) = wait_for("the dashboard", || {

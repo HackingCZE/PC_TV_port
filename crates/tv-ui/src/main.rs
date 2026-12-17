@@ -405,6 +405,8 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_section(4);
         navigation::go(&ui, Page::Settings, 10);
         ui.invoke_activate(10);
+    } else if setup::pending(&window.global::<Ui>()) {
+        setup::start(&window);
     }
     if !demo {
         let weak = window.as_weak();

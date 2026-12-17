@@ -1,0 +1,40 @@
+import { Ui } from "state.slint";
+import { Label, Button, Row, Heading, Clock, Hints } from "widgets.slint";
+
+// The first-run wizard. All five steps share this frame, see src/setup.rs.
+export component Setup inherits Rectangle {
+    property <string> key: "setup." + ["language", "network", "chrome", "password", "sites"][Ui.setup-step];
+    Heading { text: Ui.t("setup.title"); }
+    Clock {}
+    Label {
+        x: 96px * Ui.s; y: 190px * Ui.s; height: 40px * Ui.s; size: 28; color: Ui.muted;
+        text: Ui.t("setup.step") + " " + (Ui.setup-step + 1) + " " + Ui.t("setup.of") + " 5";
+    }
+    for i in 5: Rectangle {
+        x: 96px * Ui.s + i * 76px * Ui.s; y: 250px * Ui.s; width: 60px * Ui.s; height: 10px * Ui.s;
+        border-radius: Ui.r * (5px * Ui.s); background: i == Ui.setup-step ? Ui.accent : Ui.raised;
+    }
+    Label { x: 96px * Ui.s; y: 300px * Ui.s; height: 64px * Ui.s; size: 48; text: Ui.t(root.key); }
+    Label {
+        x: 96px * Ui.s; y: 376px * Ui.s; width: 1400px * Ui.s; height: 48px * Ui.s; size: 30; weight: 400; color: Ui.muted;
+        horizontal-alignment: left; text: Ui.t(root.key + ".text");
+    }
+    // Step 1, Language: English above Čeština, which are the built-in languages 1 and 0.
+    if Ui.setup-step == 0: Rectangle {
+        for i in 2: Row {
+            x: 96px * Ui.s; y: 470px * Ui.s + i * 112px * Ui.s; width: 900px * Ui.s;
+            target: i; caption: Ui.languages[1 - i]; selected: Ui.language == 1 - i; checked: self.selected;
+        }
+    }
+    // Step 2, Network: its content comes in a later change.
+    // Step 3, Chrome download: its content comes in a later change.
+    // Step 4, Password: its content comes in a later change.
+    // Step 5, Favourite sites: its content comes in a later change.
+    for item[i] in [Ui.t("back"), Ui.t("setup.skip"), Ui.t("setup.continue")]: Button {
+        // There is nothing to go back to from the first step.
+        visible: i > 0 || Ui.setup-step > 0;
+        x: 96px * Ui.s + i * 340px * Ui.s; y: 830px * Ui.s; width: 316px * Ui.s;
+        target: 2 + i; caption: item;
+    }
+    Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]; }
+}

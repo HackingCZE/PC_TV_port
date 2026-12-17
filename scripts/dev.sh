@@ -13,6 +13,7 @@ fi
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/pc-tv-port/target}"
 # Development runs show redraws per second in the title. PC_TV_FPS=0 hides them.
 export PC_TV_FPS="${PC_TV_FPS:-1}"
+# PC_TV_SETUP is left unset, so a new configuration starts with the setup wizard. PC_TV_SETUP=0 skips it.
 
 # WSL NAT needs a listener on the Windows LAN interface. HTTPS passthrough is the default.
 if [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v cargo.exe >/dev/null; then

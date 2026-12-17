@@ -7,6 +7,7 @@ import { Files, Player, Browser } from "media.slint";
 import { Panel, Switcher, Favorite, Sites } from "panels.slint";
 import { Net, RadioItem, Connection } from "connectivity.slint";
 import { Settings, About } from "settings.slint";
+import { Setup } from "setup.slint";
 import "fonts/Inter.ttf";
 import { Ui, Page, Site, Spec } from "state.slint";
 import { Label, OverlayClock } from "widgets.slint";
@@ -130,6 +131,7 @@ export component MenuWindow inherits Window {
         if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power: Alert {}
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.about: About {}
+        if Ui.page == Page.setup: Setup {}
         if Ui.page == Page.photos || Ui.page == Page.video: Player {}
         if (Ui.page == Page.files || Ui.page == Page.list) && Ui.demo: Files {}
         if (Ui.page == Page.files || Ui.page == Page.list) && !Ui.demo: Library {}
