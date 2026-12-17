@@ -19,6 +19,9 @@ struct Preferences {
     // Stored the other way round, so that a file without it means "go round".
     stop_at_row_end: bool,
     sleep_seconds: Option<i32>,
+    // Stored as "done", so that a file without it, as on a fresh installation
+    // or one from before the wizard, means "not done yet" and shows it.
+    setup_done: bool,
 }
 
 impl Preferences {
@@ -34,6 +37,7 @@ impl Preferences {
             fps: ui.get_fps_on(),
             stop_at_row_end: !ui.get_wrap(),
             sleep_seconds: (ui.get_seconds() != 900).then(|| ui.get_seconds()),
+            setup_done: ui.get_setup_done(),
         }
     }
 
@@ -48,6 +52,7 @@ impl Preferences {
         ui.set_format(i32::from(self.twelve_hour));
         ui.set_fps_on(self.fps);
         ui.set_wrap(!self.stop_at_row_end);
+        ui.set_setup_done(self.setup_done);
     }
 
     fn save(&self, dir: &Path) -> io::Result<()> {

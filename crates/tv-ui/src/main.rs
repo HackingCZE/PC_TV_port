@@ -9,6 +9,7 @@ mod navigation;
 mod phone;
 mod preferences;
 mod remote;
+mod setup;
 mod sites;
 mod sleep;
 mod tls;

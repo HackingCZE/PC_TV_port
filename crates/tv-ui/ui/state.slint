@@ -1,4 +1,4 @@
-export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, video, photos, files, list, browser, ram, sleep, power, mobile }
+export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, ram, sleep, power, mobile }
 
 // One line of "About this device": the group it belongs to, what it is and its value.
 export struct Spec { group: string, caption: string, detail: string }
@@ -10,6 +10,9 @@ export global Ui {
     in-out property <Page> page: Page.home;
     in-out property <int> focus-id: 3;
     in-out property <bool> demo;
+    // The first-run wizard: the step shown, counted from 0, and whether it was finished.
+    in-out property <int> setup-step;
+    in-out property <bool> setup-done;
     in-out property <string> phone-url;
     in-out property <bool> long-url;
     in-out property <bool> local-http;

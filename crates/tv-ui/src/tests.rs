@@ -384,6 +384,38 @@ fn language_switch_updates_existing_ui_and_navigation() {
 }
 
 #[test]
+fn setup_wizard_walks_five_steps_to_home() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    // The preview never shows the wizard by itself, and it saves nothing.
+    assert!(!setup::pending(&ui) && !ui.get_setup_done());
+    setup::start(&menu);
+    assert_eq!(
+        (ui.get_page(), ui.get_focus_id(), t("no")),
+        (Page::Setup, 0, "No")
+    );
+    press(&menu, Key::DownArrow);
+    assert_eq!((ui.get_focus_id(), t("no")), (1, "Ne"));
+    press(&menu, Key::UpArrow);
+    // OK on a language confirms it and moves to Continue. Back returns a step.
+    for key in [Key::Return, Key::Return, Key::Escape] {
+        press(&menu, key);
+    }
+    assert_eq!(t("no"), "No");
+    for step in 0..5 {
+        assert_eq!(
+            (ui.get_page(), ui.get_setup_step(), ui.get_focus_id()),
+            (Page::Setup, step, 4)
+        );
+        press(&menu, Key::Return);
+    }
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 3));
+    assert!(ui.get_setup_done());
+}
+
+#[test]
 fn about_page_opens_from_updates_and_back_returns_there() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(false).unwrap();

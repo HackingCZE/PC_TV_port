@@ -285,6 +285,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Pairing => crate::phone::action(&ui, id),
         // The rows only show values.
         Page::About => {}
+        Page::Setup => crate::setup::activate(window, id),
         Page::Mobile => ui.set_mobile(id.clamp(0, 4)),
         _ => go(&ui, Page::Home, 3),
     }
@@ -547,6 +548,17 @@ pub fn key(window: &MenuWindow, text: &str) {
         go(&ui, Page::Home, 3);
         return;
     }
+    // The wizard is not left for Home: Back goes one step back.
+    if page == Page::Setup
+        && [Key::Escape, Key::Backspace, Key::Home]
+            .iter()
+            .any(|k| c == char::from(*k))
+    {
+        if c != char::from(Key::Home) {
+            crate::setup::activate(window, crate::setup::BACK);
+        }
+        return;
+    }
     if c == char::from(Key::Escape) || c == char::from(Key::Home) {
         if c == char::from(Key::Escape) && page == Page::Pairing {
             settings(&ui, 4)
@@ -628,6 +640,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Pairing if !ui.get_demo() && ui.get_phone_url().is_empty() => 0,
         Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 1),
         Page::Connection => crate::connectivity::move_connection(window, id, dx, dy),
+        Page::Setup => crate::setup::navigate(window, id, dx, dy),
         Page::About => (id + dy).clamp(0, (ui.get_about().row_count() as i32 - 1).max(0)),
         Page::Favorite => favorite_move(id, dx, dy, ui.get_editing() >= 0),
         Page::Switcher if ui.get_demo() => ring(id, &[n, n, 1], dx, dy, wrap),
