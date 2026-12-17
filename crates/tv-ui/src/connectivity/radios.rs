@@ -271,6 +271,11 @@ fn linux_bluetooth(scan: bool) -> Option<Radio> {
     })
 }
 
+/// Whether a cable is plugged into the port, connected or not.
+pub(super) fn carrier(port: &str) -> bool {
+    std::fs::read_to_string(format!("/sys/class/net/{port}/carrier")).is_ok_and(|s| s.trim() == "1")
+}
+
 fn ethernet() -> Option<Radio> {
     let mut devices = Vec::new();
     for line in run(
@@ -285,11 +290,9 @@ fn ethernet() -> Option<Radio> {
             continue;
         }
         let active = fields.next() == Some("connected");
-        let carrier =
-            std::fs::read_to_string(format!("/sys/class/net/{port}/carrier")).unwrap_or_default();
         let info = if active {
             t("connected")
-        } else if carrier.trim() == "1" {
+        } else if carrier(port) {
             t("connect")
         } else {
             t("net.cable")

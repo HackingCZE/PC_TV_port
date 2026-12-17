@@ -44,6 +44,55 @@ pub fn attach(menu: &MenuWindow) {
     net.on_refresh(move || request(&weak.unwrap(), Action::Refresh(false)));
 }
 
+/// What the wizard's Network step shows. Reading it changes nothing.
+#[derive(Default)]
+pub struct Link {
+    /// In WSL, the Windows adapters the way the Settings page shows them.
+    pub host: Option<String>,
+    /// An Ethernet port is connected.
+    pub wired: bool,
+    /// A cable is plugged in, connected or not.
+    pub plugged: bool,
+    /// A Wi-Fi adapter exists, and whether its radio is on.
+    pub wifi: Option<bool>,
+    /// The Wi-Fi network in use.
+    pub network: Option<String>,
+    /// 1.1.1.1 answers a ping.
+    pub internet: bool,
+}
+
+pub fn link() -> Link {
+    if radios::wsl() {
+        let line = |tab| match radios::read(tab, false) {
+            Some(r) => [r.label, r.detail]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("  ·  "),
+            None => format!("{}  ·  {}", radios::missing(tab), t("net.windows_missing")),
+        };
+        return Link {
+            host: Some(format!("{}\n{}", line(0), line(2))),
+            ..Default::default()
+        };
+    }
+    let wifi = radios::read(0, false);
+    let ports = radios::read(2, false).map_or_else(Vec::new, |r| r.devices);
+    let network = wifi
+        .as_ref()
+        .and_then(|r| r.devices.iter().find(|d| d.connected))
+        .map(|d| d.name.to_string());
+    let wired = ports.iter().any(|p| p.connected);
+    Link {
+        host: None,
+        wired,
+        plugged: ports.iter().any(|p| radios::carrier(&p.id)),
+        wifi: wifi.map(|r| r.enabled == Some(true)),
+        internet: (wired || network.is_some()) && traffic::ping().is_some(),
+        network,
+    }
+}
+
 fn speed_test(menu: &MenuWindow) {
     let net = menu.global::<Net>();
     if net.get_testing() || menu.global::<Ui>().get_demo() {

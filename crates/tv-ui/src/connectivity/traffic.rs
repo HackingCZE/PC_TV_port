@@ -42,7 +42,7 @@ fn rate(bytes: u64, seconds: f64) -> String {
     }
 }
 
-fn ping() -> Option<String> {
+pub(super) fn ping() -> Option<String> {
     let out = Command::new("ping")
         .env("LC_ALL", "C")
         .args(["-n", "-c", "1", "-W", "0.7", "-w", "1", "1.1.1.1"])

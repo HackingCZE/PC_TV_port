@@ -1,5 +1,5 @@
 //! The first-run wizard: which step follows which, and the glue to the page.
-use crate::{MenuWindow, Page, Ui, i18n, navigation::go};
+use crate::{MenuWindow, Page, Ui, connectivity::Link, i18n, navigation::go};
 use slint::ComponentHandle;
 
 // Steps, counted from 0: Language, Network, Chrome, Password, Favourite sites.
@@ -23,6 +23,28 @@ fn previous(step: i32) -> i32 {
 /// skipping the Network step passes the Chrome step as well.
 fn skip(step: i32) -> Option<i32> {
     next(if step == NETWORK { step + 1 } else { step })
+}
+
+/// Which state the Network step shows for the facts, as numbered by the
+/// `setup.net.*` texts. 0 stays for "not checked yet".
+fn network_state(link: &Link) -> i32 {
+    if link.host.is_some() {
+        8
+    } else if (link.wired || link.network.is_some()) && !link.internet {
+        3
+    } else if link.wired {
+        1
+    } else if link.network.is_some() {
+        2
+    } else if link.plugged {
+        4
+    } else {
+        match link.wifi {
+            Some(true) => 5,
+            Some(false) => 6,
+            None => 7,
+        }
+    }
 }
 
 /// The one place that decides whether the wizard is shown at the start.
@@ -93,5 +115,36 @@ mod tests {
         assert_eq!(skip(NETWORK), Some(3));
         assert_eq!((skip(0), skip(2), skip(4)), (Some(1), Some(3), None));
         assert_eq!((next(NETWORK), next(4), previous(0)), (Some(2), None, 0));
+    }
+
+    #[test]
+    fn network_state_follows_the_facts() {
+        // Cable connected, cable plugged in, Wi-Fi radio, Wi-Fi network, internet.
+        let link = |wired, plugged, wifi, network: Option<&str>, internet| Link {
+            host: None,
+            wired,
+            plugged,
+            wifi,
+            network: network.map(Into::into),
+            internet,
+        };
+        let cases = [
+            (link(true, true, Some(true), None, true), 1),
+            (link(false, false, Some(true), Some("Home"), true), 2),
+            (link(false, false, Some(true), Some("Home"), false), 3),
+            (link(true, true, None, None, false), 3),
+            (link(false, true, Some(false), None, false), 4),
+            (link(false, false, Some(true), None, false), 5),
+            (link(false, false, Some(false), None, false), 6),
+            (link(false, false, None, None, false), 7),
+        ];
+        for (link, state) in cases {
+            assert_eq!(network_state(&link), state);
+        }
+        let host = Link {
+            host: Some("Wi-Fi".into()),
+            ..link(true, true, Some(true), None, true)
+        };
+        assert_eq!(network_state(&host), 8);
     }
 }
