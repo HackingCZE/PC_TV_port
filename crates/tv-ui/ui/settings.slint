@@ -123,7 +123,8 @@ component Phones inherits Rectangle {
             y: 206px * Ui.s; width: parent.width; height: 430px * Ui.s; first: 11; count: Ui.phones.length; capacity: 4;
             for i in devices.rows: Row {
                 y: i * 108px * Ui.s; target: 11 + devices.start + i; caption: Ui.phones[devices.start+i];
-                detail: Ui.t("remove"); has-icon: true; icon: @image-url("art/phone.svg");
+                detail: Ui.phone-status[devices.start+i] + "   ·   " + Ui.t("remove");
+                has-icon: true; icon: @image-url("art/phone.svg");
             }
         }
         Note { y: 664px * Ui.s; text: Ui.t("pair.session"); }

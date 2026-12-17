@@ -75,9 +75,12 @@ impl Listener {
             let mut state = self.access.lock().unwrap();
             let expired = state.expire_moved();
             let count = ui.get_phones().row_count();
-            if expired || state.count() != count {
+            let visible = ui.get_page() == Page::Settings && ui.get_section() == 4;
+            if visible || expired || state.count() != count {
                 let names = state.names();
                 ui.set_phones(ModelRc::from(names.as_slice()));
+                let statuses = state.presence(ui.get_format() == 1);
+                ui.set_phone_status(ModelRc::from(statuses.as_slice()));
                 if ui.get_page() == Page::Settings
                     && ui.get_section() == 4
                     && ui.get_focus_id() > 10 + names.len() as i32
@@ -185,6 +188,8 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             state.remove((action - 1) as usize);
             let names = state.names();
             ui.set_phones(ModelRc::from(names.as_slice()));
+            let statuses = state.presence(ui.get_format() == 1);
+            ui.set_phone_status(ModelRc::from(statuses.as_slice()));
             ui.set_focus_id((10 + action).min(10 + names.len() as i32));
             return;
         }
