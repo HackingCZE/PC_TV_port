@@ -1,0 +1,127 @@
+# Development
+
+[Using PC TV](usage.md) · [Extending PC TV](extending.md) · [Contributing](../CONTRIBUTING.md) · [Release process](#prepare-a-release)
+
+Run the commands below from the repository root in Linux. The menu and service use Linux APIs. On Windows, use Ubuntu 24.04 in WSL 2 with WSLg and the VS Code WSL extension.
+
+## Ubuntu setup
+
+On Windows, install VS Code and its [WSL extension](https://code.visualstudio.com/docs/remote/wsl). In PowerShell, run `wsl --list --verbose` to check that Ubuntu uses version 2. If you need a new distribution, run `wsl --install -d Ubuntu-24.04` from an administrator PowerShell, restart if prompted and open Ubuntu to create your Linux user.
+
+Install stable [Rust via rustup](https://rustup.rs/) inside Ubuntu. If you need a checkout, run `git clone https://github.com/HackingCZE/PC_TV_port.git` and open the `PC_TV_port` directory. Install the build and runtime dependencies in Ubuntu.
+
+```bash
+sudo apt update
+sudo apt install build-essential pkg-config libssl-dev libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libwayland-dev fonts-dejavu-core xvfb xauth curl iputils-ping
+sudo apt install --no-install-recommends libmpv-dev
+rustup component add clippy rustfmt
+```
+
+Install [Google Chrome for Linux](https://www.google.com/chrome/) separately using its Ubuntu or Debian DEB package. The menu reports missing apps when you try to launch them. Xvfb hosts Chrome inside the TV window. Native Linux network controls also need NetworkManager and BlueZ running.
+
+## Run in VS Code and WSL 2
+
+In Ubuntu with WSLg, open the project folder with `code .` or run **WSL: Reopen Folder in WSL** in VS Code. Check that the lower-left corner shows **WSL: Ubuntu**. Install the recommended [extensions](../.vscode/extensions.json) for Rust and Slint.
+
+1. Press **Ctrl+Shift+B** to build the project and run the service and menu. Closing the window also stops the service started by this task.
+2. Run **Tasks: Run Test Task** to test the entire workspace.
+
+Under WSLg the menu uses XWayland to avoid crashes when resizing windows. Device metrics describe the Linux environment. Windows manages the physical Wi-Fi and Bluetooth adapters.
+
+## Run from a terminal
+
+From the project root, run the workspace tests and start the service and menu.
+
+```bash
+export CARGO_TARGET_DIR="$HOME/.cache/pc-tv-port/target"
+cargo test --workspace --locked
+bash scripts/dev.sh
+```
+
+The script builds the Linux programs, starts the service and stops that service when the window closes. On WSL it also tries to build the Windows LAN helper. If the helper is unavailable, you can still work on the menu.
+
+Use `PC_TV_INSTANCE=settings-alpha bash scripts/dev.sh` to run a second copy with its own build cache, profile, settings, service socket and window title.
+
+A fresh profile starts with the setup wizard. Run `PC_TV_INTRO=0 PC_TV_SETUP=0 bash scripts/dev.sh` to go straight to Home for one run. Set `PC_TV_FPS=0` to hide the development frame counter. See [Using PC TV](usage.md) for navigation and keyboard shortcuts.
+
+## Design preview
+
+In VS Code, choose **Tasks: Run Task → PC TV: náhled designu** (design preview) or run `cargo run --locked -p tv-ui -- --design`. The preview uses sample data and shows app mockups when you select tiles. It skips the service and external apps and does not save websites. Press F5 for the RAM warning, F6 for sleep, F7 for shutdown, F8 for five phone screens (use the arrow keys to switch) and F9 for pairing.
+
+Appearance changes in preview last until you close the menu. System settings, the preview player, preview file operations, phone controls, the QR code, PIN and countdowns are visual prototypes. They leave the laptop's audio, network and power settings unchanged.
+
+Slint loads shared components from [widgets.slint](../crates/tv-ui/ui/widgets.slint) and colors and state from [state.slint](../crates/tv-ui/ui/state.slint). [menu.slint](../crates/tv-ui/ui/menu.slint) arranges the pages on a 16∶9 canvas. Live Chrome fills the window and redraws at the new resolution on resize. The UI combines icons from the supplied design with [original landscape scenes](../crates/tv-ui/ui/scenes). [Inter](https://github.com/google/fonts/tree/main/ofl/inter) uses the [OFL license](../crates/tv-ui/ui/fonts/OFL.txt). To capture screenshots in `target/`, run `cargo test --locked -p tv-ui render_design -- --ignored` under WSLg.
+
+## Tests
+
+The workspace command above runs the default suite. Use `cargo test --locked -p tv-core` for headless rules and protocol tests. The following graphical checks are opt-in. See [Contributing](../CONTRIBUTING.md#testing) for which environment to use.
+
+### Appearance
+
+The [integration test](../crates/tv-ui/tests/appearance.rs) selects a background with the arrow keys, restarts PC TV and compares the rendered result. It uses a temporary profile and private display. Install `xvfb` and `xauth` in Linux first.
+
+```bash
+cargo test --locked -p tv-ui --test appearance -- --ignored
+```
+
+For visual checks under WSLg, run `cargo test --locked -p tv-ui --bin tv-ui render_preferences -- --ignored`. It saves large-text previews of the settings, backgrounds and media clocks in `target/`.
+
+### Local media
+
+The **PC TV: testovací média** (test media) task uses the local `target/test-media` directory. To repeat the graphical test, save the [MDN clip](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4) as `Videos/Květina.mp4` and [three photos from scikit-image](https://github.com/scikit-image/scikit-image/tree/v0.24.0/skimage/data) in `Pictures` under that directory. Git excludes these files.
+
+```bash
+PC_TV_MEDIA_ROOT="$PWD/target/test-media" cargo test --locked -p tv-ui play_local_media_in_one_window -- --ignored
+```
+
+## Phone remote in WSL
+
+Start with `bash scripts/dev.sh --pair-phone`. Follow the [pairing steps](usage.md#pair-a-phone) after configuring the connection below.
+
+WSL NAT requires Windows Rust with MSVC and the Windows SDK. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443.
+
+**HTTPS** is the default when there is no `phone-http-ip` file. Transfer the public `pc-tv-root.crt` from the PC to your phone over a trusted channel and enable trust for it. WSL development exports it to `target/pc-tv-root.crt`. Never transfer `phone-identity.pem`. If the LAN IP changes, remove the old trust and repeat with the new certificate. The default WSL address is `https://<LAN-IP>/`. Allow only the helper on TCP 443 from your trusted local subnet for this mode.
+
+**Optional HTTP.** Local HTTP shares port 80 with IIS. Open `http://<LAN-IP>/pc-tv/` or scan the QR. The Windows HTTP service must already be reachable on your trusted LAN. HTTP leaves pairing and control traffic unencrypted.
+
+For automatic DHCP updates within one trusted private /24, reserve `http://*:80/pc-tv/` once for the Windows user via [HTTP.sys URL ACL](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-http). This [weak wildcard](https://learn.microsoft.com/en-us/windows/win32/http/routing-incoming-requests) covers the path across host addresses. Check for conflicts and remove any superseded PC TV reservation for the specific IP. Put the subnet alone, for example `192.168.1.0/24`, in `$XDG_CONFIG_HOME/pc-tv-port/phone-http-ip` inside WSL. For named development instances the config directory is `$HOME/.cache/pc-tv-<instance>/config/pc-tv-port`. Restart once. The helper checks the destination IP, Host header and client subnet. A different subnet needs explicit configuration.
+
+For a fixed address, keep the exact IP in that file and reserve only `http://<LAN-IP>:80/pc-tv/`. Remove the file and restart to return to HTTPS.
+
+## Build the installer image
+
+`scripts/build-iso.sh` builds `target/pc-tv.iso`. The image is the Debian 13 network installer with PC TV and the installer's answers added. It installs a system that boots straight into the menu.
+
+```bash
+sudo apt install xorriso wget   # once
+PC_TV_BENCH=0 bash scripts/build-iso.sh
+```
+
+Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`.
+
+The image starts with **Install PC TV**, which asks which disk to erase and nothing else. For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server, the files in `target/test-media` as sample videos and photos, and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
+
+The installed system needs a network connection during the installation, because Debian's packages and Google Chrome are downloaded then. It has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
+
+The installer uses the entire selected disk and sets the time zone to Europe/Prague.
+
+To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The project VM stalled at 13% with two cores. Raise the count after the installation.
+
+## Prepare a release
+
+1. Set `[workspace.package].version` in [Cargo.toml](../Cargo.toml) without the leading `v`. Run `cargo build --workspace` to refresh the workspace versions in `Cargo.lock`. Review the lockfile changes and run `cargo test --workspace --locked`.
+2. Commit both files with the release changes. Build from that clean commit in Ubuntu with the [ISO dependencies](#build-the-installer-image) installed. The image script runs `cargo build --release --workspace --locked` and bundles `tv-ui` and `tv-service`. For binaries alone, run that Cargo command directly.
+
+   ```bash
+   export CARGO_TARGET_DIR="$HOME/.cache/pc-tv-port/target"
+   version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml)
+   PC_TV_BENCH=0 bash scripts/build-iso.sh && cp target/pc-tv.iso "target/pc-tv-$version.iso"
+   ```
+
+3. Install the versioned ISO on a blank VM disk. Check that the installer asks for a disk and offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
+4. Tag the same commit with `git tag -a "v$version" -m "Release $version"` and push that tag with `git push origin "v$version"`. The TV checks published tags, so tag only when ready.
+5. In [GitHub Releases](https://github.com/HackingCZE/PC_TV_port/releases), select that tag, describe the changes and known limitations, and attach `target/pc-tv-<version>.iso`. Mark prereleases accordingly. Publish and check the download link. The README points to the latest stable release.
+
+## Stage an update
+
+On a Linux installation with the build dependencies, run `bash scripts/update.sh TAG` with a trusted published tag to build both programs and stage them for the next TV session. This leaves your checkout and running session alone. The stock image includes Git for checks. Building releases requires the Rust development tools listed above. The installer and the underlying Debian packages are updated separately.

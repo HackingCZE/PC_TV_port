@@ -1,8 +1,8 @@
 # Architecture and development without reinstalling
 
-[Requirements](../README.md) · [Plan and open questions](plan.md)
+[Requirements and decisions](requirements.md) · [Project plan](plan.md) · [Extending PC TV](extending.md)
 
-**Stage 0.** The project has two Rust programs, the menu and the service, and a shared library. The [quick start](../README.md#run-in-vs-code-and-wsl-2) uses VS Code with WSL 2.
+The installed system runs a menu and a service that share a Rust library. The [development guide](development.md#run-in-vs-code-and-wsl-2) covers VS Code and WSL 2.
 
 ## Three development and test environments
 
@@ -46,7 +46,7 @@ SLINT_LIVE_PREVIEW=1 cargo run -p tv-ui --features slint/live-preview
 
 **MVC** separates the model, view and controller that handles input. **MVVM** places a view model between the view and model to prepare screen state and expose user actions. The menu uses a simple form of MVVM. Memory, sleep and process management belong outside the view model.
 
-The approved [Cargo workspace](https://doc.rust-lang.org/cargo/reference/workspaces.html) contains two executables and one library. Add directories as features need them.
+The [Cargo workspace](../Cargo.toml) also includes a Windows helper for phone pairing under WSL.
 
 ```text
 Cargo.toml
@@ -54,7 +54,8 @@ crates/
   tv-core/                   shared rules and types in pure Rust
     src/memory.rs            decide which apps can close
     src/protocol.rs          local messages for memory readings and app commands
-  tv-service/                long-running service that owns runtime state
+  tv-lan/                    Windows helper for the WSL phone remote
+  tv-service/                Linux service for memory and app requests
     src/linux.rs             read /proc/meminfo
     src/apps.rs              launch allowed programs
     src/main.rs              handle local connections
@@ -73,7 +74,7 @@ crates/
     ui/scenes/               PNG backgrounds shared by Home and Settings, with SVG sources
 ```
 
-### Service protocol
+### Phone remote
 
 The alpha phone remote starts when the user opens pairing. The UI serves a bundled page on the private IPv4 address shown in the QR code. A random four-digit PIN rotates every two minutes while pairing is open. Success or cancellation stops rotation. Five failed attempts require a manual reset. A valid PIN grants an in-memory browser session using an HttpOnly, SameSite=Strict cookie. Authenticated requests enqueue Slint input events.
 
@@ -89,7 +90,9 @@ For dynamic HTTP, an authenticated tab keeps a random lookup ID, one-time ticket
 
 Touchpad input uses an authenticated WebSocket with origin checks. Each binary message contains a one-byte event kind and two signed 16-bit deltas in network byte order. The phone merges movement while two updates are outstanding. The TV checks the session on each message and acknowledges it after Slint handles the event. The phone pairs each acknowledgment with its send timestamp in order. When idle, the open touchpad sends a five-byte probe through the same UI queue without generating input or resetting the sleep timer. The HTTP fallback measures requests to the remote, including an idle status request. The browser stores sensitivity per origin and applies it to one-finger motion before rounding. The ignored `phone_touchpad_lan` test uses Windows Node.js, Playwright and Chrome against an isolated WSL UI. It measures round trips through the UI thread, excluding screen presentation and physical Wi-Fi. Run it with the Windows helper path and HTTP configuration set while the normal app is stopped.
 
-The menu communicates with the service over a local Unix socket named `pc-tv-port.<uid>.v2` in Linux's abstract namespace. Named development sessions append the value of `PC_TV_INSTANCE` to the socket name. Each side checks the peer's user identity. Each connection carries one request with a one-byte command code and one response.
+### Service protocol
+
+The menu communicates with the service over a local Unix socket named `pc-tv-port.<uid>.v2` in Linux's abstract namespace. Named development sessions append the value of `PC_TV_INSTANCE` to the socket name. Each side checks the peer's user identity. See the [wire format and extension steps](extending.md#extend-the-service-protocol).
 
 - Command 0 returns total and available RAM in KiB as two little-endian `u64` values. The menu polls once per second and reconnects automatically after a service restart.
 - Command 5 returns the status of the four tiles. The service retains commands 1 and 6 for compatibility with external Chrome launches. The menu leaves these unused. Legacy commands 2 through 4 return an unavailable status.
@@ -152,4 +155,4 @@ The Device panel requests samples only while visible. A worker reads `/proc`, di
 | [Verdecchia, Malavolta and Lago, 2019, IEEE ICSA](https://doi.org/10.1109/ICSA.2019.00023) | Synthesizes research and experience with Android app architecture, including guidance on separating presentation from state management. | Give the service ownership of state and make screen preparation easy to test. |
 | [Wilson, Wedyan and Omari, 2022, IEEE IDSTA](https://doi.org/10.1109/IDSTA55301.2022.9923083) | MVVM scored better on some metrics, including test coverage, in a small C# example. One example and four tests per variant cannot support general conclusions about Rust. | Validate MVVM with a real menu change and a headless test. |
 
-None of these studies establishes an ideal package count for this TV box. Three packages match the two approved programs and their shared rules.
+The three packages used on the TV correspond to the two installed programs and their shared rules. The Windows helper is only needed during development.

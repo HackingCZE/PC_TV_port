@@ -50,7 +50,7 @@ The Files page, the browser bar and the tab strip drew their key hints as plain 
 
 ### 4. Installer that asks its questions
 
-Decided by the user on 2026-12-16, not started: the installer image should ask questions during the installation instead of using the fixed answers in `image/preseed.cfg`. Which questions is still open. The fixed language, keyboard, time zone, account name and password are the candidates. The build is described in the README under "Build the installer image".
+Decided by the user on 2026-12-16, not started: the installer image should ask questions during the installation instead of using the fixed answers in `image/preseed.cfg`. Which questions is still open. The fixed language, keyboard, time zone, account name and password are the candidates. See [Build the installer image](development.md#build-the-installer-image).
 
 ### 5. YouTube for televisions
 
