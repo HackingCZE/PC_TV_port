@@ -259,6 +259,21 @@ mod tests {
     }
 
     #[test]
+    fn phone_sessions_are_length_delimited_and_bounded() {
+        let (mut client, server) = UnixStream::pair().unwrap();
+        client.write_all(&[8]).unwrap();
+        send_sessions(&client, b"abc").unwrap();
+        assert_eq!(request(&server).unwrap(), Request::SavePhoneSessions(b"abc".to_vec()));
+        client.write_all(&[7]).unwrap();
+        assert_eq!(request(&server).unwrap(), Request::PhoneSessions);
+        send_sessions(&server, b"abc").unwrap();
+        assert_eq!(read_sessions(&client).unwrap(), b"abc");
+        client.write_all(&[8]).unwrap();
+        client.write_all(&u32::MAX.to_le_bytes()).unwrap();
+        assert_eq!(request(&server).unwrap_err().kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
     fn snapshot_round_trip_and_truncation() {
         let memory = Memory::from_kib(8192, 1345).unwrap();
         let mut bytes = vec![];

@@ -117,3 +117,22 @@ fn apply(menu: &MenuWindow, owner: String, edit: Edit) -> Reply {
     move_by(edit.after);
     answer
 }
+
+#[test]
+fn a_second_phone_needs_the_current_field_revision() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_page(Page::Favorite);
+    let edit = |owner: &str, take| apply(&menu, owner.to_owned(), Edit {
+        before: 0, erase: 0, insert: String::new(), after: 0, revision: 0, take,
+    });
+    let first = edit("a", None);
+    assert_eq!(first.code, 200);
+    let revision = first.body.parse::<u32>().unwrap();
+    assert_eq!(edit("b", None).code, 409);
+    assert_eq!(edit("b", Some(revision)).code, 200);
+    assert_eq!(edit("a", Some(revision)).code, 409);
+    ui.set_editor_id(ui.get_editor_id() + 1);
+    assert_eq!(edit("a", None).code, 200);
+}

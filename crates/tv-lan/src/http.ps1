@@ -56,7 +56,7 @@ function Send-PhoneRequest($context) {
         $reply = $client.SendAsync($message).GetAwaiter().GetResult()
         try {
             $response.StatusCode = [int]$reply.StatusCode
-            $response.ContentType = 'text/html; charset=utf-8'
+            $response.ContentType = [string]$reply.Content.Headers.ContentType
             foreach ($field in 'Set-Cookie','Cache-Control','X-Frame-Options','Content-Security-Policy','Referrer-Policy','Access-Control-Allow-Origin') {
                 if ($reply.Headers.Contains($field)) {
                     foreach ($value in $reply.Headers.GetValues($field)) { $response.AppendHeader($field, $value) }
