@@ -52,16 +52,7 @@ pub fn new_favorite(ui: &Ui, address: &str, name: &str, field: i32) {
 }
 
 pub(crate) fn keyboard(ui: &Ui, alt: bool) {
-    ui.set_diacritics(alt);
-    let chars = if alt {
-        "ěščřžýáíéůúťďňóĚŠČŘŽÝÁÍÉÚŮŤĎŇÓ@_?!#,=+%&"
-    } else if ui.get_keyboard() == 1 {
-        "1234567890qwertyuiopasdfghjkl.zxcvbnm-/:"
-    } else {
-        "1234567890qwertzuiopasdfghjkl.yxcvbnm-/:"
-    };
-    let keys: Vec<slint::SharedString> = chars.chars().map(|c| c.to_string().into()).collect();
-    ui.set_letters(ModelRc::from(keys.as_slice()));
+    crate::keyboard::show(ui, usize::from(alt));
     initial(ui);
 }
 
@@ -108,7 +99,7 @@ fn favorite(ui: &Ui, id: i32) {
             }
         }
         49 => type_text(ui, ""),
-        50 => keyboard(ui, !ui.get_diacritics()),
+        50 => crate::keyboard::next(ui),
         51 => type_text(ui, " "),
         52 => ui.set_field(1 - ui.get_field()),
         53 => ui.set_site_tv(!ui.get_site_tv()),
@@ -193,6 +184,7 @@ fn setting(window: &MenuWindow, id: i32) {
     }
     let option = id - 10;
     let languages = ui.get_languages().row_count() as i32;
+    let layouts = ui.get_layouts().row_count() as i32;
     match (ui.get_section(), option) {
         (0, 0..=2) => {
             volume(window, if option == 1 { -1 } else { 1 });
@@ -215,8 +207,8 @@ fn setting(window: &MenuWindow, id: i32) {
             crate::i18n::select(window, option);
             return;
         }
-        (3, _) if option < languages + 2 => ui.set_keyboard(option - languages),
-        (3, _) => ui.set_format(option - languages - 2),
+        (3, _) if option < languages + layouts => ui.set_keyboard(option - languages),
+        (3, _) => ui.set_format(option - languages - layouts),
         (4, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
         (4, 0..) if !ui.get_demo() => return ui.invoke_manage_phone(option),
         (5, _) if !ui.get_demo() => return crate::connectivity::activate(window, id),
@@ -368,7 +360,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             language_rows = (0..count)
                 .step_by(3)
                 .map(|i| (count - i).min(3))
-                .chain([2, 2])
+                .chain([ui.get_layouts().row_count() as i32, 2])
                 .collect();
             &language_rows
         }

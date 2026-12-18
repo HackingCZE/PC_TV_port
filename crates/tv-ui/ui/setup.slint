@@ -30,10 +30,10 @@ export component Setup inherits Rectangle {
             : Ui.language < 2 ? 1 - Ui.language : Ui.language;
         select-row(row) => { Ui.focus-id = row < 2 ? row : row + 3; }
         for i in languages.rows: Row {
-            property <int> row: languages.start + i;
-            property <int> index: row < 2 ? 1 - row : row;
+            property <int> position: languages.start + i;
+            property <int> index: position < 2 ? 1 - position : position;
             y: i * 112px * Ui.s; width: parent.width;
-            target: row < 2 ? row : row + 3;
+            target: position < 2 ? position : position + 3;
             caption: Ui.languages[index]; selected: Ui.language == index; checked: self.selected;
         }
     }

@@ -116,9 +116,9 @@ component Language inherits Rectangle {
         }
     }
     Subtitle { y: 318px * Ui.s; text: Ui.t("keyboard.layout"); }
-    Choices { y: 382px * Ui.s; first: 10 + Ui.languages.length; chosen: Ui.keyboard; items: [Ui.t("keyboard.cs"), Ui.t("keyboard.en")]; }
+    Choices { y: 382px * Ui.s; first: 10 + Ui.languages.length; chosen: Ui.keyboard; items: Ui.layouts; }
     Subtitle { y: 530px * Ui.s; text: Ui.t("time.format"); }
-    Choices { y: 594px * Ui.s; first: 12 + Ui.languages.length; chosen: Ui.format; items: [Ui.t("time.24"), Ui.t("time.12")]; }
+    Choices { y: 594px * Ui.s; first: 10 + Ui.languages.length + Ui.layouts.length; chosen: Ui.format; items: [Ui.t("time.24"), Ui.t("time.12")]; }
 }
 
 component Phones inherits Rectangle {

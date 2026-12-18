@@ -92,6 +92,10 @@ export global Ui {
     in-out property <int> sleep-index: 1;
     in-out property <int> language;
     in-out property <int> keyboard;
+    in-out property <int> key-page;
+    out property <[string]> layouts: language < 2
+        ? [Ui.t("keyboard.cs"), Ui.t("keyboard.en")]
+        : [Ui.t("keyboard.cs"), Ui.t("keyboard.en"), Ui.t("keyboard.auto")];
     in-out property <int> format;
     in-out property <int> text-size: 1;
     out property <float> text-scale: [0.88, 1.0, 1.12][text-size];

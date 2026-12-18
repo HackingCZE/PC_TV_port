@@ -129,7 +129,7 @@ export component Connection inherits Rectangle {
             width: 132px * Ui.s; height: 88px * Ui.s; caption: key; size: 36;
             target: 2 + i + floor(i / 10); radius: 20px * Ui.s;
         }
-        for item[i] in [Ui.t("delete"), "Aa", "#+=", Ui.t("space")]: KeyButton {
+        for item[i] in [Ui.t("delete"), Ui.keyboard == 2 ? Ui.t("keyboard.more") : "Aa", "#+=", Ui.t("space")]: KeyButton {
             x: 1536px * Ui.s; y: 498px * Ui.s + i * 100px * Ui.s; width: 288px * Ui.s; height: 88px * Ui.s;
             caption: item; target: 12 + i * 11; radius: 20px * Ui.s; fill: Ui.raised;
         }

@@ -431,6 +431,10 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
     match (row, col) {
         (0, 10) => password_text(menu, ""),
         (3, 10) => password_text(menu, " "),
+        (1, 10) if ui.get_keyboard() == 2 => {
+            net.set_key_set(0);
+            crate::keyboard::next(&ui);
+        }
         (1 | 2, 10) => {
             let set = if net.get_key_set() == row { 0 } else { row };
             net.set_key_set(set);

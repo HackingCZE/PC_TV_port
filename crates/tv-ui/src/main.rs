@@ -5,6 +5,7 @@ mod device;
 mod developer;
 mod entry;
 mod i18n;
+mod keyboard;
 mod icons;
 mod intro;
 mod media;

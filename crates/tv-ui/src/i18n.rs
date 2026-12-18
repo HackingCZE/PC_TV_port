@@ -1,13 +1,7 @@
 use crate::{MenuWindow, Ui};
 use serde::Deserialize;
 use slint::{ComponentHandle, ModelRc, SharedString};
-use std::{
-    cell::Cell,
-    collections::BTreeMap,
-    fs,
-    path::Path,
-    sync::LazyLock,
-};
+use std::{cell::Cell, collections::BTreeMap, fs, path::Path, sync::LazyLock};
 
 #[derive(Deserialize)]
 struct Language {
@@ -28,7 +22,10 @@ fn parse(code: &str, data: &[u8]) -> Option<Language> {
         || lang.name.trim().is_empty()
         || lang.strings.is_empty()
         || [&lang.code, &lang.locale].iter().any(|s| {
-            s.is_empty() || !s.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            s.is_empty()
+                || !s
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
         })
     {
         return None;
@@ -42,7 +39,8 @@ fn read(path: &Path) -> Option<(Language, Vec<u8>)> {
     let file = fs::File::options()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path).ok()?;
+        .open(path)
+        .ok()?;
     if !file.metadata().ok()?.is_file() {
         return None;
     }
@@ -103,7 +101,9 @@ fn load(dir: &Path) -> Vec<Language> {
 }
 
 static LANGUAGES: LazyLock<Vec<Language>> = LazyLock::new(|| {
-    let dir = crate::config_dir().map(|d| d.join("locales")).unwrap_or_default();
+    let dir = crate::config_dir()
+        .map(|d| d.join("locales"))
+        .unwrap_or_default();
     load(&dir)
 });
 
@@ -156,6 +156,9 @@ pub fn attach(ui: &Ui) {
         .and_then(|dir| fs::read_to_string(dir.join("language")).ok())
         .and_then(|code| LANGUAGES.iter().position(|l| l.code == code.trim()))
         .unwrap_or_default();
+    if index < 2 && ui.get_keyboard() == 2 {
+        ui.set_keyboard(index as i32);
+    }
     apply(ui, index);
 }
 
@@ -165,8 +168,14 @@ pub fn select(window: &MenuWindow, index: i32) {
     let Some(language) = LANGUAGES.get(index) else {
         return;
     };
+    let changed = index != current();
     apply(&ui, index);
-    window.set_message("".into());
+    if changed {
+        ui.set_keyboard(index.min(2) as i32);
+        crate::preferences::changed(window);
+    } else {
+        window.set_message("".into());
+    }
     if !ui.get_demo()
         && crate::config_dir().is_none_or(|dir| {
             fs::create_dir_all(&dir)
@@ -213,7 +222,10 @@ mod tests {
         )
         .unwrap();
         let languages = load(dir.path());
-        assert_eq!(languages.iter().find(|l| l.code == "sk").unwrap().strings["yes"], "Áno");
+        assert_eq!(
+            languages.iter().find(|l| l.code == "sk").unwrap().strings["yes"],
+            "Áno"
+        );
         assert_eq!(languages[0].code, "cs");
     }
 }

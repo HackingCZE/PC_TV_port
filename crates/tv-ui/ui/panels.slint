@@ -110,7 +110,7 @@ export component Favorite inherits Rectangle {
         x: 96px * Ui.s + mod(i, 10) * 144px * Ui.s; y: 498px * Ui.s + floor(i / 10) * 100px * Ui.s;
         width: 132px * Ui.s; height: 88px * Ui.s; caption: key; size: 36; target: 9 + i; radius: 20px * Ui.s;
     }
-    for item[i] in [Ui.t("delete"), Ui.diacritics ? Ui.t("letters") : Ui.t("diacritics"), Ui.t("space"), Ui.t("field.next")]: KeyButton {
+    for item[i] in [Ui.t("delete"), Ui.keyboard == 2 ? Ui.t("keyboard.more") : Ui.diacritics ? Ui.t("letters") : Ui.t("diacritics"), Ui.t("space"), Ui.t("field.next")]: KeyButton {
         x: 1536px * Ui.s; y: 498px * Ui.s + i * 100px * Ui.s; width: 288px * Ui.s; height: 88px * Ui.s;
         caption: item; target: 49 + i; radius: 20px * Ui.s; fill: Ui.raised;
     }

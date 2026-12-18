@@ -138,6 +138,10 @@ pub fn activate(ui: &Ui, id: i32) -> bool {
 fn press(ui: &Ui, key: i32) {
     match (key / 11, key % 11) {
         (0, 10) => type_text(ui, ""),
+        (1, 10) if ui.get_keyboard() == 2 => {
+            ENTRY.with_borrow_mut(|entry| entry.keys = 0);
+            crate::keyboard::next(ui);
+        }
         (row @ (1 | 2), 10) => {
             let keys = ENTRY.with_borrow_mut(|entry| {
                 entry.keys = if entry.keys == row { 0 } else { row };
