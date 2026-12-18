@@ -133,18 +133,11 @@ fn volume(window: &MenuWindow, step: i32) {
 
 fn power(window: &MenuWindow, index: i32) {
     let ui = window.global::<Ui>();
-    if !ui.get_demo() {
-        if index == 0 {
-            crate::sleep::start(window);
-        } else {
-            preview(window);
-        }
-        return;
-    }
-    if index == 0 {
-        go(&ui, Page::Sleep, 0)
-    } else {
-        go(&ui, Page::Power, if index == 1 { 2 } else { 0 })
+    match index {
+        0 if ui.get_demo() => go(&ui, Page::Sleep, 0),
+        0 => crate::sleep::start(window),
+        // Restart and Power off ask first, on Restart or on Sleep instead.
+        _ => go(&ui, Page::Power, if index == 1 { 2 } else { 0 }),
     }
 }
 
@@ -281,7 +274,16 @@ pub fn activate(window: &MenuWindow, id: i32) {
             active_app(window, -1, true);
             go(&ui, Page::Home, 3)
         }
-        Page::Power if id == 0 => go(&ui, Page::Sleep, 0),
+        Page::Power if id == 0 && ui.get_demo() => go(&ui, Page::Sleep, 0),
+        // Sleep instead, Shut down and Restart. Cancel goes Home below.
+        Page::Power if id < 3 => {
+            go(&ui, Page::Home, 3);
+            match id {
+                0 => crate::sleep::start(window),
+                1 => crate::sleep::request(window, "poweroff", "power.failed"),
+                _ => crate::sleep::request(window, "reboot", "power.failed"),
+            }
+        }
         Page::Files | Page::List if id == 0 => go(&ui, Page::Files, 0),
         Page::Files | Page::List if id == 1 => go(&ui, Page::List, 1),
         Page::Files | Page::List if id == 2 => go(&ui, Page::Video, 0),

@@ -235,12 +235,11 @@ component Power inherits Rectangle {
             detail: [Ui.t("power.tv"), Ui.t("power.mouse"), Ui.t("power.bios")][i];
         }
     }
-    if !Ui.demo: Note { y: 394px * Ui.s; text: Ui.t("power.unavailable"); }
     // For measuring: redraws per second in the corner of the screen. The
     // design preview fills this space with its sample rows.
-    if !Ui.demo: ToggleRow { y: 470px * Ui.s; caption: Ui.t("fps.show"); value: Ui.fps-on; target: 14; }
-    if !Ui.demo: ToggleRow { y: 580px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 15; }
-    if !Ui.demo: ToggleRow { y: 690px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 16; }
+    if !Ui.demo: ToggleRow { y: 392px * Ui.s; caption: Ui.t("fps.show"); value: Ui.fps-on; target: 14; }
+    if !Ui.demo: ToggleRow { y: 502px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 15; }
+    if !Ui.demo: ToggleRow { y: 612px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 16; }
 }
 
 // Shown in place of Power from its Password row, see src/password.rs: the
