@@ -19,11 +19,11 @@ Run `cargo test --locked -p tv-ui i18n`. The catalog comparison covers the two b
 
 ## Add a Settings section
 
-For example, a **Display** section with two choices can follow **Power**. A section index selects the panel. A focus ID selects a control within the screen.
+For example, add **Display** after **Power**. A section index selects the panel. A focus ID selects a control within the screen. [Developer](developer-mode.md) currently occupies the last sidebar position when unlocked.
 
-1. Add the translated title and matching icon at the same index in `Ui.sections` and `Ui.symbols` in [state.slint](../crates/tv-ui/ui/state.slint). Append at index 9 to preserve existing shortcuts. Add the selected value to `Ui`.
-2. In [settings.slint](../crates/tv-ui/ui/settings.slint), follow `Appearance` and render the new component when `Ui.section == 9`. Give the choices targets 10 and 11. Adjust the sidebar spacing or scrolling so the tenth row fits the canvas.
-3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), update the `id < 9` sidebar checks in both `setting` and `settings_move` and the upper bound of 8. Derive the new bounds from the section count where possible. Content starts at 10. For two controls side by side, use `9 => &[2]` in the row map. Handle `(9, 0)` and `(9, 1)` in `setting`, which subtracts 10 from the target.
+1. Add the translated title and matching icon at the same index in `Ui.sections` and `Ui.symbols` in [state.slint](../crates/tv-ui/ui/state.slint). Append at index 9 and move the optional Developer row to index 10. Add the selected value to `Ui`.
+2. In [settings.slint](../crates/tv-ui/ui/settings.slint), follow `Appearance` and render the new component when `Ui.section == 9`. Move the Developer row, heading and panel condition together. Allow space for eleven rows.
+3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), update `setting`, `settings_move` and the Developer shortcut in `developer/mod.rs`. Content already starts at focus ID 10. Reserve a separate range for sidebar focus or shift the content IDs and their callers together before adding an eleventh row. Test with Developer both locked and unlocked.
 4. For a saved choice, add a backward-compatible default to [Preferences](../crates/tv-ui/src/preferences.rs), map the field in `from_ui` and `apply`, and include the section in the `preferences::changed` path. Keep system actions out of design preview.
 
 Check arrow navigation, Left back to the sidebar, clicks, large text and a restart with an older preferences file. See `dashboard_sections_and_shared_volume` in [tests.rs](../crates/tv-ui/src/tests.rs).
@@ -40,6 +40,7 @@ Check arrow navigation, Left back to the sidebar, clicks, large text and a resta
 | 3–6 | Chrome, Video, Photos, Files |
 | 7–11 | Five favorite positions |
 | 12 | All sites |
+| 13 | My apps, visible after adding a launcher with `pctv app add` |
 
 1. Keep the labels, colors and images in `Ui.apps`, `Ui.tiles` and `Ui.art` aligned. [home.slint](../crates/tv-ui/ui/home.slint) repeats `AppTile` with target `3 + i`. Resize or reflow the row for another tile.
 2. A fifth app would collide with the first favorite at ID 7. Move the site range and **All sites** together. Update Home’s `[3, 4, 6]` row widths, activation and return targets in [navigation.rs](../crates/tv-ui/src/navigation.rs), the site offsets in [main.rs](../crates/tv-ui/src/main.rs) and the hold checks in [menu.slint](../crates/tv-ui/ui/menu.slint) and Home.

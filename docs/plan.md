@@ -18,7 +18,7 @@ The [VirtualBox measurements](handoff.md#what-was-measured) cover rendering and 
 | Apps and recovery | Finish [app switching, RAM management and crash recovery](https://github.com/HackingCZE/PC_TV_port/issues/14) and [file operations, slideshows and video resume](https://github.com/HackingCZE/PC_TV_port/issues/15). The memory warning is currently a design preview. |
 | Phones | Verify [live edits and pairing recovery](https://github.com/HackingCZE/PC_TV_port/issues/16) with two phones. Restart just the menu, then restart the service and check that only the second restart requires a PIN. |
 | Settings | Track the [Settings layout](https://github.com/HackingCZE/PC_TV_port/issues/4), [time zone](https://github.com/HackingCZE/PC_TV_port/issues/6), [optional sign-in](https://github.com/HackingCZE/PC_TV_port/issues/7) and [additional languages](https://github.com/HackingCZE/PC_TV_port/issues/10). |
-| Distribution | Move from manual tag checks to [updates in the UI](https://github.com/HackingCZE/PC_TV_port/issues/3). Track [developer tools](https://github.com/HackingCZE/PC_TV_port/issues/8) and [third-party apps](https://github.com/HackingCZE/PC_TV_port/issues/9) separately. |
+| Distribution | Move from manual tag checks to [updates in the UI](https://github.com/HackingCZE/PC_TV_port/issues/3). Verify the [developer tools](developer-mode.md) on an installed image. Track [third-party apps](https://github.com/HackingCZE/PC_TV_port/issues/9) separately. |
 
 ## Why start with the TV?
 
