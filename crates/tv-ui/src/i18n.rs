@@ -133,8 +133,16 @@ pub fn t(id: &str) -> &'static str {
     lookup(current(), id)
 }
 
+pub fn rtl() -> bool {
+    matches!(
+        chrome_locale().0.split(['-', '_']).next(),
+        Some("ar" | "ur" | "he" | "fa")
+    )
+}
+
 fn apply(ui: &Ui, index: usize) {
     use_language(index);
+    ui.set_rtl(rtl());
     ui.set_language(index as i32);
     if ui.get_demo() {
         ui.set_date(t("demo.date").into());

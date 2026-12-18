@@ -7,6 +7,7 @@ export component Label inherits Text {
     font-size: size * 1px * Ui.s * Ui.text-scale;
     font-weight: weight;
     vertical-alignment: center;
+    horizontal-alignment: Ui.rtl ? right : left;
 }
 
 export component Hit inherits TouchArea {
@@ -56,8 +57,9 @@ export component Button inherits Rectangle {
     content := HorizontalLayout {
         width: self.preferred-width; height: parent.height;
         alignment: center; spacing: 18px * Ui.s;
-        if root.has-icon: Rectangle { width: 36px * Ui.s; Image { source: root.icon; colorize: root.ink; width: parent.width; height: self.width; } }
+        if root.has-icon && !Ui.rtl: Rectangle { width: 36px * Ui.s; Image { source: root.icon; colorize: root.ink; width: parent.width; height: self.width; } }
         if root.caption != "": Label { text: root.caption; size: root.size; color: root.ink; }
+        if root.has-icon && Ui.rtl: Rectangle { width: 36px * Ui.s; Image { source: root.icon; colorize: root.ink; width: parent.width; height: self.width; } }
     }
     hit := Hit { target: root.target; }
 }
@@ -79,12 +81,12 @@ export component Field inherits Rectangle {
     in property <string> caption;
     in property <string> value;
     property <bool> active: Ui.field == target;
-    x: 96px * Ui.s; width: 980px * Ui.s; height: 124px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
+    x: Ui.flow(96px * Ui.s, 1920px * Ui.s - self.width); width: 980px * Ui.s; height: 124px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
     background: active ? white : Ui.card;
     border-width: Ui.focus-id == target ? 5px * Ui.s : 0px; border-color: Ui.accent;
-    Label { x: 28px * Ui.s; y: 14px * Ui.s; text: root.caption; size: 24; color: root.active ? Ui.raised : Ui.muted; }
+    Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 14px * Ui.s; text: root.caption; size: 24; color: root.active ? Ui.raised : Ui.muted; }
     Label {
-        x: 28px * Ui.s; width: parent.width - 56px * Ui.s; y: 52px * Ui.s; size: 36;
+        x: Ui.flow(28px * Ui.s, parent.width - self.width); width: parent.width - 56px * Ui.s; y: 52px * Ui.s; size: 36;
         text: root.active ? Ui.with-caret(root.value, Ui.caret-tail) : root.value;
         overflow: elide; color: root.active ? Ui.dark : white;
     }
@@ -105,11 +107,11 @@ export component SecretField inherits Field {
 export component EntryKeys inherits Rectangle {
     property <length> u: root.width / 1728;
     for key[i] in Ui.letters: KeyButton {
-        x: mod(i, 10) * 144 * root.u; y: floor(i / 10) * 74 * root.u; width: 132 * root.u; height: 64 * root.u;
+        x: Ui.flow(mod(i, 10) * 144 * root.u, parent.width - self.width); y: floor(i / 10) * 74 * root.u; width: 132 * root.u; height: 64 * root.u;
         caption: key; size: 32; target: 13 + i + floor(i / 10); radius: 20 * root.u;
     }
     for item[i] in [Ui.t("delete"), Ui.keyboard == 2 ? Ui.t("keyboard.more") : "Aa", "#+=", Ui.t("space")]: KeyButton {
-        x: 1440 * root.u; y: i * 74 * root.u; width: 288 * root.u; height: 64 * root.u;
+        x: Ui.flow(1440 * root.u, parent.width - self.width); y: i * 74 * root.u; width: 288 * root.u; height: 64 * root.u;
         caption: item; target: 23 + i * 11; radius: 20 * root.u; fill: Ui.raised;
     }
 }
@@ -150,11 +152,15 @@ export component Row inherits Rectangle {
     height: 96px * Ui.s;
     HorizontalLayout {
         padding-left: 24px * Ui.s; padding-right: 28px * Ui.s; spacing: 24px * Ui.s;
-        if root.has-icon: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
+        if Ui.rtl && root.checked: Rectangle { width: 38px * Ui.s; Image { width: parent.width; height: self.width; source: @image-url("art/check.svg"); colorize: root.active ? Ui.dark : Ui.accent; } }
+        if Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
+        if Ui.rtl: Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
+        if root.has-icon && !Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
         Label { text: root.caption; size: 32; color: root.active ? Ui.dark : white; horizontal-stretch: 1; }
-        Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
-        if root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
-        if root.checked: Rectangle { width: 38px * Ui.s; Image { width: parent.width; height: self.width; source: @image-url("art/check.svg"); colorize: root.active ? Ui.dark : Ui.accent; } }
+        if root.has-icon && Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
+        if !Ui.rtl: Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
+        if !Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
+        if !Ui.rtl && root.checked: Rectangle { width: 38px * Ui.s; Image { width: parent.width; height: self.width; source: @image-url("art/check.svg"); colorize: root.active ? Ui.dark : Ui.accent; } }
     }
     if target >= 0: Hit { target: root.target; }
 }
@@ -171,6 +177,7 @@ export component FocusList inherits TouchArea {
     private property <int> offset;
     out property <int> start: clamp(offset, 0, max(0, count - capacity));
     out property <int> rows: min(count, capacity);
+    init => { offset = max(0, selection - capacity + 1); }
     changed selection => { offset = clamp(start, max(0, selection - capacity + 1), selection); }
     // Keep focus on the same visible row as the viewport moves under the mouse.
     function scroll-to(row: int) {
@@ -185,12 +192,12 @@ export component FocusList inherits TouchArea {
         return accept;
     }
     Rectangle {
-        x: 0; width: root.width - (root.count > root.capacity ? 36px : 0px) * Ui.s;
+        x: Ui.flow(0px, parent.width - self.width); width: root.width - (root.count > root.capacity ? 36px : 0px) * Ui.s;
         @children
     }
     bar := TouchArea {
         visible: root.count > root.capacity;
-        x: root.width - self.width; width: 36px * Ui.s; height: root.height;
+        x: Ui.flow(root.width - self.width, parent.width - self.width); width: 36px * Ui.s; height: root.height;
         mouse-cursor: pointer;
         property <length> grab;
         property <length> thumb-size: max(32px * Ui.s, self.height * root.capacity / max(root.count, 1));
@@ -211,7 +218,7 @@ export component FocusList inherits TouchArea {
         }
         moved => { if self.pressed { self.seek(); } }
         Rectangle {
-            x: parent.width - self.width; width: (parent.has-hover || parent.pressed ? 20px : 12px) * Ui.s;
+            x: Ui.flow(parent.width - self.width, parent.width - self.width); width: (parent.has-hover || parent.pressed ? 20px : 12px) * Ui.s;
             height: parent.height; background: Ui.raised; border-radius: self.width / 2;
             Rectangle {
                 height: bar.thumb-size; y: bar.top;
@@ -232,13 +239,13 @@ export component OverlayClock inherits Rectangle {
 
 export component Clock inherits Rectangle {
     width: max(date.preferred-width, time.preferred-width); height: 96px * Ui.s;
-    x: 1824px * Ui.s - self.width; y: 54px * Ui.s;
-    time := Label { y: 2px * Ui.s; height: 60px * Ui.s; width: parent.width; text: Ui.time; size: 56; horizontal-alignment: right; }
-    date := Label { y: 62px * Ui.s; height: 32px * Ui.s; width: parent.width; text: Ui.date; size: 26; weight: 400; color: Ui.muted; horizontal-alignment: right; }
+    x: Ui.flow(1824px * Ui.s - self.width, 1920px * Ui.s - self.width); y: 54px * Ui.s;
+    time := Label { y: 2px * Ui.s; height: 60px * Ui.s; width: parent.width; text: Ui.time; size: 56; horizontal-alignment: Ui.rtl ? left : right; }
+    date := Label { y: 62px * Ui.s; height: 32px * Ui.s; width: parent.width; text: Ui.date; size: 26; weight: 400; color: Ui.muted; horizontal-alignment: Ui.rtl ? left : right; }
 }
 
 export component Heading inherits Label {
-    x: 96px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; size: 56; weight: 700;
+    x: Ui.flow(96px * Ui.s, 1920px * Ui.s - self.width); y: 54px * Ui.s; height: 96px * Ui.s; size: 56; weight: 700;
 }
 
 // The PC TV logo: "PC" beside a mint badge with "TV", as at the end of the intro.
@@ -262,15 +269,15 @@ export component Outcome inherits Rectangle {
     in property <bool> done;
     in property <string> text;
     property <length> mark: 36px * Ui.s;
-    if root.busy: Spinner { x: 0; y: 2px * Ui.s; size: root.mark; }
+    if root.busy: Spinner { x: Ui.flow(0px, parent.width - self.width); y: 2px * Ui.s; size: root.mark; }
     if root.done && !root.busy: Image {
-        x: 0; y: 2px * Ui.s; width: root.mark; height: root.mark;
+        x: Ui.flow(0px, parent.width - self.width); y: 2px * Ui.s; width: root.mark; height: root.mark;
         source: @image-url("art/check.svg"); colorize: Ui.accent;
     }
     Label {
-        x: root.busy || root.done ? root.mark + 18px * Ui.s : 0; y: 0;
-        width: root.width - self.x; height: root.height;
-        wrap: word-wrap; vertical-alignment: top; horizontal-alignment: left; text: root.text;
+        x: Ui.flow(root.busy || root.done ? root.mark + 18px * Ui.s : 0, parent.width - self.width); y: 0;
+        width: root.width - (root.busy || root.done ? root.mark + 18px * Ui.s : 0px); height: root.height;
+        wrap: word-wrap; vertical-alignment: top; horizontal-alignment: Ui.rtl ? right : left; text: root.text;
     }
 }
 
@@ -288,10 +295,11 @@ export component PasswordOutcome inherits Outcome {
 
 export component Hints inherits HorizontalLayout {
     in property <[{key: string, caption: string}]> items;
-    x: 96px * Ui.s; y: 970px * Ui.s;
+    x: Ui.flow(96px * Ui.s, 1920px * Ui.s - self.width); y: 970px * Ui.s;
     height: 56px * Ui.s; width: self.preferred-width;
     spacing: 40px * Ui.s;
-    for item in items: HorizontalLayout {
+    for entry[i] in items: HorizontalLayout {
+        property <{key: string, caption: string}> item: root.items[Ui.rtl ? root.items.length - 1 - i : i];
         spacing: 14px * Ui.s;
         Rectangle {
             border-color: #6F888F; border-width: 2px * Ui.s; border-radius: Ui.r * (12px * Ui.s);
@@ -315,8 +323,8 @@ export component Volume inherits Rectangle {
     property <bool> active: Ui.focus-id == target;
     height: 164px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
     background: active ? white : Ui.card;
-    Label { x: 28px * Ui.s; y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.t("volume"); size: 32; color: root.active ? Ui.dark : white; }
-    Label { x: parent.width - self.width - 28px * Ui.s; y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.volume + " %"; size: 32; color: root.active ? Ui.dark : white; }
+    Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.t("volume"); size: 32; color: root.active ? Ui.dark : white; }
+    Label { x: Ui.flow(parent.width - self.width - 28px * Ui.s, parent.width - self.width); y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.volume + " %"; size: 32; color: root.active ? Ui.dark : white; }
     Hit { target: root.target; }
     HorizontalLayout {
         y: 88px * Ui.s; height: 60px * Ui.s; padding-left: 16px * Ui.s; padding-right: 16px * Ui.s; spacing: 24px * Ui.s;

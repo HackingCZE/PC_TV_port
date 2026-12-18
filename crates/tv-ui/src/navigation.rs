@@ -343,7 +343,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             return section;
         }
         if dx != 0 {
-            volume(window, dx)
+            volume(window, if ui.get_rtl() { -dx } else { dx })
         }
         return if dy == 1 { 13 } else { 10 };
     }
@@ -520,7 +520,8 @@ pub fn key(window: &MenuWindow, text: &str) {
         } else if c == char::from(Key::Return) || c == ' ' {
             ui.invoke_activate(id);
         } else if c == char::from(Key::LeftArrow) || c == char::from(Key::RightArrow) {
-            let step = if c == char::from(Key::LeftArrow) { -1 } else { 1 };
+            let left = c == char::from(Key::LeftArrow);
+            let step = if left != ui.get_rtl() { -1 } else { 1 };
             focus(&ui, ring(id - 7, &[5], step, 0, ui.get_wrap()) + 7);
         }
         return;
@@ -635,6 +636,13 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         _ => return,
     };
+    // Mirrored menus count columns from the right. Keep media controls physical.
+    let mirrored = !matches!(page, Page::Mobile | Page::Video | Page::Photos | Page::Browser);
+    let dx = if ui.get_rtl() && mirrored {
+        -dx
+    } else {
+        dx
+    };
     let n = ui.get_active().row_count().max(1) as i32;
     let wrap = ui.get_wrap();
     let next = match page {
@@ -660,7 +668,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         Page::Panel if id < 3 => {
             if dx != 0 {
-                volume(window, dx)
+                volume(window, if ui.get_rtl() { -dx } else { dx })
             }
             if dy > 0 { 3 } else { 0 }
         }

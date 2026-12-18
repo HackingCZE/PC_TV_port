@@ -39,7 +39,7 @@ component FileTile inherits Rectangle {
     property <bool> focused: Ui.focus-id == 20 + index;
     background: focused ? white : Ui.card;
     Rectangle {
-        x: 12px * Ui.s; y: 10px * Ui.s; width: root.list ? 50px * Ui.s : 288px * Ui.s; height: root.list ? 46px * Ui.s : 150px * Ui.s;
+        x: Ui.flow(12px * Ui.s, parent.width - self.width); y: 10px * Ui.s; width: root.list ? 50px * Ui.s : 288px * Ui.s; height: root.list ? 46px * Ui.s : 150px * Ui.s;
         border-radius: Ui.r * (16px * Ui.s); clip: true;
         background: root.item.loaded ? Ui.dark : [#0E5B50, #8A5A12, #8C2E1F, #305464][root.item.kind];
         if root.item.loaded: Image { source: root.item.preview; width: parent.width; height: parent.height; image-fit: contain; }
@@ -49,12 +49,12 @@ component FileTile inherits Rectangle {
         }
     }
     Label {
-        x: root.list ? 86px * Ui.s : 20px * Ui.s; y: root.list ? 0px : 176px * Ui.s; height: root.list ? 66px * Ui.s : 36px * Ui.s;
+        x: Ui.flow(root.list ? 86px * Ui.s : 20px * Ui.s, parent.width - self.width); y: root.list ? 0px : 176px * Ui.s; height: root.list ? 66px * Ui.s : 36px * Ui.s;
         width: root.list ? 940px * Ui.s : 272px * Ui.s; text: root.item.name; size: 28;
         color: root.focused ? Ui.dark : white; overflow: elide;
     }
     Label {
-        x: root.list ? 1080px * Ui.s : 20px * Ui.s; y: root.list ? 0px : 220px * Ui.s; height: root.list ? 66px * Ui.s : 32px * Ui.s;
+        x: Ui.flow(root.list ? 1080px * Ui.s : 20px * Ui.s, parent.width - self.width); y: root.list ? 0px : 220px * Ui.s; height: root.list ? 66px * Ui.s : 32px * Ui.s;
         text: root.item.detail; size: 24; color: root.focused ? Ui.raised : Ui.muted;
     }
     Hit { target: 20 + root.index; }
@@ -63,44 +63,44 @@ component FileTile inherits Rectangle {
 export component Library inherits Rectangle {
     property <bool> list: Ui.page == Page.list;
     Rectangle {
-        x: 0; width: 440px * Ui.s; background: Ui.panel;
-        Heading { text: Ui.t("files"); size: 48; }
+        x: Ui.flow(0px, parent.width - self.width); width: 440px * Ui.s; background: Ui.panel;
+        Heading { x: Ui.flow(96px * Ui.s, parent.width - self.width); text: Ui.t("files"); size: 48; }
         for place[i] in Media.places: Row {
-            x: 56px * Ui.s; width: 352px * Ui.s; y: 182px * Ui.s + i * 92px * Ui.s; height: 80px * Ui.s;
+            x: Ui.flow(56px * Ui.s, parent.width - self.width); width: 352px * Ui.s; y: 182px * Ui.s + i * 92px * Ui.s; height: 80px * Ui.s;
             background: Ui.focus-id == i ? white : Media.place == i ? Ui.raised : transparent;
             caption: place; target: i;
             icon: [@image-url("art/videos.svg"), @image-url("art/photos.svg"), @image-url("art/download.svg"), @image-url("art/document.svg"), @image-url("art/home.svg"), @image-url("art/disk.svg"), @image-url("art/disk.svg"), @image-url("art/usb.svg")][i];
             has-icon: true;
         }
-        Button { x: 56px * Ui.s; y: 932px * Ui.s; width: 352px * Ui.s; height: 94px * Ui.s; target: 8; caption: Ui.t("to.menu"); icon: @image-url("art/home.svg"); has-icon: true; }
+        Button { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 932px * Ui.s; width: 352px * Ui.s; height: 94px * Ui.s; target: 8; caption: Ui.t("to.menu"); icon: @image-url("art/home.svg"); has-icon: true; }
     }
-    Heading { x: 504px * Ui.s; y: 48px * Ui.s; width: 984px * Ui.s; height: 66px * Ui.s; text: Media.directory; overflow: elide; size: 52; }
-    Label { x: 504px * Ui.s; y: 118px * Ui.s; width: 984px * Ui.s; height: 34px * Ui.s; text: Media.location; overflow: elide; size: 24; color: Ui.muted; }
+    Heading { x: Ui.flow(504px * Ui.s, parent.width - self.width); y: 48px * Ui.s; width: 984px * Ui.s; height: 66px * Ui.s; text: Media.directory; overflow: elide; size: 52; }
+    Label { x: Ui.flow(504px * Ui.s, parent.width - self.width); y: 118px * Ui.s; width: 984px * Ui.s; height: 34px * Ui.s; text: Media.location; overflow: elide; size: 24; color: Ui.muted; }
     Clock {}
-    Button { x: 504px * Ui.s; y: 186px * Ui.s; width: 258px * Ui.s; height: 72px * Ui.s; target: 10; caption: Ui.t("back"); has-icon: true; icon: @image-url("art/back.svg"); }
-    Button { x: 780px * Ui.s; y: 186px * Ui.s; width: 234px * Ui.s; height: 72px * Ui.s; target: 11; caption: Ui.t("up"); has-icon: true; icon: @image-url("art/up.svg"); }
-    Label { x: 1040px * Ui.s; y: 186px * Ui.s; height: 72px * Ui.s; text: Ui.t("items") + Media.count; size: 26; color: Ui.muted; }
+    Button { x: Ui.flow(504px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 258px * Ui.s; height: 72px * Ui.s; target: 10; caption: Ui.t("back"); has-icon: true; icon: @image-url("art/back.svg"); }
+    Button { x: Ui.flow(780px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 234px * Ui.s; height: 72px * Ui.s; target: 11; caption: Ui.t("up"); has-icon: true; icon: @image-url("art/up.svg"); }
+    Label { x: Ui.flow(1040px * Ui.s, parent.width - self.width); y: 186px * Ui.s; height: 72px * Ui.s; text: Ui.t("items") + Media.count; size: 26; color: Ui.muted; }
     for item[i] in [Ui.t("tiles"), Ui.t("list")]: Button {
-        x: 1372px * Ui.s + i * 232px * Ui.s; y: 186px * Ui.s; width: 220px * Ui.s; height: 72px * Ui.s; target: i + 12;
+        x: Ui.flow(1372px * Ui.s + i * 232px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 220px * Ui.s; height: 72px * Ui.s; target: i + 12;
         caption: item; size: 26; has-icon: true; icon: i == 0 ? @image-url("art/grid.svg") : @image-url("art/list.svg");
         fill: root.list == (i == 1) ? Ui.raised : Ui.card;
     }
     if Media.files.length == 0: Label {
-        x: 504px * Ui.s; width: 1320px * Ui.s; horizontal-alignment: center; text: Media.empty; color: Ui.muted;
+        x: Ui.flow(504px * Ui.s, parent.width - self.width); width: 1320px * Ui.s; horizontal-alignment: center; text: Media.empty; color: Ui.muted;
     }
     for file[i] in Media.files: FileTile {
-        x: 504px * Ui.s + (root.list ? 0px : mod(i,4) * 336px * Ui.s);
+        x: Ui.flow(504px * Ui.s + (root.list ? 0px : mod(i,4) * 336px * Ui.s), parent.width - self.width);
         y: 302px * Ui.s + (root.list ? i * 74px * Ui.s : floor(i / 4) * 294px * Ui.s);
         index: i; item: file; list: root.list;
     }
     if Media.count > 8: Rectangle {
-        y: 932px * Ui.s; height: 94px * Ui.s; x: 504px * Ui.s; width: 1320px * Ui.s;
-        Button { x: 0; width: 300px * Ui.s; target: 14; icon: @image-url("art/left.svg"); has-icon: true; caption: Ui.t("previous"); }
+        y: 932px * Ui.s; height: 94px * Ui.s; x: Ui.flow(504px * Ui.s, parent.width - self.width); width: 1320px * Ui.s;
+        Button { x: Ui.flow(0px, parent.width - self.width); width: 300px * Ui.s; target: 14; icon: Ui.rtl ? @image-url("art/right.svg") : @image-url("art/left.svg"); has-icon: true; caption: Ui.t("previous"); }
         Label { text: Ui.t("page") + (floor(Media.offset / 8) + 1) + Ui.t("of") + ceil(Media.count / 8); }
-        Button { x: 1020px * Ui.s; width: 300px * Ui.s; target: 15; icon: @image-url("art/right.svg"); has-icon: true; caption: Ui.t("next"); }
+        Button { x: Ui.flow(1020px * Ui.s, parent.width - self.width); width: 300px * Ui.s; target: 15; icon: Ui.rtl ? @image-url("art/left.svg") : @image-url("art/right.svg"); has-icon: true; caption: Ui.t("next"); }
     }
     if Media.count <= 8: Hints {
-        x: 504px * Ui.s;
+        x: Ui.flow(504px * Ui.s, parent.width - self.width);
         items: [{key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("up")}, {key: Ui.t("home"), caption: Ui.t("to.menu")}];
     }
 }

@@ -626,6 +626,7 @@ impl Session {
             self.activate(window, if is(Key::PageUp) { 14 } else { 15 });
             return;
         }
+        let dx = if ui.get_rtl() { -dx } else { dx };
         if dx == 0 && dy == 0 {
             return;
         }
