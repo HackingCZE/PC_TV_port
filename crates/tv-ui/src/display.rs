@@ -11,10 +11,22 @@ pub struct Mode {
     pub preferred: bool,
 }
 
+impl Mode {
+    pub fn size(&self) -> String {
+        format!("{}x{}", self.width, self.height)
+    }
+}
+
 pub struct Output {
     pub name: String,
     pub modes: Vec<Mode>,
 }
+
+/// Laptop panels. Any other output is a screen plugged in, such as the TV.
+const PANELS: [&str; 3] = ["eDP", "LVDS", "DSI"];
+
+/// The largest mode chosen by default, as larger ones are slow to draw on the CPU.
+const LIMIT: (u32, u32) = (1920, 1080);
 
 /// Connected outputs from `xrandr --query` run with `LC_ALL=C`. Interlaced
 /// modes and modes with other names, such as one added with `--newmode`, are
@@ -59,9 +71,75 @@ pub fn parse(text: &str) -> Vec<Output> {
     outputs
 }
 
+/// The output and mode to set. `saved` is the output, size and rate chosen
+/// before, kept while they are listed. Otherwise a screen plugged in wins over
+/// the laptop panel, in its best mode.
+pub fn pick(outputs: &[Output], saved: Option<(&str, &str, &str)>) -> Option<(String, Mode)> {
+    let (name, size, rate) = saved.unwrap_or_default();
+    let plugged_in = |o: &&Output| !PANELS.iter().any(|p| o.name.starts_with(p));
+    let output = outputs
+        .iter()
+        .find(|o| o.name == name)
+        .or_else(|| outputs.iter().find(plugged_in))
+        .or(outputs.first())?;
+    let mode = output
+        .modes
+        .iter()
+        .find(|m| output.name == name && m.size() == size && m.rate == rate)
+        .or_else(|| best(&output.modes))?;
+    Some((output.name.clone(), mode.clone()))
+}
+
+/// The preferred mode, or the first one when none is. One larger than `LIMIT`
+/// gives way to the largest that fits, of the same shape if there is one. Of
+/// that size, the rate nearest 60 Hz.
+fn best(modes: &[Mode]) -> Option<&Mode> {
+    let preferred = modes.iter().find(|m| m.preferred).or(modes.first())?;
+    let fits = |m: &&Mode| m.width <= LIMIT.0 && m.height <= LIMIT.1;
+    let size = if fits(&preferred) {
+        preferred
+    } else {
+        let shape = |m: &&Mode| m.width * preferred.height == m.height * preferred.width;
+        modes
+            .iter()
+            .filter(fits)
+            .max_by_key(|m| (shape(m), m.width * m.height))
+            .unwrap_or(preferred)
+    };
+    let off = |m: &&Mode| (m.rate.parse::<f64>().unwrap_or(0.) - 60.).abs();
+    modes
+        .iter()
+        .filter(|m| (m.width, m.height) == (size.width, size.height))
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+}
+
+/// xrandr arguments that set `mode` on `output` and turn the other connected
+/// outputs off, so that choosing the TV turns the laptop panel off.
+pub fn args(output: &str, mode: &Mode, outputs: &[Output]) -> Vec<String> {
+    let size = mode.size();
+    let mut args = vec!["--output", output, "--mode", &size, "--rate", &mode.rate];
+    args.extend(["--pos", "0x0", "--primary"]);
+    for other in outputs.iter().filter(|o| o.name != output) {
+        args.extend(["--output", &other.name, "--off"]);
+    }
+    args.into_iter().map(String::from).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LAPTOP: &str = "\
+Screen 0: minimum 320 x 200, current 5760 x 2160, maximum 16384 x 16384
+eDP-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 344mm x 194mm
+   1920x1080     60.00*+  59.97    59.96    59.93
+HDMI-1 connected 3840x2160+1920+0 (normal left inverted right x axis y axis) 1600mm x 900mm
+   3840x2160     60.00 +  50.00    30.00    25.00    24.00
+   2560x1440     59.95
+   1920x1080     60.00    50.00    59.94    30.00
+   1280x720      60.00    50.00    59.94
+DP-1 disconnected (normal left inverted right x axis y axis)
+";
 
     // The session added `pctv` because the driver does not list 1920x1080.
     const VIRTUALBOX: &str = "\
@@ -94,6 +172,29 @@ HDMI-2 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 1210mm
    1920x1080_60.00  59.96
 ";
 
+    fn picked(text: &str, saved: Option<(&str, &str, &str)>) -> String {
+        let (output, mode) = pick(&parse(text), saved).unwrap();
+        format!("{output} {} {}", mode.size(), mode.rate)
+    }
+
+    #[test]
+    fn display_tv_before_the_panel_and_at_most_full_hd() {
+        assert_eq!(picked(LAPTOP, None), "HDMI-1 1920x1080 60.00");
+        let saved = Some(("HDMI-1", "2560x1440", "59.95"));
+        assert_eq!(picked(LAPTOP, saved), "HDMI-1 2560x1440 59.95");
+        // A saved mode no longer listed, and a saved screen unplugged.
+        let saved = Some(("eDP-1", "1366x768", "60.00"));
+        assert_eq!(picked(LAPTOP, saved), "eDP-1 1920x1080 60.00");
+        let saved = Some(("DP-1", "2560x1440", "59.95"));
+        assert_eq!(picked(LAPTOP, saved), "HDMI-1 1920x1080 60.00");
+        let outputs = parse(LAPTOP);
+        let (output, mode) = pick(&outputs, None).unwrap();
+        assert_eq!(
+            args(&output, &mode, &outputs).join(" "),
+            "--output HDMI-1 --mode 1920x1080 --rate 60.00 --pos 0x0 --primary --output eDP-1 --off"
+        );
+    }
+
     #[test]
     fn display_marks_and_skipped_modes() {
         let tv = parse(TV_AT_30);
@@ -101,8 +202,10 @@ HDMI-2 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 1210mm
         assert_eq!(modes.len(), 6);
         assert!(modes[0].preferred && !modes[0].current && !modes[1].preferred);
         assert!(modes[3].current && !modes[3].preferred && modes[3].rate == "50.00");
+        assert_eq!(picked(TV_AT_30, None), "HDMI-2 1920x1080 60.00");
         let wslg = parse(WSLG);
         assert!(wslg[0].modes[0].current && wslg[0].modes[0].preferred);
+        assert_eq!(picked(WSLG, None), "XWAYLAND0 1920x1080 59.96");
     }
 
     #[test]
@@ -110,6 +213,8 @@ HDMI-2 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 1210mm
         let vm = parse(VIRTUALBOX);
         assert_eq!((vm.len(), vm[0].modes.len()), (1, 3));
         assert!(!vm[0].modes.iter().any(|m| m.current));
+        assert_eq!(picked(VIRTUALBOX, None), "Virtual-1 800x600 60.00");
         assert!(parse("DP-1 disconnected (normal left)\n   1920x1080     60.00*").is_empty());
+        assert!(pick(&[], None).is_none());
     }
 }
