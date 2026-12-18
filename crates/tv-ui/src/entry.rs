@@ -39,6 +39,8 @@ fn show(ui: &Ui, typed: &[String; 3]) {
 /// Shows `fields` empty fields, the first one selected, and letters on the
 /// keys. With 0 the entry is closed and takes no typing.
 pub fn open(ui: &Ui, fields: i32) {
+    ui.set_caret_tail(0);
+    ui.set_editor_id(ui.get_editor_id() + 1);
     ENTRY.set(Entry {
         fields,
         ..Default::default()
@@ -59,15 +61,42 @@ pub fn take(ui: &Ui) -> [String; 3] {
     ENTRY.with_borrow_mut(|entry| std::mem::take(&mut entry.typed))
 }
 
-/// Types into the selected field, `Ui.field`, or with an empty `text`
-/// deletes its last character.
+fn insertion(value: &str, tail: i32) -> usize {
+    if tail <= 0 {
+        return value.len();
+    }
+    value.char_indices().rev().nth(tail as usize - 1).map_or(0, |(i, _)| i)
+}
+
+pub fn with_caret(text: SharedString, tail: i32) -> SharedString {
+    let mut value = text.to_string();
+    value.insert(insertion(&value, tail), '│');
+    value.into()
+}
+
+/// All input sources use the same insertion point. Empty text is Backspace.
+pub fn edit(ui: &Ui, value: &mut String, text: &str) {
+    let at = insertion(value, ui.get_caret_tail());
+    if text.is_empty() {
+        if let Some((start, _)) = value[..at].char_indices().next_back() {
+            value.replace_range(start..at, "");
+        }
+    } else {
+        value.insert_str(at, text);
+    }
+}
+
+pub fn length(ui: &Ui) -> usize {
+    ENTRY.with_borrow(|entry| {
+        entry.typed[(ui.get_field() - FIELD).clamp(0, 2) as usize].chars().count()
+    })
+}
+
 fn type_text(ui: &Ui, text: &str) {
     ENTRY.with_borrow_mut(|entry| {
         let value = &mut entry.typed[(ui.get_field() - FIELD).clamp(0, 2) as usize];
-        if text.is_empty() {
-            value.pop();
-        } else if value.len() + text.len() <= 64 {
-            value.push_str(text);
+        if value.len() + text.len() <= 64 {
+            edit(ui, value, text);
         }
         show(ui, &entry.typed);
     });

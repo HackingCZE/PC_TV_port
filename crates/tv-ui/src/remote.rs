@@ -14,6 +14,7 @@ use std::{
 use tiny_http::{Header, Method, Request, Response};
 
 mod pointer;
+mod live;
 mod recovery;
 mod sessions;
 use recovery::Phone;
@@ -119,7 +120,7 @@ impl Access {
     }
     pub fn remove(&mut self, i: usize) {
         if i < self.phones.len() {
-            self.phones.remove(i);
+            live::release(&self.phones.remove(i).token);
             self.remember();
         }
     }
@@ -367,7 +368,8 @@ impl Remote {
                 let mut policy = String::from(
                     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
                 );
-                if req.method() == &Method::Get && req.url() == "/" && reply.code == 200 {
+                let page = req.method() == &Method::Get && req.url() == "/" && reply.code == 200;
+                if page {
                     // Host was validated by handle. Some browsers require an explicit WS origin.
                     let protocol = if req.secure() { "wss" } else { "ws" };
                     policy.push_str(&format!(" {protocol}://{}", header(&req, "Host")));
@@ -382,7 +384,7 @@ impl Remote {
                 }
                 policy.push_str("; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
                 for (key, value) in [
-                    ("Content-Type", "text/html; charset=utf-8"),
+                    ("Content-Type", if page { "text/html; charset=utf-8" } else { "text/plain; charset=utf-8" }),
                     ("Cache-Control", "no-store"),
                     ("X-Frame-Options", "DENY"),
                     ("Referrer-Policy", "no-referrer"),
@@ -449,7 +451,7 @@ fn page() -> String {
         rest = after;
     }
     html.push_str(rest);
-    html
+    html.replace("// Live editing is inserted here by remote::page.", include_str!("remote/live.js"))
 }
 
 fn handle(
@@ -551,6 +553,11 @@ fn handle(
         reply.body = "unpaired".into();
         return reply;
     };
+    if req.url() == "/live" {
+        let token = phone.token.clone();
+        drop(access);
+        return live::receive(menu, token, req.as_reader());
+    }
     if req.url() == "/name" {
         let token = phone.token.clone();
         drop(access);

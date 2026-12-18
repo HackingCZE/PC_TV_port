@@ -146,6 +146,7 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
     if !ui.get_demo() && !cfg!(test) {
         access.restore();
         ui.set_phones(ModelRc::from(access.names().as_slice()));
+        ui.set_phone_status(ModelRc::from(access.presence(ui.get_format() == 1).as_slice()));
     }
     let service = Rc::new(RefCell::new(Listener {
         access: std::sync::Arc::new(std::sync::Mutex::new(access)),

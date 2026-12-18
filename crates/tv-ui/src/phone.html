@@ -73,6 +73,7 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
 <span id="rescan" hidden>{{phone.rescan}}</span>
 <span id="offline" hidden>{{phone.offline}}</span>
 <span id="connected" hidden>{{connected}}</span>
+<span id="takeover" hidden>{{phone.takeover}}</span>
 <form id="pairing" hidden>
   <label for="pin">{{phone.pin}}</label>
   <input id="pin" inputmode="none" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" required placeholder="PIN">
@@ -150,7 +151,7 @@ function showRemote(connected, error) {
   $("status").textContent = connected && !error ? $("connected").textContent : "";
   $("notice").textContent = error ? $(error).textContent : "";
   $("notice").hidden = !error;
-  if (!connected) { draft = $("typing").value = ""; stopPad(); }
+  if (!connected) { writer.failed = true; draft = ""; resetLive(); $("typing").value = ""; stopPad(); }
 }
 
 async function prepareRecovery() {
@@ -183,8 +184,23 @@ async function post(path, body, pin) {
       if (path === "/name") $("phoneName").value = await response.text();
       lastContact = Date.now();
       if (!finding) showRemote(true);
-      return true;
+      return path === "/live" ? Number(await response.text()) : true;
     }
+    if (path === "/live" && response.status === 409) {
+      const edit = JSON.parse(body);
+      if (edit.take) return false;
+      edit.take = Number(await response.text());
+      if (!confirm($("takeover").textContent)) return false;
+      // Another phone changed the text. Never replay offsets from the old copy.
+      if (edit.revision) {
+        resetLive();
+        if (!edit.insert) return false;
+        edit.before = edit.erase = edit.after = 0;
+        edit.revision = 0;
+      }
+      return post(path, JSON.stringify(edit));
+    }
+    if (response.status === 412) return false;
     if (response.status === 400) return false;
     if ((response.status === 403 || response.status === 429) &&
         (!recovery || await response.text() === "unpaired")) {
@@ -270,7 +286,11 @@ for (const tab of document.querySelectorAll("[data-panel]")) {
 }
 for (const button of document.querySelectorAll("[data-key]")) {
   const key = button.dataset.key;
-  const press = () => command("/key/" + key);
+  const press = () => {
+    if (live && button.closest("#keyboard") && key === "delete") return backspace();
+    if (key !== "delete") resetLive();
+    return command("/key/" + key);
+  };
   button.onclick = press;
   if (!["up","down","left","right"].includes(key)) continue;
   let timer;
@@ -419,7 +439,7 @@ function flush() {
     }).finally(() => { posting = false; flush(); });
   }
 }
-$("click").onclick = () => { clicks++; flush(); };
+$("click").onclick = () => { resetLive(); clicks++; flush(); };
 track.onpointerdown = event => {
   if (event.pointerType === "mouse" && event.button !== 0) return;
   event.preventDefault();
@@ -464,7 +484,10 @@ document.addEventListener("visibilitychange", () => document.hidden ? stopPad() 
 
 const modeKey = "pc-tv.typingMode";
 let live = true;
+// Live editing is inserted here by remote::page.
 function setMode(enabled, remember = true) {
+  if (remember && live === enabled) return typing.focus();
+  resetLive();
   live = enabled;
   $("live").setAttribute("aria-pressed", live);
   $("full").setAttribute("aria-pressed", !live);
@@ -497,20 +520,6 @@ function text(value) {
   }
   if (block) return command("/text", block);
 }
-typing.onbeforeinput = event => {
-  if (!live || event.isComposing) return;
-  if (event.inputType === "deleteContentBackward" || event.inputType === "insertLineBreak") {
-    event.preventDefault();
-    command(event.inputType === "insertLineBreak" ? "/key/ok" : "/key/delete");
-  }
-};
-function commitInput() {
-  if (!live) { draft = typing.value; return; }
-  text(typing.value);
-  typing.value = "";
-}
-typing.oninput = event => { if (!event.isComposing) commitInput(); };
-typing.oncompositionend = () => queueMicrotask(commitInput);
 $("send").onclick = async () => {
   const submitted = typing.value;
   $("send").disabled = true;

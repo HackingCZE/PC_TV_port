@@ -108,7 +108,7 @@ export component Connection inherits Rectangle {
         background: Ui.card; border-radius: Ui.r * (22px * Ui.s);
         Label { x: 26px * Ui.s; size: Net.reveal ? 24 : 30; width: parent.width - 52px * Ui.s; height: parent.height; wrap: char-wrap; overflow: elide;
             text: Net.progress != "" ? Net.progress : Net.wifi ?
-                (Net.selected-device.security == "" ? Ui.t("net.open") : Net.mask == "" ? Ui.t("net.password") : Net.reveal ? Net.passphrase : Net.mask)
+                (Net.selected-device.security == "" ? Ui.t("net.open") : Net.mask == "" ? Ui.t("net.password") : Ui.with-caret(Net.reveal ? Net.passphrase : Net.mask, Ui.caret-tail))
                 : Net.selected-device.detail; }
     }
     if Net.editable: Button {

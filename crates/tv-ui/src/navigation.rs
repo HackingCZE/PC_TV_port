@@ -84,10 +84,8 @@ fn type_text(ui: &Ui, text: &str) {
         ui.get_address()
     }
     .to_string();
-    if text.is_empty() {
-        value.pop();
-    } else if value.chars().count() < if name { 32 } else { 2048 } {
-        value.push_str(text);
+    if text.is_empty() || value.chars().count() < if name { 32 } else { 2048 } {
+        crate::entry::edit(ui, &mut value, text);
     }
     if name {
         ui.set_name(value.into());
