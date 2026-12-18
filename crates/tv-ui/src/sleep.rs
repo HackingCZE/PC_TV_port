@@ -114,6 +114,17 @@ pub fn attach(menu: &MenuWindow) {
     });
 }
 
+/// What sleep asks systemd for, from `PC_TV_SLEEP` in pctv.env. Suspend wakes
+/// in seconds on a click or key. Hibernate keeps the session through a power
+/// cut, but needs swap of at least the RAM and seldom wakes on USB input.
+fn mode(value: Option<&str>) -> &'static str {
+    if value == Some("hibernate") {
+        "hibernate"
+    } else {
+        "suspend"
+    }
+}
+
 pub fn start(menu: &MenuWindow) {
     let ui = menu.global::<Ui>();
     ui.set_countdown(0);
@@ -124,9 +135,10 @@ pub fn start(menu: &MenuWindow) {
         return;
     }
     let weak = menu.as_weak();
+    let verb = mode(std::env::var("PC_TV_SLEEP").ok().as_deref());
     std::thread::spawn(move || {
         let ok = std::process::Command::new("systemctl")
-            .args(["--no-ask-password", "hibernate"])
+            .args(["--no-ask-password", verb])
             .status()
             .is_ok_and(|s| s.success());
         if !ok {
@@ -147,6 +159,14 @@ fn sleep_countdown_and_short_delays() {
     assert_eq!(remaining(90, 91), Some(0));
     assert_eq!(remaining(5, 4), None);
     assert_eq!(remaining(5, 5), Some(0));
+}
+
+#[test]
+fn sleep_mode_is_suspend_unless_hibernate_is_set() {
+    assert_eq!(mode(None), "suspend");
+    assert_eq!(mode(Some("")), "suspend");
+    assert_eq!(mode(Some("poweroff")), "suspend");
+    assert_eq!(mode(Some("hibernate")), "hibernate");
 }
 
 #[test]

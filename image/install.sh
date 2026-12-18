@@ -74,6 +74,9 @@ SLINT_BACKEND=
 PC_TV_FPS=0
 # HTTP only on a trusted LAN. Set 0 for HTTPS on port 8443.
 PC_TV_LAN_HTTP=1
+# Sleep: suspend wakes in seconds on a click or key. Or hibernate, which keeps
+# the session through a power cut but needs swap of at least the RAM.
+PC_TV_SLEEP=suspend
 # Extra Chrome switches, for example "--disable-gpu".
 PC_TV_CHROME_FLAGS=""
 X
