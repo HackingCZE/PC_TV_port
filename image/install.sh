@@ -41,9 +41,10 @@ HandleLidSwitchDocked=ignore
 X
 # With the lid closed a USB mouse, keyboard or remote receiver has to wake the
 # box. The kernel leaves wake off for most of them, so it is turned on for each
-# USB device with a HID interface (class 3), and for no other.
+# USB device with a HID interface (class 3), and for no other. A device that
+# cannot wake has no wakeup file and is left alone.
 cat > /etc/udev/rules.d/90-pctv-wake.rules <<'X'
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ENV{INTERFACE}=="3/*", RUN+="/bin/sh -c 'echo enabled > /sys%p/../power/wakeup'"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ENV{INTERFACE}=="3/*", RUN+="/bin/sh -c 'test ! -e /sys%p/../power/wakeup || echo enabled > /sys%p/../power/wakeup'"
 X
 
 # Keep tv-ui unprivileged. The fresh image owns its LAN port 80 mapping.
