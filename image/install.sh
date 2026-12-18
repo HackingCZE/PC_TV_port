@@ -30,6 +30,22 @@ ExecStart=
 ExecStart=-/sbin/agetty --autologin tv --noclear %I $TERM
 X
 
+# The lid stays closed for good. Closing it neither sleeps nor locks the box,
+# PC TV decides when to sleep.
+mkdir -p /etc/systemd/logind.conf.d
+cat > /etc/systemd/logind.conf.d/pctv.conf <<'X'
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+X
+# With the lid closed a USB mouse, keyboard or remote receiver has to wake the
+# box. The kernel leaves wake off for most of them, so it is turned on for each
+# USB device with a HID interface (class 3), and for no other.
+cat > /etc/udev/rules.d/90-pctv-wake.rules <<'X'
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ENV{INTERFACE}=="3/*", RUN+="/bin/sh -c 'echo enabled > /sys%p/../power/wakeup'"
+X
+
 # Keep tv-ui unprivileged. The fresh image owns its LAN port 80 mapping.
 cat > /etc/pctv-phone.nft <<'NFT'
 # On a dedicated PC TV image, only private LAN clients targeting this machine's
