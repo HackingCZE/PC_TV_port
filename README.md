@@ -14,7 +14,7 @@ You need:
 
 - A 64-bit (amd64) laptop or PC, ideally with 8 GB of RAM and at least 16 GB of disk space.
 - A USB stick of 2 GB or more. Everything on it is erased.
-- An internet connection during the installation, preferably by cable, because Debian's packages and Google Chrome are downloaded then.
+- No internet connection is needed, because the image carries every package PC TV needs. Google Chrome is not on it: the installer downloads it when a network cable is plugged in, and otherwise the setup offers it later.
 
 1. Download `pc-tv-<version>.iso` from [Releases](../../releases/latest).
 2. Write it to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) in DD mode on Windows, or with `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress` on Linux, where `/dev/sdX` is the stick.
@@ -24,7 +24,7 @@ You need:
    - **Guided - use entire disk** erases a whole disk. It asks which disk, listed with its size and model, and the partitioning scheme. Keep the default, **All files in one partition**.
    - **Manual** lets you change the partitions yourself.
 
-   Nothing is erased yet. The installer then shows the partition overview and asks **Write the changes to disks?**, listing what it will format. Check the list before you confirm. After that it installs on its own in 15–30 minutes, depending on the connection.
+   Nothing is erased yet. The installer then shows the partition overview and asks **Write the changes to disks?**, listing what it will format. Check the list before you confirm. After that it installs on its own in 10–30 minutes.
 5. After the restart PC TV starts its setup: language, network, Google Chrome, password and favorite sites. Each step can be skipped.
 
 The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Power → Password**. The time zone is Europe/Prague in this version.
@@ -68,7 +68,7 @@ Keep this order. If you delete the PC TV partitions first, the laptop may still 
 
 ## License
 
-PC TV is released under the [MIT License](LICENSE). Its user interface uses [Slint](https://slint.dev) under the Slint Royalty-free Desktop, Mobile, and Web Applications License, the font [Inter](https://github.com/google/fonts/tree/main/ofl/inter) the [OFL](crates/tv-ui/ui/fonts/OFL.txt), and the intro sounds are listed in [CREDITS](tools/intro/CREDITS.md). Debian and Google Chrome are downloaded during the installation under their own licenses.
+PC TV is released under the [MIT License](LICENSE). Its user interface uses [Slint](https://slint.dev) under the Slint Royalty-free Desktop, Mobile, and Web Applications License, the font [Inter](https://github.com/google/fonts/tree/main/ofl/inter) the [OFL](crates/tv-ui/ui/fonts/OFL.txt), and the intro sounds are listed in [CREDITS](tools/intro/CREDITS.md). Debian's packages, which the image carries, and Google Chrome, which is downloaded, come under their own licenses.
 
 # Development
 
@@ -239,15 +239,15 @@ bash scripts/dev.sh
 `scripts/build-iso.sh` builds `target/pc-tv.iso`. The image is the Debian 13 network installer with PC TV and the installer's answers added. It installs a system that boots straight into the menu.
 
 ```bash
-sudo apt install xorriso   # once
+sudo apt install xorriso apt-utils   # once
 bash scripts/build-iso.sh
 ```
 
-Run it in the same Ubuntu as the rest. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`.
+Run it in the same Ubuntu as the rest. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of `image/packages` with all their dependencies, about 330 MB, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
 
 The image starts with **Install PC TV**, which asks only how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server, the files in `target/test-media` as sample videos and photos, and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
 
-The installed system needs a network connection during the installation, because Debian's packages and Google Chrome are downloaded then. It has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
+The installation needs no network. With a connection it also downloads Google Chrome, and without one the setup offers Chrome later. It has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
 
 Choosing the time zone is planned and not built yet.
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build target/pc-tv.iso: the Debian network installer plus PC TV and the
 # answers that make it install into a system that boots straight into the menu.
-# Needs xorriso (sudo apt install xorriso) and network access.
+# Needs xorriso and apt-ftparchive (sudo apt install xorriso apt-utils) and
+# network access. The image it builds installs without network.
 # PC_TV_BENCH=1 builds the test bench's image: it adds an SSH server, the
 # sample files of target/test-media and the "Automatic install" entry, which
 # erases the first disk without asking. A public image has none of them.
@@ -27,13 +28,46 @@ fi
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/pctv/media"
-cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh "$stage/pctv/"
+cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh image/packages "$stage/pctv/"
 cp -r crates/tv-ui/intro "$stage/pctv/"
 # The test bench's sample files for the Video and Photos apps.
 if [[ $bench == 1 && -d target/test-media ]]; then
     cp -r target/test-media/. "$stage/pctv/media/"
 fi
 cp image/preseed.cfg "$stage/"
+
+# image/packages with every dependency, as a package folder on the image, so
+# that the installation needs no network. They are resolved against an empty
+# system, so whatever the installed base system lacks or has older is there.
+# Debian's signing key comes from Debian's own image.
+# ponytail: downloads about 330 MB on every build, keep the archives in
+# $cache if builds get frequent.
+apt="$stage/apt"
+mkdir -p "$apt/state/lists/partial" "$apt/cache/archives/partial" "$apt/none" "$stage/pctv/debs"
+key=$(xorriso -indev "$base" -find /pool/main/d/debian-archive-keyring -name '*.deb' 2>/dev/null | tr -d "'")
+xorriso -osirrox on -indev "$base" -extract "$key" "$apt/keyring.deb" 2>/dev/null
+dpkg-deb -x "$apt/keyring.deb" "$apt/keyring"
+signed="[signed-by=$apt/keyring/usr/share/keyrings/debian-archive-keyring.pgp]"
+cat > "$apt/sources.list" <<X
+deb $signed http://deb.debian.org/debian trixie main
+deb $signed http://security.debian.org/debian-security trixie-security main
+X
+: > "$apt/status"
+# Nothing of the build machine's own apt setup applies.
+cat > "$apt/apt.conf" <<X
+Dir::State "$apt/state"; Dir::State::status "$apt/status"; Dir::Cache "$apt/cache";
+Dir::Etc::SourceList "$apt/sources.list"; Dir::Etc::SourceParts "$apt/none";
+Dir::Etc::Parts "$apt/none"; Dir::Etc::Preferences "$apt/none"; Dir::Etc::PreferencesParts "$apt/none";
+Dir::Etc::TrustedParts "$apt/none"; APT::Architecture "amd64"; APT::Architectures { "amd64"; };
+Debug::NoLocking "true"; Acquire::Languages "none";
+X
+export APT_CONFIG="$apt/apt.conf"
+apt-get -qq update
+# shellcheck disable=SC2046 # one argument per package
+apt-get -qq -y --download-only install $(grep -v '^#' image/packages)
+unset APT_CONFIG
+mv "$apt"/cache/archives/*.deb "$stage/pctv/debs/"
+(cd "$stage/pctv/debs" && apt-ftparchive packages . > Packages && apt-ftparchive release . > Release)
 
 kernel="auto=true priority=critical locale=en_US.UTF-8 keymap=us file=/cdrom/preseed.cfg"
 erase="partman-auto/disk=/dev/sda partman-auto/method=regular partman-auto/choose_recipe=atomic partman-partitioning/confirm_write_new_label=true partman/choose_partition=finish partman/confirm=true partman/confirm_nooverwrite=true"
@@ -57,7 +91,7 @@ menuentry "Install PC TV" {
 }
 X
 if [[ $bench == 1 ]]; then
-    sed -i 's/^tasksel tasksel\/first multiselect standard$/&, ssh-server/' "$stage/preseed.cfg"
+    sed -i 's/^d-i pkgsel\/include string .*/& openssh-server/' "$stage/preseed.cfg"
     cat >> "$stage/isolinux.cfg" <<X
 label auto
     menu label ^Automatic install (ERASES the first disk without asking)
