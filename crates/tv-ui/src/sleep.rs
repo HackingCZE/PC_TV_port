@@ -26,6 +26,23 @@ fn remaining(delay: i32, elapsed: u64) -> Option<i32> {
     (left == 0 || (delay > 30 && left <= 30)).then_some(left as i32)
 }
 
+/// Seconds since boot, read from /proc/uptime. Unlike `Instant` it counts the
+/// time spent suspended or hibernated.
+fn uptime() -> Option<f64> {
+    let text = std::fs::read_to_string("/proc/uptime").ok()?;
+    text.split_whitespace().next()?.parse().ok()
+}
+
+/// Whether the system slept between two idle ticks: the uptime went on more
+/// than two seconds further than `Instant`.
+fn resumed(before: (Option<f64>, Instant), now: (Option<f64>, Instant)) -> bool {
+    let clock = now.1.duration_since(before.1).as_secs_f64();
+    match (before.0, now.0) {
+        (Some(before), Some(now)) => now - before - clock > 2.0,
+        _ => false,
+    }
+}
+
 fn blocked(menu: &MenuWindow) -> bool {
     let ui = menu.global::<Ui>();
     let net = menu.global::<Net>();
@@ -97,9 +114,19 @@ pub fn attach(menu: &MenuWindow) {
         slint::winit_030::EventResult::Propagate
     });
     let weak = menu.as_weak();
+    let tick = Cell::new((uptime(), Instant::now()));
     ui.on_idle_tick(move || {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
+        // A wake by the TV or the phone brings no input, and the waking click
+        // is often lost. The first tick after any wake clears the sleep screen
+        // as input would. Nothing sleeps under WSL or in tests.
+        let now = (uptime(), Instant::now());
+        let sleeps = !cfg!(test) && !menu.global::<Net>().get_host();
+        if resumed(tick.replace(now), now) && sleeps {
+            ui.invoke_activity();
+            return;
+        }
         if ui.get_asleep() || ui.get_demo() {
             return;
         }
@@ -165,6 +192,16 @@ fn sleep_countdown_and_short_delays() {
     assert_eq!(remaining(90, 91), Some(0));
     assert_eq!(remaining(5, 4), None);
     assert_eq!(remaining(5, 5), Some(0));
+}
+
+#[test]
+fn resume_shows_as_uptime_running_ahead() {
+    let t = Instant::now();
+    let later = t + std::time::Duration::from_millis(500);
+    assert!(!resumed((Some(100.0), t), (Some(100.5), later)));
+    assert!(!resumed((Some(100.0), t), (Some(102.4), later)));
+    assert!(resumed((Some(100.0), t), (Some(160.5), later)));
+    assert!(!resumed((None, t), (Some(160.5), later)));
 }
 
 #[test]

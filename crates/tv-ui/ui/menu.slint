@@ -161,7 +161,8 @@ export component MenuWindow inherits Window {
         background: black;
         Label { x: 16px * Ui.s; text: Ui.fps; size: 24; color: #7CDAB3; horizontal-alignment: left; }
     }
-    Timer { interval: 500ms; running: !Ui.demo && !Ui.asleep && Ui.seconds > 0; triggered => { Ui.idle-tick(); } }
+    // It also ticks while asleep, to bring the picture back after a wake without input.
+    Timer { interval: 500ms; running: !Ui.demo && (Ui.asleep || Ui.seconds > 0); triggered => { Ui.idle-tick(); } }
     if Ui.cursor-visible: Rectangle {
         x: root.width * Ui.cursor-x - self.width / 2; y: root.height * Ui.cursor-y - self.height / 2;
         width: 30px * Ui.s; height: self.width; border-radius: self.width / 2;
