@@ -29,6 +29,9 @@ fn remaining(delay: i32, elapsed: u64) -> Option<i32> {
 fn blocked(menu: &MenuWindow) -> bool {
     let ui = menu.global::<Ui>();
     let net = menu.global::<Net>();
+    if ui.get_terminal_open() || ui.get_ssh_busy() {
+        return true;
+    }
     match ui.get_page() {
         Page::Photos | Page::Video => ui.get_playing(),
         Page::Browser => menu.global::<Web>().get_playing(),

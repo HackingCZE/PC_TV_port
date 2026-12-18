@@ -4,15 +4,16 @@
 set -e
 cd /opt/pctv
 chmod +x tv-ui tv-service session.sh install-chrome.sh
+install -m 755 pctv /usr/local/bin/pctv
 
 # Chrome is not in Debian. A failed download leaves the rest of the system usable.
 ./install-chrome.sh || true
-# The session user may run that one script as root, so that PC TV can offer the
-# download later. Nothing else is allowed. Keep the script and its folder
-# writable by root alone. sudo ignores the file while its name has a dot.
-chown root:root . install-chrome.sh
-chmod 755 . install-chrome.sh
-echo 'tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh' > /etc/sudoers.d/pctv.new
+# Only fixed operations on root-owned scripts. sudo skips the temporary file.
+chown root:root . install-chrome.sh ssh.sh
+chmod 755 . install-chrome.sh ssh.sh
+cat > /etc/sudoers.d/pctv.new <<'X'
+tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh "", /opt/pctv/ssh.sh status, /opt/pctv/ssh.sh enable, /opt/pctv/ssh.sh disable
+X
 chmod 0440 /etc/sudoers.d/pctv.new
 if visudo -cf /etc/sudoers.d/pctv.new; then
     mv /etc/sudoers.d/pctv.new /etc/sudoers.d/pctv
@@ -54,7 +55,7 @@ cat > "$home/pctv.env" <<'X'
 RES=1920x1080
 # Empty picks the renderer automatically. Or: winit-software, winit-femtovg
 SLINT_BACKEND=
-# 1 shows redraws per second in the corner, 0 leaves it to Settings → Power.
+# 1 shows redraws per second in the corner, 0 leaves it to Settings → Developer.
 PC_TV_FPS=0
 # HTTP only on a trusted LAN. Set 0 for HTTPS on port 8443.
 PC_TV_LAN_HTTP=1

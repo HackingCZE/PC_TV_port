@@ -37,6 +37,12 @@ fn fetch(git: &str) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+pub fn available() -> Option<Option<Version>> {
+    let refs = fetch("git")
+        .or_else(|| std::env::var_os("WSL_DISTRO_NAME").and_then(|_| fetch("git.exe")));
+    refs.map(|s| latest(&s))
+}
+
 pub fn check(window: &MenuWindow) {
     let ui = window.global::<Ui>();
     if ui.get_update_status() == "updates.checking" {
@@ -46,9 +52,7 @@ pub fn check(window: &MenuWindow) {
     ui.set_latest("".into());
     let weak = window.as_weak();
     std::thread::spawn(move || {
-        let refs = fetch("git")
-            .or_else(|| std::env::var_os("WSL_DISTRO_NAME").and_then(|_| fetch("git.exe")));
-        let result = refs.map(|s| latest(&s));
+        let result = available();
         let _ = weak.upgrade_in_event_loop(move |window| {
             let ui = window.global::<Ui>();
             let status = match result {

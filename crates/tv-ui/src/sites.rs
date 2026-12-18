@@ -232,6 +232,35 @@ pub fn preview_icon(window: &crate::MenuWindow) {
     });
 }
 
+pub fn command(ui: &Ui, sites: &mut Vec<Bookmark>, args: &[&str]) -> Result<(), &'static str> {
+    let mut next = sites.clone();
+    match *args {
+        ["add", name, url] if crate::developer::title(name) => {
+            let address = Website::parse(url).ok_or("Expected an HTTP or HTTPS URL")?;
+            if next.iter().any(|site| site.name == name) {
+                return Err("Name already in use");
+            }
+            next.push(Bookmark {
+                name: name.into(),
+                url: address.address().into(),
+                color: sites.len() % 5,
+                tv: false,
+                ring: true,
+                slot: (0..SLOTS).find(|slot| at(sites, *slot).is_none()),
+            });
+        }
+        ["remove", name] => {
+            let i = next
+                .iter()
+                .position(|site| site.name == name)
+                .ok_or("No such favorite")?;
+            next.remove(i);
+        }
+        _ => return Err("Expected favorite add NAME URL or favorite remove NAME"),
+    }
+    store(ui, sites, next)
+}
+
 pub fn add(ui: &Ui, sites: &mut Vec<Bookmark>) -> Result<(), &'static str> {
     let address = typed(ui).ok_or(t("site.enter"))?;
     let name = ui.get_name();

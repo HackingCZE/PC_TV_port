@@ -237,11 +237,17 @@ component Power inherits Rectangle {
         }
     }
     if !Ui.demo: Note { y: 394px * Ui.s; text: Ui.t("power.unavailable"); }
-    // For measuring: redraws per second in the corner of the screen. The
-    // design preview fills this space with its sample rows.
-    if !Ui.demo: ToggleRow { y: 470px * Ui.s; caption: Ui.t("fps.show"); value: Ui.fps-on; target: 14; }
-    if !Ui.demo: ToggleRow { y: 580px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 15; }
-    if !Ui.demo: ToggleRow { y: 690px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 16; }
+    if !Ui.demo: ToggleRow { y: 470px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 14; }
+    if !Ui.demo: ToggleRow { y: 580px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 15; }
+}
+
+component Developer inherits Rectangle {
+    init => { Ui.check-ssh(); }
+    ToggleRow { y: 0; target: 10; caption: Ui.t("dev.ssh"); value: Ui.ssh-on; }
+    Note { y: 116px * Ui.s; text: Ui.ssh-address; color: Ui.accent; }
+    Note { y: 166px * Ui.s; text: Ui.ssh-message == "" ? "" : Ui.t(Ui.ssh-message); }
+    Row { y: 280px * Ui.s; target: 11; caption: Ui.t("dev.terminal"); }
+    ToggleRow { y: 400px * Ui.s; target: 12; caption: Ui.t("fps.show"); value: Ui.fps-on; }
 }
 
 // Shown in place of Power from its Password row, see src/password.rs: the
@@ -263,13 +269,19 @@ export component Settings inherits Rectangle {
         x: 0; width: 480px * Ui.s; background: Ui.panel;
         Heading { size: 48; text: Ui.t("settings"); }
         for item[i] in Ui.sections: Row {
-            x: 72px * Ui.s; y: 186px * Ui.s + 92px * Ui.s * i; width: 376px * Ui.s; height: 84px * Ui.s;
+            x: 72px * Ui.s; y: (186px + (Ui.developer ? 86px : 92px) * i) * Ui.s; width: 376px * Ui.s; height: (Ui.developer ? 78px : 84px) * Ui.s;
             icon: Ui.symbols[i]; has-icon: true; caption: item;
             target: i; selected: Ui.section == i;
             background: Ui.focus-id == i ? white : Ui.section == i ? Ui.raised : transparent;
         }
+        if Ui.developer: Row {
+            x: 72px * Ui.s; y: 960px * Ui.s; width: 376px * Ui.s; height: 78px * Ui.s;
+            target: 9; selected: Ui.section == 9; caption: Ui.t("dev.title");
+            icon: @image-url("art/laptop.svg"); has-icon: true;
+            background: Ui.focus-id == 9 ? white : Ui.section == 9 ? Ui.raised : transparent;
+        }
     }
-    Heading { x: 552px * Ui.s; text: Ui.sections[Ui.section]; }
+    Heading { x: 552px * Ui.s; text: Ui.section == 9 ? Ui.t("dev.title") : Ui.sections[Ui.section]; }
     Clock {}
     if !Ui.demo && Ui.section == 0: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
     Rectangle {
@@ -284,6 +296,7 @@ export component Settings inherits Rectangle {
         if Ui.section == 7: Updates {}
         if Ui.section == 8 && !Ui.password-view: Power {}
         if Ui.section == 8 && Ui.password-view: ChangePassword {}
+        if Ui.section == 9 && Ui.developer: Developer {}
     }
     Hints { x: 552px * Ui.s; items: Ui.password-view
         ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]

@@ -1,6 +1,6 @@
 import { Wallpaper } from "wallpaper.slint";
 import { Ui, Site, Page } from "state.slint";
-import { Label, Clock, Button, Ring, Hit, Hints, Logo } from "widgets.slint";
+import { Label, Clock, Button, Ring, Hit, Hints, Logo, Heading } from "widgets.slint";
 
 export component AppTile inherits Rectangle {
     in property <int> index;
@@ -50,7 +50,7 @@ export component SiteTile inherits Rectangle {
     width: 268px * Ui.s; height: 176px * Ui.s; border-radius: Ui.r * (32px * Ui.s);
     background: add ? (placing ? Ui.card : #0B141799) : Ui.card;
     border-width: placing ? 3px * Ui.s : 0px; border-color: Ui.accent;
-    if (Ui.page == Page.home || Ui.page == Page.sites) && target >= 0 && Ui.focus-id == target: Ring { tint: root.placing ? Ui.accent : white; }
+    if (Ui.page == Page.home || Ui.page == Page.sites || Ui.page == Page.apps) && target >= 0 && Ui.focus-id == target: Ring { tint: root.placing ? Ui.accent : white; }
     Rectangle {
         x: 16px * Ui.s; y: 16px * Ui.s; width: 80px * Ui.s; height: self.width;
         property <bool> pictured: !root.add && root.site.icon.width > 0;
@@ -73,6 +73,11 @@ export component SiteTile inherits Rectangle {
 
 export component Home inherits Rectangle {
     Wallpaper { scene: Ui.performance ? 3 : Ui.wallpaper; }
+    if Ui.extra-apps.length > 0: Button {
+        x: 872px * Ui.s; y: 62px * Ui.s; width: 364px * Ui.s;
+        target: 13; caption: Ui.t("dev.apps"); outline: true;
+        highlighted: Ui.page == Page.home && Ui.focus-id == 13;
+    }
     Button {
         x: 96px * Ui.s; y: 62px * Ui.s; target: 0; icon: @image-url("art/apps.svg"); has-icon: true;
         caption: Ui.t("apps.running") + Ui.active.length; outline: true;
@@ -128,4 +133,17 @@ export component Home inherits Rectangle {
         : [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.return")}]; }
     // In the corner, on the line of the key hints.
     logo := Logo { x: 1824px * Ui.s - self.preferred-width; y: 972px * Ui.s; opacity: 0.85; }
+}
+
+export component ExtraApps inherits Rectangle {
+    Wallpaper { scene: Ui.performance ? 3 : Ui.wallpaper; }
+    Heading { text: Ui.t("dev.apps"); }
+    Clock {}
+    for title[i] in Ui.extra-apps: SiteTile {
+        property <int> line: floor(i / 6) - Ui.offset;
+        visible: line >= 0 && line < 4;
+        target: i; label: title; glyph: @image-url("art/apps.svg"); add: true;
+        x: (96px + mod(i, 6) * 292px) * Ui.s; y: (186px + line * 200px) * Ui.s;
+    }
+    Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("home")}]; }
 }

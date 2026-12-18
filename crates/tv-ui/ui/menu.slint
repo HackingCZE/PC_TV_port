@@ -11,7 +11,7 @@ import { Setup } from "setup.slint";
 import "fonts/Inter.ttf";
 import { Ui, Page, Site, Spec, RadioItem } from "state.slint";
 import { Label, OverlayClock } from "widgets.slint";
-import { Home } from "home.slint";
+import { Home, ExtraApps } from "home.slint";
 export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem }
 
 export component MenuWindow inherits Window {
@@ -133,6 +133,7 @@ export component MenuWindow inherits Window {
         if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power: Alert {}
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.about: About {}
+        if Ui.page == Page.apps: ExtraApps {}
         if Ui.page == Page.setup: Setup {}
         if Ui.page == Page.photos || Ui.page == Page.video: Player {}
         if (Ui.page == Page.files || Ui.page == Page.list) && Ui.demo: Files {}
