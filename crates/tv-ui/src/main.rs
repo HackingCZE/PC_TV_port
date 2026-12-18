@@ -2,6 +2,8 @@ mod about;
 mod chrome;
 mod connectivity;
 mod device;
+#[allow(dead_code)] // Not used outside tests yet.
+mod display;
 mod entry;
 mod i18n;
 mod icons;
