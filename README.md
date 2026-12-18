@@ -8,7 +8,7 @@ Chrome, Video, Photos and Files share one window you control with the arrow keys
 
 ## Install
 
-> **Warning:** The installer erases the whole disk you choose. Installing next to Windows or another system (dual boot) is not supported yet. Back up everything on that disk first, or use a spare laptop or disk.
+> **Warning:** Back up everything on the laptop first. A wrong choice when partitioning erases data, and shrinking a partition can fail.
 
 You need:
 
@@ -19,10 +19,52 @@ You need:
 1. Download `pc-tv-<version>.iso` from [Releases](../../releases/latest).
 2. Write it to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) in DD mode on Windows, or with `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress` on Linux, where `/dev/sdX` is the stick.
 3. Plug the stick into the laptop and start it from the stick. Most laptops show a boot menu on F12, F11, F9 or Esc right after power-on. Otherwise move USB to the top of the boot order in the BIOS or UEFI settings.
-4. Choose **Install PC TV**. The installer asks only which disk to erase and then installs on its own. It takes 15–30 minutes, depending on the connection.
+4. Choose **Install PC TV**. Under **Partitioning method** the installer asks where to install:
+   - **Guided - use the largest continuous free space** installs into unallocated space and leaves the other partitions alone. It appears only when the disk has unallocated space. See [Next to Windows](#next-to-windows).
+   - **Guided - use entire disk** erases a whole disk. It asks which disk, listed with its size and model, and the partitioning scheme. Keep the default, **All files in one partition**.
+   - **Manual** lets you change the partitions yourself.
+
+   Nothing is erased yet. The installer then shows the partition overview and asks **Write the changes to disks?**, listing what it will format. Check the list before you confirm. After that it installs on its own in 15–30 minutes, depending on the connection.
 5. After the restart PC TV starts its setup: language, network, Google Chrome, password and favorite sites. Each step can be skipped.
 
 The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Power → Password**. The time zone is Europe/Prague in this version.
+
+### Next to Windows
+
+Shrink Windows in Windows first, then install into the free space:
+
+1. Right-click **Start** and choose **Disk Management**. Right-click **C:** and choose **Shrink Volume**. Leave at least 16 GB unallocated, more if you want to keep videos on PC TV.
+2. Start the installer and choose **Guided - use the largest continuous free space**.
+
+If BitLocker or Device Encryption is on, prepare before you shrink:
+
+- Save the recovery key. Find it in Windows Settings or on your Microsoft account's recovery key page, or run `manage-bde -protectors -get C:` in a Command Prompt run as administrator.
+- Suspend protection with `manage-bde -protectors -disable C:`, or choose **Suspend protection** on the BitLocker page in Control Panel.
+
+Windows may ask for the recovery key once, the first time it starts after the installer changes the boot entries.
+
+Turn off Fast Startup too. In Control Panel open **Power Options**, choose **Choose what the power buttons do**, then **Change settings that are currently unavailable**, and untick **Turn on fast startup**. With Fast Startup, Windows leaves its partition hibernated when it shuts down, and the installer then refuses to resize it.
+
+Without BitLocker and with Fast Startup off, you can shrink Windows in the installer instead. Choose **Manual**, select the Windows NTFS partition, choose **Resize the partition** and enter the new size. Then select the **FREE SPACE** line and choose **Automatically partition the free space**.
+
+After the installation the laptop shows a boot menu for 5 seconds, with PC TV (**Debian GNU/Linux**) first and Windows (**Windows Boot Manager**) below. Without a choice PC TV starts. If the laptop still starts Windows directly, move **debian** to the top of the boot order in the UEFI settings.
+
+### Remove PC TV again
+
+Keep this order. If you delete the PC TV partitions first, the laptop may still try to start PC TV and stop at an error instead of starting Windows.
+
+1. Make the laptop start Windows directly. Move **Windows Boot Manager** to the top of the boot order in the UEFI settings, or delete the **debian** entry in a Command Prompt run as administrator: run `bcdedit /enum firmware`, find the entry whose description is **debian**, and run `bcdedit /delete {identifier}` with its identifier. Copy the identifier carefully, because another one deletes a different boot entry.
+2. Delete the PC TV partitions in the same Command Prompt. Disk Management cannot delete an EFI partition, and PC TV has its own. Run `diskpart`, then `list disk`, `select disk 0` (the disk with Windows) and `list partition`. PC TV's partitions come after the Windows partition: a **System** partition of about 1 GB, then a large one and a smaller one, together the size you freed for PC TV. For each of these three, run `select partition` with its number, then `delete partition override`. Never delete Windows' own **System** partition (100–300 MB, usually the first), its **Reserved** or **Recovery** partition, or the Windows partition. Type `exit` to leave diskpart.
+
+   If the list shows only one **System** partition, PC TV shares it with Windows. Leave it and delete only the other two, then remove PC TV's folder from it:
+
+   ```bat
+   mountvol S: /s
+   rmdir /s S:\EFI\debian
+   mountvol S: /d
+   ```
+
+3. In Disk Management, right-click **C:**, choose **Extend Volume** and add the free space.
 
 ## License
 
@@ -203,11 +245,11 @@ bash scripts/build-iso.sh
 
 Run it in the same Ubuntu as the rest. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`.
 
-The image starts with **Install PC TV**, which asks which disk to erase and nothing else. For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server, the files in `target/test-media` as sample videos and photos, and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
+The image starts with **Install PC TV**, which asks only how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server, the files in `target/test-media` as sample videos and photos, and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
 
 The installed system needs a network connection during the installation, because Debian's packages and Google Chrome are downloaded then. It has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
 
-Planned and not built yet: installing next to another system, and choosing the time zone.
+Choosing the time zone is planned and not built yet.
 
 To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The Debian installer hangs at 13 % with two cores. Raise the count after the installation.
 

@@ -20,7 +20,18 @@ else
     rm -f /etc/sudoers.d/pctv.new
 fi
 
-sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=0/; s/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"/' /etc/default/grub
+# With another system on the disk the boot menu shows both for five seconds,
+# PC TV first. Alone, PC TV starts without a menu. The installer has already
+# turned os-prober on in GRUB when it found one.
+others=$(os-prober 2>/dev/null || true)
+timeout=0
+[ -z "$others" ] || timeout=5
+# Windows keeps the hardware clock in local time, so PC TV does too. The
+# installer sets the clock before it can see Windows and stays at UTC.
+if echo "$others" | grep -q ':Windows:'; then
+    printf '0.0 0 0.0\n0\nLOCAL\n' > /etc/adjtime
+fi
+sed -i "s/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=$timeout/; s/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=\"quiet loglevel=3\"/" /etc/default/grub
 update-grub
 
 mkdir -p /etc/systemd/system/getty@tty1.service.d

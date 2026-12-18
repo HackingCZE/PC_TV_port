@@ -36,7 +36,7 @@ fi
 cp image/preseed.cfg "$stage/"
 
 kernel="auto=true priority=critical locale=en_US.UTF-8 keymap=us file=/cdrom/preseed.cfg"
-erase="partman-auto/disk=/dev/sda partman/confirm=true partman/confirm_nooverwrite=true"
+erase="partman-auto/disk=/dev/sda partman-auto/method=regular partman-auto/choose_recipe=atomic partman-partitioning/confirm_write_new_label=true partman/choose_partition=finish partman/confirm=true partman/confirm_nooverwrite=true"
 cat > "$stage/isolinux.cfg" <<X
 path
 default vesamenu.c32
@@ -44,14 +44,14 @@ prompt 0
 timeout 0
 menu title PC TV installer
 label install
-    menu label ^Install PC TV (asks which disk to erase)
+    menu label ^Install PC TV
     menu default
     kernel /install.amd/vmlinuz
     append initrd=/install.amd/initrd.gz $kernel vga=788 --- quiet
 X
 cat > "$stage/grub.cfg" <<X
 set timeout=-1
-menuentry "Install PC TV (asks which disk to erase)" {
+menuentry "Install PC TV" {
     linux /install.amd/vmlinuz $kernel --- quiet
     initrd /install.amd/initrd.gz
 }
