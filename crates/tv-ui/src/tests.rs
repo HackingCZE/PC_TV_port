@@ -768,6 +768,28 @@ fn display_asks_to_keep_the_mode_and_goes_back() {
 }
 
 #[test]
+fn display_question_after_quick_restarts() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let place = || (ui.get_page(), ui.get_section(), ui.get_focus_id());
+    // Yes, Full HD has the focus. It and Back go Home.
+    for key in [Key::Return, Key::Escape] {
+        navigation::go(&ui, Page::Recovery, 0);
+        press(&menu, key);
+        assert_eq!(place(), (Page::Home, 0, 3));
+    }
+    // No opens Settings → Display on the first screen, where Down moves on.
+    navigation::go(&ui, Page::Recovery, 0);
+    press(&menu, Key::RightArrow);
+    press(&menu, Key::Return);
+    assert_eq!(place(), (Page::Settings, 9, 10));
+    press(&menu, Key::DownArrow);
+    assert_eq!(place(), (Page::Settings, 9, 11));
+}
+
+#[test]
 fn dashboard_sections_and_shared_volume() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
@@ -1516,6 +1538,7 @@ fn render_design() {
             (Page::List, 1, 0, "list"),
             (Page::Photos, 0, 0, "photos"),
             (Page::Power, 0, 0, "shutdown"),
+            (Page::Recovery, 0, 0, "recovery"),
             (Page::Sleep, 0, 0, "countdown"),
             (Page::Pairing, 0, 0, "pair"),
             (Page::Mobile, 0, 1, "phone"),

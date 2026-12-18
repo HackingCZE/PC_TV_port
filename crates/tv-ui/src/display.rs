@@ -5,6 +5,7 @@ use crate::{MenuWindow, Net, Page, Screen, ScreenOutput, ScreenSize, Ui};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::process::{Command, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::{cell::RefCell, collections::BTreeMap, ffi::OsStr, fs, io, path::Path, thread};
 
 /// One rate of a resolution. The rate is kept as xrandr printed it, because
@@ -188,6 +189,78 @@ pub fn apply() -> Result<(), String> {
     let (name, mode) = pick(&outputs, Some((&output, &size, &rate)))
         .ok_or_else(|| t("display.none").to_owned())?;
     xrandr(&args(&name, &mode, &outputs)).map(drop)
+}
+
+/// The way out of a mode the TV cannot show, where the screen stays black and
+/// Settings cannot be seen: three restarts in a row, each start less than
+/// `QUICK` seconds after the one before, go back to the default mode.
+const QUICK: u64 = 180;
+const RESTARTS: usize = 3;
+
+/// How many starts came less than `QUICK` seconds after the start before,
+/// counted back from the last. Lines are `<boot id> <unix seconds>`; others
+/// are skipped. A clock set back ends the count.
+fn quick_restarts(starts: &str) -> usize {
+    let times: Vec<u64> = starts
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(1)?.parse().ok())
+        .collect();
+    let quick = |w: &&[u64]| w[1] >= w[0] && w[1] - w[0] < QUICK;
+    times.windows(2).rev().take_while(quick).count()
+}
+
+/// Adds this boot to `starts` in `dir`, keeping the last four, and gives the
+/// quick restarts it ends. A menu started again in the same boot adds nothing
+/// and gives 0. An unreadable file starts over.
+fn record(dir: &Path, boot: &str, now: u64) -> io::Result<usize> {
+    let text = fs::read_to_string(dir.join("starts")).unwrap_or_default();
+    let mut lines: Vec<&str> = text.lines().collect();
+    if lines.last().and_then(|l| l.split_whitespace().next()) == Some(boot) {
+        return Ok(0);
+    }
+    let line = format!("{boot} {now}");
+    lines.push(&line);
+    let text = lines[lines.len().saturating_sub(RESTARTS + 1)..].join("\n") + "\n";
+    fs::create_dir_all(dir)?;
+    let file = tempfile::NamedTempFile::new_in(dir)?;
+    fs::write(file.path(), &text)?;
+    file.persist(dir.join("starts"))?;
+    Ok(quick_restarts(&text))
+}
+
+/// Counts this start. After `RESTARTS` quick restarts with a mode remembered,
+/// it forgets all remembered modes, so that `apply` sets the default one, and
+/// the starts, so that the next start counts from 1. True asks whether to keep
+/// the default. Without a mode remembered there is nothing to undo, and only
+/// starts with a mode remembered count, so earlier ones can't add to them.
+pub fn recover() -> bool {
+    let Some(dir) = crate::config_dir() else {
+        return false;
+    };
+    if load(Some(&dir)).modes.is_empty() {
+        let _ = fs::remove_file(dir.join("starts"));
+        return false;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let restarts = fs::read_to_string("/proc/sys/kernel/random/boot_id")
+        .and_then(|boot| record(&dir, boot.trim(), now.unwrap_or_default().as_secs()));
+    match restarts {
+        Ok(n) if n >= RESTARTS => {}
+        Ok(_) => return false,
+        Err(error) => {
+            eprintln!("PC TV could not count the starts: {error}");
+            return false;
+        }
+    }
+    // The modes of all screens go, not only the chosen one's: the simplest
+    // safe rule, and Keep in Settings remembers a mode again.
+    for file in ["starts", "display.json"] {
+        if let Err(error) = fs::remove_file(dir.join(file)) {
+            eprintln!("PC TV could not remove {file}: {error}");
+            return false;
+        }
+    }
+    true
 }
 
 /// `display.json` in `dir`. A missing or unreadable file chooses nothing.
@@ -597,6 +670,27 @@ HDMI-2 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 1210mm
             error,
             Some(t("display.failed").replace("{error}", "Can't open display "))
         );
+    }
+
+    #[test]
+    fn display_three_quick_restarts() {
+        // Four starts, each less than three minutes after the one before.
+        assert_eq!(quick_restarts("a 1000\nb 1100\nc 1279\nd 1400\n"), 3);
+        // A gap of three minutes, a clock set back, fewer starts, other lines.
+        assert_eq!(quick_restarts("a 1000\nb 1180\nc 1200\nd 1300\n"), 2);
+        assert_eq!(quick_restarts("a 1000\nb 900\nc 1000\n"), 1);
+        assert_eq!(quick_restarts("a 1000\nb 1100\n"), 1);
+        assert_eq!(quick_restarts(""), 0);
+        let other = "a 1000\nnoise\nb x\n\nc 1100\nd 1200\ne 1300";
+        assert_eq!(quick_restarts(other), 3);
+        // The same boot twice is one start, and the last four are kept.
+        let dir = tempfile::tempdir().unwrap();
+        let start = |boot, now| record(dir.path(), boot, now).unwrap();
+        assert_eq!((start("a", 10), start("a", 20), start("b", 30)), (0, 0, 1));
+        assert_eq!((start("c", 40), start("c", 50), start("d", 60)), (2, 0, 3));
+        assert_eq!(start("e", 500), 0);
+        let kept = fs::read_to_string(dir.path().join("starts")).unwrap();
+        assert_eq!(kept, "b 30\nc 40\nd 60\ne 500\n");
     }
 
     #[test]

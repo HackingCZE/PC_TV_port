@@ -34,6 +34,17 @@ export component Alert inherits Rectangle {
             fill: Ui.raised; target: i; caption: item;
         }
     }
+    // After quick restarts, see src/display.rs.
+    if Ui.page == Page.recovery: Dialog {
+        height: 500px * Ui.s;
+        Heading { x: 56px * Ui.s; y: 38px * Ui.s; text: Ui.t("display.recovery"); }
+        Label { x: 56px * Ui.s; y: 152px * Ui.s; width: 1068px * Ui.s; size: 34; weight: 400; wrap: word-wrap;
+            text: Ui.t("display.recovery.hint"); }
+        for item[i] in [Ui.t("display.recovery.yes"), Ui.t("display.recovery.no")]: Button {
+            y: 352px * Ui.s; x: 56px * Ui.s + i * 542px * Ui.s; height: 92px * Ui.s; width: 526px * Ui.s; radius: 20px * Ui.s;
+            fill: Ui.raised; target: i; caption: item;
+        }
+    }
     if Ui.page == Page.ram: Dialog {
         height: 766px * Ui.s;
         Heading { x: 56px * Ui.s; y: 36px * Ui.s; text: Ui.t("memory.low"); }

@@ -283,6 +283,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
             go(&ui, Page::Home, 3)
         }
         Page::Power if id == 0 => go(&ui, Page::Sleep, 0),
+        // Yes, Full HD (0) goes Home like the rest, No to Settings → Display.
+        Page::Recovery if id == 1 => settings(&ui, 9),
         Page::Files | Page::List if id == 0 => go(&ui, Page::Files, 0),
         Page::Files | Page::List if id == 1 => go(&ui, Page::List, 1),
         Page::Files | Page::List if id == 2 => go(&ui, Page::Video, 0),
@@ -680,7 +682,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Ram => ring(id, &[3], dx, dy, wrap),
         Page::Power | Page::Photos => ring(id, &[4], dx, dy, wrap),
         Page::Files | Page::List => ring(id, &[2, 5], dx, dy, wrap),
-        Page::Video => ring(id, &[2], dx, dy, wrap),
+        Page::Video | Page::Recovery => ring(id, &[2], dx, dy, wrap),
         _ => id,
     };
     focus(&ui, next);

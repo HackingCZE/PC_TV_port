@@ -420,12 +420,13 @@ fn main() -> Result<(), slint::PlatformError> {
     let demo = std::env::args().any(|arg| arg == "--design");
     let window = dashboard(demo)?;
     // The screen's mode, set before the window is shown. The session's `RES`
-    // and the Windows desktop under WSL keep theirs.
-    if !demo
+    // and the Windows desktop under WSL keep theirs. Quick restarts forget the
+    // mode chosen in Settings first, see `display::recover`.
+    let sets_mode = !demo
         && !window.global::<Net>().get_host()
-        && std::env::var_os("RES").is_none_or(|v| v.is_empty())
-        && let Err(message) = display::apply()
-    {
+        && std::env::var_os("RES").is_none_or(|v| v.is_empty());
+    let recovered = sets_mode && display::recover();
+    if sets_mode && let Err(message) = display::apply() {
         window.set_message(message.into());
     }
     if !demo && std::env::args().any(|a| a == "--pair-phone") {
@@ -435,6 +436,8 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.invoke_activate(10);
     } else if setup::pending(&window.global::<Ui>()) {
         setup::start(&window);
+    } else if recovered {
+        navigation::go(&window.global::<Ui>(), Page::Recovery, 0);
     }
     if !demo && std::env::var_os("PC_TV_INTRO").is_none_or(|v| v != "0") {
         window.global::<Ui>().invoke_intro_start();

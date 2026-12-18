@@ -123,14 +123,14 @@ export component MenuWindow inherits Window {
             running: held != "";
             triggered => { Ui.hold(held == Key.Return); held = ""; fired = true; }
         }
-        if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power: Home {}
+        if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power || Ui.page == Page.recovery: Home {}
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.connection: Connection {}
         if Ui.page == Page.panel: Panel {}
         if Ui.page == Page.switcher: Switcher {}
         if Ui.page == Page.favorite: Favorite {}
         if Ui.page == Page.sites: Sites {}
-        if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power: Alert {}
+        if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power || Ui.page == Page.recovery: Alert {}
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.about: About {}
         if Ui.page == Page.setup: Setup {}
