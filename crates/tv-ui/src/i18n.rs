@@ -106,12 +106,26 @@ pub fn attach(ui: &Ui) {
         .map(|l| format!("{}    {}", l.code.to_ascii_uppercase(), l.name).into())
         .collect();
     ui.set_languages(ModelRc::from(names.as_slice()));
-    let index = crate::config_dir()
+    // The language chosen in PC TV, otherwise the one chosen in the installer.
+    let saved = crate::config_dir()
         .filter(|_| !ui.get_demo())
-        .and_then(|dir| fs::read_to_string(dir.join("language")).ok())
-        .and_then(|code| LANGUAGES.iter().position(|l| l.code == code.trim()))
-        .unwrap_or_default();
-    apply(ui, index);
+        .and_then(|dir| fs::read_to_string(dir.join("language")).ok());
+    let index = match saved {
+        Some(code) => LANGUAGES.iter().position(|l| l.code == code.trim()),
+        None if !ui.get_demo() => Some(system(std::env::var("LANG").ok().as_deref())),
+        None => None,
+    };
+    apply(ui, index.unwrap_or_default());
+}
+
+/// The language of the system's LANG, which the installer sets: cs_CZ.UTF-8
+/// is Czech. One PC TV doesn't have is English.
+fn system(lang: Option<&str>) -> usize {
+    let code = lang.unwrap_or_default().split(['_', '.', '@']).next();
+    let find = |code: &str| LANGUAGES.iter().position(|l| l.code == code);
+    code.and_then(find)
+        .or_else(|| find("en"))
+        .unwrap_or_default()
 }
 
 pub fn select(window: &MenuWindow, index: i32) {
@@ -157,6 +171,16 @@ mod tests {
             };
             assert_eq!(tokens(&value), tokens(&en.strings[&id]), "{id}");
         }
+    }
+
+    #[test]
+    fn system_language_or_english() {
+        let code = |lang| LANGUAGES[system(lang)].code.as_str();
+        assert_eq!(code(Some("cs_CZ.UTF-8")), "cs");
+        assert_eq!(code(Some("en_GB.UTF-8")), "en");
+        assert_eq!(code(Some("de_DE.UTF-8")), "en");
+        assert_eq!(code(Some("C.UTF-8")), "en");
+        assert_eq!(code(None), "en");
     }
 
     #[test]

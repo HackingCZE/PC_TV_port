@@ -28,7 +28,7 @@ fi
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/pctv/media"
-cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh image/packages "$stage/pctv/"
+cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh image/packages image/room.sh image/room.templates "$stage/pctv/"
 cp -r crates/tv-ui/intro "$stage/pctv/"
 # The test bench's sample files for the Video and Photos apps.
 if [[ $bench == 1 && -d target/test-media ]]; then
@@ -69,8 +69,9 @@ unset APT_CONFIG
 mv "$apt"/cache/archives/*.deb "$stage/pctv/debs/"
 (cd "$stage/pctv/debs" && apt-ftparchive packages . > Packages && apt-ftparchive release . > Release)
 
-kernel="auto=true priority=critical locale=en_US.UTF-8 keymap=us file=/cdrom/preseed.cfg"
-erase="partman-auto/disk=/dev/sda partman-auto/method=regular partman-auto/choose_recipe=atomic partman-partitioning/confirm_write_new_label=true partman/choose_partition=finish partman/confirm=true partman/confirm_nooverwrite=true"
+kernel="auto=true priority=critical file=/cdrom/preseed.cfg"
+# The bench answers the language questions too, so that it runs unattended.
+erase="locale=en_US.UTF-8 keymap=us time/zone=Europe/Prague partman-auto/disk=/dev/sda partman-auto/method=regular partman-auto/choose_recipe=atomic partman-partitioning/confirm_write_new_label=true partman/choose_partition=finish partman/confirm=true partman/confirm_nooverwrite=true"
 cat > "$stage/isolinux.cfg" <<X
 path
 default vesamenu.c32

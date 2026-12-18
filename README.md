@@ -19,15 +19,17 @@ You need:
 1. Download `pc-tv-<version>.iso` from [Releases](../../releases/latest).
 2. Write it to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) in DD mode on Windows, or with `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress` on Linux, where `/dev/sdX` is the stick.
 3. Plug the stick into the laptop and start it from the stick. Most laptops show a boot menu on F12, F11, F9 or Esc right after power-on. Otherwise move USB to the top of the boot order in the BIOS or UEFI settings.
-4. Choose **Install PC TV**. Under **Partitioning method** the installer asks where to install:
+4. Choose **Install PC TV**. The installer first asks for the language, the country and the keyboard layout. Under **Partitioning method** it then asks where to install:
    - **Guided - use the largest continuous free space** installs into unallocated space and leaves the other partitions alone. It appears only when the disk has unallocated space. See [Next to Windows](#next-to-windows).
    - **Guided - use entire disk** erases a whole disk. It asks which disk, listed with its size and model, and the partitioning scheme. Keep the default, **All files in one partition**.
    - **Manual** lets you change the partitions yourself.
 
+   If no disk has 16 GB of unallocated space, the installer says so first and explains how to make room. **Continue to partitioning** goes on, **Restart the computer** lets you make room first.
+
    Nothing is erased yet. The installer then shows the partition overview and asks **Write the changes to disks?**, listing what it will format. Check the list before you confirm. After that it installs on its own in 10–30 minutes.
 5. After the restart PC TV starts its setup: language, network, Google Chrome, password and favorite sites. Each step can be skipped.
 
-The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Power → Password**. The time zone is Europe/Prague in this version.
+The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Power → Password**. PC TV starts in the language chosen in the installer if it has it, English or Czech, and in English otherwise. The time zone follows the country.
 
 ### Next to Windows
 
@@ -48,6 +50,10 @@ Turn off Fast Startup too. In Control Panel open **Power Options**, choose **Cho
 Without BitLocker and with Fast Startup off, you can shrink Windows in the installer instead. Choose **Manual**, select the Windows NTFS partition, choose **Resize the partition** and enter the new size. Then select the **FREE SPACE** line and choose **Automatically partition the free space**.
 
 After the installation the laptop shows a boot menu for 5 seconds, with PC TV (**Debian GNU/Linux**) first and Windows (**Windows Boot Manager**) below. Without a choice PC TV starts. If the laptop still starts Windows directly, move **debian** to the top of the boot order in the UEFI settings.
+
+### Next to Linux or another system
+
+Shrink one of its partitions with that system's disk tool, or with GParted from a live USB stick, and leave at least 16 GB unallocated. Encrypted and LVM partitions need their own steps. Then choose **Guided - use the largest continuous free space**. The boot menu lists the other system below PC TV.
 
 ### Remove PC TV again
 
@@ -249,7 +255,7 @@ The image starts with **Install PC TV**, which asks only how to partition: into 
 
 The installation needs no network. With a connection it also downloads Google Chrome, and without one the setup offers Chrome later. It has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
 
-Choosing the time zone is planned and not built yet.
+The time zone follows the country chosen in the installer. Changing it later in Settings is planned and not built yet.
 
 To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The Debian installer hangs at 13 % with two cores. Raise the count after the installation.
 
