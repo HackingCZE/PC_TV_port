@@ -2186,13 +2186,13 @@ fn network_navigation_and_password_cleanup() {
             ..Default::default()
         }][..],
     ));
-    assert_eq!(connectivity::navigate(&menu, 10, 0, -1), 9);
-    assert_eq!(connectivity::navigate(&menu, 9, 0, 1), 10);
+    assert_eq!(connectivity::navigate(&menu, 10, 0, -1), 15);
+    assert_eq!(connectivity::navigate(&menu, 15, 0, 1), 10);
     assert_eq!(connectivity::navigate(&menu, 10, 1, 0), 11);
     assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 14);
-    assert_eq!(connectivity::navigate(&menu, 13, 0, 1), 15);
+    assert_eq!(connectivity::navigate(&menu, 13, 0, 1), 16);
     ui.set_section(5);
-    connectivity::activate(&menu, 15);
+    connectivity::activate(&menu, 16);
     assert_eq!(ui.get_page(), Page::Connection);
     assert_eq!(ui.get_focus_id(), 0);
     press(&menu, Key::UpArrow);
@@ -2239,7 +2239,7 @@ fn network_navigation_and_password_cleanup() {
             ..Default::default()
         }][..],
     ));
-    connectivity::activate(&menu, 15);
+    connectivity::activate(&menu, 16);
     assert_eq!(ui.get_page(), Page::Connection);
     assert_eq!(ui.get_focus_id(), 0);
     press(&menu, Key::RightArrow);
@@ -2363,7 +2363,7 @@ fn network_connection_preview() {
                     ..Default::default()
                 }][..],
             ));
-            connectivity::activate(&menu, 15);
+            connectivity::activate(&menu, 16);
             if tab == 0 {
                 net.set_security(3);
                 connectivity::password_text(&menu, "example123");
@@ -2651,7 +2651,7 @@ fn settings_mouse_wheel_track_and_drag() {
     let send = |event| menu.window().dispatch_event(event);
     let button = PointerEventButton::Left;
     for (section, first, top, height, rows) in [
-        (5, 15, 714., 236., 3),
+        (5, 16, 714., 236., 3),
         (6, 12, 680., 258., 4),
         (4, 11, 392., 430., 4),
     ] {
