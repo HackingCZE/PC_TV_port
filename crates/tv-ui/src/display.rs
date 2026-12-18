@@ -1,4 +1,7 @@
-//! Screens and their modes as xrandr lists them. Nothing here runs xrandr.
+//! Screens and their modes as xrandr lists them, and the mode set at the start.
+use crate::i18n::t;
+use serde::Deserialize;
+use std::{collections::BTreeMap, ffi::OsStr, fs, process::Command, process::Stdio};
 
 /// One rate of a resolution. The rate is kept as xrandr printed it, because
 /// `xrandr --rate` takes it back.
@@ -7,6 +10,7 @@ pub struct Mode {
     pub width: u32,
     pub height: u32,
     pub rate: String,
+    #[allow(dead_code)] // Not used outside tests yet.
     pub current: bool,
     pub preferred: bool,
 }
@@ -125,6 +129,61 @@ pub fn args(output: &str, mode: &Mode, outputs: &[Output]) -> Vec<String> {
     args.into_iter().map(String::from).collect()
 }
 
+/// The choice made in Settings, in `display.json` of the configuration folder:
+/// `{"output": "HDMI-1", "modes": {"HDMI-1": ["2560x1440", "59.95"]}}`.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Saved {
+    output: String,
+    modes: BTreeMap<String, (String, String)>,
+}
+
+/// The chosen output with its size and rate, as `pick` takes them. A missing
+/// or unreadable file chooses nothing.
+fn saved(data: &[u8]) -> (String, String, String) {
+    let saved: Saved = serde_json::from_slice(data).unwrap_or_default();
+    let (size, rate) = saved.modes.get(&saved.output).cloned().unwrap_or_default();
+    (saved.output, size, rate)
+}
+
+/// The message for how `timeout 10 xrandr` ended, None when it worked.
+fn failure(code: Option<i32>, stderr: &[u8]) -> Option<String> {
+    let stderr = String::from_utf8_lossy(stderr);
+    match code {
+        Some(0) => None,
+        Some(124) => Some(t("display.timeout").into()),
+        Some(127) => Some(t("display.missing").into()),
+        _ => Some(t("display.failed").replace("{error}", stderr.lines().next().unwrap_or(""))),
+    }
+}
+
+fn xrandr<S: AsRef<OsStr>>(args: &[S]) -> Result<String, String> {
+    let output = Command::new("timeout")
+        .args(["10", "xrandr"])
+        .args(args)
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| t("display.missing").to_owned())?;
+    match failure(output.status.code(), &output.stderr) {
+        Some(message) => Err(message),
+        None => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),
+    }
+}
+
+/// Sets the mode `pick` gives, with the choice saved in Settings. The error is
+/// the message to show.
+pub fn apply() -> Result<(), String> {
+    let data = crate::config_dir()
+        .and_then(|dir| fs::read(dir.join("display.json")).ok())
+        .unwrap_or_default();
+    let (output, size, rate) = saved(&data);
+    let outputs = parse(&xrandr(&["--query"])?);
+    let (name, mode) = pick(&outputs, Some((&output, &size, &rate)))
+        .ok_or_else(|| t("display.none").to_owned())?;
+    xrandr(&args(&name, &mode, &outputs)).map(drop)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,5 +275,32 @@ HDMI-2 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 1210mm
         assert_eq!(picked(VIRTUALBOX, None), "Virtual-1 800x600 60.00");
         assert!(parse("DP-1 disconnected (normal left)\n   1920x1080     60.00*").is_empty());
         assert!(pick(&[], None).is_none());
+    }
+
+    #[test]
+    fn display_saved_choice_and_failures() {
+        let data = br#"{"output": "HDMI-1", "modes": {"HDMI-1": ["2560x1440", "59.95"]}}"#;
+        let (output, size, rate) = saved(data);
+        assert_eq!(
+            picked(LAPTOP, Some((&output, &size, &rate))),
+            "HDMI-1 2560x1440 59.95"
+        );
+        // An output chosen without a mode keeps its best one.
+        let (output, size, rate) = saved(br#"{"output": "eDP-1"}"#);
+        assert_eq!(
+            picked(LAPTOP, Some((&output, &size, &rate))),
+            "eDP-1 1920x1080 60.00"
+        );
+        // No file, or one that cannot be read.
+        assert_eq!(saved(b""), Default::default());
+        assert_eq!(saved(br#"{"output": 1}"#), Default::default());
+        assert!(failure(Some(0), b"warning: output DP-1 not found; ignoring").is_none());
+        assert_eq!(failure(Some(124), b""), Some(t("display.timeout").into()));
+        assert_eq!(failure(Some(127), b""), Some(t("display.missing").into()));
+        let error = failure(Some(1), b"Can't open display \nmore");
+        assert_eq!(
+            error,
+            Some(t("display.failed").replace("{error}", "Can't open display "))
+        );
     }
 }

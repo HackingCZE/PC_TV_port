@@ -535,6 +535,10 @@
     "fps.show": "Zobrazit FPS (ladění)",
     "wrap": "Na konci řady pokračovat z druhé strany",
     "intro.sound": "Přehrávat zvuk úvodního loga",
-    "settings.save_error": "Nastavení se nepodařilo uložit."
+    "settings.save_error": "Nastavení se nepodařilo uložit.",
+    "display.missing": "Chybí xrandr, obrazovka proto zůstává v původním režimu.",
+    "display.timeout": "Režim obrazovky se nenastavil: xrandr neodpověděl do 10 sekund.",
+    "display.none": "Režim obrazovky se nenastavil: xrandr neuvádí žádnou připojenou obrazovku.",
+    "display.failed": "Režim obrazovky se nepodařilo nastavit. {error}"
   }
 }

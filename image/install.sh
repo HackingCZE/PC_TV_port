@@ -50,8 +50,9 @@ cp -rn media/Videos/. "$home/Videos/" 2>/dev/null || true
 cp -rn media/Pictures/. "$home/Pictures/" 2>/dev/null || true
 # Test switches, read at every start.
 cat > "$home/pctv.env" <<'X'
-# Screen size. Leave empty to keep what the display reports.
-RES=1920x1080
+# Screen size, such as 1920x1080. Empty lets PC TV choose: the screen's best
+# mode up to Full HD, or the one chosen in Settings.
+RES=
 # Empty picks the renderer automatically. Or: winit-software, winit-femtovg
 SLINT_BACKEND=
 # 1 shows redraws per second in the corner, 0 leaves it to Settings → Power.
