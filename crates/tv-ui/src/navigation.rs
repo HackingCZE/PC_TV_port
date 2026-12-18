@@ -343,7 +343,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     if id < 10 {
         if dx == 1 {
             if section == 9 {
-                crate::display::activate(window, 10);
+                crate::display::select(window, 10);
             }
             return 10;
         }

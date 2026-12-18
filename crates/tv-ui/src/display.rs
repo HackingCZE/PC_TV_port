@@ -1,10 +1,11 @@
 //! Screens and their modes as xrandr lists them, the mode set at the start,
 //! and Settings → Display.
 use crate::i18n::t;
-use crate::{MenuWindow, Net, Screen, ScreenOutput, ScreenSize, Ui};
-use serde::Deserialize;
+use crate::{MenuWindow, Net, Page, Screen, ScreenOutput, ScreenSize, Ui};
+use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
-use std::{collections::BTreeMap, ffi::OsStr, fs, process::Command, process::Stdio, thread};
+use std::process::{Command, Stdio};
+use std::{cell::RefCell, collections::BTreeMap, ffi::OsStr, fs, io, path::Path, thread};
 
 /// One rate of a resolution. The rate is kept as xrandr printed it, because
 /// `xrandr --rate` takes it back.
@@ -136,7 +137,7 @@ pub fn args(output: &str, mode: &Mode, outputs: &[Output]) -> Vec<String> {
 
 /// The choice made in Settings, in `display.json` of the configuration folder:
 /// `{"output": "HDMI-1", "modes": {"HDMI-1": ["2560x1440", "59.95"]}}`.
-#[derive(Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 struct Saved {
     output: String,
@@ -189,11 +190,69 @@ pub fn apply() -> Result<(), String> {
     xrandr(&args(&name, &mode, &outputs)).map(drop)
 }
 
+/// `display.json` in `dir`. A missing or unreadable file chooses nothing.
+fn load(dir: Option<&Path>) -> Saved {
+    let data = dir.and_then(|dir| fs::read(dir.join("display.json")).ok());
+    serde_json::from_slice(&data.unwrap_or_default()).unwrap_or_default()
+}
+
+/// Keep: the mode becomes the choice and the one remembered for `output`,
+/// beside those of the other screens. The file is replaced in one step.
+fn remember(dir: &Path, output: &str, size: &str, rate: &str) -> io::Result<()> {
+    let (mut saved, mode) = (load(Some(dir)), (size.into(), rate.into()));
+    saved.modes.insert(output.into(), mode);
+    saved.output = output.into();
+    fs::create_dir_all(dir)?;
+    let file = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer_pretty(&file, &saved)?;
+    file.persist(dir.join("display.json"))?;
+    Ok(())
+}
+
+/// The mode OK sets on screen `name`: the rate chosen, the rate nearest 60 Hz
+/// of the resolution chosen, or for the screen itself the mode remembered for
+/// it, otherwise its best.
+fn wanted(outputs: &[Output], saved: &Saved, name: &str, size: &str, rate: &str) -> Option<Mode> {
+    let output = outputs.iter().find(|o| o.name == name)?;
+    let (size, rate) = match saved.modes.get(name) {
+        Some((s, r)) if size.is_empty() => (s.as_str(), r.as_str()),
+        _ => (size, rate),
+    };
+    let fits = |m: &&Mode| m.size() == size;
+    let same: Vec<_> = output.modes.iter().filter(fits).cloned().collect();
+    let mode = same.iter().find(|m| m.rate == rate).or_else(|| best(&same));
+    mode.or_else(|| best(&output.modes)).cloned()
+}
+
+/// Sets the mode `wanted` gives, and gives it and the mode in use before, each
+/// as output, size and rate. Without a mode in use to go back to, nothing is set.
+fn change(name: &str, size: &str, rate: &str) -> Result<[[String; 3]; 2], String> {
+    let outputs = parse(&xrandr(&["--query"])?);
+    let saved = load(crate::config_dir().as_deref());
+    let mode = wanted(&outputs, &saved, name, size, rate);
+    let before = outputs
+        .iter()
+        .find_map(|o| Some((o.name.clone(), o.modes.iter().find(|m| m.current)?)));
+    let (Some(mode), Some((old, before))) = (mode, before) else {
+        return Err(t("display.unlisted").into());
+    };
+    xrandr(&args(name, &mode, &outputs))?;
+    Ok([
+        [name.into(), mode.size(), mode.rate],
+        [old, before.size(), before.rate.clone()],
+    ])
+}
+
 /// Focus ids of the lists in Settings → Display, from left to right.
 // ponytail: room for 20 screens and 70 resolutions, more ids if one lists more.
 const OUTPUTS: i32 = 10;
 const SIZES: i32 = 30;
 const RATES: i32 = 100;
+
+thread_local! {
+    /// While Keep or Go back is asked, for 15 seconds: the mode set and the one before.
+    static ASKED: RefCell<[[String; 3]; 2]> = Default::default();
+}
 
 /// A screen as Settings lists it: each resolution once, largest first, its
 /// rates fastest first, and the mode in use marked.
@@ -246,6 +305,16 @@ fn show(screen: &Screen, outputs: &[Output]) {
 /// Windows desktop sets the mode.
 pub fn attach(window: &MenuWindow) {
     let screen = window.global::<Screen>();
+    // Every second from the window's timer, on any page, while asked.
+    let weak = window.as_weak();
+    screen.on_tick(move || {
+        let window = weak.unwrap();
+        let screen = window.global::<Screen>();
+        screen.set_left(screen.get_left() - 1);
+        if screen.get_left() <= 0 {
+            answer(&window, false);
+        }
+    });
     if window.global::<Ui>().get_demo() {
         return show(&screen, &parse(LAPTOP));
     }
@@ -253,7 +322,7 @@ pub fn attach(window: &MenuWindow) {
     screen.on_refresh(move || {
         let window = weak.unwrap();
         let screen = window.global::<Screen>();
-        if screen.get_busy() || window.global::<Net>().get_host() {
+        if screen.get_busy() || screen.get_left() > 0 || window.global::<Net>().get_host() {
             return;
         }
         screen.set_busy(true);
@@ -281,6 +350,10 @@ pub fn attach(window: &MenuWindow) {
 /// resolutions and the rates, onto the row shown or in use.
 pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let screen = window.global::<Screen>();
+    // Keep and Go back while asked, Display (9) left of them.
+    if screen.get_left() > 0 {
+        return (id + dx).clamp(9, OUTPUTS + 1);
+    }
     let (outputs, shown) = (screen.get_outputs(), screen.get_output());
     let output = outputs.row_data(shown as usize).unwrap_or_default();
     let size = output.sizes.row_data(screen.get_size() as usize);
@@ -300,13 +373,99 @@ pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             (id + dy).clamp(first, first + (count as i32 - 1).max(0))
         }
     };
-    activate(window, next);
+    select(window, next);
     next
 }
 
-/// The focus or OK on a screen shows its resolutions, and on a resolution its
-/// rates. Choosing a mode comes later.
+/// OK sets the mode `wanted` gives for the row and asks Keep (10) or Go back
+/// (11), which OK then answers.
 pub fn activate(window: &MenuWindow, id: i32) {
+    let screen = window.global::<Screen>();
+    if screen.get_left() > 0 {
+        return answer(window, id == OUTPUTS);
+    }
+    select(window, id);
+    let (outputs, shown) = (screen.get_outputs(), screen.get_output());
+    let output = outputs.row_data(shown as usize).unwrap_or_default();
+    let size = output.sizes.row_data(screen.get_size() as usize);
+    let size = size.unwrap_or_default();
+    // What the row does not choose stays empty for `wanted`.
+    let rate = size.rates.row_data((id - RATES) as usize);
+    let rate = rate.unwrap_or_default().into();
+    let size = if id < SIZES { "".into() } else { size.caption };
+    if !screen.get_busy() && !output.name.is_empty() {
+        set(window, [output.name.into(), size.into(), rate], false);
+    }
+}
+
+/// Sets the mode with `change` on another thread, then asks Keep or Go back.
+/// Going `back`, it says how that went instead. The design preview pretends.
+fn set(window: &MenuWindow, [name, size, rate]: [String; 3], back: bool) {
+    let screen = window.global::<Screen>();
+    screen.set_note("".into());
+    if window.global::<Ui>().get_demo() {
+        return done(window, Ok(Default::default()), back);
+    }
+    screen.set_busy(true);
+    let weak = window.as_weak();
+    let language = crate::i18n::current();
+    thread::spawn(move || {
+        crate::i18n::use_language(language);
+        let result = change(&name, &size, &rate);
+        let _ = weak.upgrade_in_event_loop(move |window| done(&window, result, back));
+    });
+}
+
+fn done(window: &MenuWindow, result: Result<[[String; 3]; 2], String>, back: bool) {
+    let screen = window.global::<Screen>();
+    screen.set_busy(false);
+    match result {
+        Ok(asked) if !back => {
+            ASKED.set(asked);
+            screen.set_left(15);
+            refocus(window);
+        }
+        Err(message) if !back => screen.set_note(message.into()),
+        // The window's message, as Settings may have been left meanwhile.
+        went => {
+            let message = went.err();
+            window.set_message(message.as_deref().unwrap_or(t("display.restored")).into());
+            screen.invoke_refresh();
+        }
+    }
+}
+
+/// Keep remembers the mode set for its screen. Go back, or no answer in time,
+/// sets the mode before again.
+fn answer(window: &MenuWindow, keep: bool) {
+    window.global::<Screen>().set_left(0);
+    refocus(window);
+    let [[name, size, rate], before] = ASKED.take();
+    if !keep {
+        return set(window, before, true);
+    }
+    let saved = window.global::<Ui>().get_demo()
+        || crate::config_dir().is_some_and(|dir| remember(&dir, &name, &size, &rate).is_ok());
+    if !saved {
+        window.set_message(t("settings.save_error").into());
+    }
+    window.global::<Screen>().invoke_refresh();
+}
+
+/// The focus goes to Go back, so that an OK on a screen that shows nothing
+/// does not keep its mode, or after the answer to the first screen, unless it
+/// left the section.
+fn refocus(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    if ui.get_page() == Page::Settings && ui.get_section() == 9 && ui.get_focus_id() >= OUTPUTS {
+        let asked = window.global::<Screen>().get_left() > 0;
+        ui.set_focus_id(OUTPUTS + i32::from(asked));
+        select(window, OUTPUTS);
+    }
+}
+
+/// The focus on a screen shows its resolutions, and on a resolution its rates.
+pub fn select(window: &MenuWindow, id: i32) {
     let screen = window.global::<Screen>();
     if (SIZES..RATES).contains(&id) {
         screen.set_size(id - SIZES);
@@ -438,5 +597,30 @@ HDMI-2 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 1210mm
             error,
             Some(t("display.failed").replace("{error}", "Can't open display "))
         );
+    }
+
+    #[test]
+    fn display_what_ok_sets_and_keep_remembers() {
+        let (outputs, tv) = (parse(LAPTOP), "HDMI-1");
+        let set = |saved: &Saved, name: &str, size: &str, rate: &str| {
+            let mode = wanted(&outputs, saved, name, size, rate);
+            mode.map_or("none".into(), |m| m.size() + " " + &m.rate)
+        };
+        // A rate, a resolution's rate nearest 60 Hz, a screen's best mode.
+        let none = Saved::default();
+        assert_eq!(set(&none, tv, "3840x2160", "30.00"), "3840x2160 30.00");
+        assert_eq!(set(&none, tv, "3840x2160", ""), "3840x2160 60.00");
+        assert_eq!(set(&none, tv, "", ""), "1920x1080 60.00");
+        assert_eq!(set(&none, "DP-1", "", ""), "none");
+        // Keep adds to the modes of other screens, also over a broken file.
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("display.json"), "{").unwrap();
+        remember(dir.path(), "eDP-1", "1920x1080", "59.97").unwrap();
+        remember(dir.path(), tv, "2560x1440", "59.95").unwrap();
+        let saved = load(Some(dir.path()));
+        assert_eq!(saved.output, tv);
+        assert_eq!(set(&saved, "eDP-1", "", ""), "1920x1080 59.97");
+        assert_eq!(set(&saved, tv, "", ""), "2560x1440 59.95");
+        assert_eq!(set(&saved, tv, "1280x720", ""), "1280x720 60.00");
     }
 }

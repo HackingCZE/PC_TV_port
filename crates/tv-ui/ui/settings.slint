@@ -263,10 +263,19 @@ component Display inherits Rectangle {
     property <ScreenOutput> output: Screen.outputs[Screen.output];
     property <ScreenSize> size: output.sizes[Screen.size];
     if Net.host && !Ui.demo: Note { y: 0; text: Ui.t("display.wsl"); }
+    // Under the lists while a mode is set or after it failed.
     if Screen.busy || Screen.note != "": Outcome {
-        y: 0; height: 120px * Ui.s; busy: Screen.busy; text: Screen.busy ? Ui.t("loading") : Screen.note;
+        y: Screen.outputs.length > 0 ? 624px * Ui.s : 0; height: 120px * Ui.s; busy: Screen.busy;
+        text: !Screen.busy ? Screen.note : Ui.t(Screen.outputs.length > 0 ? "display.setting" : "loading");
     }
-    if Screen.outputs.length > 0: Rectangle {
+    // After a mode was set. Without an answer the mode before comes back.
+    if Screen.left > 0: Rectangle {
+        Subtitle { y: 0; text: Ui.t("display.ask"); }
+        for item[i] in [Ui.t("display.keep"), Ui.t("display.back") + " · " + Screen.left + " s"]: Button {
+            x: i * 430px * Ui.s; y: 64px * Ui.s; width: 412px * Ui.s; height: 92px * Ui.s; target: 10 + i; caption: item;
+        }
+    }
+    if Screen.outputs.length > 0 && Screen.left == 0: Rectangle {
         for title[i] in [Ui.t("display.output"), Ui.t("display.size"), Ui.t("display.rate")]: Subtitle {
             x: [0px, 378px, 972px][i] * Ui.s; y: 0; text: title;
         }

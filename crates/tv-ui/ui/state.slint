@@ -21,6 +21,10 @@ export global Screen {
     in-out property <bool> busy;
     in-out property <string> note;
     callback refresh();
+    // Seconds left to answer Keep or Go back after a mode was set, 0 while
+    // nothing is asked. The window's timer calls tick every second.
+    in-out property <int> left;
+    callback tick();
 }
 
 export global Ui {

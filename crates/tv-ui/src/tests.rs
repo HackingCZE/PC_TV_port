@@ -734,6 +734,40 @@ fn display_section_moves_through_the_sample_lists() {
 }
 
 #[test]
+fn display_asks_to_keep_the_mode_and_goes_back() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let screen = menu.global::<Screen>();
+    let keys = |keys: &[Key]| keys.iter().for_each(|key| press(&menu, *key));
+    // The seconds left to answer, the focus and the window's message.
+    let asked = || (screen.get_left(), ui.get_focus_id(), menu.get_message());
+    let none = slint::SharedString::new();
+    let back = slint::SharedString::from(t("display.restored"));
+    // OK on a rate asks, with the focus on Go back, so that a blind OK on a
+    // screen that shows nothing goes back. Keep is left of it and ends it.
+    // The preview only pretends to set the mode.
+    ui.set_section(9);
+    navigation::go(&ui, Page::Settings, 100);
+    press(&menu, Key::Return);
+    assert_eq!(asked(), (15, 11, none.clone()));
+    keys(&[Key::LeftArrow, Key::Return]);
+    assert_eq!(asked(), (0, 10, none.clone()));
+    // OK on a resolution, then Go back while the window's timer counts down.
+    keys(&[Key::RightArrow, Key::Return, Key::RightArrow]);
+    screen.invoke_tick();
+    assert_eq!(asked(), (14, 11, none));
+    press(&menu, Key::Return);
+    assert_eq!(asked(), (0, 10, back.clone()));
+    // OK on a screen, then no answer in time.
+    menu.set_message("".into());
+    press(&menu, Key::Return);
+    (0..15).for_each(|_| screen.invoke_tick());
+    assert_eq!(asked(), (0, 10, back));
+}
+
+#[test]
 fn dashboard_sections_and_shared_volume() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
@@ -1499,6 +1533,10 @@ fn render_design() {
             navigation::go(&ui, page, id);
             snapshot(&menu, name);
         }
+        ui.set_section(9);
+        navigation::go(&ui, Page::Settings, 100);
+        ui.invoke_activate(100);
+        snapshot(&menu, "display-keep");
         ui.set_section(3);
         navigation::go(&ui, Page::Settings, 11);
         ui.invoke_activate(11);
