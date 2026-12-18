@@ -185,7 +185,7 @@ fn active_app(window: &MenuWindow, index: i32, close: bool) {
 
 fn setting(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
-    if id < 9 {
+    if id < 10 {
         crate::password::close(&ui);
         settings(&ui, id);
         return;
@@ -237,6 +237,7 @@ fn setting(window: &MenuWindow, id: i32) {
         (8, 4) => crate::show_fps(&ui, !ui.get_fps_on()),
         (8, 5) => ui.set_wrap(!ui.get_wrap()),
         (8, 6) => ui.set_intro_sound(!ui.get_intro_sound()),
+        (9, _) => return crate::display::activate(window, id),
         _ => {
             preview(window);
             return;
@@ -339,11 +340,14 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     if ui.get_password_view() {
         return crate::password::navigate(id, dx, dy);
     }
-    if id < 9 {
+    if id < 10 {
         if dx == 1 {
+            if section == 9 {
+                crate::display::activate(window, 10);
+            }
             return 10;
         }
-        let next = (id + dy).clamp(0, 8);
+        let next = (id + dy).clamp(0, 9);
         ui.set_section(next);
         return next;
     }
@@ -390,6 +394,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         // The power buttons, Password and the switches the preview has not.
         8 if !ui.get_demo() => &[3, 1, 1, 1, 1],
         8 => &[3, 1],
+        9 => return crate::display::navigate(window, id, dx, dy),
         _ => &[1],
     };
     let next = 10 + grid(id - 10, rows, dx, dy);

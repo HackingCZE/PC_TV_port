@@ -253,6 +253,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     }
     device::attach(&window);
     connectivity::attach(&window);
+    display::attach(&window);
     sleep::attach(&window);
     intro::attach(&window);
     let browser = chrome::Browser::attach(&window);

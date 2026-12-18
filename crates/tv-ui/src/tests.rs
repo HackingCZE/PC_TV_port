@@ -694,6 +694,46 @@ fn settings_changes_the_password_in_its_own_view() {
 }
 
 #[test]
+fn display_section_moves_through_the_sample_lists() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let screen = menu.global::<Screen>();
+    let keys = |keys: &[Key]| keys.iter().for_each(|key| press(&menu, *key));
+    // The focus, the screen, resolution and rates shown, and the rate in use.
+    let shown = || {
+        let outputs = screen.get_outputs();
+        let output = outputs.row_data(screen.get_output() as usize).unwrap();
+        let size = output.sizes.row_data(screen.get_size() as usize).unwrap();
+        let rates: Vec<_> = size.rates.iter().map(String::from).collect();
+        let text = format!("{} {} {}", output.name, size.caption, rates.join(" "));
+        (ui.get_focus_id(), text, size.slow, size.current)
+    };
+    // Display is the last section. The preview lists the sample: the TV
+    // first, at its largest resolution, then the laptop panel in use.
+    navigation::go(&ui, Page::Settings, 8);
+    keys(&[Key::DownArrow, Key::DownArrow, Key::RightArrow]);
+    let tv = "HDMI-1 3840x2160 60.00 50.00 30.00 25.00 24.00";
+    assert_eq!(shown(), (10, tv.into(), true, -1));
+    press(&menu, Key::DownArrow);
+    let panel = "eDP-1 1920x1080 60.00 59.97 59.96 59.93";
+    assert_eq!(shown(), (11, panel.into(), false, 0));
+    // Right onto the rate in use, then back to the TV and down its
+    // resolutions, each listed once.
+    keys(&[Key::RightArrow, Key::RightArrow, Key::DownArrow]);
+    assert_eq!(ui.get_focus_id(), 101);
+    keys(&[Key::LeftArrow, Key::LeftArrow, Key::UpArrow]);
+    keys(&[Key::RightArrow, Key::DownArrow, Key::DownArrow]);
+    keys(&[Key::DownArrow, Key::DownArrow]);
+    let small = "HDMI-1 1280x720 60.00 59.94 50.00";
+    assert_eq!(shown(), (33, small.into(), false, -1));
+    keys(&[Key::RightArrow, Key::LeftArrow, Key::LeftArrow]);
+    press(&menu, Key::LeftArrow);
+    assert_eq!((ui.get_section(), ui.get_focus_id()), (9, 9));
+}
+
+#[test]
 fn dashboard_sections_and_shared_volume() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
@@ -1438,6 +1478,7 @@ fn render_design() {
             (Page::Settings, 10, 6, "memory"),
             (Page::Settings, 10, 7, "updates"),
             (Page::Settings, 10, 8, "power"),
+            (Page::Settings, 30, 9, "display"),
             (Page::List, 1, 0, "list"),
             (Page::Photos, 0, 0, "photos"),
             (Page::Power, 0, 0, "shutdown"),

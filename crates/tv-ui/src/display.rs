@@ -1,7 +1,10 @@
-//! Screens and their modes as xrandr lists them, and the mode set at the start.
+//! Screens and their modes as xrandr lists them, the mode set at the start,
+//! and Settings → Display.
 use crate::i18n::t;
+use crate::{MenuWindow, Net, Screen, ScreenOutput, ScreenSize, Ui};
 use serde::Deserialize;
-use std::{collections::BTreeMap, ffi::OsStr, fs, process::Command, process::Stdio};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
+use std::{collections::BTreeMap, ffi::OsStr, fs, process::Command, process::Stdio, thread};
 
 /// One rate of a resolution. The rate is kept as xrandr printed it, because
 /// `xrandr --rate` takes it back.
@@ -10,7 +13,6 @@ pub struct Mode {
     pub width: u32,
     pub height: u32,
     pub rate: String,
-    #[allow(dead_code)] // Not used outside tests yet.
     pub current: bool,
     pub preferred: bool,
 }
@@ -28,6 +30,10 @@ pub struct Output {
 
 /// Laptop panels. Any other output is a screen plugged in, such as the TV.
 const PANELS: [&str; 3] = ["eDP", "LVDS", "DSI"];
+
+fn panel(name: &str) -> bool {
+    PANELS.iter().any(|p| name.starts_with(p))
+}
 
 /// The largest mode chosen by default, as larger ones are slow to draw on the CPU.
 const LIMIT: (u32, u32) = (1920, 1080);
@@ -80,11 +86,10 @@ pub fn parse(text: &str) -> Vec<Output> {
 /// the laptop panel, in its best mode.
 pub fn pick(outputs: &[Output], saved: Option<(&str, &str, &str)>) -> Option<(String, Mode)> {
     let (name, size, rate) = saved.unwrap_or_default();
-    let plugged_in = |o: &&Output| !PANELS.iter().any(|p| o.name.starts_with(p));
     let output = outputs
         .iter()
         .find(|o| o.name == name)
-        .or_else(|| outputs.iter().find(plugged_in))
+        .or_else(|| outputs.iter().find(|o| !panel(&o.name)))
         .or(outputs.first())?;
     let mode = output
         .modes
@@ -184,11 +189,138 @@ pub fn apply() -> Result<(), String> {
     xrandr(&args(&name, &mode, &outputs)).map(drop)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Focus ids of the lists in Settings → Display, from left to right.
+// ponytail: room for 20 screens and 70 resolutions, more ids if one lists more.
+const OUTPUTS: i32 = 10;
+const SIZES: i32 = 30;
+const RATES: i32 = 100;
 
-    const LAPTOP: &str = "\
+/// A screen as Settings lists it: each resolution once, largest first, its
+/// rates fastest first, and the mode in use marked.
+fn row(output: &Output) -> ScreenOutput {
+    let mut sizes: Vec<_> = output.modes.iter().map(|m| (m.width, m.height)).collect();
+    sizes.sort_by_key(|&(w, h)| std::cmp::Reverse((w * h, w)));
+    sizes.dedup();
+    let in_use = output.modes.iter().find(|m| m.current);
+    let sizes: Vec<_> = sizes
+        .into_iter()
+        .map(|(width, height)| {
+            let same = |m: &&Mode| (m.width, m.height) == (width, height);
+            let mut rates: Vec<&str> = output.modes.iter().filter(same).map(|m| &*m.rate).collect();
+            let hz = |rate: &&str| rate.parse::<f64>().unwrap_or(0.);
+            rates.sort_by(|a, b| hz(b).total_cmp(&hz(a)));
+            rates.dedup();
+            let current = in_use
+                .filter(same)
+                .and_then(|m| rates.iter().position(|r| *r == m.rate));
+            let rates: Vec<_> = rates.into_iter().map(SharedString::from).collect();
+            ScreenSize {
+                caption: format!("{width}x{height}").into(),
+                slow: width > LIMIT.0 || height > LIMIT.1,
+                current: current.map_or(-1, |i| i as i32),
+                rates: ModelRc::from(rates.as_slice()),
+            }
+        })
+        .collect();
+    let current = sizes.iter().position(|s| s.current >= 0);
+    ScreenOutput {
+        name: output.name.as_str().into(),
+        panel: panel(&output.name),
+        current: current.map_or(-1, |i| i as i32),
+        sizes: ModelRc::from(sizes.as_slice()),
+    }
+}
+
+/// Screens plugged in come before the laptop panel. The first is shown, at
+/// the resolution in use or its largest.
+fn show(screen: &Screen, outputs: &[Output]) {
+    let mut rows: Vec<_> = outputs.iter().map(row).collect();
+    rows.sort_by_key(|o| o.panel);
+    screen.set_size(rows.first().map_or(0, |o| o.current.max(0)));
+    screen.set_output(0);
+    screen.set_outputs(ModelRc::from(rows.as_slice()));
+}
+
+/// The design preview shows the sample below. Otherwise opening Settings →
+/// Display lists the screens on another thread, except under WSL, where the
+/// Windows desktop sets the mode.
+pub fn attach(window: &MenuWindow) {
+    let screen = window.global::<Screen>();
+    if window.global::<Ui>().get_demo() {
+        return show(&screen, &parse(LAPTOP));
+    }
+    let weak = window.as_weak();
+    screen.on_refresh(move || {
+        let window = weak.unwrap();
+        let screen = window.global::<Screen>();
+        if screen.get_busy() || window.global::<Net>().get_host() {
+            return;
+        }
+        screen.set_busy(true);
+        screen.set_note("".into());
+        screen.set_outputs(ModelRc::default());
+        let weak = window.as_weak();
+        let language = crate::i18n::current();
+        thread::spawn(move || {
+            crate::i18n::use_language(language);
+            let listed = xrandr(&["--query"]).map(|text| parse(&text));
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                let screen = window.global::<Screen>();
+                screen.set_busy(false);
+                match listed {
+                    Ok(outputs) if !outputs.is_empty() => show(&screen, &outputs),
+                    Ok(_) => screen.set_note(t("display.none").into()),
+                    Err(message) => screen.set_note(message.into()),
+                }
+            });
+        });
+    });
+}
+
+/// Up and down move in a list, left and right between the screens, the
+/// resolutions and the rates, onto the row shown or in use.
+pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
+    let screen = window.global::<Screen>();
+    let (outputs, shown) = (screen.get_outputs(), screen.get_output());
+    let output = outputs.row_data(shown as usize).unwrap_or_default();
+    let size = output.sizes.row_data(screen.get_size() as usize);
+    let size = size.unwrap_or_default();
+    // From left to right: the first id, the rows and the row moved onto.
+    let columns = [
+        (OUTPUTS, outputs.row_count(), shown),
+        (SIZES, output.sizes.row_count(), screen.get_size()),
+        (RATES, size.rates.row_count(), size.current.max(0)),
+    ];
+    let column = i32::from(id >= SIZES) + i32::from(id >= RATES);
+    let next = match columns.get((column + dx) as usize) {
+        _ if column + dx < 0 => return 9,
+        Some(&(first, count, row)) if dx != 0 && count > 0 => first + row,
+        _ => {
+            let (first, count, _) = columns[column as usize];
+            (id + dy).clamp(first, first + (count as i32 - 1).max(0))
+        }
+    };
+    activate(window, next);
+    next
+}
+
+/// The focus or OK on a screen shows its resolutions, and on a resolution its
+/// rates. Choosing a mode comes later.
+pub fn activate(window: &MenuWindow, id: i32) {
+    let screen = window.global::<Screen>();
+    if (SIZES..RATES).contains(&id) {
+        screen.set_size(id - SIZES);
+    } else if id < SIZES
+        && id - OUTPUTS != screen.get_output()
+        && let Some(output) = screen.get_outputs().row_data((id - OUTPUTS) as usize)
+    {
+        screen.set_size(output.current.max(0));
+        screen.set_output(id - OUTPUTS);
+    }
+}
+
+/// A laptop with a 4K TV on HDMI, for the design preview and the tests.
+const LAPTOP: &str = "\
 Screen 0: minimum 320 x 200, current 5760 x 2160, maximum 16384 x 16384
 eDP-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 344mm x 194mm
    1920x1080     60.00*+  59.97    59.96    59.93
@@ -199,6 +331,10 @@ HDMI-1 connected 3840x2160+1920+0 (normal left inverted right x axis y axis) 160
    1280x720      60.00    50.00    59.94
 DP-1 disconnected (normal left inverted right x axis y axis)
 ";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
     // The session added `pctv` because the driver does not list 1920x1080.
     const VIRTUALBOX: &str = "\

@@ -9,10 +9,10 @@ import { Net, Connection } from "connectivity.slint";
 import { Settings, About } from "settings.slint";
 import { Setup } from "setup.slint";
 import "fonts/Inter.ttf";
-import { Ui, Page, Site, Spec, RadioItem } from "state.slint";
+import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize } from "state.slint";
 import { Label, OverlayClock } from "widgets.slint";
 import { Home } from "home.slint";
-export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem }
+export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize }
 
 export component MenuWindow inherits Window {
     in-out property <string> instance;
