@@ -80,14 +80,14 @@ pub(crate) fn percentages(script: &mut Child, mut each: impl FnMut(u8)) {
 }
 
 /// The button of the page checks first, then installs the version found, then
-/// restarts the session, which starts it.
+/// restarts the computer. The menu alone is not enough: new firmware and
+/// system settings load at boot, and a Radeon drew nothing after it.
 pub fn activate(window: &MenuWindow) {
     match window.global::<Ui>().get_update_status().as_str() {
         "updates.checking" | "updates.installing" => {}
         "updates.new" | "updates.failed" => install(window),
         "updates.system" | "updates.system.failed" => system(window),
-        // Leaving the menu restarts the session, see image/session.sh.
-        "updates.ready" => drop(slint::quit_event_loop()),
+        "updates.ready" => crate::sleep::request(window, "reboot", "power.failed"),
         _ => check(window),
     }
 }
