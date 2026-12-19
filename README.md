@@ -24,7 +24,7 @@ You need:
 
 The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Power → Password**. The time zone is Europe/Prague in this version.
 
-PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. Unplug the HDMI cable and the picture moves to the laptop screen, plug it in and it goes back to the TV. In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. If the TV stays black after a change, turn the laptop off and on three times in a row, each within three minutes of the last start. PC TV then starts in Full HD and asks whether to keep it.
+PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. If the TV stays black after a change, turn the laptop off and on three times in a row, each within three minutes of the last start. PC TV then starts in Full HD and asks whether to keep it.
 
 ## License
 
