@@ -3,7 +3,10 @@
 <p align="center">
   <a href="https://github.com/HackingCZE/PC_TV_port/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/HackingCZE/PC_TV_port?color=7cdab3"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-7cdab3"></a>
-  <a href="https://slint.dev"><img alt="Made with Slint" src="https://img.shields.io/badge/made_with-Slint-7cdab3"></a>
+</p>
+
+<p align="center">
+  <a href="https://slint.dev"><img alt="Made with Slint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" width="160"></a>
 </p>
 
 **Turn an older laptop into a TV box.** Connect it to your TV over HDMI. PC TV boots straight into a Debian 13 menu you can control with arrow keys, a mouse or your phone.
