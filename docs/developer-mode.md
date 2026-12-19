@@ -6,7 +6,7 @@ The seventh press adds **Developer** as the last section of **Settings**. The fo
 
 ## Use the terminal
 
-Choose **Open terminal** for a full-screen Bash shell as the TV user. Use a physical keyboard or click keys on the screen. **⇧** switches letter case. F12 hides or restores the on-screen keyboard. **Home** closes the shell and returns to the TV menu. Finish any work you want to keep before leaving.
+Choose **Open terminal** for a full-screen Bash shell as the TV user. Use a physical keyboard or click keys on the screen. **⇧** switches letter case. F12 hides or restores the on-screen keyboard. **Home**, also on a paired phone, closes the shell and returns to the TV menu. The phone's other keys, text and touchpad do nothing while the terminal is open. Finish any work you want to keep before leaving.
 
 The installer includes GTK and VTE for the terminal. For a development checkout on Ubuntu, install `python3-gi gir1.2-gtk-3.0 gir1.2-vte-2.91` and start the regular menu. The design preview omits the developer tools.
 

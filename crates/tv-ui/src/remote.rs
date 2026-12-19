@@ -618,10 +618,17 @@ fn handle(
     reply
 }
 
-fn input(menu: &MenuWindow, url: &str, text: &str) {
+pub(crate) fn input(menu: &MenuWindow, url: &str, text: &str) {
     let ui = menu.global::<Ui>();
     let waking = ui.get_asleep() || ui.get_countdown() > 0;
     ui.invoke_activity();
+    // The terminal covers the menu, which must not take keys unseen.
+    if ui.get_terminal_open() {
+        if url == "/key/home" {
+            crate::developer::close_terminal();
+        }
+        return;
+    }
     if waking || ui.get_page() == Page::Pairing {
         return;
     }

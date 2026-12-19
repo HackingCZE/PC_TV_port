@@ -60,6 +60,10 @@ impl Event {
 
     pub(super) fn dispatch(self, menu: &MenuWindow) {
         let ui = menu.global::<Ui>();
+        // As in `input`, which the stream does not pass.
+        if ui.get_terminal_open() {
+            return;
+        }
         let window = menu.window();
         let size = window.size().to_logical(window.scale_factor());
         if size.width < 1. || size.height < 1. {

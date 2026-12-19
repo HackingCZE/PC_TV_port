@@ -8,7 +8,13 @@ use ssh::ssh;
 
 use crate::{MenuWindow, Page, Ui, navigation, preferences, sites::Bookmark, t};
 use slint::{ComponentHandle, Model};
-use std::{cell::RefCell, process::Command, rc::Rc};
+use rustix::process::{Pid, Signal, kill_process};
+use std::{
+    cell::{Cell, RefCell},
+    os::unix::process::ExitStatusExt,
+    process::Command,
+    rc::Rc,
+};
 
 pub use apps::launch;
 pub use control::{cli, listen};
@@ -77,26 +83,49 @@ pub fn activate(menu: &MenuWindow, option: i32) {
             } else {
                 command.args(["-c", include_str!("../../../../image/terminal.py")]);
             }
-            ui.set_terminal_open(true);
-            let weak = menu.as_weak();
-            std::thread::spawn(move || {
-                let success = command.status().is_ok_and(|s| s.success());
-                let _ = weak.upgrade_in_event_loop(move |menu| {
-                    let ui = menu.global::<Ui>();
-                    ui.set_terminal_open(false);
-                    ui.invoke_activity();
-                    navigation::go(&ui, Page::Home, 3);
-                    if !success {
-                        menu.set_message(t("dev.failed").into());
-                    }
-                });
-            });
+            open_terminal(menu, command);
         }
         2 => {
             crate::show_fps(&ui, !ui.get_fps_on());
             preferences::changed(menu);
         }
         _ => {}
+    }
+}
+
+thread_local! {
+    static TERMINAL: Cell<Option<Pid>> = const { Cell::new(None) };
+}
+
+fn open_terminal(menu: &MenuWindow, mut command: Command) {
+    let Ok(mut child) = command.spawn() else {
+        return menu.set_message(t("dev.failed").into());
+    };
+    TERMINAL.set(Some(Pid::from_child(&child)));
+    menu.global::<Ui>().set_terminal_open(true);
+    let weak = menu.as_weak();
+    std::thread::spawn(move || {
+        let status = child.wait();
+        let _ = weak.upgrade_in_event_loop(move |menu| {
+            TERMINAL.set(None);
+            let ui = menu.global::<Ui>();
+            ui.set_terminal_open(false);
+            ui.invoke_activity();
+            navigation::go(&ui, Page::Home, 3);
+            // `close_terminal` ends it with a signal, which is no failure.
+            let closed = |s: std::process::ExitStatus| s.signal() == Some(Signal::TERM.as_raw());
+            if !status.is_ok_and(|s| s.success() || closed(s)) {
+                menu.set_message(t("dev.failed").into());
+            }
+        });
+    });
+}
+
+/// Home on the phone. The terminal is a program of its own, which the phone's
+/// keys do not reach. The shell ends with its window.
+pub fn close_terminal() {
+    if let Some(pid) = TERMINAL.get() {
+        let _ = kill_process(pid, Signal::TERM);
     }
 }
 
@@ -133,5 +162,41 @@ mod tests {
             assert_eq!(menu.get_message(), t("dev.unlocked"));
             assert!(!ui.get_ssh_busy() && ui.get_ssh_message().is_empty());
         }
+    }
+
+    #[test]
+    fn the_phone_only_closes_an_open_terminal() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(false).unwrap();
+        menu.show().unwrap();
+        let ui = menu.global::<Ui>();
+        let phone = |url: &str, text: &str| crate::remote::input(&menu, url, text);
+        ui.set_section(0);
+        navigation::go(&ui, Page::Settings, 0);
+        phone("/key/down", "");
+        phone("/pointer/move?x=9&y=0", "");
+        let state = || (ui.get_page(), ui.get_focus_id(), ui.get_cursor_x());
+        let before = state();
+        assert!(before.1 == 1 && before.2 > 0.5);
+
+        let mut sleep = Command::new("sleep");
+        sleep.arg("60");
+        open_terminal(&menu, sleep);
+        assert!(ui.get_terminal_open());
+        let process = format!("/proc/{}", TERMINAL.get().unwrap().as_raw_nonzero());
+        for url in ["/key/down", "/key/ok", "/key/back", "/pointer/move?x=9&y=0", "/pointer/click"] {
+            phone(url, "");
+        }
+        phone("/text", " ");
+        assert_eq!(state(), before);
+        assert!(std::path::Path::new(&process).exists());
+        phone("/key/home", "");
+        for _ in 0..100 {
+            if !std::path::Path::new(&process).exists() {
+                return menu.hide().unwrap();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("the terminal still runs");
     }
 }
