@@ -15,7 +15,7 @@ Run commands from the workspace root in Linux or WSL 2. For code changes, start 
 | Change | What to check |
 |---|---|
 | Shared rules or messages | Run `cargo test --locked -p tv-core`. Supply simulated readings and time for RAM tests. Keep real host processes running. |
-| Menu or translations | Try keyboard and mouse navigation in [design preview](docs/development.md#design-preview). Check both built-in languages. Use the real menu for saved state and external apps. |
+| Menu or translations | Try keyboard and mouse navigation in [design preview](docs/development.md#design-preview). Run `python3 scripts/check-locales.py` and check both text directions. See the [translation guide](docs/languages.md). Use the real menu for saved state and external apps. |
 | Phone or Chrome | Exercise the affected action in a live session. Check pairing and revocation for remote changes. See the [optional graphical tests](docs/development.md#tests) and individual test prerequisites. |
 | Installer or session | Use a blank VirtualBox disk. Remove the ISO after installation and check startup and restart. Keep the automatic installer confined to the test VM. |
 | HDMI, sleep or performance | Follow the [measurement protocol](docs/plan.md#measurement-protocol) on the target hardware. Identify VM results separately. |

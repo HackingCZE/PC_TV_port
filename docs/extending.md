@@ -8,14 +8,11 @@ Most changes start in [tv-ui](../crates/tv-ui). Slint draws the screen and forwa
 
 ## Add a language
 
-1. Copy [en.json](../crates/tv-ui/locales/en.json) to `crates/tv-ui/locales/sk.json`. Set `code` to `sk`, `name` to `Slovenčina` and `locale` to `sk_SK`. The filename stem must match the code. Codes and locales accept ASCII letters, digits, hyphens and underscores.
-2. Translate the values in `strings`. Keep IDs and placeholders such as `{weekday}`, `{month}` and `{day}`. For new UI text, add the same ID in [English](../crates/tv-ui/locales/en.json) and [Czech](../crates/tv-ui/locales/cs.json). Use `Ui.t("settings")` in Slint, `i18n::t("settings")` in Rust and `{{settings}}` on the phone.
-3. Restart the menu and choose **Settings → Language**. Change languages on an open page and restart to check the saved choice. [i18n.rs](../crates/tv-ui/src/i18n.rs) stores the code, falls back to English for missing strings and displays `?` for unknown IDs.
-4. For a build running away from the source tree, copy the JSON files to the target and set `PC_TV_LOCALES_DIR` to that directory before launching `tv-ui`. Only Czech and English are embedded. The ISO script currently omits extra catalogs.
+For a personal language, follow the [USB import instructions](languages.md#add-a-personal-translation). To ship a language, copy [en.json](../crates/tv-ui/locales/en.json) into the same directory under the new code, translate it and rebuild. The [translation guide](languages.md) covers metadata, fonts, keyboard pages and text direction.
 
-**First setup** has two fixed rows. To add languages there, change the loop and the `1 - i` mapping in [setup.slint](../crates/tv-ui/ui/setup.slint) together with selection and navigation in [setup.rs](../crates/tv-ui/src/setup.rs). Keep English first and reserve separate focus IDs for the buttons. ID 2 already means Back.
+For new text, add the same ID in every bundled catalog. Use `Ui.t("settings")` in Slint, `i18n::t("settings")` in Rust and `{{settings}}` on the phone. Run `python3 scripts/check-locales.py` to compare IDs and placeholders with English.
 
-Run `cargo test --locked -p tv-ui i18n`. The catalog comparison covers the two built-ins. Compare the new file’s keys and placeholders with English as well.
+Both setup and Settings scroll through the language list. Setup shows English and Czech first. Its extra language rows skip IDs 2–4, which belong to the navigation buttons. See [setup.rs](../crates/tv-ui/src/setup.rs) and [setup.slint](../crates/tv-ui/ui/setup.slint) before changing these targets.
 
 ## Add a Settings section
 
@@ -51,7 +48,7 @@ Try launching by mouse and keyboard, returning Home, opening **All sites** and m
 
 ## Add a phone control
 
-For a **Tab** button in the keyboard panel, add a `phone.tab` label to both catalogs. Place the button beside Delete in [phone.html](../crates/tv-ui/src/phone.html).
+For a **Tab** button in the keyboard panel, add a `phone.tab` label to all bundled catalogs. Place the button beside Delete in [phone.html](../crates/tv-ui/src/phone.html).
 
 ```html
 <button data-key="tab">{{phone.tab}}</button>

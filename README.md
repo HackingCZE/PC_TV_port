@@ -17,7 +17,7 @@
 - Open favorite sites from Home, browse Chrome with the TV toolbar and return to your tabs later.
 - Play local videos, start a photo slideshow or browse files on mounted drives.
 - Pair a phone by QR code and PIN for a touchpad, arrow keys and text entry.
-- Choose English or Czech, change the text size and background, and set a sleep timer.
+- Choose from 11 languages or [import your own translation](docs/languages.md). Adjust text size, background and sleep timer.
 
 Closed-lid operation, wake and TV remote support still need [hardware testing](docs/plan.md#why-start-with-the-tv).
 

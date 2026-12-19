@@ -1,6 +1,6 @@
 # Development
 
-[Using PC TV](usage.md) · [Extending PC TV](extending.md) · [Developer mode and pctv](developer-mode.md) · [Contributing](../CONTRIBUTING.md) · [Release process](#prepare-a-release)
+[Using PC TV](usage.md) · [Extending PC TV](extending.md) · [Developer mode and pctv](developer-mode.md) · [Translations](languages.md) · [Contributing](../CONTRIBUTING.md) · [Release process](#prepare-a-release)
 
 Run the commands below from the repository root in Linux. The menu and service use Linux APIs. On Windows, use Ubuntu 24.04 in WSL 2 with WSLg and the VS Code WSL extension.
 
@@ -18,6 +18,8 @@ rustup component add clippy rustfmt
 ```
 
 Install [Google Chrome for Linux](https://www.google.com/chrome/) separately using its Ubuntu or Debian DEB package. The menu reports missing apps when you try to launch them. Xvfb hosts Chrome inside the TV window. Native Linux network controls also need NetworkManager and BlueZ running.
+
+For Chinese, Arabic, Urdu, Hindi and Bengali text, install `fonts-noto-cjk` and `fonts-noto-core`. The Debian network installer requests these packages during installation.
 
 ## Run in VS Code and WSL 2
 
