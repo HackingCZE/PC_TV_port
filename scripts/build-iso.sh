@@ -39,7 +39,7 @@ cp image/preseed.cfg "$stage/"
 # The installer takes these from Debian's image. One that is not there would
 # stop it near the end.
 firmware=$(grep -v '^#' image/firmware.txt | xargs)
-pool=$(xorriso -indev "$base" -find /pool/non-free-firmware -name '*.deb' 2>/dev/null)
+pool=$(xorriso -indev "$base" -find /pool -name '*.deb' 2>/dev/null)
 for package in $firmware; do
     grep -q "/${package}_" <<< "$pool" || { echo "$package is not on Debian's image" >&2; exit 1; }
 done
