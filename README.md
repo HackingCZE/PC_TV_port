@@ -95,7 +95,7 @@ Use `PC_TV_INSTANCE=settings-alpha bash scripts/dev.sh` to run a second copy wit
 
 ### Sleep
 
-Set a preset, a custom interval or **Never**. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress. Native Linux requests hibernation through systemd and reports a failure if the request is rejected. Test swap, resume and user permissions on the laptop before relying on hibernation.
+Set a preset, a custom interval or **Never**. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress. Native Linux asks systemd to suspend and reports a failure if the request is rejected. Suspend wakes in seconds on a click or key press. To hibernate instead, set `PC_TV_SLEEP=hibernate` in `~/pctv.env` and restart the session. Hibernation keeps the session through a power cut but needs swap of at least the RAM size, and a click seldom wakes it. Test swap, resume and user permissions on the laptop before relying on it.
 
 ### Updates
 

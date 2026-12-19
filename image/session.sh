@@ -3,7 +3,7 @@
 # the background service and the menu. Leaving the menu restarts the session.
 . "$HOME/pctv.env"
 [ -n "$SLINT_BACKEND" ] && export SLINT_BACKEND
-export PC_TV_FPS PC_TV_CHROME_FLAGS PC_TV_LAN_HTTP
+export PC_TV_FPS PC_TV_CHROME_FLAGS PC_TV_LAN_HTTP PC_TV_SLEEP
 # The menu covers the whole screen and never leaves that state.
 export PC_TV_FULLSCREEN=1
 output=$(xrandr | awk '/ connected/ { print $1; exit }')
