@@ -55,7 +55,7 @@ Set a preset, a custom interval or **Never**. Delays over 30 seconds include a f
 
 When there is a newer version, the same button downloads and installs it, then restarts PC TV into it. Each step waits for you. `scripts/update.sh`, which the button runs, compares the checksum and starts the new version once to see that it works here. Otherwise the version in use stays. The versions are kept in `~/.local/share/pc-tv-port/releases`, the one in use and the one before. To go back to the image's own, delete the `current` link next to that folder and restart the session.
 
-`bash scripts/package.sh` builds the two files a GitHub release needs for this: `target/pc-tv-<version>-amd64.tar.gz` and its `.sha256`. The installer and the underlying Debian packages are updated separately.
+`bash scripts/package.sh` builds the two files a GitHub release needs for this: `target/pc-tv-<version>-amd64.tar.gz` and its `.sha256`. GitHub runs it too: a pushed tag `v<version>`, the same as in `Cargo.toml`, tests and builds that package and the ISO and publishes a test release, see `.github/workflows/build.yml`. The installer and the underlying Debian packages are updated separately.
 
 ### Pair a phone
 
