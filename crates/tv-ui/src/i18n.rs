@@ -1,7 +1,13 @@
 use crate::{MenuWindow, Ui};
 use serde::Deserialize;
 use slint::{ComponentHandle, ModelRc, SharedString};
-use std::{cell::Cell, collections::BTreeMap, fs, path::Path, sync::LazyLock};
+use std::{
+    cell::Cell,
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+    sync::LazyLock,
+};
 
 #[derive(Deserialize)]
 struct Language {
@@ -28,6 +34,14 @@ fn mark_direction(text: &mut String) {
     if first.is_some_and(|c| !rtl(c)) && text.chars().any(rtl) {
         text.insert(0, '\u{200f}');
     }
+}
+
+/// The names of the placeholders in a text, such as {password}.
+fn placeholders(text: &str) -> BTreeSet<&str> {
+    text.split('{')
+        .skip(1)
+        .filter_map(|part| Some(part.split_once('}')?.0))
+        .collect()
 }
 
 fn parse(code: &str, data: &[u8]) -> Option<Language> {
@@ -71,6 +85,10 @@ fn read(path: &Path) -> Option<(Language, Vec<u8>)> {
 
 /// Files imports new languages. A USB file cannot silently replace a bundled catalog.
 pub fn import(path: &Path) -> Option<()> {
+    store(path, &crate::config_dir()?.join("locales"))
+}
+
+fn store(path: &Path, dir: &Path) -> Option<()> {
     use std::io::Write;
     let (lang, bytes) = read(path)?;
     if matches!(lang.code.as_str(), "en" | "cs")
@@ -78,9 +96,8 @@ pub fn import(path: &Path) -> Option<()> {
     {
         return None;
     }
-    let dir = crate::config_dir()?.join("locales");
-    fs::create_dir_all(&dir).ok()?;
-    let mut temp = tempfile::NamedTempFile::new_in(&dir).ok()?;
+    fs::create_dir_all(dir).ok()?;
+    let mut temp = tempfile::NamedTempFile::new_in(dir).ok()?;
     temp.write_all(&bytes).ok()?;
     temp.persist(dir.join(format!("{}.json", lang.code))).ok()?;
     Some(())
@@ -92,10 +109,19 @@ fn extend(list: &mut Vec<Language>, dir: &Path) {
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let Some((lang, _)) = read(&path) else {
+        let Some((mut lang, _)) = read(&path) else {
             eprintln!("Invalid translation file {}", path.display());
             continue;
         };
+        // A blank button, or a text without the password it should show, is
+        // worse than the same text in the language it replaces.
+        let english = &list[1].strings;
+        lang.strings.retain(|id, text| {
+            !text.trim().is_empty()
+                && english
+                    .get(id)
+                    .is_some_and(|en| placeholders(en) == placeholders(text))
+        });
         if let Some(base) = list.iter_mut().find(|l| l.code == lang.code) {
             base.strings.extend(lang.strings);
         } else {
@@ -138,6 +164,14 @@ pub fn chrome_locale() -> (&'static str, &'static str) {
     (&lang.code, &lang.locale)
 }
 
+/// The row of a saved language, English once its file is gone.
+fn saved(code: &str) -> usize {
+    LANGUAGES
+        .iter()
+        .position(|l| l.code == code.trim())
+        .unwrap_or(1)
+}
+
 fn lookup(index: usize, id: &str) -> &'static str {
     LANGUAGES
         .get(index)
@@ -176,8 +210,7 @@ pub fn attach(ui: &Ui) {
     let index = crate::config_dir()
         .filter(|_| !ui.get_demo())
         .and_then(|dir| fs::read_to_string(dir.join("language")).ok())
-        .and_then(|code| LANGUAGES.iter().position(|l| l.code == code.trim()))
-        .unwrap_or_default();
+        .map_or(0, |code| saved(&code));
     if index < 2 && ui.get_keyboard() == 2 {
         ui.set_keyboard(index as i32);
     }
@@ -225,13 +258,7 @@ mod tests {
                 !value.trim().is_empty() && !en.strings[&id].trim().is_empty(),
                 "{id}"
             );
-            let tokens = |s: &str| {
-                s.split('{')
-                    .skip(1)
-                    .map(|p| p.split('}').next().unwrap().to_string())
-                    .collect::<std::collections::BTreeSet<_>>()
-            };
-            assert_eq!(tokens(&value), tokens(&en.strings[&id]), "{id}");
+            assert_eq!(placeholders(&value), placeholders(&en.strings[&id]), "{id}");
         }
     }
 
@@ -249,6 +276,72 @@ mod tests {
             "Áno"
         );
         assert_eq!(languages[0].code, "cs");
+    }
+
+    fn file(code: &str, strings: &str) -> String {
+        format!(r#"{{"code":"{code}","name":"x","locale":"x","strings":{{{strings}}}}}"#)
+    }
+
+    #[test]
+    fn imports_only_regular_files_of_new_languages() {
+        let (usb, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let import = |name: &str| store(&usb.path().join(name), dir.path()).is_some();
+        let write = |name: &str, data: &str| fs::write(usb.path().join(name), data).unwrap();
+        let yes = r#""yes":"Áno""#;
+        write("sk.json", &file("sk", yes));
+        assert!(import("sk.json"));
+        // Bundled languages stay as they are.
+        for code in ["cs", "en", "es", "ar"] {
+            write(&format!("{code}.json"), &file(code, yes));
+            assert!(!import(&format!("{code}.json")), "{code}");
+        }
+        // Broken JSON, no text at all and a name that is not the code.
+        for data in ["{", &file("de", ""), &file("sk", yes)] {
+            write("de.json", data);
+            assert!(!import("de.json"), "{data}");
+        }
+        // Up to 1 MiB, and no more.
+        for (size, fits) in [(1_048_576, true), (1_048_577, false)] {
+            let text = file("pl", yes);
+            write("pl.json", &format!("{text}{}", " ".repeat(size - text.len())));
+            assert_eq!(import("pl.json"), fits, "{size}");
+        }
+        // A link, though what it leads to is in order.
+        write("hu", &file("hu", yes));
+        std::os::unix::fs::symlink(usb.path().join("hu"), usb.path().join("hu.json")).unwrap();
+        assert!(!import("hu.json"));
+        let mut saved: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|file| file.unwrap().file_name())
+            .collect();
+        saved.sort();
+        assert_eq!(saved, ["pl.json", "sk.json"]);
+    }
+
+    #[test]
+    fn blank_texts_and_wrong_placeholders_fall_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let default = r#""password.default":"#;
+        let sk = r#""yes":" ","no":"Nie","unknown":"x","photo.count":"{count}: {number}""#;
+        let sk = format!(r#"{sk},{default}"Heslo""#);
+        fs::write(dir.path().join("sk.json"), file("sk", &sk)).unwrap();
+        // A brace that is never closed would not be filled in either.
+        let es = format!(r#"{default}"Clave: {{password","yes":"Vale""#);
+        fs::write(dir.path().join("es.json"), file("es", &es)).unwrap();
+        let languages = load(dir.path());
+        let strings = |code: &str| &languages.iter().find(|l| l.code == code).unwrap().strings;
+        let left: Vec<_> = strings("sk").iter().map(|(id, s)| (&**id, &**s)).collect();
+        assert_eq!(left, [("no", "Nie"), ("photo.count", "{count}: {number}")]);
+        // A bundled language keeps its own text.
+        assert_eq!(strings("es")["yes"], "Vale");
+        assert!(strings("es")["password.default"].ends_with(" {password}"));
+    }
+
+    #[test]
+    fn a_language_that_is_gone_becomes_english() {
+        let code = |text| LANGUAGES[saved(text)].code.as_str();
+        assert_eq!((code("es\n"), code("cs")), ("es", "cs"));
+        assert_eq!((code("xx"), code("")), ("en", "en"));
     }
 
     #[test]

@@ -24,7 +24,8 @@ Create a UTF-8 file named `sk.json`, for example.
 The `code` must match the filename without `.json`. Use the language's own
 name and a locale such as `sk_SK`. Use only ASCII letters, digits, hyphens
 and underscores for the code and locale. Include at least one translation.
-Missing IDs in a new language fall back to English.
+Missing IDs in a new language fall back to English. So do blank texts and
+texts whose placeholders, such as `{number}`, differ from the English ones.
 
 1. Copy the file to a USB drive and open the drive in **Files** on the TV.
 2. Select the JSON file marked **Import language** and press **OK**.
@@ -33,6 +34,7 @@ Missing IDs in a new language fall back to English.
 The TV accepts regular files up to 1 MiB. Importing the same code again
 replaces that personal translation. The USB importer protects bundled languages.
 To remove a personal translation, select another language and delete its file.
+If the selected language has no file left, the menu uses English.
 
 You can also put a file directly in `~/.config/pc-tv-port/locales/`
 (or `$XDG_CONFIG_HOME/pc-tv-port/locales/`). Files placed here by hand
