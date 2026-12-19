@@ -17,7 +17,9 @@ The installer includes GTK and VTE for the terminal. For a development checkout 
 3. On another computer, use the displayed command, for example `ssh tv@192.168.1.25`. Choose the address of the TV interface on your network. Reopen Developer after changing networks to refresh the addresses.
 4. Turn **SSH access** off when finished. This stops and disables the SSH service and socket. It leaves the package installed.
 
-SSH uses the system's OpenSSH configuration. The addresses shown are private IPv4 addresses for convenience. They do not restrict where the server listens. Only the installed image provides the root-owned helper and sudo rules for this switch.
+The server accepts only the user `tv`, and only from the private IPv4 networks 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. Turning the switch on writes these rules to `/etc/ssh/sshd_config.d/00-pctv.conf`, which Debian reads before its own settings. The addresses shown are the private IPv4 addresses of this device.
+
+If SSH cannot start, the helper turns it off again, so it does not come up after a restart. Only the installed image provides the root-owned helper and sudo rules for this switch. A laptop installed from an older image shows that its system part has to be updated.
 
 ## Control the menu with pctv
 
