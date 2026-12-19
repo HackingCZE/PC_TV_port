@@ -93,6 +93,10 @@ menuentry "Install PC TV" {
 X
 if [[ $bench == 1 ]]; then
     sed -i 's/^d-i pkgsel\/include string .*/& openssh-server/' "$stage/preseed.cfg"
+    # VirtualBox's driver prefers 800x600. The bench stays at 1920x1080, so
+    # that its measurements compare.
+    sed -i 's/^RES=$/RES=1920x1080/' "$stage/pctv/install.sh"
+    grep -qx RES=1920x1080 "$stage/pctv/install.sh" || { echo "install.sh has no RES= line" >&2; exit 1; }
     cat >> "$stage/isolinux.cfg" <<X
 label auto
     menu label ^Automatic install (ERASES the first disk without asking)

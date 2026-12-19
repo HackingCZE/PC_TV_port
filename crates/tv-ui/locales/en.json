@@ -535,6 +535,26 @@
     "fps.show": "Show frame rate (debugging)",
     "wrap": "Go round at the end of a row",
     "intro.sound": "Play the sound of the logo intro",
-    "settings.save_error": "Could not save preferences."
+    "settings.save_error": "Could not save preferences.",
+    "display": "Display",
+    "display.output": "Screen",
+    "display.size": "Resolution",
+    "display.rate": "Refresh rate",
+    "display.slow": "May be slow",
+    "display.wsl": "In WSL, the Windows desktop sets the resolution. Change it in the Windows display settings.",
+    "display.setting": "Setting the screen mode…",
+    "display.ask": "Keep this screen mode?",
+    "display.keep": "Keep",
+    "display.back": "Go back",
+    "display.restored": "The previous screen mode is back.",
+    "display.unlisted": "The screen mode was not changed: xrandr does not list the screen or the mode in use.",
+    "display.missing": "xrandr is missing, so the screen keeps its mode.",
+    "display.timeout": "The screen mode was not set: xrandr did not answer within 10 seconds.",
+    "display.none": "The screen mode was not set: xrandr lists no connected screen.",
+    "display.failed": "The screen mode was not set. {error}",
+    "display.recovery": "Problem with the screen mode?",
+    "display.recovery.hint": "It looks like the picture had a problem with the resolution. It may be higher than the TV supports, or the cable may be too weak for it. Switch to Full HD for good?",
+    "display.recovery.yes": "Yes, Full HD",
+    "display.recovery.no": "No, choose in Settings"
   }
 }

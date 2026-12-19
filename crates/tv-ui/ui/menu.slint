@@ -9,10 +9,10 @@ import { Net, Connection } from "connectivity.slint";
 import { Settings, About } from "settings.slint";
 import { Setup } from "setup.slint";
 import "fonts/Inter.ttf";
-import { Ui, Page, Site, Spec, RadioItem } from "state.slint";
+import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize } from "state.slint";
 import { Label, OverlayClock } from "widgets.slint";
 import { Home } from "home.slint";
-export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem }
+export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize }
 
 export component MenuWindow inherits Window {
     in-out property <string> instance;
@@ -123,14 +123,14 @@ export component MenuWindow inherits Window {
             running: held != "";
             triggered => { Ui.hold(held == Key.Return); held = ""; fired = true; }
         }
-        if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power: Home {}
+        if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power || Ui.page == Page.recovery: Home {}
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.connection: Connection {}
         if Ui.page == Page.panel: Panel {}
         if Ui.page == Page.switcher: Switcher {}
         if Ui.page == Page.favorite: Favorite {}
         if Ui.page == Page.sites: Sites {}
-        if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power: Alert {}
+        if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power || Ui.page == Page.recovery: Alert {}
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.about: About {}
         if Ui.page == Page.setup: Setup {}
@@ -199,6 +199,8 @@ export component MenuWindow inherits Window {
     }
     Timer { interval: 16ms; running: Ui.intro; triggered => { Ui.intro-tick(); } }
     Timer { interval: 500ms; running: Ui.fps-on; triggered => { Ui.fps = Ui.read-fps(); } }
+    // Settings → Display's question counts down on every page.
+    Timer { interval: 1s; running: Screen.left > 0; triggered => { Screen.tick(); } }
     // A message waits behind the intro, such as a refused sleep's.
     Timer { interval: 3800ms; running: root.message != "" && !root.launching && !Ui.intro;
         triggered => { root.message = ""; }

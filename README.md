@@ -72,6 +72,8 @@ Keep this order. If you delete the PC TV partitions first, the laptop may still 
 
 3. In Disk Management, right-click **C:**, choose **Extend Volume** and add the free space.
 
+PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. Unplug the HDMI cable and the picture moves to the laptop screen, plug it in and it goes back to the TV. In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. If the TV stays black after a change, turn the laptop off and on three times in a row, each within three minutes of the last start. PC TV then starts in Full HD and asks whether to keep it.
+
 ## License
 
 PC TV is released under the [MIT License](LICENSE). Its user interface uses [Slint](https://slint.dev) under the Slint Royalty-free Desktop, Mobile, and Web Applications License, the font [Inter](https://github.com/google/fonts/tree/main/ofl/inter) the [OFL](crates/tv-ui/ui/fonts/OFL.txt), and the intro sounds are listed in [CREDITS](tools/intro/CREDITS.md). Debian's packages, which the image carries, and Google Chrome, which is downloaded, come under their own licenses.

@@ -221,15 +221,15 @@ fn request(menu: &MenuWindow, action: Action) {
             net.set_powered(radio.enabled.unwrap_or(false));
             // Preserve focus by device ID when scan results change order.
             let id = ui.get_focus_id();
-            if id >= 15 {
-                let current = net.get_devices().row_data((id - 15) as usize);
+            if id >= 16 {
+                let current = net.get_devices().row_data((id - 16) as usize);
                 let next = current.and_then(|old| {
                     radio
                         .devices
                         .iter()
                         .position(|d| d.name == old.name && d.id == old.id)
                 });
-                ui.set_focus_id(next.map_or(13, |i| 15 + i as i32));
+                ui.set_focus_id(next.map_or(13, |i| 16 + i as i32));
             } else if id == 14 && (net.get_host() || !net.get_available()) {
                 ui.set_focus_id(13);
             }
@@ -240,12 +240,13 @@ fn request(menu: &MenuWindow, action: Action) {
 
 pub fn navigate(menu: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let net = menu.global::<Net>();
-    let last = 14 + net.get_devices().row_count() as i32;
+    // Test network (15) is above the tabs, the devices are 16 on.
+    let last = 15 + net.get_devices().row_count() as i32;
     let secondary = net.get_available() && !net.get_host();
     match (id, dx, dy) {
-        (9 | 10 | 13 | 15.., -1, _) => 5,
-        (9, _, 1) => 10 + net.get_tab(),
-        (10..=12, _, -1) => 9,
+        (10 | 13 | 15.., -1, _) => 5,
+        (15, _, 1) => 10 + net.get_tab(),
+        (10..=12, _, -1) => 15,
         (10..=12, _, 1) => {
             if secondary && id > 10 {
                 14
@@ -257,9 +258,9 @@ pub fn navigate(menu: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         (13, 1, _) if secondary => 14,
         (14, -1, _) => 13,
         (13 | 14, _, -1) => 10 + net.get_tab(),
-        (13 | 14, _, 1) if last >= 15 => 15,
-        (15, _, -1) => 13,
-        (15.., _, _) => (id + dy).clamp(15, last.max(15)),
+        (13 | 14, _, 1) if last >= 16 => 16,
+        (16, _, -1) => 13,
+        (16.., _, _) => (id + dy).clamp(16, last.max(16)),
         _ => id,
     }
 }
@@ -268,7 +269,7 @@ pub fn activate(menu: &MenuWindow, id: i32) {
     let net = menu.global::<Net>();
     let ui = menu.global::<Ui>();
     match id {
-        9 => speed_test(menu),
+        15 => speed_test(menu),
         10..=12 => {
             if net.get_tab() != id - 10 {
                 net.set_tab(id - 10);
@@ -283,8 +284,8 @@ pub fn activate(menu: &MenuWindow, id: i32) {
         14 if !net.get_host() && net.get_available() => {
             request(menu, Action::Power(!net.get_powered()))
         }
-        15.. if !net.get_busy() => {
-            let Some(device) = net.get_devices().row_data((id - 15) as usize) else {
+        16.. if !net.get_busy() => {
+            let Some(device) = net.get_devices().row_data((id - 16) as usize) else {
                 return;
             };
             let status_only = if net.get_host() {
