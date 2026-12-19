@@ -170,7 +170,8 @@ component Updates inherits Rectangle {
         Button { x: 0; y: 308px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 10;
             icon: @image-url("art/updates.svg"); has-icon: true;
             caption: Ui.t(Ui.update-status == "updates.checking" || Ui.update-status == "updates.installing" ? Ui.update-status
-                : Ui.update-status == "updates.new" || Ui.update-status == "updates.failed" ? "updates.install"
+                : Ui.update-status == "updates.new" || Ui.update-status == "updates.failed"
+                    || Ui.update-status == "updates.system" || Ui.update-status == "updates.system.failed" ? "updates.install"
                 : Ui.update-status == "updates.ready" ? "updates.restart" : "updates.check"); }
         Button { x: 0; y: 420px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 11; caption: Ui.t("about.title"); }
         if Ui.update-status != "updates.checking": Note { y: 540px * Ui.s; text: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }

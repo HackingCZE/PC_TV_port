@@ -28,13 +28,22 @@ fi
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/pctv/media"
-cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh image/packages.txt image/room.sh image/room.templates "$stage/pctv/"
+cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh image/system.sh image/update-system.sh image/packages.txt image/firmware.txt image/room.sh image/room.templates "$stage/pctv/"
 cp -r crates/tv-ui/intro "$stage/pctv/"
 # The test bench's sample files for the Video and Photos apps.
 if [[ $bench == 1 && -d target/test-media ]]; then
     cp -r target/test-media/. "$stage/pctv/media/"
 fi
 cp image/preseed.cfg "$stage/"
+
+# The installer takes these from Debian's image. One that is not there would
+# stop it near the end.
+firmware=$(grep -v '^#' image/firmware.txt | xargs)
+pool=$(xorriso -indev "$base" -find /pool/non-free-firmware -name '*.deb' 2>/dev/null)
+for package in $firmware; do
+    grep -q "/${package}_" <<< "$pool" || { echo "$package is not on Debian's image" >&2; exit 1; }
+done
+sed -i "s/FIRMWARE/$firmware/" "$stage/preseed.cfg"
 
 # image/packages.txt with every dependency, as a package folder on the image, so
 # that the installation needs no network. They are resolved against an empty

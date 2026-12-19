@@ -114,16 +114,21 @@ To install in VirtualBox, attach the image to a machine with a blank disk and on
 A pushed tag `v<version>` makes GitHub test, build and publish a test release, see [build.yml](../.github/workflows/build.yml).
 
 1. Set `[workspace.package].version` in [Cargo.toml](../Cargo.toml) without the leading `v`. Run `cargo build --workspace` to refresh the workspace versions in `Cargo.lock`. Review the lockfile changes and run `cargo test --workspace --locked`.
-2. Describe the changes and the known problems in `docs/releases/<version>.md`, such as [0.2.1.md](releases/0.2.1.md). The workflow uses the file as the release notes.
+2. Describe the changes and the known problems in `docs/releases/<version>.md`, such as [0.2.2.md](releases/0.2.2.md). The workflow uses the file as the release notes.
 3. Commit these files with the release changes. [Build the image](#build-the-installer-image) from that commit and install it in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
 4. Tag the same commit with `git tag -a v<version> -m "Release <version>"` and push that tag with `git push origin v<version>`. The TV offers a tag as soon as it is pushed, so tag only when ready.
-5. The workflow checks that the tag and `Cargo.toml` name the same version and runs the tests. Then it builds the update package and the ISO and publishes them with their checksums and `update.sh` as a prerelease. A TV can install the version only from then on.
+5. The workflow checks that the tag and `Cargo.toml` name the same version. It runs the tests and builds the update package and the ISO at the same time, and publishes them with their checksums and `update.sh` as a prerelease when both have passed. A TV can install the version only from then on.
 6. Try the update and the ISO from the release. To make it the latest stable release, remove the prerelease mark in [GitHub Releases](https://github.com/HackingCZE/PC_TV_port/releases).
 
-`bash scripts/package.sh` builds the two files that **Settings → Updates** needs on a release: `target/pc-tv-<version>-amd64.tar.gz` with `tv-ui` and `tv-service`, and its `.sha256`. Build them by hand only to test.
+`bash scripts/package.sh` builds the two files that **Settings → Updates** needs on a release: `target/pc-tv-<version>-amd64.tar.gz` with `tv-ui`, `tv-service` and the system part, and its `.sha256`. Build them by hand only to test.
 
 ## Test an update
 
 `bash scripts/update.sh v<version>` does by hand what the button in Settings does. It downloads the package of a published release, compares the checksum, starts `tv-ui --version` once and stages both programs for the next TV session. Your checkout and the running session stay as they are. It needs no Rust tools. `PC_TV_RELEASES` points it at another address with the same layout, `<address>/v<version>/pc-tv-<version>-amd64.tar.gz`.
 
-An update replaces only these two programs. The session script in `/opt/pctv`, the installer and the underlying Debian packages are updated separately.
+Before the new version is used, the script runs `sudo /opt/pctv/update-system.sh <version>`. The session user may do that without a password, so it takes nothing but a version, downloads that release from GitHub itself and never goes back to an older one. It then runs [system.sh](../image/system.sh) from the package, the same script as the installer, as root. With `PC_TV_RELEASES` set this step is left out.
+
+- Put everything that root owns into `system.sh`, so that it can run again at any time.
+- Add Debian packages to [packages.txt](../image/packages.txt) and firmware to [firmware.txt](../image/firmware.txt). Installation and update both check that all of them are there.
+
+On a system installed before 0.2.2, `sudo ~/.local/share/pc-tv-port/current/tv-ui --system` does this step the first time.

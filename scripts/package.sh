@@ -11,7 +11,10 @@ cargo build --release --workspace --locked
 version=$("$CARGO_TARGET_DIR/release/tv-ui" --version)
 file="pc-tv-$version-amd64.tar.gz"
 mkdir -p target
-tar -czf "target/$file" --owner=0 --group=0 -C "$CARGO_TARGET_DIR/release" tv-ui tv-service
+# The system folder is the part that image/update-system.sh applies as root.
+tar -czf "target/$file" --owner=0 --group=0 --transform 's,^image,system,' \
+    image/system.sh image/update-system.sh image/install-chrome.sh image/session.sh image/packages.txt image/firmware.txt \
+    -C "$CARGO_TARGET_DIR/release" tv-ui tv-service
 cd target
 sha256sum "$file" | tee "$file.sha256"
 ls -lh "$file"
