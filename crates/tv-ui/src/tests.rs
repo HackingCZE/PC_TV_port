@@ -694,6 +694,102 @@ fn settings_changes_the_password_in_its_own_view() {
 }
 
 #[test]
+fn display_section_moves_through_the_sample_lists() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let screen = menu.global::<Screen>();
+    let keys = |keys: &[Key]| keys.iter().for_each(|key| press(&menu, *key));
+    // The focus, the screen, resolution and rates shown, and the rate in use.
+    let shown = || {
+        let outputs = screen.get_outputs();
+        let output = outputs.row_data(screen.get_output() as usize).unwrap();
+        let size = output.sizes.row_data(screen.get_size() as usize).unwrap();
+        let rates: Vec<_> = size.rates.iter().map(String::from).collect();
+        let text = format!("{} {} {}", output.name, size.caption, rates.join(" "));
+        (ui.get_focus_id(), text, size.slow, size.current)
+    };
+    // Display is the last section. The preview lists the sample: the TV
+    // first, at its largest resolution, then the laptop panel in use.
+    navigation::go(&ui, Page::Settings, 8);
+    keys(&[Key::DownArrow, Key::DownArrow, Key::RightArrow]);
+    let tv = "HDMI-1 3840x2160 60.00 50.00 30.00 25.00 24.00";
+    assert_eq!(shown(), (10, tv.into(), true, -1));
+    press(&menu, Key::DownArrow);
+    let panel = "eDP-1 1920x1080 60.00 59.97 59.96 59.93";
+    assert_eq!(shown(), (11, panel.into(), false, 0));
+    // Right onto the rate in use, then back to the TV and down its
+    // resolutions, each listed once.
+    keys(&[Key::RightArrow, Key::RightArrow, Key::DownArrow]);
+    assert_eq!(ui.get_focus_id(), 101);
+    keys(&[Key::LeftArrow, Key::LeftArrow, Key::UpArrow]);
+    keys(&[Key::RightArrow, Key::DownArrow, Key::DownArrow]);
+    keys(&[Key::DownArrow, Key::DownArrow]);
+    let small = "HDMI-1 1280x720 60.00 59.94 50.00";
+    assert_eq!(shown(), (33, small.into(), false, -1));
+    keys(&[Key::RightArrow, Key::LeftArrow, Key::LeftArrow]);
+    press(&menu, Key::LeftArrow);
+    assert_eq!((ui.get_section(), ui.get_focus_id()), (9, 9));
+}
+
+#[test]
+fn display_asks_to_keep_the_mode_and_goes_back() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let screen = menu.global::<Screen>();
+    let keys = |keys: &[Key]| keys.iter().for_each(|key| press(&menu, *key));
+    // The seconds left to answer, the focus and the window's message.
+    let asked = || (screen.get_left(), ui.get_focus_id(), menu.get_message());
+    let none = slint::SharedString::new();
+    let back = slint::SharedString::from(t("display.restored"));
+    // OK on a rate asks, with the focus on Go back, so that a blind OK on a
+    // screen that shows nothing goes back. Keep is left of it and ends it.
+    // The preview only pretends to set the mode.
+    ui.set_section(9);
+    navigation::go(&ui, Page::Settings, 100);
+    press(&menu, Key::Return);
+    assert_eq!(asked(), (15, 11, none.clone()));
+    keys(&[Key::LeftArrow, Key::Return]);
+    assert_eq!(asked(), (0, 10, none.clone()));
+    // OK on a resolution, then Go back while the window's timer counts down.
+    keys(&[Key::RightArrow, Key::Return, Key::RightArrow]);
+    screen.invoke_tick();
+    assert_eq!(asked(), (14, 11, none));
+    press(&menu, Key::Return);
+    assert_eq!(asked(), (0, 10, back.clone()));
+    // OK on a screen, then no answer in time.
+    menu.set_message("".into());
+    press(&menu, Key::Return);
+    (0..15).for_each(|_| screen.invoke_tick());
+    assert_eq!(asked(), (0, 10, back));
+}
+
+#[test]
+fn display_question_after_quick_restarts() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let place = || (ui.get_page(), ui.get_section(), ui.get_focus_id());
+    // Yes, Full HD has the focus. It and Back go Home.
+    for key in [Key::Return, Key::Escape] {
+        navigation::go(&ui, Page::Recovery, 0);
+        press(&menu, key);
+        assert_eq!(place(), (Page::Home, 0, 3));
+    }
+    // No opens Settings → Display on the first screen, where Down moves on.
+    navigation::go(&ui, Page::Recovery, 0);
+    press(&menu, Key::RightArrow);
+    press(&menu, Key::Return);
+    assert_eq!(place(), (Page::Settings, 9, 10));
+    press(&menu, Key::DownArrow);
+    assert_eq!(place(), (Page::Settings, 9, 11));
+}
+
+#[test]
 fn dashboard_sections_and_shared_volume() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
@@ -1438,9 +1534,11 @@ fn render_design() {
             (Page::Settings, 10, 6, "memory"),
             (Page::Settings, 10, 7, "updates"),
             (Page::Settings, 10, 8, "power"),
+            (Page::Settings, 30, 9, "display"),
             (Page::List, 1, 0, "list"),
             (Page::Photos, 0, 0, "photos"),
             (Page::Power, 0, 0, "shutdown"),
+            (Page::Recovery, 0, 0, "recovery"),
             (Page::Sleep, 0, 0, "countdown"),
             (Page::Pairing, 0, 0, "pair"),
             (Page::Mobile, 0, 1, "phone"),
@@ -1458,6 +1556,10 @@ fn render_design() {
             navigation::go(&ui, page, id);
             snapshot(&menu, name);
         }
+        ui.set_section(9);
+        navigation::go(&ui, Page::Settings, 100);
+        ui.invoke_activate(100);
+        snapshot(&menu, "display-keep");
         ui.set_section(3);
         navigation::go(&ui, Page::Settings, 11);
         ui.invoke_activate(11);
@@ -2186,13 +2288,13 @@ fn network_navigation_and_password_cleanup() {
             ..Default::default()
         }][..],
     ));
-    assert_eq!(connectivity::navigate(&menu, 10, 0, -1), 9);
-    assert_eq!(connectivity::navigate(&menu, 9, 0, 1), 10);
+    assert_eq!(connectivity::navigate(&menu, 10, 0, -1), 15);
+    assert_eq!(connectivity::navigate(&menu, 15, 0, 1), 10);
     assert_eq!(connectivity::navigate(&menu, 10, 1, 0), 11);
     assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 14);
-    assert_eq!(connectivity::navigate(&menu, 13, 0, 1), 15);
+    assert_eq!(connectivity::navigate(&menu, 13, 0, 1), 16);
     ui.set_section(5);
-    connectivity::activate(&menu, 15);
+    connectivity::activate(&menu, 16);
     assert_eq!(ui.get_page(), Page::Connection);
     assert_eq!(ui.get_focus_id(), 0);
     press(&menu, Key::UpArrow);
@@ -2239,7 +2341,7 @@ fn network_navigation_and_password_cleanup() {
             ..Default::default()
         }][..],
     ));
-    connectivity::activate(&menu, 15);
+    connectivity::activate(&menu, 16);
     assert_eq!(ui.get_page(), Page::Connection);
     assert_eq!(ui.get_focus_id(), 0);
     press(&menu, Key::RightArrow);
@@ -2363,7 +2465,7 @@ fn network_connection_preview() {
                     ..Default::default()
                 }][..],
             ));
-            connectivity::activate(&menu, 15);
+            connectivity::activate(&menu, 16);
             if tab == 0 {
                 net.set_security(3);
                 connectivity::password_text(&menu, "example123");
@@ -2651,7 +2753,7 @@ fn settings_mouse_wheel_track_and_drag() {
     let send = |event| menu.window().dispatch_event(event);
     let button = PointerEventButton::Left;
     for (section, first, top, height, rows) in [
-        (5, 15, 714., 236., 3),
+        (5, 16, 714., 236., 3),
         (6, 12, 680., 258., 4),
         (4, 11, 392., 430., 4),
     ] {

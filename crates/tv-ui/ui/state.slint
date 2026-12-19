@@ -1,4 +1,4 @@
-export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, ram, sleep, power, mobile }
+export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, ram, sleep, power, mobile, recovery }
 
 // One line of "About this device": the group it belongs to, what it is and its value.
 export struct Spec { group: string, caption: string, detail: string }
@@ -7,6 +7,25 @@ export struct Site { name: string, initials: string, tint: color, icon: image }
 
 // A Wi-Fi network, Bluetooth device or Ethernet port, as src/connectivity reads them.
 export struct RadioItem { name: string, id: string, detail: string, connected: bool, security: string, paired: bool }
+
+// Settings → Display, filled in by src/display.rs: the screens, a resolution
+// of one with its rates, and the rows in use, -1 for none.
+export struct ScreenSize { caption: string, slow: bool, current: int, rates: [string] }
+export struct ScreenOutput { name: string, panel: bool, current: int, sizes: [ScreenSize] }
+export global Screen {
+    in-out property <[ScreenOutput]> outputs;
+    // The screen and its resolution shown.
+    in-out property <int> output;
+    in-out property <int> size;
+    // xrandr is asked, or said what went wrong.
+    in-out property <bool> busy;
+    in-out property <string> note;
+    callback refresh();
+    // Seconds left to answer Keep or Go back after a mode was set, 0 while
+    // nothing is asked. The window's timer calls tick every second.
+    in-out property <int> left;
+    callback tick();
+}
 
 export global Ui {
     in-out property <float> s: 1;
@@ -33,6 +52,9 @@ export global Ui {
     in-out property <string> setup-network;
     // The Chrome step's line, numbered as in src/setup.rs, 0 on other steps.
     in-out property <int> setup-chrome;
+    // The line with the percentage while Chrome downloads and installs,
+    // otherwise empty, see `install` in src/chrome.rs.
+    in-out property <string> chrome-wait;
     // Bullets for what the masked fields hold, by slot, see src/entry.rs.
     // `field` is the focus id of the one typed into.
     in-out property <[string]> masks;
@@ -110,6 +132,8 @@ export global Ui {
     in-out property <[Spec]> about;
     in-out property <string> latest;
     in-out property <string> update-status: "updates.source";
+    // The line with the percentage while an update downloads, otherwise empty.
+    in-out property <string> update-progress;
     in-out property <bool> auto-update: true;
     out property <[string]> outputs: [Ui.t("sound.tv"), Ui.t("sound.internal"), Ui.t("sound.bluetooth")];
     out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];
@@ -157,8 +181,8 @@ export global Ui {
     out property <[color]> colors: [#A32A2A, #1E5FA8, #9A3412, #0F6A7A, #5B6B1C];
     out property <[color]> tiles: [#1F4FA8, #8C2E1F, #8A5A12, #0E5B50];
     out property <[image]> art: [@image-url("art/globe.svg"), @image-url("art/movie.svg"), @image-url("art/photo.svg"), @image-url("art/folder.svg")];
-    out property <[string]> sections: [Ui.t("sound"), Ui.t("sleep"), Ui.t("appearance"), Ui.t("language"), Ui.t("phones"), Ui.t("network"), Ui.t("device"), Ui.t("updates"), Ui.t("power")];
-    out property <[image]> symbols: [@image-url("art/volume.svg"), @image-url("art/moon.svg"), @image-url("art/palette.svg"), @image-url("art/language.svg"), @image-url("art/phone.svg"), @image-url("art/wifi.svg"), @image-url("art/memory.svg"), @image-url("art/updates.svg"), @image-url("art/power.svg")];
+    out property <[string]> sections: [Ui.t("sound"), Ui.t("sleep"), Ui.t("appearance"), Ui.t("language"), Ui.t("phones"), Ui.t("network"), Ui.t("device"), Ui.t("updates"), Ui.t("power"), Ui.t("display")];
+    out property <[image]> symbols: [@image-url("art/volume.svg"), @image-url("art/moon.svg"), @image-url("art/palette.svg"), @image-url("art/language.svg"), @image-url("art/phone.svg"), @image-url("art/wifi.svg"), @image-url("art/memory.svg"), @image-url("art/updates.svg"), @image-url("art/power.svg"), @image-url("art/display.svg")];
     callback pointer-activity();
     callback activate(int);
     callback key(string);

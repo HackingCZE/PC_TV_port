@@ -1,0 +1,26 @@
+# Packages PC TV needs on top of Debian's base system. scripts/build-iso.sh puts
+# them on the image with all their dependencies, and image/install.sh installs
+# them from there, so the installation needs no network.
+# The firmware packages are on Debian's image already, see image/preseed.cfg.
+# Keep the .txt: Rufus writes the stick as FAT32, which ignores case, and there
+# Debian's installer takes a file named "packages" for a package index and fails.
+nftables
+xserver-xorg
+xinit
+openbox
+xvfb
+libmpv2
+libxkbcommon-x11-0
+libfontconfig1
+fonts-dejavu-core
+x11-xserver-utils
+network-manager
+pipewire-pulse
+wireplumber
+sudo
+wget
+curl
+ca-certificates
+git
+usb-modeswitch
+systemd-timesyncd

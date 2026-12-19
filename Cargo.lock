@@ -4637,7 +4637,7 @@ dependencies = [
 
 [[package]]
 name = "tv-core"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "rustix 1.1.6",
  "url",
@@ -4645,21 +4645,21 @@ dependencies = [
 
 [[package]]
 name = "tv-lan"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "if-addrs",
 ]
 
 [[package]]
 name = "tv-service"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "tv-core",
 ]
 
 [[package]]
 name = "tv-ui"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "getrandom 0.4.4",

@@ -239,10 +239,15 @@ pub fn pending(ui: &Ui) -> bool {
 
 pub fn start(window: &MenuWindow) {
     let ui = window.global::<Ui>();
-    // English is the second built-in language and the wizard's default.
-    i18n::select(window, 1);
+    // The wizard keeps the language PC TV started in, the system's from the
+    // installer, and saves one only when it is chosen. The design preview
+    // shows English, the second built-in language.
+    if ui.get_demo() {
+        i18n::select(window, 1);
+    }
     ui.set_setup_step(0);
-    go(&ui, Page::Setup, 0);
+    // The focus starts on that language: English is row 0, Czech row 1.
+    go(&ui, Page::Setup, i32::from(i18n::current() == 0));
 }
 
 pub fn activate(window: &MenuWindow, id: i32) {

@@ -1,14 +1,68 @@
 # Using PC TV
 
-[Installation](../README.md#install) · [Phone remote](#pair-a-phone) · [Chrome](#chrome) · [Local media](#local-media) · [Network](#network-and-bluetooth)
+[Install](#install) · [Phone remote](#pair-a-phone) · [Chrome](#chrome) · [Local media](#local-media) · [Display and sound](#display-and-sound) · [Network](#network-and-bluetooth) · [Updates](#updates)
+
+## Install
+
+Back up everything on the laptop first, and see [what you need](../README.md#install). No internet connection is needed, because the image carries every package PC TV needs. Google Chrome is not on it. The installer downloads it when a network cable is plugged in, and otherwise the setup offers it later.
+
+1. Write the ISO to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) on Windows, in either of its modes. On Linux use `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress conv=fsync`, where `/dev/sdX` is the whole stick. Everything on the stick is erased.
+2. Plug the stick into the laptop and start it from the stick. Most laptops show a boot menu on F12, F11, F9 or Esc right after power-on. Otherwise move USB to the top of the boot order in the BIOS or UEFI settings.
+3. Choose **Install PC TV**. The installer first asks for the language, the country and the keyboard layout. The time zone follows the country.
+4. Under **Partitioning method**, choose where to install:
+   - **Guided - use the largest continuous free space** installs into unallocated space and leaves the other partitions alone. See [Next to Windows](#next-to-windows).
+   - **Guided - use entire disk** erases a whole disk. It asks which disk, listed with its size and model, and the partitioning scheme. Keep the default, **All files in one partition**.
+   - **Manual** lets you change the partitions yourself.
+
+   If no disk has 16 GB of unallocated space, the installer says so first and explains how to make room. **Continue to partitioning** goes on, **Restart the computer** lets you make room first.
+5. Nothing is erased yet. The installer then shows the partition overview and asks **Write the changes to disks?**, listing what it will format. Check the list before you confirm. After that it installs on its own in 10–30 minutes.
+
+### Next to Windows
+
+Shrink Windows in Windows first, then install into the free space:
+
+1. Right-click **Start** and choose **Disk Management**. Right-click **C:** and choose **Shrink Volume**. Leave at least 16 GB unallocated, more if you want to keep videos on PC TV.
+2. Start the installer and choose **Guided - use the largest continuous free space**.
+
+If BitLocker or Device Encryption is on, prepare before you shrink:
+
+- Save the recovery key. Find it in Windows Settings or on your Microsoft account's recovery key page, or run `manage-bde -protectors -get C:` in a Command Prompt run as administrator.
+- Suspend protection with `manage-bde -protectors -disable C:`, or choose **Suspend protection** on the BitLocker page in Control Panel.
+
+Windows may ask for the recovery key once, the first time it starts after the installer changes the boot entries.
+
+Turn off Fast Startup too. In Control Panel open **Power Options**, choose **Choose what the power buttons do**, then **Change settings that are currently unavailable**, and untick **Turn on fast startup**. With Fast Startup, Windows leaves its partition hibernated when it shuts down, and the installer then refuses to resize it.
+
+Without BitLocker and with Fast Startup off, you can shrink Windows in the installer instead. Choose **Manual**, select the Windows NTFS partition, choose **Resize the partition** and enter the new size. Then select the **FREE SPACE** line and choose **Automatically partition the free space**.
+
+After the installation the laptop shows a boot menu for 5 seconds, with PC TV (**Debian GNU/Linux**) first and Windows (**Windows Boot Manager**) below. Without a choice PC TV starts. If the laptop still starts Windows directly, move **debian** to the top of the boot order in the UEFI settings.
+
+### Next to Linux or another system
+
+Shrink one of its partitions with that system's disk tool, or with GParted from a live USB stick, and leave at least 16 GB unallocated. Encrypted and LVM partitions need their own steps. Then choose **Guided - use the largest continuous free space**. The boot menu lists the other system below PC TV.
+
+### Remove PC TV again
+
+Keep this order. If you delete the PC TV partitions first, the laptop may still try to start PC TV and stop at an error instead of starting Windows.
+
+1. Make the laptop start Windows directly. Move **Windows Boot Manager** to the top of the boot order in the UEFI settings, or delete the **debian** entry in a Command Prompt run as administrator: run `bcdedit /enum firmware`, find the entry whose description is **debian**, and run `bcdedit /delete {identifier}` with its identifier. Copy the identifier carefully, because another one deletes a different boot entry.
+2. Delete the PC TV partitions in the same Command Prompt. Disk Management cannot delete an EFI partition, and PC TV has its own. Run `diskpart`, then `list disk`, `select disk 0` (the disk with Windows) and `list partition`. PC TV's partitions come after the Windows partition: a **System** partition of about 1 GB, then a large one and a smaller one, together the size you freed for PC TV. For each of these three, run `select partition` with its number, then `delete partition override`. Never delete Windows' own **System** partition (100–300 MB, usually the first), its **Reserved** or **Recovery** partition, or the Windows partition. Type `exit` to leave diskpart.
+
+   If the list shows only one **System** partition, PC TV shares it with Windows. Leave it and delete only the other two, then remove PC TV's folder from it:
+
+   ```bat
+   mountvol S: /s
+   rmdir /s S:\EFI\debian
+   mountvol S: /d
+   ```
+
+3. In Disk Management, right-click **C:**, choose **Extend Volume** and add the free space.
 
 ## First start
 
-Follow the [USB installation steps](../README.md#install). On Linux you can also write the ISO with `sudo dd if=pc-tv-0.1.0.iso of=/dev/sdX bs=4M status=progress conv=fsync`. Substitute your downloaded filename and the device for the whole USB stick. This erases the output device.
+After the restart PC TV starts its setup: language, network, Google Chrome, password and favorite sites. Each step can be skipped. PC TV starts in the language chosen in the installer if it has it, English or Czech, and in English otherwise.
 
-To boot the installer, try F12, F11, F9 or Esc just after power-on, or select USB in the firmware boot menu.
-
-After installation, choose the menu language, connect to the network, check Chrome, set a password and choose favorite sites. You can skip steps. The time zone is currently Europe/Prague.
+The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Power → Password**.
 
 Use the arrow keys to select a menu item and press Enter or Space, or click the item. Select the clock in the upper-right corner to open the quick panel. In Settings, press Left to return to the sidebar. From the volume control, press Up.
 
@@ -18,7 +72,9 @@ Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to th
 
 **Standalone Debian image.** Scan the QR or open `http://<LAN-IP>/`. HTTP leaves the PIN, session cookie and typed text unencrypted. Use only on a trusted LAN.
 
-Enter the four-digit PIN shown beside the two-minute countdown. A new random code appears automatically when the timer expires while pairing is open. After five wrong guesses, use **Reset PIN** on the TV to unlock pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone. Each browser has a separate session that you can remove in Phones. Closing PC TV ends all sessions.
+Enter the four-digit PIN shown beside the two-minute countdown. A new random code appears automatically when the timer expires while pairing is open. After five wrong guesses, use **Reset PIN** on the TV to unlock pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone.
+
+Each browser has a separate session, which lasts until you remove it in Phones, also across restarts. The remote's page is available whenever a phone is paired and the laptop is awake. During sleep its network is off, so wake it with the mouse first. The sessions are in `phones.json` in the configuration folder (usually `~/.config/pc-tv-port`), which only the user can read.
 
 Slide one finger to move the TV cursor, tap to click and slide two fingers to scroll. Adjust **Sensitivity** from 25% to 300%. The original speed is 100%. The browser remembers the setting for this address. **Round trip** shows the measured time in milliseconds from sending a message to receiving a reply. This excludes the TV display refresh. The remote also supports arrows and live or batch typing. The remote accepts only requests to the selected private IPv4 address from its local subnet.
 
@@ -81,6 +137,14 @@ Choose **All sites** to see every saved site and add another. On a keyboard, hol
 
 Controls fade out after three seconds without input. Move the mouse, click or press OK once to reveal them. Press OK again on the pause button to pause the video and keep the controls visible. Space works even when the controls are hidden. Advancing a slideshow does not bring the controls back.
 
+## Display and sound
+
+PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV.
+
+In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back.
+
+If the TV stays black after a change, turn the laptop off and on three times in a row, each within three minutes of the last start. PC TV then starts in Full HD and asks whether to keep it.
+
 ## Appearance and language
 
 In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest or No image), an accent color (Apricot, Blue, Green or Yellow) and a text size (Small, Normal or Large). Normal is the default.
@@ -93,7 +157,9 @@ PC TV saves appearance, time format and keyboard preferences in `$XDG_CONFIG_HOM
 
 ## Sleep
 
-Set a preset, a custom interval or **Never**. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress. Native Linux requests hibernation through systemd and reports a failure if the request is rejected. Test swap, resume and user permissions on the laptop before relying on hibernation.
+Set a preset, a custom interval or **Never**. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress. Native Linux asks systemd to suspend and reports a failure if the request is rejected. Suspend wakes in seconds on a click or key press.
+
+To hibernate instead, set `PC_TV_SLEEP=hibernate` in `~/pctv.env` and restart the session. Hibernation keeps the session through a power cut but needs swap of at least the RAM size, and a click seldom wakes it. Test swap, resume and user permissions on the laptop before relying on it.
 
 ## Device
 
@@ -115,4 +181,6 @@ Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover 
 
 **Check for updates** reads `v`-prefixed semantic version tags from the project on GitHub, including prereleases. The installed version comes from Cargo. Private repository access uses your Git credential helper, with Git for Windows as a fallback in WSL. No token is stored in PC TV.
 
-See [staging an update from source](development.md#stage-an-update).
+When there is a newer version, the same button downloads and installs it, then restarts PC TV into it. Each step waits for you. The button runs [update.sh](../scripts/update.sh), which compares the checksum and starts the new version once to see that it works here. Otherwise the version in use stays.
+
+The versions are kept in `~/.local/share/pc-tv-port/releases`, the one in use and the one before. To go back to the image's own, delete the `current` link next to that folder and restart the session. The installer and the underlying Debian packages are updated separately.

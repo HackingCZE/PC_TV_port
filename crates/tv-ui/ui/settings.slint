@@ -1,8 +1,8 @@
 import { Wallpaper } from "wallpaper.slint";
 import { Connections, Net } from "connectivity.slint";
 import { Monitor } from "device.slint";
-import { Ui } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome } from "widgets.slint";
+import { Ui, Screen, ScreenOutput, ScreenSize } from "state.slint";
+import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome, Outcome } from "widgets.slint";
 
 component Subtitle inherits Label {
     x: 0; height: 44px * Ui.s; size: 32;
@@ -168,9 +168,11 @@ component Updates inherits Rectangle {
         }
         Button { x: 0; y: 308px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 10;
             icon: @image-url("art/updates.svg"); has-icon: true;
-            caption: Ui.t(Ui.update-status == "updates.checking" ? "updates.checking" : "updates.check"); }
+            caption: Ui.t(Ui.update-status == "updates.checking" || Ui.update-status == "updates.installing" ? Ui.update-status
+                : Ui.update-status == "updates.new" || Ui.update-status == "updates.failed" ? "updates.install"
+                : Ui.update-status == "updates.ready" ? "updates.restart" : "updates.check"); }
         Button { x: 0; y: 420px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 11; caption: Ui.t("about.title"); }
-        if Ui.update-status != "updates.checking": Note { y: 540px * Ui.s; text: Ui.t(Ui.update-status); }
+        if Ui.update-status != "updates.checking": Note { y: 540px * Ui.s; text: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }
         if Ui.latest != "": Row { y: 660px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
     }
     if Ui.demo: Rectangle {
@@ -235,12 +237,11 @@ component Power inherits Rectangle {
             detail: [Ui.t("power.tv"), Ui.t("power.mouse"), Ui.t("power.bios")][i];
         }
     }
-    if !Ui.demo: Note { y: 394px * Ui.s; text: Ui.t("power.unavailable"); }
     // For measuring: redraws per second in the corner of the screen. The
     // design preview fills this space with its sample rows.
-    if !Ui.demo: ToggleRow { y: 470px * Ui.s; caption: Ui.t("fps.show"); value: Ui.fps-on; target: 14; }
-    if !Ui.demo: ToggleRow { y: 580px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 15; }
-    if !Ui.demo: ToggleRow { y: 690px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 16; }
+    if !Ui.demo: ToggleRow { y: 392px * Ui.s; caption: Ui.t("fps.show"); value: Ui.fps-on; target: 14; }
+    if !Ui.demo: ToggleRow { y: 502px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 15; }
+    if !Ui.demo: ToggleRow { y: 612px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 16; }
 }
 
 // Shown in place of Power from its Password row, see src/password.rs: the
@@ -256,13 +257,67 @@ component ChangePassword inherits Rectangle {
     Button { x: 0; y: 444px * Ui.s; width: 420px * Ui.s; target: 57; caption: Ui.t("password.change"); }
 }
 
+// The screens, the resolutions of the one shown and the rates of the
+// resolution shown, see src/display.rs. Check marks show those in use.
+component Display inherits Rectangle {
+    init => { Screen.refresh(); }
+    property <ScreenOutput> output: Screen.outputs[Screen.output];
+    property <ScreenSize> size: output.sizes[Screen.size];
+    if Net.host && !Ui.demo: Note { y: 0; text: Ui.t("display.wsl"); }
+    // Under the lists while a mode is set or after it failed.
+    if Screen.busy || Screen.note != "": Outcome {
+        y: Screen.outputs.length > 0 ? 624px * Ui.s : 0; height: 120px * Ui.s; busy: Screen.busy;
+        text: !Screen.busy ? Screen.note : Ui.t(Screen.outputs.length > 0 ? "display.setting" : "loading");
+    }
+    // After a mode was set. Without an answer the mode before comes back.
+    if Screen.left > 0: Rectangle {
+        Subtitle { y: 0; text: Ui.t("display.ask"); }
+        for item[i] in [Ui.t("display.keep"), Ui.t("display.back") + " · " + Screen.left + " s"]: Button {
+            x: i * 430px * Ui.s; y: 64px * Ui.s; width: 412px * Ui.s; height: 92px * Ui.s; target: 10 + i; caption: item;
+        }
+    }
+    if Screen.outputs.length > 0 && Screen.left == 0: Rectangle {
+        for title[i] in [Ui.t("display.output"), Ui.t("display.size"), Ui.t("display.rate")]: Subtitle {
+            x: [0px, 378px, 972px][i] * Ui.s; y: 0; text: title;
+        }
+        screens := FocusList {
+            x: 0; y: 64px * Ui.s; width: 360px * Ui.s; height: 540px * Ui.s;
+            first: 10; count: Screen.outputs.length; capacity: 5;
+            for i in screens.rows: Row {
+                property <ScreenOutput> item: Screen.outputs[screens.start + i];
+                y: i * 108px * Ui.s; target: 10 + screens.start + i; caption: item.name;
+                has-icon: true; icon: item.panel ? @image-url("art/laptop.svg") : @image-url("art/monitor.svg");
+                checked: item.current >= 0; selected: screens.start + i == Screen.output;
+            }
+        }
+        sizes := FocusList {
+            x: 378px * Ui.s; y: 64px * Ui.s; width: 576px * Ui.s; height: 540px * Ui.s;
+            first: 30; count: root.output.sizes.length; capacity: 5;
+            for i in sizes.rows: Row {
+                property <ScreenSize> item: root.output.sizes[sizes.start + i];
+                y: i * 108px * Ui.s; target: 30 + sizes.start + i; caption: item.caption;
+                detail: item.slow ? Ui.t("display.slow") : "";
+                checked: sizes.start + i == root.output.current; selected: sizes.start + i == Screen.size;
+            }
+        }
+        rates := FocusList {
+            x: 972px * Ui.s; y: 64px * Ui.s; width: 300px * Ui.s; height: 540px * Ui.s;
+            first: 100; count: root.size.rates.length; capacity: 5;
+            for i in rates.rows: Row {
+                y: i * 108px * Ui.s; target: 100 + rates.start + i;
+                caption: root.size.rates[rates.start + i] + " Hz"; checked: rates.start + i == root.size.current;
+            }
+        }
+    }
+}
+
 export component Settings inherits Rectangle {
     background: Ui.dark;
     Rectangle {
         x: 0; width: 480px * Ui.s; background: Ui.panel;
         Heading { size: 48; text: Ui.t("settings"); }
         for item[i] in Ui.sections: Row {
-            x: 72px * Ui.s; y: 186px * Ui.s + 92px * Ui.s * i; width: 376px * Ui.s; height: 84px * Ui.s;
+            x: 72px * Ui.s; y: 186px * Ui.s + 84px * Ui.s * i; width: 376px * Ui.s; height: 76px * Ui.s;
             icon: Ui.symbols[i]; has-icon: true; caption: item;
             target: i; selected: Ui.section == i;
             background: Ui.focus-id == i ? white : Ui.section == i ? Ui.raised : transparent;
@@ -283,6 +338,7 @@ export component Settings inherits Rectangle {
         if Ui.section == 7: Updates {}
         if Ui.section == 8 && !Ui.password-view: Power {}
         if Ui.section == 8 && Ui.password-view: ChangePassword {}
+        if Ui.section == 9: Display {}
     }
     Hints { x: 552px * Ui.s; items: Ui.password-view
         ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]
