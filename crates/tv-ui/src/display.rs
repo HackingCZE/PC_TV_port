@@ -5,6 +5,7 @@ use crate::{MenuWindow, Net, Page, Screen, ScreenOutput, ScreenSize, Ui};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{cell::RefCell, collections::BTreeMap, ffi::OsStr, fs, io, path::Path, thread};
 use x11rb::connection::Connection;
@@ -190,9 +191,13 @@ fn xrandr<S: AsRef<OsStr>>(args: &[S]) -> Result<String, String> {
     }
 }
 
+/// Whether the picture is on a screen plugged in and not on the laptop panel.
+pub static ON_TV: AtomicBool = AtomicBool::new(false);
+
 /// Sets the mode, and sends the sound along with the picture.
 fn show_on(output: &str, mode: &Mode, text: &str) -> Result<(), String> {
     xrandr(&args(output, mode, text))?;
+    ON_TV.store(!panel(output), Ordering::Relaxed);
     crate::sound::follow(!panel(output));
     Ok(())
 }

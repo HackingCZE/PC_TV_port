@@ -17,6 +17,10 @@ const LONGEST: Duration = Duration::from_secs(5);
 /// back without any frame too, if the player never starts.
 const START: Duration = Duration::from_secs(15);
 
+/// A TV shows nothing for a moment after its mode was set or it woke up, so
+/// the video waits that long there. Otherwise its beginning is lost.
+const TV_DELAY: Duration = Duration::from_millis(1500);
+
 /// Next to the program, in the installed system, or in the source tree. The
 /// 4K videos are named `-4k`; they are taken for a screen taller than 1080.
 fn videos(large: bool) -> Vec<PathBuf> {
@@ -56,7 +60,10 @@ fn pick(files: &[PathBuf], nanos: u32) -> Option<&PathBuf> {
 
 pub fn attach(window: &MenuWindow) {
     let ui = window.global::<Ui>();
-    let current: Rc<RefCell<Option<(Playback, Instant)>>> = Rc::default();
+    // The video chosen, its player once that has started, and since when the
+    // intro waits for the next of them.
+    type Intro = (PathBuf, Option<Playback>, Instant);
+    let current: Rc<RefCell<Option<Intro>>> = Rc::default();
     let playing = current.clone();
     let weak = window.as_weak();
     ui.on_intro_start(move || {
@@ -77,21 +84,7 @@ pub fn attach(window: &MenuWindow) {
         let Some(path) = pick(&files, nanos).filter(|_| !cfg!(test)) else {
             return;
         };
-        let size = if is_4k(path) {
-            (3840, 2160)
-        } else {
-            (1920, 1080)
-        };
-        let player = video::start(
-            path.clone(),
-            size,
-            if ui.get_intro_sound() {
-                ui.get_volume()
-            } else {
-                0
-            },
-        );
-        *playing.borrow_mut() = Some((player, Instant::now()));
+        *playing.borrow_mut() = Some((path.clone(), None, Instant::now()));
         ui.set_intro_frame(Image::default());
         ui.set_intro(true);
     });
@@ -100,8 +93,23 @@ pub fn attach(window: &MenuWindow) {
         let window = weak.unwrap();
         let ui = window.global::<Ui>();
         let mut current = current.borrow_mut();
-        let Some((player, since)) = current.as_mut() else {
+        let Some((path, player, since)) = current.as_mut() else {
             return ui.set_intro(false);
+        };
+        let Some(player) = player else {
+            let tv = crate::display::ON_TV.load(std::sync::atomic::Ordering::Relaxed);
+            if !tv || since.elapsed() >= TV_DELAY {
+                let size = if is_4k(path) {
+                    (3840, 2160)
+                } else {
+                    (1920, 1080)
+                };
+                let sound = ui.get_intro_sound();
+                let volume = if sound { ui.get_volume() } else { 0 };
+                *player = Some(video::start(path.clone(), size, volume));
+                *since = Instant::now();
+            }
+            return;
         };
         if let Ok(frame) = player.frames.try_recv() {
             if ui.get_intro_frame().size().width == 0 {

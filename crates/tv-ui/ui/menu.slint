@@ -191,13 +191,13 @@ export component MenuWindow inherits Window {
         visible: self.opacity > 0;
         Image { width: parent.width; height: parent.height; source: Ui.intro-frame; image-fit: contain; }
         // The still logo while a slow disk loads the player. A fast one shows
-        // the video before this appears.
+        // the video before this appears, also on a TV, where the video waits first.
         if Ui.intro && Ui.intro-frame.width == 0: Logo {
             x: (parent.width - self.preferred-width) / 2; y: (parent.height - self.height) / 2;
             width: self.preferred-width; height: 160px * Ui.s;
             opacity: 0;
             init => { self.opacity = 1; }
-            animate opacity { delay: 900ms; duration: 600ms; easing: ease-in-out; }
+            animate opacity { delay: 2400ms; duration: 600ms; easing: ease-in-out; }
         }
         if Ui.intro: TouchArea {}
         states [
