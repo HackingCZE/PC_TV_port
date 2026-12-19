@@ -4,21 +4,21 @@
 
 ## Current release
 
-[0.1.0](https://github.com/HackingCZE/PC_TV_port/releases/tag/v0.1.0) includes a Debian 13 network installer, a five-step setup wizard and a Slint menu running under X11 with Openbox. Home opens Chrome, Video, Photos, Files and favorite websites. The phone remote supports pairing, touch, arrow keys and typing. The installer erases the selected disk.
+The current version is 0.2.1, a test build. Its [notes](releases/0.2.1.md) list what is new and the known problems. It has a Debian 13 installer that needs no network and can install next to another system, a five-step setup wizard and a Slint menu running under X11 with Openbox. Home opens Chrome, Video, Photos, Files and favorite websites. Settings chooses the screen mode and installs updates. The phone remote supports pairing, touch, arrow keys and typing. The last stable release is [0.1.0](https://github.com/HackingCZE/PC_TV_port/releases/tag/v0.1.0).
 
-The [VirtualBox measurements](handoff.md#what-was-measured) cover rendering and video. The target laptop still needs a hardware trial. The [decision history](requirements.md#decision-history) records the original targets, including features still in development.
+The [VirtualBox measurements](handoff.md#what-was-measured) cover rendering and video. Tests on a [real laptop](https://github.com/HackingCZE/PC_TV_port/issues/1) have started. The [decision history](requirements.md#decision-history) records the original targets, including features still in development.
 
 ## Work ahead
 
 | Area | Next steps |
 |---|---|
-| Installation | Resolve [partitioning and offline installation](https://github.com/HackingCZE/PC_TV_port/issues/2) before trying to keep Windows on the same disk. Use the [real PC checklist](https://github.com/HackingCZE/PC_TV_port/issues/1) to record the laptop, TV, firmware and results. |
-| Display and power | Check [display modes](https://github.com/HackingCZE/PC_TV_port/issues/5), [lid behavior and wake](https://github.com/HackingCZE/PC_TV_port/issues/11), [HDMI-CEC](https://github.com/HackingCZE/PC_TV_port/issues/12) and [audio output switching](https://github.com/HackingCZE/PC_TV_port/issues/13). Test the three TV behaviors below independently. |
+| Installation | Finish the open points of [the installer](https://github.com/HackingCZE/PC_TV_port/issues/2), such as a live entry and swap for hibernation, and [its texts](https://github.com/HackingCZE/PC_TV_port/issues/25). Use the [real PC checklist](https://github.com/HackingCZE/PC_TV_port/issues/1) to record the laptop, TV, firmware and results. |
+| Display and power | Check the [display modes](https://github.com/HackingCZE/PC_TV_port/issues/5) and the [change to the laptop panel](https://github.com/HackingCZE/PC_TV_port/issues/27) on a real TV. Check [lid behavior and wake](https://github.com/HackingCZE/PC_TV_port/issues/11) and [HDMI-CEC](https://github.com/HackingCZE/PC_TV_port/issues/12). Replace the preview of the [sound settings](https://github.com/HackingCZE/PC_TV_port/issues/13). Test the three TV behaviors below independently. |
 | Playback | [Confirm the fixes from the handoff](https://github.com/HackingCZE/PC_TV_port/issues/18) and compare [windowed and fullscreen video](https://github.com/HackingCZE/PC_TV_port/issues/17) with local playback on the same hardware. |
 | Apps and recovery | Finish [app switching, RAM management and crash recovery](https://github.com/HackingCZE/PC_TV_port/issues/14) and [file operations, slideshows and video resume](https://github.com/HackingCZE/PC_TV_port/issues/15). The memory warning is currently a design preview. |
-| Phones | [Remember typing preferences and keep pairings across restarts](https://github.com/HackingCZE/PC_TV_port/issues/16). Sessions currently belong to `tv-ui` and end when it exits. |
-| Settings | Track the [Settings layout](https://github.com/HackingCZE/PC_TV_port/issues/4), [time zone](https://github.com/HackingCZE/PC_TV_port/issues/6), [optional sign-in](https://github.com/HackingCZE/PC_TV_port/issues/7) and [additional languages](https://github.com/HackingCZE/PC_TV_port/issues/10). |
-| Distribution | Move from manual tag checks to [updates in the UI](https://github.com/HackingCZE/PC_TV_port/issues/3). Track [developer tools](https://github.com/HackingCZE/PC_TV_port/issues/8) and [third-party apps](https://github.com/HackingCZE/PC_TV_port/issues/9) separately. |
+| Phones | [Remember the typing mode and phone names](https://github.com/HackingCZE/PC_TV_port/issues/16). Check that [phones stay paired](https://github.com/HackingCZE/PC_TV_port/issues/28) after a restart. They do so only over HTTP on a /24 network. |
+| Settings | Track the [Settings layout](https://github.com/HackingCZE/PC_TV_port/issues/4), the [time zone](https://github.com/HackingCZE/PC_TV_port/issues/6), which only the installer sets now, [optional sign-in](https://github.com/HackingCZE/PC_TV_port/issues/7), [additional languages](https://github.com/HackingCZE/PC_TV_port/issues/10), [settings lost in a power cut](https://github.com/HackingCZE/PC_TV_port/issues/23) and [small UI issues](https://github.com/HackingCZE/PC_TV_port/issues/24). |
+| Distribution | Add the [automatic check](https://github.com/HackingCZE/PC_TV_port/issues/3) for updates. Settings checks and installs only when asked. Track [developer tools](https://github.com/HackingCZE/PC_TV_port/issues/8) and [third-party apps](https://github.com/HackingCZE/PC_TV_port/issues/9) separately. |
 
 ## Why start with the TV?
 
@@ -58,7 +58,7 @@ The optional Chrome clock now follows visible fullscreen video controls, includi
 
 ## Installation checks
 
-Use a blank VirtualBox disk for the [installer image](development.md#build-the-installer-image). Detach the ISO and check that startup and restart reach the menu without a password or network connection after setup. Verify that saved preferences survive restart. For a hardware inventory before partitioning, use [Debian Live](https://www.debian.org/CD/live/) from USB. The PC TV download is a disk installer.
+Use a VirtualBox disk for the [installer image](development.md#build-the-installer-image), once blank and once with another system on it, and turn the network off. Detach the ISO and check that startup and restart reach the menu without a password or network connection after setup. Verify that saved preferences survive restart. For a hardware inventory before partitioning, use [Debian Live](https://www.debian.org/CD/live/) from USB. The PC TV download is a disk installer.
 
 ## Measurement protocol
 
