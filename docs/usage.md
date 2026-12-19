@@ -76,7 +76,7 @@ Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to th
 
 Enter the four-digit PIN shown beside the two-minute countdown. A new random code appears automatically when the timer expires while pairing is open. After five wrong guesses, use **Reset PIN** on the TV to unlock pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone.
 
-Each browser has a separate session, which lasts until you remove it in Phones, also across restarts. The remote's page is available whenever a phone is paired and the laptop is awake. During sleep its network is off, so wake it with the mouse first. The sessions are in `phones.json` in the configuration folder (usually `~/.config/pc-tv-port`), which only the user can read.
+Each browser has a separate session, which lasts until you remove it in Phones, also across restarts. The remote's page is available whenever a phone is paired. While the TV sleeps it shows one large button, **Turn on**. Only in the suspend and hibernate modes of [sleep](#sleep) the network is off, and then the mouse has to wake it. The sessions are in `phones.json` in the configuration folder (usually `~/.config/pc-tv-port`), which only the user can read.
 
 With a fixed address or HTTPS a phone stays paired as long as the address and the port stay the same.
 
@@ -169,9 +169,17 @@ PC TV saves appearance, time format and keyboard preferences in `$XDG_CONFIG_HOM
 
 ## Sleep
 
-Set a preset, a custom interval or **Never**. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress. Native Linux asks systemd to suspend and reports a failure if the request is rejected. Suspend wakes in seconds on a click or key press.
+Set a preset, a custom interval or **Never**. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress.
 
-To hibernate instead, set `PC_TV_SLEEP=hibernate` in `~/pctv.env` and restart the session with `sudo systemctl restart getty@tty1`, or restart the laptop. Hibernation keeps the session through a power cut but needs swap of at least the RAM size, and a click seldom wakes it. Test swap, resume and user permissions on the laptop before relying on it.
+Sleep is a standby: the screen goes off and the laptop keeps running with its network. These wake it:
+
+- the phone with **Turn on**, or any of its buttons
+- the mouse or a key
+- a TV that connects again, because it was switched on or over to this input. Some TVs never let go of the cable and give no sign. They need CEC, see [#12](https://github.com/HackingCZE/PC_TV_port/issues/12).
+
+Standby uses more power than suspend. To suspend instead, set `PC_TV_SLEEP=suspend` in `~/pctv.env` and restart the laptop. Then only a click or a key press wakes it, in seconds.
+
+`PC_TV_SLEEP=hibernate` saves the session to the disk. It keeps the session through a power cut but needs swap of at least the RAM size, and a click seldom wakes it. Test swap, resume and user permissions on the laptop before relying on it.
 
 ## Device
 
