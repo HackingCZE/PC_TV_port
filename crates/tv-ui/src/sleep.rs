@@ -18,7 +18,7 @@ use std::{
 /// answered on other threads.
 pub static ASLEEP: AtomicBool = AtomicBool::new(false);
 
-/// When standby turned the screen off. From then on moving the mouse wakes it too.
+/// When standby turned the screen off, or a screen was unplugged after that.
 static DARK: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// How long a TV's answer to the lost picture is not taken for its return.
@@ -26,6 +26,19 @@ const SETTLE: Duration = Duration::from_secs(10);
 
 fn dark() -> Option<Instant> {
     *DARK.lock().unwrap()
+}
+
+/// Moving the mouse wakes from standby. Another mode moves the pointer as well,
+/// so it does not count right after a change of the screen.
+fn moved_wakes() -> bool {
+    dark().is_some_and(|since| since.elapsed() > Duration::from_secs(3))
+}
+
+/// A screen goes away: what it causes is not the user or a TV that returns.
+pub fn settle() {
+    if let Some(since) = DARK.lock().unwrap().as_mut() {
+        *since = Instant::now();
+    }
 }
 
 pub const DELAYS: [i32; 5] = [300, 900, 1800, 3600, 0];
@@ -130,7 +143,7 @@ pub fn attach(menu: &MenuWindow) {
                     phase: TouchPhase::Started,
                     ..
                 })
-        ) || ((!ui.get_asleep() || dark().is_some())
+        ) || ((!ui.get_asleep() || moved_wakes())
             && matches!(event, WindowEvent::CursorMoved { .. }))
         {
             let covered = ui.get_asleep() || ui.get_countdown() > 0;
@@ -239,6 +252,8 @@ pub fn replugged(menu: &MenuWindow, tv_back: bool) {
     if tv_back && since.elapsed() > SETTLE {
         menu.global::<Ui>().invoke_activity();
     } else {
+        // The mode just set reports as a change of its own.
+        settle();
         screen("off");
     }
 }

@@ -258,6 +258,9 @@ pub fn watch(window: &MenuWindow) {
 /// Sets the mode for the screens plugged in now. A question still open ends
 /// unanswered, as the mode to go back to may belong to a screen that is gone.
 fn replugged(window: &MenuWindow, tv_back: bool) {
+    if !tv_back {
+        crate::sleep::settle();
+    }
     window.global::<Screen>().set_left(0);
     ASKED.take();
     refocus(window);
