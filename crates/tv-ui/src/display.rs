@@ -233,12 +233,19 @@ pub fn watch(window: &MenuWindow) {
             let now = plugged();
             // Without any screen, such as a desktop's TV turned off, the mode
             // is set when one is back.
+            if now == before && now.iter().flatten().any(|o| !panel(o)) {
+                // A TV switched over to this input may let go for a moment only.
+                weak.upgrade_in_event_loop(|window| crate::sleep::replugged(&window, true))?;
+            }
             if now == before || now.as_ref().is_none_or(Vec::is_empty) {
                 before = now.or(before.take());
                 continue;
             }
+            let old = before.unwrap_or_default();
+            let mut new = now.iter().flatten();
+            let tv_back = new.any(|o| !panel(o) && !old.contains(o));
             before = now;
-            weak.upgrade_in_event_loop(|window| replugged(&window))?;
+            weak.upgrade_in_event_loop(move |window| replugged(&window, tv_back))?;
         }
     };
     thread::spawn(move || {
@@ -250,7 +257,10 @@ pub fn watch(window: &MenuWindow) {
 
 /// Sets the mode for the screens plugged in now. A question still open ends
 /// unanswered, as the mode to go back to may belong to a screen that is gone.
-fn replugged(window: &MenuWindow) {
+fn replugged(window: &MenuWindow, tv_back: bool) {
+    if !tv_back {
+        crate::sleep::settle();
+    }
     window.global::<Screen>().set_left(0);
     ASKED.take();
     refocus(window);
@@ -264,6 +274,7 @@ fn replugged(window: &MenuWindow) {
                 window.set_message(message.into());
             }
             window.global::<Screen>().invoke_refresh();
+            crate::sleep::replugged(&window, tv_back);
         });
     });
 }

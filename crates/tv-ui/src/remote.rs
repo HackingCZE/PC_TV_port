@@ -405,6 +405,9 @@ impl Remote {
                 ] {
                     response.add_header(Header::from_bytes(key, value).unwrap());
                 }
+                if reply.asleep {
+                    response.add_header(Header::from_bytes("X-PC-TV", "asleep").unwrap());
+                }
                 if let Some(cookie) = reply.cookie {
                     response.add_header(Header::from_bytes("Set-Cookie", cookie).unwrap());
                 }
@@ -427,6 +430,7 @@ struct Reply {
     body: String,
     cookie: Option<String>,
     allow_origin: Option<String>,
+    asleep: bool,
 }
 impl Default for Reply {
     fn default() -> Self {
@@ -435,6 +439,7 @@ impl Default for Reply {
             body: String::new(),
             cookie: None,
             allow_origin: None,
+            asleep: false,
         }
     }
 }
@@ -611,6 +616,7 @@ fn handle(
         }
         reply.code = 200;
         reply.body = mode(&access).into();
+        reply.asleep = crate::sleep::ASLEEP.load(std::sync::atomic::Ordering::Relaxed);
         return reply;
     }
     drop(access);
