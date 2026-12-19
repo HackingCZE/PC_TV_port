@@ -45,7 +45,7 @@
     "pair.session": "Usa solo una red doméstica de confianza. Al detenerse el servicio de TV se anulan los emparejamientos.",
     "phone.last_seen": "Última conexión a las {time}",
     "phone.takeover": "Otro teléfono está escribiendo en este campo. ¿Quieres tomar el control?",
-    "pair.empty": "Seleccione Vincular teléfono para mostrar su código QR y PIN.",
+    "pair.empty": "Selecciona «Emparejar teléfono» para mostrar el código QR y el PIN.",
     "pair.network": "En la misma LAN, confíe primero en el certificado de PC TV.",
     "pair.title": "Emparejar teléfono",
     "pair.scan": "Escanea el código con tu teléfono",
