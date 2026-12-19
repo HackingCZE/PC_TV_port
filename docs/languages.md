@@ -57,6 +57,7 @@ last. Restart the menu to read changes.
 ## Direction, keyboards and fonts
 
 Arabic and Urdu use a right-to-left menu with mirrored navigation.
+The keys of the on-screen keyboard keep their left-to-right order.
 For additional right-to-left scripts, see `rtl` in
 [i18n.rs](../crates/tv-ui/src/i18n.rs).
 

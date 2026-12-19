@@ -452,17 +452,14 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
 /// wizard's text entry uses them too.
 pub(crate) fn key_set(ui: &Ui, set: i32) {
     crate::keyboard::show_latin(ui);
-    let keys: Vec<SharedString> = match set {
-        1 => ui
-            .get_letters()
-            .iter()
-            .map(|s| s.to_uppercase().into())
-            .collect(),
-        2 => r##"!@#$%^&*()_+-={}[]|\:;'"<>,.?/~`12345678"##
-            .chars()
-            .map(|c| c.to_string().into())
-            .collect(),
-        _ => return,
-    };
-    ui.set_letters(ModelRc::from(keys.as_slice()));
+    match set {
+        1 => {
+            let letters = ui.get_letters();
+            let capitals: Vec<SharedString> =
+                letters.iter().map(|s| s.to_uppercase().into()).collect();
+            ui.set_letters(ModelRc::from(capitals.as_slice()));
+        }
+        2 => crate::keyboard::fill(ui, crate::keyboard::PUNCTUATION.chars()),
+        _ => {}
+    }
 }

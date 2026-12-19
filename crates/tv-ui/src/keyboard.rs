@@ -7,7 +7,7 @@ const US: &str = "1234567890qwertyuiopasdfghjkl.zxcvbnm-/:";
 const CZ: &str = "1234567890qwertzuiopasdfghjkl.yxcvbnm-/:";
 const ACCENTS: &str = "ěščřžýáíéůúťďňóĚŠČŘŽÝÁÍÉÚŮŤĎŇÓ@_?!#,=+%&";
 const UPPER: &str = "1234567890QWERTYUIOPASDFGHJKL.ZXCVBNM-/:";
-const PUNCTUATION: &str = r##"!@#$%^&*()_+-={}[]|\:;'"<>,.?/~`12345678"##;
+pub const PUNCTUATION: &str = r##"!@#$%^&*()_+-={}[]|\:;'"<>,.?/~`12345678"##;
 
 fn pages(language: &str) -> &'static [&'static str] {
     match language {
@@ -104,14 +104,20 @@ pub fn show_latin(ui: &Ui) {
 pub fn show(ui: &Ui, page: usize) {
     let keys = chosen(ui);
     let page = page % keys.len();
-    let letters: Vec<SharedString> = keys[page]
-        .chars()
-        .chain("1234567890-./:@_?!#$%&*()[]{}+~,.=<>|^;".chars())
-        .take(40)
-        .map(|c| c.to_string().into())
-        .collect();
     ui.set_key_page(page as i32);
     ui.set_diacritics(page != 0);
+    let rest = "1234567890-./:@_?!#$%&*()[]{}+~,.=<>|^;";
+    fill(ui, keys[page].chars().chain(rest.chars()).take(40));
+}
+
+/// Puts four rows of ten on the keys. A right-to-left menu counts the columns
+/// from the right, but no keyboard is mirrored, so there each row goes in
+/// backwards.
+pub fn fill(ui: &Ui, keys: impl Iterator<Item = char>) {
+    let mut letters: Vec<SharedString> = keys.map(|c| c.to_string().into()).collect();
+    if ui.get_rtl() {
+        letters.chunks_mut(10).for_each(|row| row.reverse());
+    }
     ui.set_letters(ModelRc::from(letters.as_slice()));
 }
 
@@ -122,8 +128,9 @@ pub fn next(ui: &Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{MenuWindow, navigation, password};
-    use slint::{ComponentHandle, Model};
+    use crate::{MenuWindow, Net, Page, RadioItem, connectivity, navigation, password};
+    use slint::platform::{Key, WindowEvent};
+    use slint::{ComponentHandle, LogicalPosition, LogicalSize, Model};
 
     fn preview() -> MenuWindow {
         i_slint_backend_testing::init_no_event_loop();
@@ -155,5 +162,53 @@ mod tests {
             ui.invoke_activate(0);
             assert!(latin(), "address again in {code}");
         }
+    }
+
+    #[test]
+    fn keys_are_not_mirrored_in_a_right_to_left_menu() {
+        let menu = preview();
+        let (ui, net) = (menu.global::<Ui>(), menu.global::<Net>());
+        net.set_selected_device(RadioItem {
+            security: "WPA2".into(),
+            ..Default::default()
+        });
+        menu.window().set_size(LogicalSize::new(1920., 1080.));
+        menu.show().unwrap();
+        let send = |event| menu.window().dispatch_event(event);
+        // OK on the letter that is leftmost in a row, found with the mouse.
+        let leftmost = |row: f32| {
+            let position = LogicalPosition::new(462., 542. + row * 100.);
+            send(WindowEvent::PointerMoved { position });
+            ui.invoke_activate(ui.get_focus_id());
+        };
+        for (code, first) in [("AR", "ض"), ("UR", "ق")] {
+            choose(&menu, code);
+            net.set_passphrase("".into());
+            connectivity::key_set(&ui, 0);
+            navigation::go(&ui, Page::Connection, 0);
+            leftmost(1.);
+            assert_eq!(net.get_passphrase(), "q", "{code}");
+            // Right is W. Two to the left of it is More keys, beside Q.
+            for key in [Key::RightArrow, Key::Return, Key::LeftArrow, Key::LeftArrow] {
+                send(WindowEvent::KeyPressed { text: key.into() });
+                send(WindowEvent::KeyReleased { text: key.into() });
+            }
+            assert_eq!((net.get_passphrase(), ui.get_focus_id()), ("qw".into(), 23));
+            // A key of the physical keyboard lights its own key on the screen.
+            let q = ui.get_letters().iter().position(|key| key == "q").unwrap();
+            send(WindowEvent::KeyPressed { text: "q".into() });
+            assert_eq!(ui.get_held().row_data(2 + q + q / 10), Some(true));
+            // The symbols, then the language's own letters.
+            ui.invoke_activate(34);
+            leftmost(0.);
+            for _ in 0..3 {
+                ui.invoke_activate(23);
+            }
+            assert_eq!(ui.get_key_page(), 0);
+            leftmost(0.);
+            assert_eq!(net.get_passphrase(), format!("qwq!{first}"));
+            send(WindowEvent::KeyReleased { text: "q".into() });
+        }
+        menu.hide().unwrap();
     }
 }
