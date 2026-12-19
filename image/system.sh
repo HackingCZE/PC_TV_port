@@ -46,6 +46,17 @@ else
     rm -f /etc/sudoers.d/pctv.new
 fi
 
+# PC TV changes the time zone in its settings, without a password.
+mkdir -p /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/50-pctv.rules <<'X'
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.timedate1.set-timezone" && subject.user == "tv") {
+        return polkit.Result.YES;
+    }
+});
+X
+chmod 644 /etc/polkit-1/rules.d/50-pctv.rules
+
 mkdir -p /etc/systemd/system/getty@tty1.service.d
 cat > /etc/systemd/system/getty@tty1.service.d/autologin.conf <<'X'
 [Service]

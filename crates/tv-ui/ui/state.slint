@@ -79,6 +79,11 @@ export global Ui {
         : setup-step == 2 ? setup-chrome == 3 : setup-step == 3 && setup-password == 1;
     // Settings' Change password view is shown in place of the Power section.
     in-out property <bool> password-view;
+    // The time zone in use and the list to choose it from, see src/timezone.rs.
+    in-out property <string> zone: "Europe/Prague";
+    in-out property <bool> zone-view;
+    in-out property <string> zone-region;
+    in-out property <[string]> zone-rows;
     in-out property <string> phone-url;
     in-out property <bool> long-url;
     in-out property <bool> local-http;
@@ -206,6 +211,8 @@ export global Ui {
     // The logo video at start and after waking, drawn over everything.
     in-out property <bool> intro;
     in-out property <bool> intro-sound: true;
+    // Sounds of the keys in the menu, see src/clicks.rs.
+    in-out property <bool> clicks: true;
     in-out property <image> intro-frame;
     callback intro-start();
     callback intro-tick();

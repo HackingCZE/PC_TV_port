@@ -1,5 +1,6 @@
 mod about;
 mod chrome;
+mod clicks;
 mod connectivity;
 mod device;
 mod developer;
@@ -19,6 +20,7 @@ mod setup;
 mod sites;
 mod sleep;
 mod sound;
+mod timezone;
 mod indicators;
 mod tls;
 mod updates;
@@ -411,12 +413,16 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_physical_key(move |text, pressed| {
         navigation::physical_key(&keyboard_window.unwrap(), &text, pressed);
     });
+    timezone::attach(&window);
     ui.on_key(move |key| {
         let window = weak.unwrap();
         if media::handles(&window.global::<Ui>()) {
             session.borrow_mut().key(&window, key.as_str());
         } else {
+            let ui = window.global::<Ui>();
+            let before = clicks::place(&ui);
             navigation::key(&window, key.as_str());
+            clicks::key(&ui, before, key.as_str());
         }
     });
     Ok((window, browser))

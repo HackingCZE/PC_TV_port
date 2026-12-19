@@ -28,6 +28,12 @@ component Choices inherits Rectangle {
     }
 }
 
+component ToggleRow inherits Row {
+    in property <bool> value;
+    detail: value ? Ui.t("on") : Ui.t("off");
+    checked: value;
+}
+
 component Sound inherits Rectangle {
     Volume { y: 0; target: 10; }
     Subtitle { y: 198px * Ui.s; text: Ui.t("sound.output"); }
@@ -38,7 +44,8 @@ component Sound inherits Rectangle {
         detail: Ui.demo ? [Ui.t("recommended"), Ui.t("lid.closed"), Ui.t("paired")][i] : "";
         checked: Ui.output == i;
     }
-    Note { y: 610px * Ui.s; text: Ui.t("sound.hint"); }
+    ToggleRow { y: 580px * Ui.s; caption: Ui.t("sound.clicks"); value: Ui.clicks; target: 16; }
+    Note { y: 694px * Ui.s; text: Ui.t("sound.hint"); }
 }
 
 component Sleep inherits Rectangle {
@@ -61,12 +68,6 @@ component Sleep inherits Rectangle {
         width: 412px * Ui.s; x: Ui.flow(430px * Ui.s * i, parent.width - self.width); y: 584px * Ui.s; target: -1;
         caption: name; icon: @image-url("art/check.svg"); has-icon: true;
     }
-}
-
-component ToggleRow inherits Row {
-    in property <bool> value;
-    detail: value ? Ui.t("on") : Ui.t("off");
-    checked: value;
 }
 
 component Appearance inherits Rectangle {
@@ -115,10 +116,24 @@ component Language inherits Rectangle {
             icon: @image-url("art/check.svg"); has-icon: Ui.language == index;
         }
     }
-    Subtitle { y: 318px * Ui.s; text: Ui.t("keyboard.layout"); }
-    Choices { y: 382px * Ui.s; first: 10 + Ui.languages.length; chosen: Ui.keyboard; items: Ui.layouts; }
-    Subtitle { y: 530px * Ui.s; text: Ui.t("time.format"); }
-    Choices { y: 594px * Ui.s; first: 10 + Ui.languages.length + Ui.layouts.length; chosen: Ui.format; items: [Ui.t("time.24"), Ui.t("time.12")]; }
+    Subtitle { y: 296px * Ui.s; text: Ui.t("keyboard.layout"); }
+    Choices { y: 350px * Ui.s; first: 10 + Ui.languages.length; chosen: Ui.keyboard; items: Ui.layouts; }
+    Subtitle { y: 464px * Ui.s; text: Ui.t("time.format"); }
+    Choices { y: 518px * Ui.s; first: 10 + Ui.languages.length + Ui.layouts.length; chosen: Ui.format; items: [Ui.t("time.24"), Ui.t("time.12")]; }
+    Row { y: 640px * Ui.s; caption: Ui.t("zone"); detail: Ui.zone; target: 12 + Ui.languages.length + Ui.layouts.length; }
+}
+
+component TimeZone inherits Rectangle {
+    Subtitle { y: 0; text: Ui.t("zone") + (Ui.zone-region == "" ? "" : " · " + Ui.zone-region); }
+    list := FocusList {
+        y: 64px * Ui.s; width: parent.width; height: 648px * Ui.s;
+        first: 10; count: Ui.zone-rows.length; capacity: 6;
+        for i in list.rows: Row {
+            property <string> name: Ui.zone-rows[list.start + i];
+            y: i * 108px * Ui.s; width: list.lane; target: 10 + list.start + i; caption: name;
+            checked: Ui.zone-region != "" && Ui.zone == Ui.zone-region + "/" + name;
+        }
+    }
 }
 
 component Phones inherits Rectangle {
@@ -346,7 +361,8 @@ export component Settings inherits Rectangle {
         if Ui.section == 0: Sound {}
         if Ui.section == 1: Sleep {}
         if Ui.section == 2: Appearance {}
-        if Ui.section == 3: Language {}
+        if Ui.section == 3 && !Ui.zone-view: Language {}
+        if Ui.section == 3 && Ui.zone-view: TimeZone {}
         if Ui.section == 4: Phones {}
         if Ui.section == 5: Network {}
         if Ui.section == 6: Monitor {}
@@ -356,7 +372,7 @@ export component Settings inherits Rectangle {
         if Ui.section == 9: Display {}
         if Ui.section == 10 && Ui.developer: Developer {}
     }
-    Hints { x: Ui.flow(552px * Ui.s, parent.width - self.width); items: Ui.password-view
+    Hints { x: Ui.flow(552px * Ui.s, parent.width - self.width); items: Ui.password-view || Ui.zone-view
         ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]
         : [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.rtl ? "▶" : "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
 }

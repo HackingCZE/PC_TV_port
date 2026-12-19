@@ -9,6 +9,7 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
     }
     if page != Page::Settings {
         crate::password::close(ui);
+        ui.set_zone_view(false);
     }
     ui.set_page(page);
     focus(ui, id);
@@ -202,6 +203,9 @@ fn setting(window: &MenuWindow, id: i32) {
     if ui.get_password_view() {
         return crate::password::activate(window, id);
     }
+    if ui.get_zone_view() {
+        return crate::timezone::activate(window, id);
+    }
     let option = id - 10;
     let languages = ui.get_languages().row_count() as i32;
     let layouts = ui.get_layouts().row_count() as i32;
@@ -212,6 +216,10 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         (0, 3 | 4) if !ui.get_demo() => return crate::sound::follow(option == 3),
         (0, 3..=5) if ui.get_demo() => ui.set_output(option - 3),
+        (0, 6) => {
+            ui.set_clicks(!ui.get_clicks());
+            return crate::preferences::changed(window);
+        }
         (1, 0..=4) => {
             crate::sleep::set_delay(&ui, crate::sleep::DELAYS[option as usize]);
         }
@@ -229,6 +237,7 @@ fn setting(window: &MenuWindow, id: i32) {
             return;
         }
         (3, _) if option < languages + layouts => ui.set_keyboard(option - languages),
+        (3, _) if id == crate::timezone::row(&ui) => return crate::timezone::open(&ui),
         (3, _) => ui.set_format(option - languages - layouts),
         (4, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
         (4, 0..) if !ui.get_demo() => return ui.invoke_manage_phone(option),
@@ -395,7 +404,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     }
     let language_rows: Vec<_>;
     let rows: &[i32] = match section {
-        0 => &[3, 1, 1, 1],
+        0 => &[3, 1, 1, 1, 1],
         1 => &[5, 6],
         2 => &[4, 4, 3, 1, 1],
         3 => {
@@ -403,7 +412,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             language_rows = (0..count)
                 .step_by(3)
                 .map(|i| (count - i).min(3))
-                .chain([ui.get_layouts().row_count() as i32, 2])
+                .chain([ui.get_layouts().row_count() as i32, 2, 1])
                 .collect();
             &language_rows
         }
@@ -606,6 +615,9 @@ pub fn key(window: &MenuWindow, text: &str) {
     if page == Page::Sleep {
         go(&ui, Page::Home, 3);
         return;
+    }
+    if page == Page::Settings && ui.get_zone_view() {
+        return crate::timezone::key(window, c);
     }
     // Typing into the fields of the wizard or of Settings' Change password,
     // Backspace included. Back closes the view.
