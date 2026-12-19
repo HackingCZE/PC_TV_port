@@ -162,7 +162,7 @@ fn system(window: &MenuWindow) {
             .is_ok_and(|status| status.success());
         let _ = weak.upgrade_in_event_loop(move |window| {
             let status = if done {
-                "updates.current"
+                "updates.ready"
             } else {
                 "updates.system.failed"
             };
