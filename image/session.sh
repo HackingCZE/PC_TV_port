@@ -21,7 +21,12 @@ openbox &
 bin=/opt/pctv
 current=$(readlink -f "${XDG_DATA_HOME:-$HOME/.local/share}/pc-tv-port/current")
 if [ -x "$current/tv-service" ] && [ -x "$current/tv-ui" ]; then bin=$current; fi
-# Keep the session cookies in the service across X and menu restarts.
+# Keep the session cookies in the service across X and menu restarts. One that
+# runs another build's program is stopped first, so that an update reaches it.
+pid=$(systemctl --user show -P MainPID pc-tv-service.service 2>/dev/null)
+if [ "$(readlink "/proc/$pid/exe")" != "$bin/tv-service" ]; then
+    systemctl --user stop pc-tv-service.service 2>/dev/null
+fi
 # Older images without a user manager can still start a local service.
 if ! systemctl --user is-active --quiet pc-tv-service.service &&
    ! systemd-run --user --collect --unit=pc-tv-service \
