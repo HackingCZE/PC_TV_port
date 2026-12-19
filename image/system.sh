@@ -21,10 +21,11 @@ for file in system.sh update-system.sh install-chrome.sh session.sh packages.txt
 done
 
 # install.sh has put the packages there without network. An update may bring new
-# ones, and then it needs one.
+# ones, and then it needs one. dpkg-query also succeeds for a package that is only
+# mentioned by another one, so the states are compared.
 packages=$(grep -v '^#' packages.txt)
 # shellcheck disable=SC2086 # one argument per package
-if ! dpkg-query -W $packages > /dev/null 2>&1; then
+if dpkg-query -W -f '${db:Status-Status}\n' $packages 2>&1 | grep -qvx installed; then
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=120 $packages
 fi
