@@ -120,7 +120,7 @@ To install in VirtualBox, attach the image to a machine with a blank disk and on
 A pushed tag `v<version>` makes GitHub test, build and publish a test release, see [build.yml](../.github/workflows/build.yml).
 
 1. Set `[workspace.package].version` in [Cargo.toml](../Cargo.toml) without the leading `v`. Run `cargo build --workspace` to refresh the workspace versions in `Cargo.lock`. Review the lockfile changes and run `cargo test --workspace --locked`.
-2. Describe the changes and the known problems in `docs/releases/<version>.md`, such as [0.2.2.md](releases/0.2.2.md). The workflow uses the file as the release notes.
+2. Describe the changes and the known problems in `docs/releases/<version>.md`, such as [0.2.3.md](releases/0.2.3.md). The workflow uses the file as the release notes.
 3. Commit these files with the release changes. [Build the image](#build-the-installer-image) from that commit and install it in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
 4. Tag the same commit with `git tag -a v<version> -m "Release <version>"` and push that tag with `git push origin v<version>`. The TV offers a tag as soon as it is pushed, so tag only when ready.
 5. The workflow checks that the tag and `Cargo.toml` name the same version. It runs the tests and builds the update package and the ISO at the same time, and publishes them with their checksums and `update.sh` as a prerelease when both have passed. A TV can install the version only from then on.
