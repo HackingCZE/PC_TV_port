@@ -17,7 +17,7 @@ You need:
 - No internet connection is needed, because the image carries every package PC TV needs. Google Chrome is not on it: the installer downloads it when a network cable is plugged in, and otherwise the setup offers it later.
 
 1. Download `pc-tv-<version>.iso` from [Releases](../../releases/latest).
-2. Write it to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) in DD mode on Windows, or with `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress` on Linux, where `/dev/sdX` is the stick.
+2. Write it to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) on Windows, in either of its modes, or with `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress` on Linux, where `/dev/sdX` is the stick.
 3. Plug the stick into the laptop and start it from the stick. Most laptops show a boot menu on F12, F11, F9 or Esc right after power-on. Otherwise move USB to the top of the boot order in the BIOS or UEFI settings.
 4. Choose **Install PC TV**. The installer first asks for the language, the country and the keyboard layout. Under **Partitioning method** it then asks where to install:
    - **Guided - use the largest continuous free space** installs into unallocated space and leaves the other partitions alone. It appears only when the disk has unallocated space. See [Next to Windows](#next-to-windows).
@@ -249,7 +249,7 @@ sudo apt install xorriso apt-utils   # once
 bash scripts/build-iso.sh
 ```
 
-Run it in the same Ubuntu as the rest. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of `image/packages` with all their dependencies, about 330 MB, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
+Run it in the same Ubuntu as the rest. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of `image/packages.txt` with all their dependencies, about 330 MB, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
 
 The image starts with **Install PC TV**, which asks only how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server, the files in `target/test-media` as sample videos and photos, and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
 

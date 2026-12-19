@@ -28,7 +28,7 @@ fi
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/pctv/media"
-cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh image/packages image/room.sh image/room.templates "$stage/pctv/"
+cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh image/packages.txt image/room.sh image/room.templates "$stage/pctv/"
 cp -r crates/tv-ui/intro "$stage/pctv/"
 # The test bench's sample files for the Video and Photos apps.
 if [[ $bench == 1 && -d target/test-media ]]; then
@@ -36,7 +36,7 @@ if [[ $bench == 1 && -d target/test-media ]]; then
 fi
 cp image/preseed.cfg "$stage/"
 
-# image/packages with every dependency, as a package folder on the image, so
+# image/packages.txt with every dependency, as a package folder on the image, so
 # that the installation needs no network. They are resolved against an empty
 # system, so whatever the installed base system lacks or has older is there.
 # Debian's signing key comes from Debian's own image.
@@ -64,7 +64,7 @@ X
 export APT_CONFIG="$apt/apt.conf"
 apt-get -qq update
 # shellcheck disable=SC2046 # one argument per package
-apt-get -qq -y --download-only install $(grep -v '^#' image/packages)
+apt-get -qq -y --download-only install $(grep -v '^#' image/packages.txt)
 unset APT_CONFIG
 mv "$apt"/cache/archives/*.deb "$stage/pctv/debs/"
 (cd "$stage/pctv/debs" && apt-ftparchive packages . > Packages && apt-ftparchive release . > Release)
