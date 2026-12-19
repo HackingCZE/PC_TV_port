@@ -64,6 +64,8 @@ crates/
     locales/*.json           strings by ID and language names
     src/i18n.rs              load translations and select a language
     src/preferences.rs       load and save PC TV preferences
+    src/display.rs           screen modes from xrandr, kept only after Keep, per screen
+    src/sound.rs             the sound output that belongs to the screen in use
     src/chrome.rs            Chrome process, display capture and input
     src/device.rs            resource usage and process list
     src/connectivity/        live network traffic, Wi-Fi and Bluetooth
@@ -76,7 +78,7 @@ crates/
 
 ### Phone remote
 
-The phone remote starts when the user opens pairing or the menu restores an active pairing from `tv-service`. The UI serves a bundled page on the private IPv4 address shown in the QR code. A random four-digit PIN rotates every two minutes while pairing is open. Success or cancellation stops rotation. Five failed attempts require a manual reset. A valid PIN grants an in-memory browser session using an HttpOnly, SameSite=Strict cookie. Authenticated requests enqueue Slint input events.
+The phone remote listens while pairing is open or a phone is paired. The UI serves a bundled page on the private IPv4 address shown in the QR code. A random four-digit PIN rotates every two minutes while pairing is open. Success or cancellation stops rotation. Five failed attempts require a manual reset. A valid PIN grants a browser session using an HttpOnly, SameSite=Strict cookie that lasts a year. The sessions are in `phones.json` in the configuration folder, which only the user can read, with the address and the kind of listener they were paired at. Another kind of listener or another fixed address ends them. Authenticated requests enqueue Slint input events.
 
 In HTTPS mode TLS terminates in tv-ui and the session cookie has the Secure flag. Under WSL NAT, tv-lan relays encrypted traffic from the private LAN address on port 443 to WSL. The per-address certificate authority signs one server certificate, then its signing key is discarded.
 
@@ -86,7 +88,7 @@ Under WSL, optional local HTTP shares port 80 with IIS via HTTP.sys. The helper 
 
 The Rust listener and Windows helper check their own selected interfaces every two seconds. An address or mask change stops the old listener or relay. The UI clears the previous QR and PIN. While pairing is open or a phone is paired, it starts a replacement off the UI thread and retries failed starts after three seconds. The QR appears only after the new endpoint is ready. Leaving pairing prevents the retry loop from issuing another PIN.
 
-For dynamic HTTP, an authenticated tab keeps a random lookup ID, one-time ticket and independent random proofs for each potential destination IP in memory. A move within the same private /24 invalidates the old session cookie. The old tab has five minutes to reconnect. After retrying the original address, a visible tab checks only the remote discovery path on that /24 with at most six simultaneous requests. Discovery sends the lookup ID without cookies, PIN or ticket. Only that phone’s original origin can read the proof for the current address. The tab verifies the address-specific proof and carries the ticket in a URL fragment, which the new page immediately clears. A same-origin POST redeems it for a fresh HttpOnly cookie and fresh recovery data. Revoking the phone, restarting the service or restarting the menu during a pending move invalidates recovery. HTTP does not protect against traffic interception on the LAN.
+For dynamic HTTP, an authenticated tab keeps a random lookup ID, one-time ticket and independent random proofs for each potential destination IP in memory. A move within the same private /24 invalidates the old session cookie. The old tab has five minutes to reconnect. After retrying the original address, a visible tab checks only the remote discovery path on that /24 with at most six simultaneous requests. Discovery sends the lookup ID without cookies, PIN or ticket. Only that phone’s original origin can read the proof for the current address. The tab verifies the address-specific proof and carries the ticket in a URL fragment, which the new page immediately clears. A same-origin POST redeems it for a fresh HttpOnly cookie and fresh recovery data. Revoking the phone invalidates recovery. So does a restart of PC TV before the phone has reconnected. HTTP does not protect against traffic interception on the LAN.
 
 Touchpad input uses an authenticated WebSocket with origin checks. Each binary message contains a one-byte event kind and two signed 16-bit deltas in network byte order. The phone merges movement while two updates are outstanding. The TV checks the session on each message and acknowledges it after Slint handles the event. The phone pairs each acknowledgment with its send timestamp in order. When idle, the open touchpad sends a five-byte probe through the same UI queue without generating input or resetting the sleep timer. The HTTP fallback measures requests to the remote, including an idle status request. The browser stores sensitivity per origin and applies it to one-finger motion before rounding. The ignored `phone_touchpad_lan` test uses Windows Node.js, Playwright and Chrome against an isolated WSL UI. It measures round trips through the UI thread, excluding screen presentation and physical Wi-Fi. Run it with the Windows helper path and HTTP configuration set while the normal app is stopped.
 
@@ -97,7 +99,6 @@ Live editing sends relative movements and text changes to `/live` in requests of
 The menu communicates with the service over a local Unix socket named `pc-tv-port.<uid>.v2` in Linux's abstract namespace. Named development sessions append the value of `PC_TV_INSTANCE` to the socket name. Each side checks the peer's user identity. See the [wire format and extension steps](extending.md#extend-the-service-protocol).
 
 - Command 0 returns total and available RAM in KiB as two little-endian `u64` values. The menu polls once per second and reconnects automatically after a service restart.
-- Commands 7 and 8 read and replace a bounded snapshot of active pairings in service memory. The UI excludes pairing PINs and pending address changes. The service never writes the snapshot to disk.
 - Command 5 returns the status of the four tiles. The service retains commands 1 and 6 for compatibility with external Chrome launches. The menu leaves these unused. Legacy commands 2 through 4 return an unavailable status.
 
 ### Local media and localization
@@ -130,7 +131,7 @@ See [Developer mode](developer-mode.md) for the seven-press unlock, SSH, the ter
 
 ### Device metrics
 
-The Device panel requests samples only while visible. A worker reads `/proc`, disk usage for `/` and, when available, NVIDIA NVML or DRM's `gpu_busy_percent`. CPU usage comes from the difference between samples relative to the total time across all cores. The RAM chart estimates app memory from `AnonPages` and kernel memory from the sum of `SUnreclaim`, `KernelStack` and `PageTables`. It groups the remaining used memory under Other and reads available memory from `MemAvailable`. Per-process RSS can count shared pages more than once.
+The Device panel requests samples only while visible. A worker reads `/proc`, disk usage for `/` and, when available, NVIDIA NVML, DRM's `gpu_busy_percent` or the time an Intel card has slept (RC6). CPU usage comes from the difference between samples relative to the total time across all cores. The RAM chart estimates app memory from `AnonPages` and kernel memory from the sum of `SUnreclaim`, `KernelStack` and `PageTables`. It groups the remaining used memory under Other and reads available memory from `MemAvailable`. Per-process RSS can count shared pages more than once.
 
 ### Example of how the RAM policy divides responsibilities
 

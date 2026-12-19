@@ -9,10 +9,10 @@ import { Net, Connection } from "connectivity.slint";
 import { Settings, About } from "settings.slint";
 import { Setup } from "setup.slint";
 import "fonts/Inter.ttf";
-import { Ui, Page, Site, Spec, RadioItem } from "state.slint";
-import { Label, OverlayClock } from "widgets.slint";
+import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize } from "state.slint";
+import { Label, OverlayClock, Logo } from "widgets.slint";
 import { Home, ExtraApps } from "home.slint";
-export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem }
+export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize }
 
 export component MenuWindow inherits Window {
     in-out property <string> instance;
@@ -123,14 +123,14 @@ export component MenuWindow inherits Window {
             running: held != "";
             triggered => { Ui.hold(held == Key.Return); held = ""; fired = true; }
         }
-        if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power: Home {}
+        if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power || Ui.page == Page.recovery: Home {}
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.connection: Connection {}
         if Ui.page == Page.panel: Panel {}
         if Ui.page == Page.switcher: Switcher {}
         if Ui.page == Page.favorite: Favorite {}
         if Ui.page == Page.sites: Sites {}
-        if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power: Alert {}
+        if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power || Ui.page == Page.recovery: Alert {}
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.about: About {}
         if Ui.page == Page.apps: ExtraApps {}
@@ -162,7 +162,8 @@ export component MenuWindow inherits Window {
         background: black;
         Label { x: 16px * Ui.s; text: Ui.fps; size: 24; color: #7CDAB3; horizontal-alignment: left; }
     }
-    Timer { interval: 500ms; running: !Ui.demo && !Ui.asleep && Ui.seconds > 0; triggered => { Ui.idle-tick(); } }
+    // It also ticks while asleep, to bring the picture back after a wake without input.
+    Timer { interval: 500ms; running: !Ui.demo && (Ui.asleep || Ui.seconds > 0); triggered => { Ui.idle-tick(); } }
     if Ui.cursor-visible: Rectangle {
         x: root.width * Ui.cursor-x - self.width / 2; y: root.height * Ui.cursor-y - self.height / 2;
         width: 30px * Ui.s; height: self.width; border-radius: self.width / 2;
@@ -189,6 +190,15 @@ export component MenuWindow inherits Window {
         opacity: 0;
         visible: self.opacity > 0;
         Image { width: parent.width; height: parent.height; source: Ui.intro-frame; image-fit: contain; }
+        // The still logo while a slow disk loads the player. A fast one shows
+        // the video before this appears.
+        if Ui.intro && Ui.intro-frame.width == 0: Logo {
+            x: (parent.width - self.preferred-width) / 2; y: (parent.height - self.height) / 2;
+            width: self.preferred-width; height: 160px * Ui.s;
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { delay: 900ms; duration: 600ms; easing: ease-in-out; }
+        }
         if Ui.intro: TouchArea {}
         states [
             playing when Ui.intro: {
@@ -199,7 +209,10 @@ export component MenuWindow inherits Window {
     }
     Timer { interval: 16ms; running: Ui.intro; triggered => { Ui.intro-tick(); } }
     Timer { interval: 500ms; running: Ui.fps-on; triggered => { Ui.fps = Ui.read-fps(); } }
-    Timer { interval: 3800ms; running: root.message != "" && !root.launching;
+    // Settings → Display's question counts down on every page.
+    Timer { interval: 1s; running: Screen.left > 0; triggered => { Screen.tick(); } }
+    // A message waits behind the intro, such as a refused sleep's.
+    Timer { interval: 3800ms; running: root.message != "" && !root.launching && !Ui.intro;
         triggered => { root.message = ""; }
     }
 }

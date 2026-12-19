@@ -131,18 +131,11 @@ fn volume(window: &MenuWindow, step: i32) {
 
 fn power(window: &MenuWindow, index: i32) {
     let ui = window.global::<Ui>();
-    if !ui.get_demo() {
-        if index == 0 {
-            crate::sleep::start(window);
-        } else {
-            preview(window);
-        }
-        return;
-    }
-    if index == 0 {
-        go(&ui, Page::Sleep, 0)
-    } else {
-        go(&ui, Page::Power, if index == 1 { 2 } else { 0 })
+    match index {
+        0 if ui.get_demo() => go(&ui, Page::Sleep, 0),
+        0 => crate::sleep::start(window),
+        // Restart and Power off ask first, on Restart or on Sleep instead.
+        _ => go(&ui, Page::Power, if index == 1 { 2 } else { 0 }),
     }
 }
 
@@ -181,9 +174,13 @@ fn active_app(window: &MenuWindow, index: i32, close: bool) {
     });
 }
 
+/// Developer settings have no row of their own in the sidebar, where ids 0 to 9
+/// are taken. A button in Updates opens them and Left goes back to it.
+pub const DEVELOPER: i32 = 10;
+
 fn setting(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
-    if id < 9 || (id == 9 && ui.get_developer()) {
+    if id < 10 {
         crate::password::close(&ui);
         settings(&ui, id);
         return;
@@ -224,8 +221,15 @@ fn setting(window: &MenuWindow, id: i32) {
             crate::device::activate(window, id);
             return;
         }
-        (7, 0) if !ui.get_demo() => return crate::updates::check(window),
+        (7, 0) if !ui.get_demo() => return crate::updates::activate(window),
         (7, 1) if !ui.get_demo() => return crate::about::open(window),
+        (7, 2) if !ui.get_demo() => {
+            if ui.get_developer() {
+                ui.set_section(DEVELOPER);
+                ui.set_focus_id(10);
+            }
+            return;
+        }
         (7, 2) => ui.set_auto_update(!ui.get_auto_update()),
         (8, 0..=2) => {
             power(window, option);
@@ -234,7 +238,8 @@ fn setting(window: &MenuWindow, id: i32) {
         (8, 3) => return crate::password::open(&ui),
         (8, 4) => ui.set_wrap(!ui.get_wrap()),
         (8, 5) => ui.set_intro_sound(!ui.get_intro_sound()),
-        (9, _) if ui.get_developer() => return crate::developer::activate(window, option),
+        (9, _) => return crate::display::activate(window, id),
+        (DEVELOPER, _) if ui.get_developer() => return crate::developer::activate(window, option),
         _ => {
             preview(window);
             return;
@@ -280,7 +285,18 @@ pub fn activate(window: &MenuWindow, id: i32) {
             active_app(window, -1, true);
             go(&ui, Page::Home, 3)
         }
-        Page::Power if id == 0 => go(&ui, Page::Sleep, 0),
+        Page::Power if id == 0 && ui.get_demo() => go(&ui, Page::Sleep, 0),
+        // Sleep instead, Shut down and Restart. Cancel goes Home below.
+        Page::Power if id < 3 => {
+            go(&ui, Page::Home, 3);
+            match id {
+                0 => crate::sleep::start(window),
+                1 => crate::sleep::request(window, "poweroff", "power.failed"),
+                _ => crate::sleep::request(window, "reboot", "power.failed"),
+            }
+        }
+        // Yes, Full HD (0) goes Home like the rest, No to Settings → Display.
+        Page::Recovery if id == 1 => settings(&ui, 9),
         Page::Files | Page::List if id == 0 => go(&ui, Page::Files, 0),
         Page::Files | Page::List if id == 1 => go(&ui, Page::List, 1),
         Page::Files | Page::List if id == 2 => go(&ui, Page::Video, 0),
@@ -340,9 +356,12 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     }
     if id < 10 {
         if dx == 1 {
+            if section == 9 {
+                crate::display::select(window, 10);
+            }
             return 10;
         }
-        let next = (id + dy).clamp(0, if ui.get_developer() { 9 } else { 8 });
+        let next = (id + dy).clamp(0, 9);
         ui.set_section(next);
         return next;
     }
@@ -384,15 +403,22 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         5 => return crate::connectivity::navigate(window, id, dx, dy),
         6 => return crate::device::navigate(window, id, dx, dy),
         7 if ui.get_demo() => &[2, 1],
-        // Check for updates (10) above About this device (11).
+        // Check for updates (10) above About this device (11) and, unlocked,
+        // Developer (12).
+        7 if ui.get_developer() => &[1, 2],
         7 => &[1, 1],
         // The power buttons, Password and the switches the preview has not.
         8 if !ui.get_demo() => &[3, 1, 1, 1],
         8 => &[3, 1],
-        9 => &[1, 1, 1],
+        9 => return crate::display::navigate(window, id, dx, dy),
+        DEVELOPER => &[1, 1, 1],
         _ => &[1],
     };
     let next = 10 + grid(id - 10, rows, dx, dy);
+    if dx < 0 && next == id && section == DEVELOPER {
+        ui.set_section(7);
+        return 12;
+    }
     if dx < 0 && next == id { section } else { next }
 }
 
@@ -686,7 +712,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Ram => ring(id, &[3], dx, dy, wrap),
         Page::Power | Page::Photos => ring(id, &[4], dx, dy, wrap),
         Page::Files | Page::List => ring(id, &[2, 5], dx, dy, wrap),
-        Page::Video => ring(id, &[2], dx, dy, wrap),
+        Page::Video | Page::Recovery => ring(id, &[2], dx, dy, wrap),
         _ => id,
     };
     focus(&ui, next);

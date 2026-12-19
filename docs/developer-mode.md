@@ -2,7 +2,7 @@
 
 Open **Settings → Updates → About this device**. Select **Linux kernel** and press OK seven times, or click the row seven times. A countdown shows how many presses remain. Activating a different row or reopening About resets the count.
 
-The seventh press adds **Developer** as the last section of **Settings**. The focus stays on the row, so one press too many changes nothing. Go Back to reach the section. The unlock survives restarts. It leaves SSH off on a normal installation. The Developer section also holds the frame rate switch. An explicit `PC_TV_FPS=1` still turns on the counter at startup.
+The seventh press adds a **Developer** button to **Settings → Updates**. The focus stays on the row, so one press too many changes nothing. Go Back to reach the button. The unlock survives restarts. It leaves SSH off on a normal installation. The Developer section also holds the frame rate switch. An explicit `PC_TV_FPS=1` still turns on the counter at startup.
 
 ## Use the terminal
 
@@ -19,7 +19,7 @@ The installer includes GTK and VTE for the terminal. For a development checkout 
 
 The server accepts only the user `tv`, and only from the private IPv4 networks 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. Turning the switch on writes these rules to `/etc/ssh/sshd_config.d/00-pctv.conf`, which Debian reads before its own settings. The addresses shown are the private IPv4 addresses of this device.
 
-If SSH cannot start, the helper turns it off again, so it does not come up after a restart. Only the installed image provides the root-owned helper and sudo rules for this switch. A laptop installed from an older image shows that its system part has to be updated.
+If SSH cannot start, the helper turns it off again, so it does not come up after a restart. Only the installed image provides the root-owned helper and sudo rules for this switch. A laptop installed before that gets both with the system part of an update.
 
 ## Control the menu with pctv
 

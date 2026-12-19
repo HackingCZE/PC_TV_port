@@ -143,8 +143,12 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
         );
     });
     let mut access = crate::remote::Access::new(popups);
-    if !ui.get_demo() && !cfg!(test) {
-        access.restore();
+    // Phones paired before, which keep the remote's page available.
+    if !ui.get_demo()
+        && !cfg!(test)
+        && let Some(dir) = crate::config_dir()
+    {
+        access.restore(&dir);
         ui.set_phones(ModelRc::from(access.names().as_slice()));
         ui.set_phone_status(ModelRc::from(access.presence(ui.get_format() == 1).as_slice()));
     }
