@@ -171,6 +171,8 @@ export component FocusList inherits TouchArea {
     in property <int> count;
     in property <int> capacity;
     in property <int> current: Ui.focus-id - first;
+    // The row to have in sight while the focus is elsewhere.
+    in property <int> chosen: -1;
     callback select-row(int);
     select-row(row) => { Ui.focus-id = first + row; }
     // -1 while the focus is elsewhere, so that a list beside the one in use keeps its place.
@@ -180,7 +182,8 @@ export component FocusList inherits TouchArea {
     out property <int> rows: min(count, capacity);
     // The width left for the rows beside the scroll bar.
     out property <length> lane: root.width - (root.count > root.capacity ? 36px : 0px) * Ui.s;
-    init => { offset = max(0, selection - capacity + 1); }
+    init => { offset = max(0, (selection < 0 ? chosen : selection) - capacity + 1); }
+    changed chosen => { if selection < 0 { offset = max(0, chosen - capacity + 1); } }
     changed selection => { if selection >= 0 { offset = clamp(start, max(0, selection - capacity + 1), selection); } }
     // Keep focus on the same visible row as the viewport moves under the mouse.
     function scroll-to(row: int) {

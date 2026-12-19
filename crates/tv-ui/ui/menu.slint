@@ -184,7 +184,7 @@ export component MenuWindow inherits Window {
     // The logo video covers everything and takes no input until it ends. It
     // leaves through black: a second of it, then the menu fades in beneath it
     // over a second and a half, already taking input.
-    Rectangle {
+    cover := Rectangle {
         width: root.width; height: root.height;
         background: black;
         opacity: 0;
@@ -212,7 +212,7 @@ export component MenuWindow inherits Window {
     // Settings → Display's question counts down on every page.
     Timer { interval: 1s; running: Screen.left > 0; triggered => { Screen.tick(); } }
     // A message waits behind the intro, such as a refused sleep's.
-    Timer { interval: 3800ms; running: root.message != "" && !root.launching && !Ui.intro;
+    Timer { interval: 3800ms; running: root.message != "" && !root.launching && cover.opacity == 0;
         triggered => { root.message = ""; }
     }
 }

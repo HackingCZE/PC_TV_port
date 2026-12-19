@@ -308,7 +308,7 @@ component Display inherits Rectangle {
         }
         sizes := FocusList {
             x: Ui.flow(378px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 576px * Ui.s; height: 540px * Ui.s;
-            first: 30; count: root.output.sizes.length; capacity: 5;
+            first: 30; count: root.output.sizes.length; capacity: 5; chosen: root.output.current;
             for i in sizes.rows: Row {
                 property <ScreenSize> item: root.output.sizes[sizes.start + i];
                 y: i * 108px * Ui.s; target: 30 + sizes.start + i; caption: item.caption;
