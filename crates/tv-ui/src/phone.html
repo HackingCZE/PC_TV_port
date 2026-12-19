@@ -49,6 +49,8 @@ main:has(#touchpad:not([hidden])) { margin:18px auto }
 #track span { text-align:center; max-width:80%; color:var(--muted); background:var(--card); border-radius:16px; padding:16px 22px; font-size:15px; font-weight:500; pointer-events:none }
 #track:active { box-shadow:inset 0 0 0 2px var(--accent) }
 #touchpad button { width:100%; min-height:64px }
+#pad { display:grid; grid-template-columns:1fr 64px; grid-template-rows:1fr 1fr; gap:10px; margin-bottom:12px }
+#pad #track { grid-row:1 / 3; margin:0 }
 textarea { width:100%; padding:16px; min-height:100px; resize:vertical; margin:18px 0 12px; font-size:18px }
 #popups { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; margin-top:12px; padding:12px 16px; text-align:left; font-size:15px }
 #popups span { flex:none; width:46px; border-radius:20px; padding:3px; background:#546970 }
@@ -110,7 +112,11 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
         <span>{{touch.latency}} <output id="latency" aria-live="off">— ms</output></span>
       </div>
       <input id="sensitivity" type="range" min="25" max="300" step="5" value="100">
-      <div id="track"><span>{{touch.hint}}</span></div>
+      <div id="pad">
+        <div id="track"><span>{{touch.hint}}</span></div>
+        <button data-scroll="-1" aria-label="{{up}}"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
+        <button data-scroll="1" aria-label="{{phone.down}}"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
+      </div>
       <button class="primary" id="click">{{click}}</button>
     </section>
     <section id="keyboard" hidden>
@@ -450,6 +456,23 @@ function flush() {
   }
 }
 $("click").onclick = () => { resetLive(); clicks++; flush(); };
+// They scroll what is under the pointer, as two fingers do, and go on while held.
+for (const button of document.querySelectorAll("[data-scroll]")) {
+  let timer;
+  const step = () => { scroll += 60 * button.dataset.scroll; flush(); };
+  const stop = () => { clearInterval(timer); clearTimeout(timer); button.classList.remove("held"); };
+  button.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    connectPad();
+    button.setPointerCapture(event.pointerId);
+    button.classList.add("held");
+    step();
+    timer = setTimeout(() => { timer = setInterval(step, 105); }, 420);
+  };
+  button.onclick = event => { if (!event.detail) step(); };
+  button.onlostpointercapture = stop;
+  window.addEventListener("blur", stop);
+}
 track.onpointerdown = event => {
   if (event.pointerType === "mouse" && event.button !== 0) return;
   event.preventDefault();
