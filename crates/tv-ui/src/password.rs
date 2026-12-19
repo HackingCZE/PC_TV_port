@@ -91,7 +91,8 @@ pub fn submit(window: &MenuWindow, current: String, new: String, again: String) 
     refuse(&ui, i18n::t(refusal));
 }
 
-fn refuse(ui: &Ui, why: &str) {
+/// Shows a refusal in place of the view's subtitle.
+pub fn refuse(ui: &Ui, why: &str) {
     ui.set_setup_note(why.into());
     ui.set_setup_password(3);
 }

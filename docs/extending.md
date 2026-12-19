@@ -23,7 +23,7 @@ For example, add **Display** after **Power**. A section index selects the panel.
 
 1. Add the translated title and matching icon at the same index in `Ui.sections` and `Ui.symbols` in [state.slint](../crates/tv-ui/ui/state.slint). Append at index 9 and move the optional Developer row to index 10. Add the selected value to `Ui`.
 2. In [settings.slint](../crates/tv-ui/ui/settings.slint), follow `Appearance` and render the new component when `Ui.section == 9`. Move the Developer row, heading and panel condition together. Allow space for eleven rows.
-3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), update `setting`, `settings_move` and the Developer shortcut in `developer/mod.rs`. Content already starts at focus ID 10. Reserve a separate range for sidebar focus or shift the content IDs and their callers together before adding an eleventh row. Test with Developer both locked and unlocked.
+3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), update `setting`, `settings_move` and the section numbers in `developer/ssh.rs`. Content already starts at focus ID 10. Reserve a separate range for sidebar focus or shift the content IDs and their callers together before adding an eleventh row. Test with Developer both locked and unlocked.
 4. For a saved choice, add a backward-compatible default to [Preferences](../crates/tv-ui/src/preferences.rs), map the field in `from_ui` and `apply`, and include the section in the `preferences::changed` path. Keep system actions out of design preview.
 
 Check arrow navigation, Left back to the sidebar, clicks, large text and a restart with an older preferences file. See `dashboard_sections_and_shared_volume` in [tests.rs](../crates/tv-ui/src/tests.rs).

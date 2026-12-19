@@ -12,7 +12,7 @@ The installer includes GTK and VTE for the terminal. For a development checkout 
 
 ## Connect over SSH
 
-1. Set a personal password under **Settings → Power → Password**. The SSH switch shows a warning while the TV account uses the default password. It also refuses to turn SSH on if the helper cannot verify that the password has changed.
+1. Set a personal password under **Settings → Power → Password**. While the TV account uses the default password, or the helper cannot verify that it has changed, the SSH switch does not turn SSH on. It opens this view instead.
 2. On the installed Debian system, enable **SSH access**. The first activation downloads OpenSSH Server if needed. Wait for the switch to show its actual state.
 3. On another computer, use the displayed command, for example `ssh tv@192.168.1.25`. Choose the address of the TV interface on your network. Reopen Developer after changing networks to refresh the addresses.
 4. Turn **SSH access** off when finished. This stops and disables the SSH service and socket. It leaves the package installed.
