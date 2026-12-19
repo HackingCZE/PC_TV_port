@@ -51,6 +51,7 @@ Check arrow navigation, Left back to the sidebar, clicks, large text and a resta
 | 3–6 | Chrome, Video, Photos, Files |
 | 7–11 | Five favorite positions |
 | 12 | All sites |
+| 13 | My apps, visible after adding a launcher with `pctv app add` |
 
 1. Keep the labels, colors and images in `Ui.apps`, `Ui.tiles` and `Ui.art` aligned. [home.slint](../crates/tv-ui/ui/home.slint) repeats `AppTile` with target `3 + i`. Resize or reflow the row for another tile.
 2. A fifth app would collide with the first favorite at ID 7. Move the site range and **All sites** together. Update Home’s `[3, 4, 6]` row widths, activation and return targets in [navigation.rs](../crates/tv-ui/src/navigation.rs), the site offsets in [main.rs](../crates/tv-ui/src/main.rs) and the hold checks in [menu.slint](../crates/tv-ui/ui/menu.slint) and Home.

@@ -43,9 +43,12 @@ fn resumed(before: (Option<f64>, Instant), now: (Option<f64>, Instant)) -> bool 
     }
 }
 
-fn blocked(menu: &MenuWindow) -> bool {
+pub(crate) fn blocked(menu: &MenuWindow) -> bool {
     let ui = menu.global::<Ui>();
     let net = menu.global::<Net>();
+    if ui.get_terminal_open() || ui.get_extra_running() > 0 || ui.get_ssh_busy() {
+        return true;
+    }
     match ui.get_page() {
         Page::Photos | Page::Video => ui.get_playing(),
         Page::Browser => menu.global::<Web>().get_playing(),
@@ -245,6 +248,9 @@ fn sleep_overlay_preserves_page_and_blocks_during_playback() {
     assert!(blocked(&menu));
     ui.set_playing(false);
     assert!(!blocked(&menu));
+    ui.set_terminal_open(true);
+    assert!(blocked(&menu));
+    ui.set_terminal_open(false);
     ui.set_page(Page::Browser);
     menu.global::<Web>().set_playing(true);
     assert!(blocked(&menu));

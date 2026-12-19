@@ -67,7 +67,7 @@ fn apply(menu: &MenuWindow, owner: String, edit: Edit) -> Reply {
     let local = ui.get_page() == Page::Favorite
         || (ui.get_page() == Page::Connection && net.get_editable() && !net.get_choosing())
         || (matches!(ui.get_page(), Page::Setup | Page::Settings) && crate::entry::is_open());
-    if sleeping || !(chrome || local) {
+    if sleeping || ui.get_terminal_open() || !(chrome || local) {
         return Reply { code: 412, ..Default::default() };
     }
 

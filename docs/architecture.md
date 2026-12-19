@@ -125,6 +125,10 @@ The Network page uses separate workers for passive byte counters, hardware disco
 
 On WSL a fixed PowerShell script accepts JSON on standard input and reads Windows adapters through NetAdapter and WinRT. It can submit a selected Wi-Fi network or start system Bluetooth pairing. Device IDs associate actions with the selected scan result. The host manages Ethernet settings and paired Bluetooth profiles. On Linux the UI sends requests to NetworkManager or BlueZ outside the UI thread. PC TV passes credentials through standard input and clears its password field on submit or cancellation. The operating system may save a connection profile.
 
+### Developer tools
+
+See [Developer mode](developer-mode.md) for the seven-press unlock, SSH, the terminal and the `pctv` command. The command sends menu changes over a separate per-user Unix socket. It does not expose a network listener.
+
 ### Device metrics
 
 The Device panel requests samples only while visible. A worker reads `/proc`, disk usage for `/` and, when available, NVIDIA NVML, DRM's `gpu_busy_percent` or the time an Intel card has slept (RC6). CPU usage comes from the difference between samples relative to the total time across all cores. The RAM chart estimates app memory from `AnonPages` and kernel memory from the sum of `SUnreclaim`, `KernelStack` and `PageTables`. It groups the remaining used memory under Other and reads available memory from `MemAvailable`. Per-process RSS can count shared pages more than once.

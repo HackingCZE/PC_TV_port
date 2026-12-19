@@ -15,8 +15,8 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
 
 fn focus(ui: &Ui, id: i32) {
     ui.set_focus_id(id);
-    // "All sites" shows four rows of six and scrolls by rows.
-    if ui.get_page() == Page::Sites {
+    // Both tile pages show four rows of six and scroll by rows.
+    if matches!(ui.get_page(), Page::Sites | Page::Apps) {
         let row = id / 6;
         ui.set_offset(ui.get_offset().clamp((row - 3).max(0), row));
     }
@@ -174,6 +174,10 @@ fn active_app(window: &MenuWindow, index: i32, close: bool) {
     });
 }
 
+/// Developer settings have no row of their own in the sidebar, where ids 0 to 9
+/// are taken. A button in Updates opens them and Left goes back to it.
+pub const DEVELOPER: i32 = 10;
+
 fn setting(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
     if id < 10 {
@@ -219,16 +223,23 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         (7, 0) if !ui.get_demo() => return crate::updates::activate(window),
         (7, 1) if !ui.get_demo() => return crate::about::open(window),
+        (7, 2) if !ui.get_demo() => {
+            if ui.get_developer() {
+                ui.set_section(DEVELOPER);
+                ui.set_focus_id(10);
+            }
+            return;
+        }
         (7, 2) => ui.set_auto_update(!ui.get_auto_update()),
         (8, 0..=2) => {
             power(window, option);
             return;
         }
         (8, 3) => return crate::password::open(&ui),
-        (8, 4) => crate::show_fps(&ui, !ui.get_fps_on()),
-        (8, 5) => ui.set_wrap(!ui.get_wrap()),
-        (8, 6) => ui.set_intro_sound(!ui.get_intro_sound()),
+        (8, 4) => ui.set_wrap(!ui.get_wrap()),
+        (8, 5) => ui.set_intro_sound(!ui.get_intro_sound()),
         (9, _) => return crate::display::activate(window, id),
+        (DEVELOPER, _) if ui.get_developer() => return crate::developer::activate(window, option),
         _ => {
             preview(window);
             return;
@@ -250,6 +261,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
             1 => settings(&ui, ui.get_section()),
             2 => go(&ui, Page::Panel, 0),
             3..=6 => app(window, id - 3),
+            13 if ui.get_extra_apps().row_count() > 0 => go(&ui, Page::Apps, 0),
             _ => {}
         },
         Page::Switcher if id < n => active_app(window, id, false),
@@ -295,8 +307,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
         }
         Page::Pairing if ui.get_demo() => settings(&ui, 4),
         Page::Pairing => crate::phone::action(&ui, id),
-        // The rows only show values.
-        Page::About => {}
+        Page::About => crate::developer::tap(window, id),
+        Page::Apps => crate::developer::launch(window, id),
         Page::Setup => crate::setup::activate(window, id),
         Page::Mobile => ui.set_mobile(id.clamp(0, 4)),
         _ => go(&ui, Page::Home, 3),
@@ -391,15 +403,22 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         5 => return crate::connectivity::navigate(window, id, dx, dy),
         6 => return crate::device::navigate(window, id, dx, dy),
         7 if ui.get_demo() => &[2, 1],
-        // Check for updates (10) above About this device (11).
+        // Check for updates (10) above About this device (11) and, unlocked,
+        // Developer (12).
+        7 if ui.get_developer() => &[1, 2],
         7 => &[1, 1],
         // The power buttons, Password and the switches the preview has not.
-        8 if !ui.get_demo() => &[3, 1, 1, 1, 1],
+        8 if !ui.get_demo() => &[3, 1, 1, 1],
         8 => &[3, 1],
         9 => return crate::display::navigate(window, id, dx, dy),
+        DEVELOPER => &[1, 1, 1],
         _ => &[1],
     };
     let next = 10 + grid(id - 10, rows, dx, dy);
+    if dx < 0 && next == id && section == DEVELOPER {
+        ui.set_section(7);
+        return 12;
+    }
     if dx < 0 && next == id { section } else { next }
 }
 
@@ -597,6 +616,8 @@ pub fn key(window: &MenuWindow, text: &str) {
             settings(&ui, 4)
         } else if c == char::from(Key::Escape) && page == Page::About {
             go(&ui, Page::Settings, 11)
+        } else if c == char::from(Key::Escape) && page == Page::Apps {
+            go(&ui, Page::Home, 13)
         } else {
             go(&ui, Page::Home, 3)
         }
@@ -655,10 +676,19 @@ pub fn key(window: &MenuWindow, text: &str) {
             ui.set_mobile((ui.get_mobile() + dx + dy).rem_euclid(5));
             (ui.get_mobile() + 1) % 5
         }
+        Page::Home if ui.get_extra_apps().row_count() > 0 => {
+            // Put My apps between Settings and the clock without shifting site IDs.
+            let order = [0, 1, 13, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+            let current = order.iter().position(|&i| i == id).unwrap_or(0);
+            order[ring(current as i32, &[4, 4, 6], dx, dy, wrap) as usize]
+        }
         Page::Home => ring(id, &[3, 4, 6], dx, dy, wrap),
-        Page::Sites => {
-            // Rows of six, the last one shorter. The tile that adds a site counts.
-            let count = ui.get_sites().row_count() as i32 + 1;
+        Page::Apps | Page::Sites => {
+            let count = if page == Page::Apps {
+                ui.get_extra_apps().row_count() as i32
+            } else {
+                ui.get_sites().row_count() as i32 + 1
+            };
             let rows: Vec<i32> = (0..count).step_by(6).map(|row| (count - row).min(6)).collect();
             ring(id, &rows, dx, dy, wrap)
         }

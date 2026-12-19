@@ -1,6 +1,6 @@
 # Development
 
-[Using PC TV](usage.md) · [Extending PC TV](extending.md) · [Contributing](../CONTRIBUTING.md) · [Release process](#prepare-a-release)
+[Using PC TV](usage.md) · [Extending PC TV](extending.md) · [Developer mode and pctv](developer-mode.md) · [Contributing](../CONTRIBUTING.md) · [Release process](#prepare-a-release)
 
 Run the commands below from the repository root in Linux. The menu and service use Linux APIs. On Windows, use Ubuntu 24.04 in WSL 2 with WSLg and the VS Code WSL extension.
 
@@ -43,6 +43,10 @@ The script builds the Linux programs, starts the service and stops that service 
 Use `PC_TV_INSTANCE=settings-alpha bash scripts/dev.sh` to run a second copy with its own build cache, profile, settings, service socket and window title.
 
 A fresh profile starts with the setup wizard. Run `PC_TV_INTRO=0 PC_TV_SETUP=0 bash scripts/dev.sh` to go straight to Home for one run. Set `PC_TV_FPS=0` to hide the development frame counter. See [Using PC TV](usage.md) for navigation and keyboard shortcuts.
+
+## Developer tools
+
+In the running menu, open **Settings → Updates → About this device** and activate **Linux kernel** seven times. The [developer guide](developer-mode.md) covers the terminal, SSH setup and every `pctv` command. The unlock also reveals the frame rate switch.
 
 ## Design preview
 

@@ -52,7 +52,7 @@ cat > "$home/pctv.env" <<'X'
 RES=
 # Empty picks the renderer automatically. Or: winit-software, winit-femtovg
 SLINT_BACKEND=
-# 1 shows redraws per second in the corner, 0 leaves it to Settings → Power.
+# 1 shows redraws per second in the corner, 0 leaves it to Settings → Developer.
 PC_TV_FPS=0
 # HTTP only on a trusted LAN. Set 0 for HTTPS on port 8443.
 PC_TV_LAN_HTTP=1

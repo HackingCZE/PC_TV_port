@@ -12,13 +12,15 @@ cd "$(dirname "$(readlink -f "$0")")"
 mkdir -p /opt/pctv
 chown root:root /opt/pctv
 chmod 755 /opt/pctv
-for file in system.sh update-system.sh install-chrome.sh session.sh packages.txt firmware.txt; do
+for file in system.sh update-system.sh install-chrome.sh session.sh ssh.sh pctv terminal.py packages.txt firmware.txt; do
     # A new system has them there already. A script that is running is replaced
     # by another file and not written over.
     [ "$PWD" = /opt/pctv ] || install "$file" "/opt/pctv/$file"
     chown root:root "/opt/pctv/$file"
     chmod 755 "/opt/pctv/$file"
 done
+# The command for the developer terminal and SSH.
+install -m 755 pctv /usr/local/bin/pctv
 
 # Checks that every package is there. On a new system they are, installed
 # without network. An update adds those that are missing and needs one.
@@ -31,10 +33,12 @@ if dpkg-query -W -f '${db:Status-Status}\n' $packages 2>&1 | grep -qvx installed
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=120 $packages
 fi
 
-# What the session user may do as root without a password: download Chrome, and
-# bring this part to a published version. sudo ignores the file while its name
-# has a dot.
-echo 'tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh, /opt/pctv/update-system.sh' > /etc/sudoers.d/pctv.new
+# What the session user may do as root without a password: download Chrome, bring
+# this part to a published version and switch SSH. sudo ignores the file while
+# its name has a dot.
+cat > /etc/sudoers.d/pctv.new <<'X'
+tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh "", /opt/pctv/update-system.sh, /opt/pctv/ssh.sh status, /opt/pctv/ssh.sh enable, /opt/pctv/ssh.sh disable
+X
 chmod 0440 /etc/sudoers.d/pctv.new
 if visudo -cf /etc/sudoers.d/pctv.new; then
     mv /etc/sudoers.d/pctv.new /etc/sudoers.d/pctv

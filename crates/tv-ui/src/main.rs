@@ -2,6 +2,7 @@ mod about;
 mod chrome;
 mod connectivity;
 mod device;
+mod developer;
 mod display;
 mod entry;
 mod i18n;
@@ -122,7 +123,7 @@ fn select_renderer() {
 static FRAME_READING: std::sync::Mutex<(String, Option<Instant>)> =
     std::sync::Mutex::new((String::new(), None));
 
-/// The frame readout is switched in Settings under Power. `PC_TV_FPS=1`
+/// The frame readout is switched in Developer settings. `PC_TV_FPS=1`
 /// switches it on at the start whatever was saved.
 static FPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -240,6 +241,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ));
     sites::show(&ui, &bookmarks.borrow());
     if !demo {
+        developer::attach(&window, bookmarks.clone(), writable);
         sites::fetch_icons(&window, &bookmarks.borrow());
     }
     if demo {
@@ -318,7 +320,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
             actions.borrow_mut().activate(&window, id);
         } else if demo && ui.get_page() == Page::Browser {
             navigation::new_favorite(&ui, "recepty.example/svickova", t("demo.beef"), 1);
-        } else if (ui.get_page() == Page::Home && id >= 7) || ui.get_page() == Page::Sites {
+        } else if (ui.get_page() == Page::Home && (7..=12).contains(&id)) || ui.get_page() == Page::Sites {
             // A place on the home screen or a row of "All sites". A free
             // place and the last home tile lead to "All sites".
             let index = if ui.get_page() == Page::Sites {
@@ -419,6 +421,10 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--pctv") {
+        developer::cli();
+        return Ok(());
+    }
     // scripts/update.sh asks a new release for this before it is used.
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("{}", env!("CARGO_PKG_VERSION"));
@@ -456,6 +462,7 @@ fn main() -> Result<(), slint::PlatformError> {
         window.global::<Ui>().invoke_intro_start();
     }
     if !demo {
+        developer::listen(&window);
         let weak = window.as_weak();
         thread::spawn(move || {
             let mut last = None;

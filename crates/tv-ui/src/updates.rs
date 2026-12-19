@@ -171,15 +171,20 @@ fn system(window: &MenuWindow) {
     });
 }
 
+/// The newest version published, None when GitHub could not be asked.
+pub fn available() -> Option<Option<Version>> {
+    let refs = fetch("git")
+        .or_else(|| std::env::var_os("WSL_DISTRO_NAME").and_then(|_| fetch("git.exe")));
+    refs.map(|s| latest(&s))
+}
+
 fn check(window: &MenuWindow) {
     let ui = window.global::<Ui>();
     ui.set_update_status("updates.checking".into());
     ui.set_latest("".into());
     let weak = window.as_weak();
     std::thread::spawn(move || {
-        let refs = fetch("git")
-            .or_else(|| std::env::var_os("WSL_DISTRO_NAME").and_then(|_| fetch("git.exe")));
-        let result = refs.map(|s| latest(&s));
+        let result = available();
         let _ = weak.upgrade_in_event_loop(move |window| {
             let ui = window.global::<Ui>();
             let status = match result {

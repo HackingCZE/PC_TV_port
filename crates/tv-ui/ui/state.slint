@@ -1,4 +1,4 @@
-export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, ram, sleep, power, mobile, recovery }
+export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, ram, sleep, power, mobile, recovery, apps }
 
 // One line of "About this device": the group it belongs to, what it is and its value.
 export struct Spec { group: string, caption: string, detail: string }
@@ -131,6 +131,18 @@ export global Ui {
     in-out property <string> version;
     // Filled in each time the page is opened.
     in-out property <[Spec]> about;
+    in-out property <bool> developer;
+    in-out property <int> unlock-count;
+    in-out property <bool> ssh-on;
+    in-out property <bool> ssh-busy;
+    in-out property <string> ssh-message;
+    in-out property <string> ssh-address;
+    in-out property <bool> terminal-open;
+    in-out property <[string]> extra-apps;
+    // Programs started from My apps that have not ended yet.
+    in-out property <int> extra-running;
+    callback control(string) -> string;
+    callback check-ssh();
     in-out property <string> latest;
     in-out property <string> update-status: "updates.source";
     // The line with the percentage while an update downloads, otherwise empty.

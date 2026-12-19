@@ -164,6 +164,7 @@ pub fn collect() -> Vec<Row> {
 pub fn open(window: &MenuWindow) {
     let ui = window.global::<Ui>();
     ui.set_about(Default::default());
+    ui.set_unlock_count(0);
     crate::navigation::go(&ui, Page::About, 0);
     let language = crate::i18n::current();
     let weak = window.as_weak();
