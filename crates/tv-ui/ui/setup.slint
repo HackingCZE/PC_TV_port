@@ -104,7 +104,7 @@ export component Setup inherits Rectangle {
         Outcome {
             x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 450px * Ui.s; width: 1728px * Ui.s; height: 110px * Ui.s;
             busy: Ui.setup-chrome == 3; done: Ui.setup-chrome == 1;
-            text: Ui.t(["loading", "chrome.install.done", "chrome.install.ask", "chrome.install.wait", "chrome.install.failed", "setup.chrome.none"][Ui.setup-chrome]);
+            text: self.busy && Ui.chrome-wait != "" ? Ui.chrome-wait : Ui.t(["loading", "chrome.install.done", "chrome.install.ask", "chrome.install.wait", "chrome.install.failed", "setup.chrome.none"][Ui.setup-chrome]);
         }
         Timer { interval: 900s; running: Ui.setup-chrome == 3; triggered => { Ui.setup-chrome = 4; } }
         if Ui.setup-chrome == 2 || Ui.setup-chrome == 4: Button {

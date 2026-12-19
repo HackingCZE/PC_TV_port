@@ -1,0 +1,87 @@
+#!/bin/bash
+# The part of PC TV that belongs to root: its scripts in /opt/pctv, the packages
+# they need and the settings of the system. image/install.sh runs it on a new
+# system and image/update-system.sh after an update, so it can run again at any
+# time. $1 is the version that these files belong to.
+set -e
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd "$(dirname "$(readlink -f "$0")")"
+
+# The session user may run some of these as root. So they and their folder are
+# writable by root alone.
+mkdir -p /opt/pctv
+chown root:root /opt/pctv
+chmod 755 /opt/pctv
+for file in system.sh update-system.sh install-chrome.sh session.sh ssh.sh pctv terminal.py packages.txt firmware.txt; do
+    # A new system has them there already. A script that is running is replaced
+    # by another file and not written over.
+    [ "$PWD" = /opt/pctv ] || install "$file" "/opt/pctv/$file"
+    chown root:root "/opt/pctv/$file"
+    chmod 755 "/opt/pctv/$file"
+done
+# The command for the developer terminal and SSH.
+install -m 755 pctv /usr/local/bin/pctv
+
+# Checks that every package is there. On a new system they are, installed
+# without network. An update adds those that are missing and needs one.
+# dpkg-query also succeeds for a package that another one only mentions, so the
+# states are compared.
+packages=$(grep -hv '^#' packages.txt firmware.txt)
+# shellcheck disable=SC2086 # one argument per package
+if dpkg-query -W -f '${db:Status-Status}\n' $packages 2>&1 | grep -qvx installed; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=120 $packages
+fi
+
+# What the session user may do as root without a password: download Chrome, bring
+# this part to a published version and switch SSH. sudo ignores the file while
+# its name has a dot.
+cat > /etc/sudoers.d/pctv.new <<'X'
+tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh "", /opt/pctv/update-system.sh, /opt/pctv/ssh.sh status, /opt/pctv/ssh.sh enable, /opt/pctv/ssh.sh disable
+X
+chmod 0440 /etc/sudoers.d/pctv.new
+if visudo -cf /etc/sudoers.d/pctv.new; then
+    mv /etc/sudoers.d/pctv.new /etc/sudoers.d/pctv
+else
+    rm -f /etc/sudoers.d/pctv.new
+fi
+
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat > /etc/systemd/system/getty@tty1.service.d/autologin.conf <<'X'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin tv --noclear %I $TERM
+X
+
+# The lid stays closed for good. Closing it neither sleeps nor locks the box,
+# PC TV decides when to sleep.
+mkdir -p /etc/systemd/logind.conf.d
+cat > /etc/systemd/logind.conf.d/pctv.conf <<'X'
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+X
+# With the lid closed a USB mouse, keyboard or remote receiver has to wake the
+# box. The kernel leaves wake off for most of them, so it is turned on for each
+# USB device with a HID interface (class 3), and for no other. A device that
+# cannot wake has no wakeup file and is left alone.
+cat > /etc/udev/rules.d/90-pctv-wake.rules <<'X'
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ENV{INTERFACE}=="3/*", RUN+="/bin/sh -c 'test ! -e /sys%p/../power/wakeup || echo enabled > /sys%p/../power/wakeup'"
+X
+
+# Keep tv-ui unprivileged. The fresh image owns its LAN port 80 mapping.
+cat > /etc/pctv-phone.nft <<'NFT'
+# On a dedicated PC TV image, only private LAN clients targeting this machine's
+# private IPv4 address use port 80. The UI still enforces the interface subnet.
+table ip pctv_phone {
+    chain local_http {
+        type nat hook prerouting priority dstnat; policy accept;
+        ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } fib daddr type local tcp dport 80 redirect to :18084
+    }
+}
+NFT
+grep -qF /etc/pctv-phone.nft /etc/nftables.conf || echo 'include "/etc/pctv-phone.nft"' >> /etc/nftables.conf
+systemctl enable nftables.service
+
+echo "$1" > /opt/pctv/system-version

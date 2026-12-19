@@ -3,6 +3,7 @@ mod chrome;
 mod connectivity;
 mod device;
 mod developer;
+mod display;
 mod entry;
 mod i18n;
 mod keyboard;
@@ -17,6 +18,7 @@ mod remote;
 mod setup;
 mod sites;
 mod sleep;
+mod sound;
 mod tls;
 mod updates;
 mod view_model;
@@ -256,6 +258,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     }
     device::attach(&window);
     connectivity::attach(&window);
+    display::attach(&window);
     sleep::attach(&window);
     intro::attach(&window);
     let browser = chrome::Browser::attach(&window);
@@ -421,9 +424,31 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
 fn main() -> Result<(), slint::PlatformError> {
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--pctv") {
         developer::cli();
+        return Ok(());
+    }
+    // scripts/update.sh asks a new release for this before it is used.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--system") {
+        std::process::exit(updates::system_by_hand());
     }
     let demo = std::env::args().any(|arg| arg == "--design");
     let window = dashboard(demo)?;
+    // The screen's mode, set before the window is shown. The session's `RES`
+    // and the Windows desktop under WSL keep theirs. Quick restarts forget the
+    // mode chosen in Settings first, see `display::recover`.
+    let sets_mode = !demo
+        && !window.global::<Net>().get_host()
+        && std::env::var_os("RES").is_none_or(|v| v.is_empty());
+    let recovered = sets_mode && display::recover();
+    if sets_mode {
+        if let Err(message) = display::apply() {
+            window.set_message(message.into());
+        }
+        display::watch(&window);
+    }
     if !demo && std::env::args().any(|a| a == "--pair-phone") {
         let ui = window.global::<Ui>();
         ui.set_section(4);
@@ -431,6 +456,8 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.invoke_activate(10);
     } else if setup::pending(&window.global::<Ui>()) {
         setup::start(&window);
+    } else if recovered {
+        navigation::go(&window.global::<Ui>(), Page::Recovery, 0);
     }
     if !demo && std::env::var_os("PC_TV_INTRO").is_none_or(|v| v != "0") {
         window.global::<Ui>().invoke_intro_start();

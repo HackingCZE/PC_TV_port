@@ -44,7 +44,7 @@ export component Connections inherits Rectangle {
         text: Net.values[3] + (Net.results.length == 3 ? "   ↓ " + Net.values[0] + "   ↑ " + Net.values[1] : ""); }
     Label { x: Ui.flow(0px, parent.width - self.width); y: 185px * Ui.s; height: 34px * Ui.s; size: 22; color: Ui.muted;
         text: Net.results.length == 3 ? Ui.t("net.last") : (Net.host ? Ui.t("net.wsl") : Ui.t("net.traffic")) + "  ·  " + Ui.t("net.cost"); }
-    Button { x: Ui.flow(862px * Ui.s, parent.width - self.width); y: 148px * Ui.s; width: 410px * Ui.s; height: 74px * Ui.s; target: 9;
+    Button { x: Ui.flow(862px * Ui.s, parent.width - self.width); y: 148px * Ui.s; width: 410px * Ui.s; height: 74px * Ui.s; target: 15;
         caption: Net.testing ? Ui.t("net.testing") : Ui.t("net.test"); fill: #0E5B50; }
     for title[i] in ["Wi-Fi","Bluetooth","Ethernet"]: Button {
         x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 240px * Ui.s; width: 412px * Ui.s; height: 66px * Ui.s;
@@ -63,10 +63,10 @@ export component Connections inherits Rectangle {
     }
     results := FocusList {
         x: Ui.flow(0px, parent.width - self.width); y: 528px * Ui.s; height: 236px * Ui.s; width: parent.width;
-        first: 15; count: Net.devices.length; capacity: 3;
+        first: 16; count: Net.devices.length; capacity: 3;
         for i in results.rows: Row {
             property <RadioItem> device: Net.devices[results.start + i];
-            y: i * 82px * Ui.s; height: 72px * Ui.s; target: 15 + results.start + i;
+            y: i * 82px * Ui.s; height: 72px * Ui.s; target: 16 + results.start + i;
             caption: device.name; detail: device.detail; checked: device.connected;
         }
     }

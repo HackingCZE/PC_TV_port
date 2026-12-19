@@ -28,7 +28,7 @@ In Ubuntu with WSLg, open the project folder with `code .` or run **WSL: Reopen 
 1. Press **Ctrl+Shift+B** to build the project and run the service and menu. Closing the window also stops the service started by this task.
 2. Run **Tasks: Run Test Task** to test the entire workspace.
 
-Under WSLg the menu uses XWayland to avoid crashes when resizing windows. Device metrics describe the Linux environment. Windows manages the physical Wi-Fi and Bluetooth adapters.
+Under WSLg the menu uses XWayland, because Weston can crash when you move or resize windows. The same build supports Wayland, but the installed session runs on X11. Device metrics describe the Linux environment. Windows manages the physical Wi-Fi and Bluetooth adapters.
 
 ## Run from a terminal
 
@@ -40,7 +40,7 @@ cargo test --workspace --locked
 bash scripts/dev.sh
 ```
 
-The script builds the Linux programs, starts the service and stops that service when the window closes. On WSL it also tries to build the Windows LAN helper. If the helper is unavailable, you can still work on the menu.
+The script builds the Linux programs, starts the service and stops that service when the window closes. Build artifacts go into the Linux cache, so the project can stay on the Windows drive. On WSL it also tries to build the Windows LAN helper. If the helper is unavailable, you can still work on the menu.
 
 Use `PC_TV_INSTANCE=settings-alpha bash scripts/dev.sh` to run a second copy with its own build cache, profile, settings, service socket and window title.
 
@@ -60,7 +60,7 @@ Slint loads shared components from [widgets.slint](../crates/tv-ui/ui/widgets.sl
 
 ## Tests
 
-The workspace command above runs the default suite. Use `cargo test --locked -p tv-core` for headless rules and protocol tests. The following graphical checks are opt-in. See [Contributing](../CONTRIBUTING.md#testing) for which environment to use.
+The workspace command above runs the default suite. GitHub runs it for every pull request and release branch, with a syntax check of the shell scripts. Use `cargo test --locked -p tv-core` for headless rules and protocol tests. The following graphical checks are opt-in. See [Contributing](../CONTRIBUTING.md#testing) for which environment to use.
 
 ### Appearance
 
@@ -84,7 +84,7 @@ PC_TV_MEDIA_ROOT="$PWD/target/test-media" cargo test --locked -p tv-ui play_loca
 
 Start with `bash scripts/dev.sh --pair-phone`. Follow the [pairing steps](usage.md#pair-a-phone) after configuring the connection below.
 
-WSL NAT requires Windows Rust with MSVC and the Windows SDK. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443.
+WSL NAT requires Windows Rust with MSVC and the Windows SDK. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443. With HTTPS or a fixed address, pair the phone again after each restart.
 
 **HTTPS** is the default when there is no `phone-http-ip` file. Transfer the public `pc-tv-root.crt` from the PC to your phone over a trusted channel and enable trust for it. WSL development exports it to `target/pc-tv-root.crt`. Never transfer `phone-identity.pem`. If the LAN IP changes, remove the old trust and repeat with the new certificate. The default WSL address is `https://<LAN-IP>/`. Allow only the helper on TCP 443 from your trusted local subnet for this mode.
 
@@ -96,38 +96,45 @@ For a fixed address, keep the exact IP in that file and reserve only `http://<LA
 
 ## Build the installer image
 
-`scripts/build-iso.sh` builds `target/pc-tv.iso`. The image is the Debian 13 network installer with PC TV and the installer's answers added. It installs a system that boots straight into the menu.
+`scripts/build-iso.sh` builds `target/pc-tv.iso`. The image is the Debian 13 network installer with PC TV, its packages and the installer's answers added. It installs a system that boots straight into the menu.
 
 ```bash
-sudo apt install xorriso wget   # once
-PC_TV_BENCH=0 bash scripts/build-iso.sh
+sudo apt install xorriso apt-utils wget   # once
+bash scripts/build-iso.sh
 ```
 
-Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`.
+Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies, about 330 MB, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
 
-The image starts with **Install PC TV**, which asks which disk to erase and nothing else. For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server, the files in `target/test-media` as sample videos and photos, and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
+The image starts with **Install PC TV**, which asks for the language, the country and the keyboard layout, and then how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. [room.sh](../image/room.sh) explains how to make room when no disk has 16 GB free.
 
-The installed system needs a network connection during the installation, because Debian's packages and Google Chrome are downloaded then. It has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in `image/preseed.cfg`, the steps after the installation in `image/install.sh` and the session in `image/session.sh`.
+For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server, the files in `target/test-media` as sample videos and photos, and the **Automatic install** entry, which erases the first disk without asking. Use that image only in a virtual machine with a blank disk.
 
-The installer uses the entire selected disk and sets the time zone to Europe/Prague.
+With a connection the installation also downloads Google Chrome, and without one the setup offers Chrome later. The installed system has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in [preseed.cfg](../image/preseed.cfg), the steps after the installation in [install.sh](../image/install.sh) and the session in [session.sh](../image/session.sh).
 
-To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The project VM stalled at 13% with two cores. Raise the count after the installation.
+The time zone follows the country chosen in the installer. Changing it later in Settings is [planned](https://github.com/HackingCZE/PC_TV_port/issues/6) and not built yet.
+
+To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The Debian installer hangs at 13% with two cores. Raise the count after the installation.
 
 ## Prepare a release
 
+A pushed tag `v<version>` makes GitHub test, build and publish a test release, see [build.yml](../.github/workflows/build.yml).
+
 1. Set `[workspace.package].version` in [Cargo.toml](../Cargo.toml) without the leading `v`. Run `cargo build --workspace` to refresh the workspace versions in `Cargo.lock`. Review the lockfile changes and run `cargo test --workspace --locked`.
-2. Commit both files with the release changes. Build from that clean commit in Ubuntu with the [ISO dependencies](#build-the-installer-image) installed. The image script runs `cargo build --release --workspace --locked` and bundles `tv-ui` and `tv-service`. For binaries alone, run that Cargo command directly.
+2. Describe the changes and the known problems in `docs/releases/<version>.md`, such as [0.2.2.md](releases/0.2.2.md). The workflow uses the file as the release notes.
+3. Commit these files with the release changes. [Build the image](#build-the-installer-image) from that commit and install it in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
+4. Tag the same commit with `git tag -a v<version> -m "Release <version>"` and push that tag with `git push origin v<version>`. The TV offers a tag as soon as it is pushed, so tag only when ready.
+5. The workflow checks that the tag and `Cargo.toml` name the same version. It runs the tests and builds the update package and the ISO at the same time, and publishes them with their checksums and `update.sh` as a prerelease when both have passed. A TV can install the version only from then on.
+6. Try the update and the ISO from the release. To make it the latest stable release, remove the prerelease mark in [GitHub Releases](https://github.com/HackingCZE/PC_TV_port/releases).
 
-   ```bash
-   export CARGO_TARGET_DIR="$HOME/.cache/pc-tv-port/target"
-   version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml)
-   PC_TV_BENCH=0 bash scripts/build-iso.sh && cp target/pc-tv.iso "target/pc-tv-$version.iso"
-   ```
+`bash scripts/package.sh` builds the two files that **Settings → Updates** needs on a release: `target/pc-tv-<version>-amd64.tar.gz` with `tv-ui`, `tv-service` and the system part, and its `.sha256`. Build them by hand only to test.
 
-3. Install the versioned ISO on a blank VM disk. Check that the installer asks for a disk and offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
-4. Tag the same commit with `git tag -a "v$version" -m "Release $version"` and push that tag with `git push origin "v$version"`. The TV checks published tags, so tag only when ready.
-5. In [GitHub Releases](https://github.com/HackingCZE/PC_TV_port/releases), select that tag, describe the changes and known limitations, and attach `target/pc-tv-<version>.iso`. Mark prereleases accordingly. Publish and check the download link. The README points to the latest stable release.
+## Test an update
 
-## Stage an update
+`bash scripts/update.sh v<version>` does by hand what the button in Settings does. It downloads the package of a published release, compares the checksum, starts `tv-ui --version` once and stages both programs for the next TV session. Your checkout and the running session stay as they are. It needs no Rust tools. `PC_TV_RELEASES` points it at another address with the same layout, `<address>/v<version>/pc-tv-<version>-amd64.tar.gz`.
 
-On a Linux installation with the build dependencies, run `bash scripts/update.sh TAG` with a trusted published tag to build both programs and stage them for the next TV session. This leaves your checkout and running session alone. The stock image includes Git for checks. Building releases requires the Rust development tools listed above. The installer and the underlying Debian packages are updated separately.
+Before the new version is used, the script runs `sudo /opt/pctv/update-system.sh <version>`. The session user may do that without a password, so it takes nothing but a version, downloads that release from GitHub itself and never goes back to an older one. It then runs [system.sh](../image/system.sh) from the package, the same script as the installer, as root. With `PC_TV_RELEASES` set this step is left out.
+
+- Put everything that root owns into `system.sh`, so that it can run again at any time.
+- Add Debian packages to [packages.txt](../image/packages.txt) and firmware to [firmware.txt](../image/firmware.txt). Installation and update both check that all of them are there.
+
+On a system installed before 0.2.2, `sudo ~/.local/share/pc-tv-port/current/tv-ui --system` does this step the first time.

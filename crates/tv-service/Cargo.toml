@@ -6,3 +6,5 @@ publish.workspace = true
 
 [dependencies]
 tv-core.workspace = true
+png = "0.18"
+x11rb = "0.13"

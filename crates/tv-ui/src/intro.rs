@@ -10,9 +10,12 @@ use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The videos last 3.1 s. A slow start (the whole session starting at once)
-/// must not cut off the logo, so this counts from the first frame; the menu
-/// comes back without any frame too, if the player never starts.
+/// must not cut off the logo, so this counts from the first frame.
 const LONGEST: Duration = Duration::from_secs(5);
+/// How long the first frame may take, with the still logo of menu.slint on the
+/// screen. A disk of 12 MB/s needed 6 s after a cold start. The menu comes
+/// back without any frame too, if the player never starts.
+const START: Duration = Duration::from_secs(15);
 
 /// Next to the program, in the installed system, or in the source tree. The
 /// 4K videos are named `-4k`; they are taken for a screen taller than 1080.
@@ -110,7 +113,8 @@ pub fn attach(window: &MenuWindow) {
             .updates
             .try_iter()
             .any(|u| matches!(u, Update::End | Update::Error(_)));
-        if ended || since.elapsed() > LONGEST {
+        let started = ui.get_intro_frame().size().width > 0;
+        if ended || since.elapsed() > if started { LONGEST } else { START } {
             // Dropping the playback closes its command channel, which ends the player.
             *current = None;
             // The video ends on black; the overlay then fades out over the menu.

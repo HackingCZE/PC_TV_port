@@ -3,7 +3,8 @@
 # the background service and the menu. Leaving the menu restarts the session.
 . "$HOME/pctv.env"
 [ -n "$SLINT_BACKEND" ] && export SLINT_BACKEND
-export PC_TV_FPS PC_TV_CHROME_FLAGS PC_TV_LAN_HTTP
+# The menu sets the screen mode itself unless RES chooses one below.
+export PC_TV_FPS PC_TV_CHROME_FLAGS PC_TV_LAN_HTTP PC_TV_SLEEP RES
 # The menu covers the whole screen and never leaves that state.
 export PC_TV_FULLSCREEN=1
 output=$(xrandr | awk '/ connected/ { print $1; exit }')
@@ -21,16 +22,5 @@ openbox &
 bin=/opt/pctv
 current=$(readlink -f "${XDG_DATA_HOME:-$HOME/.local/share}/pc-tv-port/current")
 if [ -x "$current/tv-service" ] && [ -x "$current/tv-ui" ]; then bin=$current; fi
-# Keep the session cookies in the service across X and menu restarts. One that
-# runs another build's program is stopped first, so that an update reaches it.
-pid=$(systemctl --user show -P MainPID pc-tv-service.service 2>/dev/null)
-if [ "$(readlink "/proc/$pid/exe")" != "$bin/tv-service" ]; then
-    systemctl --user stop pc-tv-service.service 2>/dev/null
-fi
-# Older images without a user manager can still start a local service.
-if ! systemctl --user is-active --quiet pc-tv-service.service &&
-   ! systemd-run --user --collect --unit=pc-tv-service \
-       --setenv=DISPLAY="$DISPLAY" --setenv=XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" "$bin/tv-service"; then
-    "$bin/tv-service" &
-fi
+"$bin/tv-service" &
 exec "$bin/tv-ui" > "$HOME/tv-ui.log" 2>&1

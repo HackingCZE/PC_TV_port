@@ -239,10 +239,25 @@ pub fn pending(ui: &Ui) -> bool {
 
 pub fn start(window: &MenuWindow) {
     let ui = window.global::<Ui>();
-    // English is the second built-in language and the wizard's default.
-    i18n::select(window, 1);
+    // The wizard keeps the language PC TV started in, the system's from the
+    // installer, and saves one only when it is chosen. The design preview
+    // shows English, the second built-in language.
+    if ui.get_demo() {
+        i18n::select(window, 1);
+    }
     ui.set_setup_step(0);
-    go(&ui, Page::Setup, 0);
+    // The focus starts on that language.
+    go(&ui, Page::Setup, language_row(ui.get_language()));
+}
+
+/// The focus id of a language. English is row 0 and Czech row 1, and ids 2 to
+/// 4 are the buttons.
+fn language_row(language: i32) -> i32 {
+    if language < 2 {
+        1 - language
+    } else {
+        language + 3
+    }
 }
 
 pub fn activate(window: &MenuWindow, id: i32) {
@@ -318,8 +333,7 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     if step == 0 {
         if (BACK..=CONTINUE).contains(&id) {
             if dy < 0 {
-                let language = ui.get_language();
-                return if language < 2 { 1 - language } else { language + 3 };
+                return language_row(ui.get_language());
             }
             return (id + dx).clamp(SKIP, CONTINUE);
         }

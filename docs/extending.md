@@ -16,14 +16,25 @@ Both setup and Settings scroll through the language list. Setup shows English an
 
 ## Add a Settings section
 
-For example, add **Display** after **Power**. A section index selects the panel. A focus ID selects a control within the screen. [Developer](developer-mode.md) currently occupies the last sidebar position when unlocked.
+Settings has ten sections, 0 to 9. A section index selects the panel. A focus ID selects a control within the screen. IDs 0–9 are the rows of the sidebar, and the content of every section starts at 10.
 
-1. Add the translated title and matching icon at the same index in `Ui.sections` and `Ui.symbols` in [state.slint](../crates/tv-ui/ui/state.slint). Append at index 9 and move the optional Developer row to index 10. Add the selected value to `Ui`.
-2. In [settings.slint](../crates/tv-ui/ui/settings.slint), follow `Appearance` and render the new component when `Ui.section == 9`. Move the Developer row, heading and panel condition together. Allow space for eleven rows.
-3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), update `setting`, `settings_move` and the Developer shortcut in `developer/mod.rs`. Content already starts at focus ID 10. Reserve a separate range for sidebar focus or shift the content IDs and their callers together before adding an eleventh row. Test with Developer both locked and unlocked.
-4. For a saved choice, add a backward-compatible default to [Preferences](../crates/tv-ui/src/preferences.rs), map the field in `from_ui` and `apply`, and include the section in the `preferences::changed` path. Keep system actions out of design preview.
+**For a single setting**, use an existing section. The switch **Go round at the end of a row** in **Power** shows every part:
 
-Check arrow navigation, Left back to the sidebar, clicks, large text and a restart with an older preferences file. See `dashboard_sections_and_shared_volume` in [tests.rs](../crates/tv-ui/src/tests.rs).
+1. Its text has the ID `wrap` in both catalogs and its value is `Ui.wrap` in [state.slint](../crates/tv-ui/ui/state.slint).
+2. `Power` in [settings.slint](../crates/tv-ui/ui/settings.slint) draws it as a `ToggleRow` with target 15.
+3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), `setting` subtracts 10 from the target and handles it as `(8, 5)`. The row map in `settings_move` has one number for each row, which says how many controls are side by side. Power has `&[3, 1, 1, 1, 1]`.
+4. [Preferences](../crates/tv-ui/src/preferences.rs) maps the saved field in `from_ui` and `apply`. A file without the field has to keep the old behavior. That is why this one is stored the other way round, as `stop_at_row_end`. At its end, `setting` saves sections 1–3 and 8 with `preferences::changed`. Keep system actions out of design preview.
+
+**For a whole section**, follow **Display**, the last one:
+
+1. The translated title and the icon have the same index in `Ui.sections` and `Ui.symbols`.
+2. `Settings` in settings.slint renders the `Display` component when `Ui.section == 9`.
+3. `setting` and `settings_move` pass its focus IDs to `activate` and `navigate` in [display.rs](../crates/tv-ui/src/display.rs), because its lists change with the screen. A section with fixed rows only needs its numbers in the row map.
+4. Display keeps its lists in the `Screen` global and its choice in `display.json`. The design preview shows a sample laptop with a 4K TV and only pretends to set a mode.
+
+The sidebar is full. An eleventh section would have the index 10, which is already the first control of the content, and its row would not fit the canvas. Move the content to higher IDs first. They are used in settings.slint, navigation.rs and every module that handles a section.
+
+Check arrow navigation, Left back to the sidebar, clicks, large text and a restart with an older preferences file. See `dashboard_sections_and_shared_volume` and `display_section_moves_through_the_sample_lists` in [tests.rs](../crates/tv-ui/src/tests.rs).
 
 ## Add a Home tile or app
 
@@ -72,8 +83,6 @@ Pair a phone and try Tab between the two fields in **Add website**. Revoke that 
 | 1–4 | Launch Chrome, Video, Photos or Files | One result byte. Only external Chrome launch is supported here. |
 | 5 | Status | Four bytes in app order. 0 missing, 1 available, 2 running. |
 | 6 | Open website. Little-endian `u16` byte count followed by up to 2,048 UTF-8 bytes | One result byte |
-| 7 | Read phone pairings | Little-endian `u32` byte count followed by up to 1 MiB of session data |
-| 8 | Replace phone pairings using the same length and data format | Zero on success |
 
 Launch and website results are 0 for started, 1 for unavailable and 2 for failed. The menu polls 0 and 5 once per second. It launches its embedded Chrome and media views locally.
 

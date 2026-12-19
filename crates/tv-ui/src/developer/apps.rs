@@ -85,13 +85,38 @@ pub fn launch(menu: &MenuWindow, index: i32) {
     let program = read()
         .ok()
         .and_then(|(_, mut apps)| apps.remove(name.as_str()));
-    if let Some(program) = program.filter(|p| executable(p))
-        && let Ok(mut child) = Command::new(program).spawn()
-    {
-        std::thread::spawn(move || {
-            let _ = child.wait();
-        });
-    } else {
+    if !program.is_some_and(|p| executable(&p) && run(menu, Command::new(p))) {
         menu.set_message(t("dev.failed").into());
     }
+}
+
+/// Starts a program and counts it as running, which keeps the laptop awake,
+/// until it ends.
+// ponytail: a program that leaves its window to another process and ends, as
+// gnome-terminal does, stops counting too early.
+fn run(menu: &MenuWindow, mut command: Command) -> bool {
+    let Ok(mut child) = command.spawn() else {
+        return false;
+    };
+    let ui = menu.global::<Ui>();
+    ui.set_extra_running(ui.get_extra_running() + 1);
+    let weak = menu.as_weak();
+    std::thread::spawn(move || {
+        let _ = child.wait();
+        let _ = weak.upgrade_in_event_loop(|menu| {
+            let ui = menu.global::<Ui>();
+            ui.set_extra_running(ui.get_extra_running() - 1);
+        });
+    });
+    true
+}
+
+#[test]
+fn a_running_app_keeps_the_laptop_awake() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    assert!(!run(&menu, Command::new("/nonexistent")));
+    assert!(!crate::sleep::blocked(&menu));
+    assert!(run(&menu, Command::new("true")));
+    assert!(crate::sleep::blocked(&menu));
 }

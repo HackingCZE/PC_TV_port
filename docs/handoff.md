@@ -1,6 +1,6 @@
 # Handoff: render performance and the test image
 
-State on 2026-12-15, branch `render-performance` (six commits on top of `e9174c6`, not merged, not pushed).
+Notes from 2026-12-15 to 2026-12-17, before version 0.1.0. The work is merged. The [plan](plan.md) tracks what is open now.
 
 ## Open tasks
 
@@ -24,7 +24,7 @@ Seen in the VirtualBox machine on YouTube: after an exit from fullscreen the pic
 
 ### 3. Frame readout: switch in Settings
 
-- The readout is switched in Settings under [Developer](developer-mode.md) (`fps.show`, id 12 in section 9) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
+- The readout is switched in Settings under [Developer](developer-mode.md) (`fps.show`, id 12 in section 10) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
 - Over fullscreen Chrome the page from before fullscreen showed around the text, because the hole left in the native surface was larger than the box. The box now fills the hole exactly (`menu.slint`, `chrome/surface.rs`). The surface is made again when the switch changes.
 - The user tried the switch, the readout over fullscreen Chrome and the rows going round, and reports that they work (2026-12-17).
 
@@ -50,7 +50,7 @@ The Files page, the browser bar and the tab strip drew their key hints as plain 
 
 ### 4. Installer that asks its questions
 
-Decided by the user on 2026-12-16, not started: the installer image should ask questions during the installation instead of using the fixed answers in `image/preseed.cfg`. Which questions is still open. The fixed language, keyboard, time zone, account name and password are the candidates. See [Build the installer image](development.md#build-the-installer-image).
+Decided by the user on 2026-12-16 and done in 0.2. The installer asks for the language, the country, the keyboard layout and the partitioning. The account name and the password are still fixed in `image/preseed.cfg`, and the setup offers to change the password. See [Build the installer image](development.md#build-the-installer-image).
 
 ### 5. YouTube for televisions
 
@@ -66,7 +66,7 @@ Built on 2026-12-16 and tried in the test machine: the YouTube tile opens `https
 
 ### 6. YouTube stopped every video within a minute: fixed
 
-The DevTools pipe makes Chrome report `navigator.webdriver`, and YouTube then ends playback: "Something went wrong" after about a minute on the plain site and right after the advertisement on the television page. `run` in `chrome.rs` now passes `--disable-blink-features=AutomationControlled`. The user confirmed more than a minute of playback with it. Chrome warns about that switch in a bar, which the policy file written by `image/install.sh` hides (`/etc/opt/chrome/policies/managed/pctv.json`, copied by hand into the test machine).
+The DevTools pipe makes Chrome report `navigator.webdriver`, and YouTube then ends playback: "Something went wrong" after about a minute on the plain site and right after the advertisement on the television page. `run` in `chrome.rs` now passes `--disable-blink-features=AutomationControlled`. The user confirmed more than a minute of playback with it. Chrome warns about that switch in a bar, which the policy file written by `image/install-chrome.sh` hides (`/etc/opt/chrome/policies/managed/pctv.json`, copied by hand into the test machine).
 
 ### 7. Stuttering sound in the test machine: change not confirmed
 
@@ -197,6 +197,6 @@ cargo test --locked -p tv-ui --bin tv-ui measure_chrome_playback -- --ignored --
 # Results go to target/bench/results.txt.
 VBOXMANAGE=/path/to/VBoxManage.exe bash scripts/bench-vm.sh 1 2 4 6
 
-# Installer image, written to target/pc-tv.iso
-bash scripts/build-iso.sh
+# Installer image of the test bench, written to target/pc-tv.iso
+PC_TV_BENCH=1 bash scripts/build-iso.sh
 ```

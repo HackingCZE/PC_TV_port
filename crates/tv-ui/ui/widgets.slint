@@ -173,14 +173,15 @@ export component FocusList inherits TouchArea {
     in property <int> current: Ui.focus-id - first;
     callback select-row(int);
     select-row(row) => { Ui.focus-id = first + row; }
-    private property <int> selection: clamp(current, 0, max(0, count - 1));
+    // -1 while the focus is elsewhere, so that a list beside the one in use keeps its place.
+    private property <int> selection: current >= 0 && current < count ? current : -1;
     private property <int> offset;
     out property <int> start: clamp(offset, 0, max(0, count - capacity));
     out property <int> rows: min(count, capacity);
     // The width left for the rows beside the scroll bar.
     out property <length> lane: root.width - (root.count > root.capacity ? 36px : 0px) * Ui.s;
     init => { offset = max(0, selection - capacity + 1); }
-    changed selection => { offset = clamp(start, max(0, selection - capacity + 1), selection); }
+    changed selection => { if selection >= 0 { offset = clamp(start, max(0, selection - capacity + 1), selection); } }
     // Keep focus on the same visible row as the viewport moves under the mouse.
     function scroll-to(row: int) {
         let local = selection - start;

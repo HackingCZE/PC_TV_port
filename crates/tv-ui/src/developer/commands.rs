@@ -45,7 +45,44 @@ pub(super) fn apply(
             }
         }
         ["restart"] => return Ok("restart"),
+        // Done by `pctv` itself, see screen.rs, once the menu permits it.
+        ["screenshot"] | ["key", _, ..] => {}
         _ => return Err("Unknown command. Run pctv help for usage."),
     }
     Ok("ok")
+}
+
+#[test]
+fn commands_are_refused_while_developer_is_locked() {
+    i_slint_backend_testing::init_no_event_loop();
+    // The preview saves no preferences.
+    let menu = crate::dashboard(true).unwrap();
+    let ui = menu.global::<Ui>();
+    let mut sites = Vec::new();
+    let mut call = |args: &[&str]| {
+        let input = serde_json::to_string(args).unwrap();
+        apply(&menu, &mut sites, true, &input)
+    };
+    for args in [
+        &["favorite", "add", "Library", "https://example.org/"][..],
+        &["app", "remove", "Calculator"],
+        &["set", "accent", "1"],
+        &["restart"],
+        &["screenshot"],
+        &["key", "ok"],
+    ] {
+        assert_eq!(call(args), Err("Unlock Developer settings first"));
+    }
+    assert_eq!(ui.get_accent_index(), 0);
+    ui.set_developer(true);
+    for args in [
+        &["set", "accent", "1"][..],
+        &["screenshot"],
+        &["key", "ok", "a"],
+    ] {
+        assert_eq!(call(args), Ok("ok"));
+    }
+    assert_eq!(ui.get_accent_index(), 1);
+    assert!(call(&["key"]).is_err());
+    assert!(sites.is_empty());
 }
