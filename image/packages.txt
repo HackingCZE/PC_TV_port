@@ -1,9 +1,7 @@
 # Packages PC TV needs on top of Debian's base system. scripts/build-iso.sh puts
 # them on the image with all their dependencies, and image/install.sh installs
 # them from there, so the installation needs no network.
-# The Wi-Fi firmware is on Debian's image already, see image/preseed.cfg. It brings
-# the one for Intel and Nvidia graphics along, but not for AMD. Without it the
-# graphics chip refuses to draw and the menu stays black.
+# Firmware has its own list, image/firmware.txt.
 # Keep the .txt: Rufus writes the stick as FAT32, which ignores case, and there
 # Debian's installer takes a file named "packages" for a package index and fails.
 nftables
@@ -17,6 +15,7 @@ libfontconfig1
 fonts-dejavu-core
 x11-xserver-utils
 network-manager
+bluez
 pipewire-pulse
 wireplumber
 sudo
@@ -26,4 +25,3 @@ ca-certificates
 git
 usb-modeswitch
 systemd-timesyncd
-firmware-amd-graphics

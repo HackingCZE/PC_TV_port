@@ -12,7 +12,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 mkdir -p /opt/pctv
 chown root:root /opt/pctv
 chmod 755 /opt/pctv
-for file in system.sh update-system.sh install-chrome.sh session.sh packages.txt; do
+for file in system.sh update-system.sh install-chrome.sh session.sh packages.txt firmware.txt; do
     # A new system has them there already. A script that is running is replaced
     # by another file and not written over.
     [ "$PWD" = /opt/pctv ] || install "$file" "/opt/pctv/$file"
@@ -20,10 +20,11 @@ for file in system.sh update-system.sh install-chrome.sh session.sh packages.txt
     chmod 755 "/opt/pctv/$file"
 done
 
-# install.sh has put the packages there without network. An update may bring new
-# ones, and then it needs one. dpkg-query also succeeds for a package that is only
-# mentioned by another one, so the states are compared.
-packages=$(grep -v '^#' packages.txt)
+# Checks that every package is there. On a new system they are, installed
+# without network. An update adds those that are missing and needs one.
+# dpkg-query also succeeds for a package that another one only mentions, so the
+# states are compared.
+packages=$(grep -hv '^#' packages.txt firmware.txt)
 # shellcheck disable=SC2086 # one argument per package
 if dpkg-query -W -f '${db:Status-Status}\n' $packages 2>&1 | grep -qvx installed; then
     apt-get update -qq
