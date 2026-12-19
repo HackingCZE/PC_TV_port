@@ -76,23 +76,45 @@ fn offers_install(chrome: &Path, installer: &Path) -> bool {
     !chrome.exists() && installer.exists()
 }
 
-// The script's messages go to the log of tv-ui. A run that ends well but
-// leaves no Chrome behind counts as failed.
+/// The line shown while Chrome is downloaded and installed. An installer from
+/// an older image, or a server that keeps the size to itself, gives no percentage.
+fn waiting(percent: Option<u8>) -> String {
+    match percent {
+        None => t("chrome.install.wait").into(),
+        Some(100..) => t("chrome.install.finish").into(),
+        Some(n) => t("chrome.install.percent").replace("{percent}", &n.to_string()),
+    }
+}
+
+// The script prints the percentage downloaded as a number on its own line. Its
+// messages go to the log of tv-ui. A run that ends well but leaves no Chrome
+// behind counts as failed.
 pub(crate) fn install(window: &MenuWindow) {
     if INSTALLING.swap(true, Ordering::Relaxed) {
         return;
     }
+    window.global::<Ui>().set_chrome_wait(waiting(None).into());
     let weak = window.as_weak();
     thread::spawn(move || {
         let done = Command::new("sudo")
             .args(["-n", INSTALLER])
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .status()
+            .stdout(Stdio::piped())
+            .spawn()
+            .and_then(|mut script| {
+                crate::updates::percentages(&mut script, |percent| {
+                    let _ = weak.upgrade_in_event_loop(move |window| {
+                        let text = waiting(Some(percent));
+                        window.global::<Ui>().set_chrome_wait(text.into());
+                    });
+                });
+                script.wait()
+            })
             .is_ok_and(|status| status.success())
             && Path::new(CHROME).exists();
         INSTALLING.store(false, Ordering::Relaxed);
         let _ = weak.upgrade_in_event_loop(move |window| {
+            window.global::<Ui>().set_chrome_wait("".into());
             window.global::<Web>().invoke_installed(done);
         });
     });
@@ -467,7 +489,7 @@ impl Browser {
             let web = window.global::<Web>();
             web.set_ready(false);
             web.set_fullscreen(false);
-            web.set_status(if installing { t("chrome.install.wait") } else { "" }.into());
+            web.set_status("".into());
             web.set_pending(if installing { 0 } else { -1 });
             web.set_allow(true);
             navigation::go(&ui, Page::Browser, 0);
@@ -619,7 +641,6 @@ impl Browser {
             if web.get_pending() < 0 {
                 web.set_pending(0);
                 if allow {
-                    web.set_status(t("chrome.install.wait").into());
                     install(&window);
                 } else {
                     web.invoke_close();

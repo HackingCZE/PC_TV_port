@@ -219,7 +219,7 @@ fn setting(window: &MenuWindow, id: i32) {
             crate::device::activate(window, id);
             return;
         }
-        (7, 0) if !ui.get_demo() => return crate::updates::check(window),
+        (7, 0) if !ui.get_demo() => return crate::updates::activate(window),
         (7, 1) if !ui.get_demo() => return crate::about::open(window),
         (7, 2) => ui.set_auto_update(!ui.get_auto_update()),
         (8, 0..=2) => {

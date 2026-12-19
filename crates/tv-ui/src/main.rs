@@ -417,6 +417,11 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // scripts/update.sh asks a new release for this before it is used.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let demo = std::env::args().any(|arg| arg == "--design");
     let window = dashboard(demo)?;
     // The screen's mode, set before the window is shown. The session's `RES`

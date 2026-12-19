@@ -2,13 +2,16 @@ use crate::i18n::t;
 use crate::{Device, MenuWindow, Task, Ui};
 use nvml_wrapper::Nvml;
 use slint::{ComponentHandle, Model, ModelRc};
-use std::{collections::HashMap, fs, path::Path, sync::mpsc, thread};
+use std::path::{Path, PathBuf};
+use std::{collections::HashMap, fs, process::Command, sync::mpsc, thread, time::Instant};
 
 #[derive(Default)]
 struct Probe {
     last: Option<(u64, u64)>,
     ticks: HashMap<(u32, u64), u64>,
     nvml: Option<Nvml>,
+    card: Option<(PathBuf, String)>,
+    slept: Option<(u64, Instant)>,
 }
 
 struct Process {
@@ -57,31 +60,78 @@ fn process_stat(line: &str) -> Option<(String, u64, u64)> {
     Some((name.into(), number(19)?, number(11)? + number(12)?))
 }
 
-fn gpu(nvml: Option<&Nvml>) -> (String, Option<u32>) {
-    if let Some(api) = nvml
-        && let Ok(device) = api.device_by_index(0)
-    {
-        let mut name = device
-            .name()
-            .unwrap_or_else(|_| "NVIDIA".into())
-            .replace("NVIDIA GeForce ", "");
-        if let Ok(mem) = device.memory_info() {
-            name.push_str(&format!(
-                " · {:.1}/{:.0} GiB",
-                mem.used as f64 / 1073741824.,
-                mem.total as f64 / 1073741824.
-            ));
-        }
-        return (name, device.utilization_rates().ok().map(|u| u.gpu));
+/// The name and the load of an NVIDIA card.
+fn nvidia(nvml: Option<&Nvml>) -> Option<(String, Option<u32>)> {
+    let device = nvml?.device_by_index(0).ok()?;
+    let mut name = device
+        .name()
+        .unwrap_or_else(|_| "NVIDIA".into())
+        .replace("NVIDIA GeForce ", "");
+    if let Ok(mem) = device.memory_info() {
+        name.push_str(&format!(
+            " · {:.1}/{:.0} GiB",
+            mem.used as f64 / 1073741824.,
+            mem.total as f64 / 1073741824.
+        ));
     }
-    for i in 0..8 {
-        if let Ok(value) =
-            fs::read_to_string(format!("/sys/class/drm/card{i}/device/gpu_busy_percent"))
-        {
-            return (format!("{} {i}", t("gpu")), value.trim().parse().ok());
-        }
-    }
-    (t("gpu.missing").into(), None)
+    Some((name, device.utilization_rates().ok().map(|u| u.gpu)))
+}
+
+fn number(path: PathBuf) -> Option<u64> {
+    fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+/// Percent busy as amdgpu reports it. The older `radeon` driver does not.
+fn busy(card: &Path) -> Option<u32> {
+    Some(number(card.join("device/gpu_busy_percent"))? as u32)
+}
+
+/// Milliseconds an Intel card has slept (RC6). Its driver reports no load, but
+/// the card works whenever it does not sleep.
+fn slept(card: &Path) -> Option<u64> {
+    let files = ["gt/gt0/rc6_residency_ms", "power/rc6_residency_ms"];
+    files.iter().find_map(|file| number(card.join(file)))
+}
+
+/// Percent of `ms` that the card did not sleep.
+fn awake(slept: u64, ms: u128) -> u32 {
+    (100 - (100 * u128::from(slept) / ms.max(1)).min(100)) as u32
+}
+
+/// "Broadwell-U GT2 [HD Graphics 5500]" of vendor 0x8086 is "Intel HD Graphics 5500".
+fn short(vendor: &str, model: &str) -> String {
+    let vendor = match vendor.trim() {
+        "0x8086" => "Intel ",
+        "0x1002" => "AMD ",
+        _ => "",
+    };
+    let model = model.trim().trim_end_matches(']');
+    format!("{vendor}{}", model.rsplit('[').next().unwrap_or(model))
+}
+
+/// The kernel's graphics card and its name, the first whose load can be read
+/// if there are more.
+fn card() -> Option<(PathBuf, String)> {
+    let cards = (0..8).map(|i| PathBuf::from(format!("/sys/class/drm/card{i}")));
+    let cards: Vec<_> = cards.filter(|c| c.join("device/vendor").exists()).collect();
+    let measured = cards
+        .iter()
+        .find(|c| busy(c).or(slept(c).map(|_| 0)).is_some());
+    let card = measured.or(cards.first())?;
+    let vendor = fs::read_to_string(card.join("device/vendor")).unwrap_or_default();
+    let model = Command::new("udevadm")
+        .args(["info", "-q", "property", "--value"])
+        .arg("--property=ID_MODEL_FROM_DATABASE")
+        .arg(card.join("device"))
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+    let name = short(&vendor, &model.unwrap_or_default());
+    let name = if name.trim().is_empty() {
+        t("gpu").into()
+    } else {
+        name
+    };
+    Some((card.clone(), name))
 }
 
 /// Used and total bytes of the root file system.
@@ -103,14 +153,33 @@ fn nvml() -> Option<Nvml> {
 }
 
 /// The graphics card for the About page, without its memory in use.
-/// None when `gpu` found no card it can measure.
 pub(crate) fn gpu_name() -> Option<String> {
-    let (label, _) = gpu(nvml().as_ref());
-    let name = label.split(" · ").next()?;
-    (name != t("gpu.missing")).then(|| name.to_string())
+    let Some((label, _)) = nvidia(nvml().as_ref()) else {
+        return Some(card()?.1);
+    };
+    Some(label.split(" · ").next()?.to_string())
 }
 
 impl Probe {
+    /// The card's name and load. Intel's needs the sample before.
+    fn gpu(&mut self) -> (String, Option<u32>) {
+        if let Some(found) = nvidia(self.nvml.as_ref()) {
+            return found;
+        }
+        let Some((card, name)) = &self.card else {
+            return (t("gpu.missing").into(), None);
+        };
+        if let Some(load) = busy(card) {
+            return (name.clone(), Some(load));
+        }
+        let Some(now) = slept(card) else {
+            return (name.clone(), None);
+        };
+        let before = self.slept.replace((now, Instant::now()));
+        let load = before.map(|(ms, at)| awake(now.saturating_sub(ms), at.elapsed().as_millis()));
+        (name.clone(), load)
+    }
+
     fn sample(&mut self) -> Sample {
         let cpu = fs::read_to_string("/proc/stat").unwrap_or_default();
         let fields: Vec<u64> = cpu
@@ -156,7 +225,7 @@ impl Probe {
             });
         }
         self.ticks = ticks;
-        let (gpu_label, gpu) = gpu(self.nvml.as_ref());
+        let (gpu_label, gpu) = self.gpu();
         Sample {
             cpu: (dt > 0).then(|| 100. * busy as f64 / dt as f64),
             tasks,
@@ -260,6 +329,7 @@ pub fn attach(window: &MenuWindow) {
             crate::i18n::use_language(language);
             if !initialized {
                 probe.nvml = nvml();
+                probe.card = card();
                 initialized = true;
             }
             let data = probe.sample();
@@ -280,6 +350,32 @@ pub fn attach(window: &MenuWindow) {
             }
         }
     });
+}
+
+#[test]
+fn graphics_card_names_and_intel_load() {
+    let intel = short("0x8086\n", "Broadwell-U GT2 [HD Graphics 5500]\n");
+    assert_eq!(intel, "Intel HD Graphics 5500");
+    let amd = short("0x1002\n", "Mullins [Radeon R4/R5 Graphics]\n");
+    assert_eq!(amd, "AMD Radeon R4/R5 Graphics");
+    assert_eq!(
+        short("0x80ee", "VirtualBox Graphics Adapter"),
+        "VirtualBox Graphics Adapter"
+    );
+    // Slept all second, a quarter of it, not at all, and a little longer than
+    // the clock measured.
+    assert_eq!(
+        [1000, 250, 0, 1010].map(|ms| awake(ms, 1000)),
+        [0, 75, 100, 0]
+    );
+    // The file of a newer kernel comes first, and neither means no load.
+    let card = tempfile::tempdir().unwrap();
+    assert_eq!((slept(card.path()), busy(card.path())), (None, None));
+    for (dir, ms) in [("power", "5\n"), ("gt/gt0", "7\n")] {
+        fs::create_dir_all(card.path().join(dir)).unwrap();
+        fs::write(card.path().join(dir).join("rc6_residency_ms"), ms).unwrap();
+    }
+    assert_eq!(slept(card.path()), Some(7));
 }
 
 #[test]

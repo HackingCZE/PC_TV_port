@@ -156,7 +156,7 @@ export component WebPage inherits Rectangle {
         mode := Label { text: Ui.t("mode.tv"); size: 24; color: Ui.dark; }
     }
     if Web.ready && Web.area == WebArea.toolbar: TvBar {}
-    if !Web.ready: Label { text: Web.status; size: 32; }
+    if !Web.ready: Label { text: Ui.chrome-wait != "" ? Ui.chrome-wait : Web.status; size: 32; }
     if !Web.ready: Rectangle {
         x: 28px * Ui.s; y: 24px * Ui.s; width: 76px * Ui.s; height: 72px * Ui.s;
         border-radius: Ui.r * (22px * Ui.s); background: touch.has-hover ? Ui.raised : Ui.card;
