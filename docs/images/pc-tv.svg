@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 120" role="img" aria-label="PC TV">
+  <rect width="310" height="120" rx="28" fill="#0b1b26"/>
+  <rect x="160" y="12" width="138" height="96" rx="24" fill="#7cdab3"/>
+  <path fill="white" fill-rule="evenodd" d="M22 89V31h26c30 0 30 41 0 41H38v17zm16-30h9c10 0 10-15 0-15h-9zM140 53h-16c-1-6-5-10-12-10-18 0-18 34 0 34 7 0 11-4 12-10h16c-2 15-12 24-28 24-40 0-40-62 0-62 16 0 26 9 28 24z"/>
+  <path fill="#0b1b26" d="M175 31h51v14h-17v44h-17V45h-17zm54 0h17l11 39 11-39h17l-19 58h-18z"/>
+</svg>

@@ -1,8 +1,24 @@
-# Implementation plan and open decisions
+# PC TV implementation plan
 
-[Requirements](../README.md) · [Architecture, research and development workflow](architecture.md)
+[Requirements and decisions](requirements.md) · [Architecture](architecture.md) · [Development](development.md)
 
-**The first stage is approved.** We start with VS Code, Ubuntu in WSL 2 and the project structure agreed in Q47–Q52. Later stages depend on test results.
+## Current release
+
+The current version is 0.2.1, a test build. Its [notes](releases/0.2.1.md) list what is new and the known problems. It has a Debian 13 installer that needs no network and can install next to another system, a five-step setup wizard and a Slint menu running under X11 with Openbox. Home opens Chrome, Video, Photos, Files and favorite websites. Settings chooses the screen mode and installs updates. The phone remote supports pairing, touch, arrow keys and typing. The last stable release is [0.1.0](https://github.com/HackingCZE/PC_TV_port/releases/tag/v0.1.0).
+
+The [VirtualBox measurements](handoff.md#what-was-measured) cover rendering and video. Tests on a [real laptop](https://github.com/HackingCZE/PC_TV_port/issues/1) have started. The [decision history](requirements.md#decision-history) records the original targets, including features still in development.
+
+## Work ahead
+
+| Area | Next steps |
+|---|---|
+| Installation | Finish the open points of [the installer](https://github.com/HackingCZE/PC_TV_port/issues/2), such as a live entry and swap for hibernation, and [its texts](https://github.com/HackingCZE/PC_TV_port/issues/25). Use the [real PC checklist](https://github.com/HackingCZE/PC_TV_port/issues/1) to record the laptop, TV, firmware and results. |
+| Display and power | Check the [display modes](https://github.com/HackingCZE/PC_TV_port/issues/5) and the [change to the laptop panel](https://github.com/HackingCZE/PC_TV_port/issues/27) on a real TV. Check [lid behavior and wake](https://github.com/HackingCZE/PC_TV_port/issues/11) and [HDMI-CEC](https://github.com/HackingCZE/PC_TV_port/issues/12). Replace the preview of the [sound settings](https://github.com/HackingCZE/PC_TV_port/issues/13). Test the three TV behaviors below independently. |
+| Playback | [Confirm the fixes from the handoff](https://github.com/HackingCZE/PC_TV_port/issues/18) and compare [windowed and fullscreen video](https://github.com/HackingCZE/PC_TV_port/issues/17) with local playback on the same hardware. |
+| Apps and recovery | Finish [app switching, RAM management and crash recovery](https://github.com/HackingCZE/PC_TV_port/issues/14) and [file operations, slideshows and video resume](https://github.com/HackingCZE/PC_TV_port/issues/15). The memory warning is currently a design preview. |
+| Phones | [Remember the typing mode and phone names](https://github.com/HackingCZE/PC_TV_port/issues/16). Check that [phones stay paired](https://github.com/HackingCZE/PC_TV_port/issues/28) after a restart. They do so only over HTTP on a /24 network. |
+| Settings | Track the [Settings layout](https://github.com/HackingCZE/PC_TV_port/issues/4), the [time zone](https://github.com/HackingCZE/PC_TV_port/issues/6), which only the installer sets now, [optional sign-in](https://github.com/HackingCZE/PC_TV_port/issues/7), [additional languages](https://github.com/HackingCZE/PC_TV_port/issues/10), [settings lost in a power cut](https://github.com/HackingCZE/PC_TV_port/issues/23) and [small UI issues](https://github.com/HackingCZE/PC_TV_port/issues/24). |
+| Distribution | Add the [automatic check](https://github.com/HackingCZE/PC_TV_port/issues/3) for updates. Settings checks and installs only when asked. Track [developer tools](https://github.com/HackingCZE/PC_TV_port/issues/8) and [third-party apps](https://github.com/HackingCZE/PC_TV_port/issues/9) separately. |
 
 ## Why start with the TV?
 
@@ -15,92 +31,6 @@ A computer may detect a connected display even while the viewer watches another 
 Use only built-in CEC. CEC support alone cannot guarantee wake. During [sleep](https://docs.kernel.org/admin-guide/pm/sleep-states.html), applications stop running. Wake depends on hardware, firmware and the device driver. Mouse wake also depends on [USB wake support](https://docs.kernel.org/driver-api/usb/power-management.html#what-is-remote-wakeup) on the specific port.
 
 Configure lid behavior in [systemd-logind](https://manpages.debian.org/trixie/systemd/logind.conf.5.en.html). Handle display selection, session locking and the idle timer separately. Review BIOS settings based on test results. Check battery condition and cooling with the lid closed before continuous operation.
-
-## Decision tree
-
-### Round 1 · Confirmed December 14, 2026
-
-| Topic | Decision | Next steps |
-|---|---|---|
-| Q1 · Wake | If speed and power draw conflict, prioritize reliable wake within three seconds. | Determine acceptable sleep modes, power limits and fallback behavior. |
-| Q2 · Startup and restart | Measure separately. Keep the five-second target. Firmware delays alone will not block the first release. | Define release thresholds and optimize startup. |
-| Q3 · Accessories | Skip the external CEC adapter. Without built-in CEC, wake by mouse and control by mouse or phone. | Test mouse clicks with the lid closed. Revisit F14 later. |
-| Q4 · Idle time | Default to 15 minutes and allow any custom delay. Playback (including Chrome), slideshows and file transfers prevent sleep. | Define behavior on pause, TV shutdown and input changes, plus the countdown. |
-| Q5 · Resume | Restore the last app after wake. Show the menu after startup and restart. | Address video, HDMI loss and power outages. |
-| Q6 · TV remote | Target arrows, OK, Back, Home and Play/Pause. Leave volume control to the TV. | Map forwarded keys, fallbacks and Chrome behavior. |
-| Q7 · Network | Use the existing home Wi-Fi for both phone and laptop. Serve a browser remote at a stable local address without internet access. | Decide address, port, pairing, PIN lifetime and multiple-phone behavior. |
-| Q8 · Phone during sleep | The first release only needs to control an awake box. Test waking by opening the remote address during hardware tests per Q39. | Check F14 and network wake. |
-| Q9 · Files | Start with local user folders and USB drives. | Review disk formats, network storage, name conflicts, deletion and ejection. |
-| Q10 · Video | Start with Full HD 1080p, local MP4/H.264 with AAC audio and YouTube in Chrome. | Consider more codecs, subtitles, resolutions and paid services. |
-| Q11 · Presentations | Include automatic photo slideshows in the first release. Defer PPTX and PDF. | Choose formats, order, intervals and a possible office document viewer. |
-| Q12 · Audio | Prefer HDMI on first connection. Remember manual choices thereafter. | Handle output loss, HDMI reconnection and Bluetooth. |
-
-### Round 2 · Confirmed December 14, 2026
-
-| Depends on | Topic | Decision |
-|---|---|---|
-| Q4 | Q13 · Timer | Allow custom hours, minutes and seconds and an option to disable automatic sleep. Preserve the choice across restarts. |
-| Q4, Q5 | Q14 · Pause | Restart the full interval when the last active task pauses or ends. Keep video paused after wake. |
-| Q4 | Q15 · Warning | Show a countdown during the last 30 seconds before sleep. Cancel on input. Skip warnings for shorter intervals. |
-| Q3, Q4 | Q16 · Leaving HDMI | When TV shutdown or an input switch is reliably detected, pause media and apply the normal timer. Avoid guessing otherwise. |
-| Q5, Q6 | Q17 · Navigation | Home shows the menu and leaves the app open. Back goes one step back. Provide a separate exit action. |
-| Q12 | Q18 · Output unavailable | Mute audio until the device returns or the user selects another output to avoid unexpected sound from the laptop speakers. |
-| Q7, Q8 | Q19 · Address | Use one local address. Show a QR code and a fallback IP and port on the TV. |
-| Q7 | Q20 · PIN | Display a random four-digit PIN or set a 4–8 digit code for one pairing. Show the remaining two minutes and allow manual reset after 20 seconds. Remember each browser for the TV session and allow revocation. |
-| Q7 | Q21 · Multiple phones | Let paired phones control the system simultaneously without handing off control (F15). |
-| Q9 | Q22 · Files | On name conflicts, offer skip, rename or confirmed replacement. Confirm deletion. |
-| Q10, Q11 | Q23 · Media scope | Also include MKV with H.264, external SRT subtitles and JPEG, PNG and WebP photos in the first release. |
-| Q11 | Q24 · Slideshow | Default to a five-second interval, name order and repeat. Allow interval changes and shuffle. |
-| Q2 | Q25 · Deployment | After WSL 2 development, test installation in VirtualBox, then boot the laptop from USB without touching Windows. Decide on a permanent installation after reviewing the results. |
-
-### Round 3 · Confirmed December 14, 2026
-
-| Depends on | Topic | Decision |
-|---|---|---|
-| Q21 | Q26 · Shared cursor | All phones control the same cursor and active window. Process commands in arrival order. |
-| Q21 | Q27 · Typing | Offer two modes. Live typing immediately forwards every character, deletion and edit to the selected field. The other mode sends the entire draft at once. |
-| Q20, Q21 | Q28 · Access overview | Show each phone's custom name and connection status. Allow immediate revocation for that phone alone. |
-| Q13, Q21 | Q29 · Phone activity | An idle page allows sleep. After sleep it offers a large round wake button. Loading the page triggers the same action automatically. See F14. |
-| Q17 | Q30 · Switching and RAM | Show one app in fullscreen mode. List running apps in the menu and restore the window when selected again. Above 75% RAM usage, start a 30-second countdown before closing the least recently used apps. Offer cancellation, manual selection and **Close all**. See F16. |
-| Q14, Q17 | Q31 · Background media | Pause video when going Home or switching apps. Resume manually. |
-| Q17, Q23 | Q32 · Apps | Ship a tested set of apps in the first release. Defer installing more apps from the menu. |
-| Q17, Q21 | Q33 · Architecture | Separate the Rust graphical menu from the local phone service to keep phones connected across menu restarts. |
-| Q17, Q25 | Q34 · Recovery | Show the menu after an app crash. Restart the menu automatically if it crashes. Stop the restart loop after repeated failures. |
-| Q25 | Q35 · Updates | Check automatically. Install after user confirmation and never restart without permission. |
-| Q25 | Q36 · Power outage | Prefer automatic startup when power returns if the firmware supports it. Otherwise expect manual startup. |
-
-### Round 4 · Confirmed behavior and development details
-
-| Depends on | Topic | Decision |
-|---|---|---|
-| Q27 | Q37 · Default keyboard | Start in Live mode and remember the last choice on each phone. |
-| Q26, Q27 | Q38 · Concurrent edits | During live typing, warn a second phone before it takes over the same field. Other commands remain available. |
-| Q8, Q29 | Q39 · Wake priority | Try phone wake during hardware tests. If unsupported, ship the first release with mouse wake. |
-| Q29, Q36 | Q40 · Full shutdown | After a clean shutdown, disconnect and reconnect the AC adapter. The laptop should start with the lid closed and without pressing the power button. This depends on firmware. |
-| Q30 | Q41 · RAM measurement | Use Linux's available memory figure. Cancel the countdown automatically at 75% usage or below. |
-| Q30 | Q42 · Closing order | Close the least recently used background app, recheck RAM and proceed only while usage exceeds 75%. Skip the active window, playback and file transfers. |
-| Q30, Q34 | Q43 · Unsaved work | Request normal closure and avoid forced termination. Show save prompts to the user even with **Close all**. |
-| Q30 | Q44 · Manual intervention | Manual selection stops the countdown. After cancellation, wait at least five minutes before warning again if usage stays high. |
-| Q32, Q33 | Q45 · First prototype | Use one Cargo workspace for the Rust UI and service, PipeWire with WirePlumber and NetworkManager. Evaluate Slint and Wayland in the prototype. The [architecture guide](architecture.md) covers switching costs. |
-| Q25, Q33 | Q46 · Test image | Aim for a reproducible live ISO for VirtualBox and USB. During development, build, launch and measure changes quickly without rewriting the media. Q47 outlines the workflow. |
-
-### Round 5 · Development and testing
-
-| Depends on | Topic | Decision |
-|---|---|---|
-| Q25, Q46 | Q47 · Daily development | Develop in VS Code with WSL 2. Once apps and rules pass tests, install and test the full system in VirtualBox. Then test the target hardware. |
-| Q33, Q45 | Q48 · Structure | Use three packages in one Cargo workspace. Put shared rules in `tv-core`, runtime state and integration in `tv-service` and simple MVVM in `tv-ui`. |
-| Q30, Q45 | Q49 · RAM | Skip a dedicated simulator for now. Unit-test rules in WSL 2. Limit the Debian VM's RAM in VirtualBox and verify actual behavior. |
-| Q40 | Q50 · Closed-lid operation | If connecting AC cannot start the laptop, make sleep the default for everyday use. Keep shutdown in the menu with a warning. |
-
-### Round 6 · Confirmed for the first stage
-
-| Depends on | Topic | Decision |
-|---|---|---|
-| Q47 | Q51 · Development distribution | Use the existing Ubuntu 24.04 distribution in WSL 2 for development and tests. Build and verify the target programs directly on Debian. |
-| Q46, Q47 | Q52 · First VM installation | Start with the standard Debian installer ISO and add our programs using repeatable steps. After verifying this installation, build a custom image and test it separately in a clean VM. |
-
-After testing, choose a sleep mode, verify available remote buttons and decide whether to accept any deviations from the timing targets. Resolve system recovery and the scope of the final UI before deployment.
 
 ### F19 · Power on when AC connects
 
@@ -116,33 +46,23 @@ The laptop's web service stops running during sleep. Opening a URL in a browser 
 
 Test the button on an open page, a page reload and a fresh visit after prolonged sleep separately. Verify hostname resolution, actual wake, remote loading and rejection of commands from an unpaired phone. An idle second phone must never wake the box immediately after sleep. Losing Wi-Fi or reloading while the laptop is awake must never shut it down. If web wake proves unreliable, keep mouse wake.
 
-### F16 · Memory monitoring
+## F16 · Memory monitoring
 
 Calculate usage as `100 × (1 − MemAvailable / MemTotal)` from [Linux /proc/meminfo](https://docs.kernel.org/filesystems/proc.html). This accounts for reclaimable cache. Compare the unrounded value. Exactly 75% does not start the countdown. **Close all** keeps the menu, phone service and system processes available.
 
 The countdown applies to our app management policy. If memory runs out suddenly, the [Linux kernel may act sooner](https://docs.kernel.org/admin-guide/sysctl/vm.html#oom-kill-allocating-task). Distinguish automatic closure due to RAM use from a crash so recovery does not relaunch the app.
 
-## Proposed stages following approval
-
-| Stage | Work | Completion criteria |
-|---|---|---|
-| 0 · VS Code and WSL 2 | Create the workspace, run the service and a basic menu through WSLg, and display current WSL memory usage. Check [iteration time and separation of rules from layout](architecture.md). | The `tv-core` tests pass, including timer and RAM threshold tests. The menu receives readings from the service and redraws after a visual change. Record first and incremental build times. |
-| 1 · VirtualBox installation | After stage 0 passes, install Debian on a blank virtual disk. Add our software, one account with automatic login, a graphical session, audio and networking. Keep the VM for further tests. | F01. With the installer ISO detached, the menu appears on startup and restart without a password or network connection. Test F16 with limited RAM once window management is available. |
-| 2 · Hardware evaluation | Boot [Debian Live from USB](https://www.debian.org/CD/live/) without touching Windows. Identify hardware models and check sleep modes, startup on AC connection, HDMI, CEC, Wi-Fi, network wake, audio, video decoding and [Chrome compatibility](https://support.google.com/chrome/answer/95346?hl=en). | Record results as described below, including failed paths. Check F02–F05, F14, F19 and N01 as far as the hardware allows. |
-| 3 · First end-to-end test | Display a vertical list of buttons in Rust. Enable app launch and switching, return to menu, audio switching, the timer, wake, RAM monitoring and crash recovery. | F03–F08, F16, F17, N01, N04 and N05. Repeat the entire test with the lid closed. |
-| 4 · Media and files | Integrate a player, photo viewer and file manager. Try existing programs with the remote before building custom ones. | F09–F11. Play a video and run a folder slideshow. Test selection, move and copy with test files. Interrupt an operation and verify that the source survives. |
-| 5 · Phones | Add the local service, QR code, PIN pairing, touchpad, buttons and typing. Test concurrent input in third-party apps too. | F12, F13, F15 and N06. Test wrong and reused PINs, Czech text in Chrome, two simultaneous phones and reconnection after sleep. |
-| 6 · Final UI and deployment | Complete tiles and styling, save preferences and verify them after restart. Prepare updates, installation and recovery according to the approved approach. | F18 and F19. Verify update confirmation and behavior when power returns. Check first-release requirements from the couch, measure N02 and N03 on the target drive and repeat power tests. |
-
-Candidates include Slint for the UI, a lightweight Wayland compositor for windows, PipeWire with WirePlumber for audio and NetworkManager for networking. Before choosing a compositor, test leaving fullscreen mode, switching windows and forwarding phone input to Chrome.
-
 ## Fullscreen video clock
 
 The optional Chrome clock now follows visible fullscreen video controls, including muted playback. For inaccessible controls the fallback uses input activity and the player cursor. Check embedded players and live services on the target laptop. Audio from another tab does not control the clock.
 
+## Installation checks
+
+Use a VirtualBox disk for the [installer image](development.md#build-the-installer-image), once blank and once with another system on it, and turn the network off. Detach the ISO and check that startup and restart reach the menu without a password or network connection after setup. Verify that saved preferences survive restart. For a hardware inventory before partitioning, use [Debian Live](https://www.debian.org/CD/live/) from USB. The PC TV download is a disk installer.
+
 ## Measurement protocol
 
-Use WSL 2 for rules and running Linux apps. Use VirtualBox for the full installation, service startup, window management and limited-memory tests. Measure HDMI behavior, wake, power and timing on the target laptop with the TV connected and the lid closed. No measurements have been taken yet.
+Use WSL 2 for rules and running Linux apps. Use VirtualBox for the full installation, service startup, window management and limited-memory tests. Measure HDMI behavior, wake, power and timing on the target laptop with the TV connected and the lid closed. The table describes acceptance checks. Record the environment and observed results separately, including failures and features that are still missing.
 
 | Test | Procedure and expected result |
 |---|---|
