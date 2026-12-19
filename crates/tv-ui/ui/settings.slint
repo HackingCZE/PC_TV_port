@@ -289,15 +289,15 @@ component Display inherits Rectangle {
     if Screen.left > 0: Rectangle {
         Subtitle { y: 0; text: Ui.t("display.ask"); }
         for item[i] in [Ui.t("display.keep"), Ui.t("display.back") + " · " + Screen.left + " s"]: Button {
-            x: i * 430px * Ui.s; y: 64px * Ui.s; width: 412px * Ui.s; height: 92px * Ui.s; target: 10 + i; caption: item;
+            x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 412px * Ui.s; height: 92px * Ui.s; target: 10 + i; caption: item;
         }
     }
     if Screen.outputs.length > 0 && Screen.left == 0: Rectangle {
         for title[i] in [Ui.t("display.output"), Ui.t("display.size"), Ui.t("display.rate")]: Subtitle {
-            x: [0px, 378px, 972px][i] * Ui.s; y: 0; text: title;
+            x: Ui.flow([0px, 378px, 972px][i] * Ui.s, parent.width - self.width); y: 0; text: title;
         }
         screens := FocusList {
-            x: 0; y: 64px * Ui.s; width: 360px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(0px, parent.width - self.width); y: 64px * Ui.s; width: 360px * Ui.s; height: 540px * Ui.s;
             first: 10; count: Screen.outputs.length; capacity: 5;
             for i in screens.rows: Row {
                 property <ScreenOutput> item: Screen.outputs[screens.start + i];
@@ -307,7 +307,7 @@ component Display inherits Rectangle {
             }
         }
         sizes := FocusList {
-            x: 378px * Ui.s; y: 64px * Ui.s; width: 576px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(378px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 576px * Ui.s; height: 540px * Ui.s;
             first: 30; count: root.output.sizes.length; capacity: 5;
             for i in sizes.rows: Row {
                 property <ScreenSize> item: root.output.sizes[sizes.start + i];
@@ -317,7 +317,7 @@ component Display inherits Rectangle {
             }
         }
         rates := FocusList {
-            x: 972px * Ui.s; y: 64px * Ui.s; width: 300px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(972px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 300px * Ui.s; height: 540px * Ui.s;
             first: 100; count: root.size.rates.length; capacity: 5;
             for i in rates.rows: Row {
                 y: i * 108px * Ui.s; target: 100 + rates.start + i;
