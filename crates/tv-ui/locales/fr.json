@@ -221,7 +221,7 @@
     "recommended": "Recommandé",
     "lid.closed": "Le couvercle est fermé",
     "paired": "Associé",
-    "sound.hint": "Si la sortie sélectionnée se déconnecte, le son sera coupé jusqu'à ce que vous la reconnectiez.",
+    "sound.hint": "Quand un téléviseur est branché ou débranché, le son suit l’image.",
     "sound.clicks": "Sons lors des déplacements dans le menu",
     "sleep.custom": "Durée personnalisée",
     "hours": "heures",

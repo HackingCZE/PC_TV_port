@@ -32,7 +32,7 @@ export component Panel inherits Rectangle {
             Hit { target: 3 + i; }
         }
         PowerActions { y: 826px * Ui.s; height: 124px * Ui.s; first: 8; compact: true; }
-        Hints { x: Ui.flow(0px, parent.width - self.width); items: [{key: Ui.t("back"), caption: Ui.t("panel.close")}, {key: "◀ ▶", caption: Ui.t("volume")}, {key: "OK", caption: Ui.t(Ui.silent ? "volume.unmute" : "volume.mute")}]; }
+        Hints { x: Ui.flow(0px, parent.width - self.width); items: Ui.focus-id < 3 ? [{key: "◀ ▶", caption: Ui.t("volume")}, {key: "OK", caption: Ui.t(Ui.silent ? "volume.unmute" : "volume.mute")}] : [{key: Ui.t("back"), caption: Ui.t("panel.close")}]; }
     }
 }
 

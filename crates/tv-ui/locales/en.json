@@ -223,7 +223,7 @@
     "recommended": "Recommended",
     "lid.closed": "Lid is closed",
     "paired": "Paired",
-    "sound.hint": "If the selected output disconnects, audio will be muted until you reconnect it.",
+    "sound.hint": "When a TV is plugged in or unplugged, the sound moves to where the picture is.",
     "sound.clicks": "Sounds when moving in the menu",
     "sleep.custom": "Custom time",
     "hours": "hours",
