@@ -4,13 +4,36 @@ use crate::i18n::t;
 use crate::{MenuWindow, Ui};
 use semver::Version;
 use slint::ComponentHandle;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
 const ORIGIN: &str = "https://github.com/HackingCZE/PC_TV_port.git";
 
 /// Downloads, verifies and stages a release for the next session.
 const SCRIPT: &str = include_str!("../../../scripts/update.sh");
+
+/// Brings the part that belongs to root, such as packages, to a version.
+/// SCRIPT runs the copy in /opt/pctv, which sudo allows without a password.
+const SYSTEM: &str = include_str!("../../../image/update-system.sh");
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Systems installed before 0.2.2 do not have that copy yet. Its first run has
+/// to come from here and needs the password.
+fn system_missing() -> bool {
+    let has = |file: &str| Path::new("/opt/pctv").join(file).exists();
+    has("session.sh") && !has("update-system.sh")
+}
+
+/// `sudo tv-ui --system`, for a system whose password was changed.
+pub fn system_by_hand() -> i32 {
+    Command::new("bash")
+        .args(["-c", SYSTEM, "update-system.sh", VERSION])
+        .status()
+        .ok()
+        .and_then(|status| status.code())
+        .unwrap_or(1)
+}
 
 fn latest(refs: &str) -> Option<Version> {
     refs.lines()
@@ -57,13 +80,14 @@ pub(crate) fn percentages(script: &mut Child, mut each: impl FnMut(u8)) {
 }
 
 /// The button of the page checks first, then installs the version found, then
-/// restarts the session, which starts it.
+/// restarts the computer. The menu alone is not enough: new firmware and
+/// system settings load at boot, and a Radeon drew nothing after it.
 pub fn activate(window: &MenuWindow) {
     match window.global::<Ui>().get_update_status().as_str() {
         "updates.checking" | "updates.installing" => {}
         "updates.new" | "updates.failed" => install(window),
-        // Leaving the menu restarts the session, see image/session.sh.
-        "updates.ready" => drop(slint::quit_event_loop()),
+        "updates.system" | "updates.system.failed" => system(window),
+        "updates.ready" => crate::sleep::request(window, "reboot", "power.failed"),
         _ => check(window),
     }
 }
@@ -103,7 +127,46 @@ fn install(window: &MenuWindow) {
         let _ = weak.upgrade_in_event_loop(move |window| {
             let ui = window.global::<Ui>();
             ui.set_update_progress("".into());
-            ui.set_update_status(if done { "updates.ready" } else { "updates.failed" }.into());
+            ui.set_update_status(
+                if done {
+                    "updates.ready"
+                } else {
+                    "updates.failed"
+                }
+                .into(),
+            );
+        });
+    });
+}
+
+/// Works with the password of the installation only. Otherwise the page shows
+/// the command for `system_by_hand`.
+fn system(window: &MenuWindow) {
+    window
+        .global::<Ui>()
+        .set_update_status("updates.installing".into());
+    let weak = window.as_weak();
+    std::thread::spawn(move || {
+        let done = Command::new("sudo")
+            .args(["-S", "-k", "-p", "", "bash", "-c", SYSTEM])
+            .args(["update-system.sh", VERSION])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .and_then(|mut sudo| {
+                if let Some(mut input) = sudo.stdin.take() {
+                    let _ = writeln!(input, "{}", crate::password::DEFAULT);
+                }
+                sudo.wait()
+            })
+            .is_ok_and(|status| status.success());
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            let status = if done {
+                "updates.ready"
+            } else {
+                "updates.system.failed"
+            };
+            window.global::<Ui>().set_update_status(status.into());
         });
     });
 }
@@ -124,8 +187,10 @@ fn check(window: &MenuWindow) {
                 Some(None) => "updates.none",
                 Some(Some(version)) => {
                     ui.set_latest(version.to_string().into());
-                    if version > Version::parse(env!("CARGO_PKG_VERSION")).unwrap() {
+                    if version > Version::parse(VERSION).unwrap() {
                         "updates.new"
+                    } else if system_missing() {
+                        "updates.system"
                     } else {
                         "updates.current"
                     }
@@ -205,6 +270,20 @@ fn update_script_keeps_the_version_in_use_unless_the_new_one_works() {
     // The one before stays, and nothing of the refused ones.
     let kept = std::fs::read_dir(data.join("pc-tv-port/releases")).unwrap();
     assert_eq!(kept.count(), 2);
+}
+
+/// Anyone in the session may run this script as root, so nothing but a version
+/// may reach it.
+#[test]
+fn system_script_takes_only_a_version() {
+    for bad in ["", "v1.0.0", "1.0", "1.0.0/../x", "1.0.0;id", "1.0.0\n2"] {
+        let status = Command::new("bash")
+            .args(["-c", SYSTEM, "update-system.sh", bad])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(2), "{bad:?}");
+    }
 }
 
 #[test]

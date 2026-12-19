@@ -1,0 +1,23 @@
+# Firmware for the graphics, Wi-Fi, Bluetooth and sound of common PCs, and
+# processor updates. Linux has the drivers, but many chips do nothing or fail
+# without these files. All are installed everywhere, so nothing has to be
+# detected and a new USB adapter works too. They are on Debian's image, where
+# scripts/build-iso.sh checks for them, and an update adds missing ones.
+# Not firmware-ipw2x00: it stops to ask for a license, for laptops of 2003.
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-nvidia-graphics
+firmware-atheros
+firmware-brcm80211
+firmware-iwlwifi
+firmware-libertas
+firmware-mediatek
+firmware-realtek
+firmware-misc-nonfree
+bluez-firmware
+firmware-cirrus
+firmware-intel-misc
+firmware-intel-sound
+firmware-sof-signed
+amd64-microcode
+intel-microcode

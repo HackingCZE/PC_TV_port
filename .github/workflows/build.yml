@@ -4,7 +4,7 @@ name: Build
 on:
   pull_request:
   push:
-    branches: ["release/**"]
+    branches: [main, "release/**"]
     tags: ["v*"]
 permissions:
   contents: read
@@ -20,6 +20,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # The libraries, which seldom change. A tag finds only what main has saved.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            /home/runner/target
+          key: cargo-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ github.job }}-
       - name: Install what the build needs
         run: |
           sudo apt-get update -q
@@ -30,7 +38,6 @@ jobs:
       - run: for script in scripts/*.sh image/*.sh; do bash -n "$script"; done
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -38,6 +45,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # The libraries, which seldom change. A tag finds only what main has saved.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            /home/runner/target
+          key: cargo-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ github.job }}-
       - name: Install what the build needs
         run: |
           sudo apt-get update -q
@@ -53,15 +68,27 @@ jobs:
           cd target
           mv pc-tv.iso "pc-tv-${GITHUB_REF_NAME#v}.iso"
           sha256sum "pc-tv-${GITHUB_REF_NAME#v}.iso" > "pc-tv-${GITHUB_REF_NAME#v}.iso.sha256"
-      # A test release. Making it the latest one stays a decision by hand.
-      - name: Publish
+      # A draft that nobody sees until the tests, which run meanwhile, pass.
+      - name: Upload
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
           notes=docs/releases/$version.md
           [ -f "$notes" ] || { notes=$(mktemp); echo "PC TV $version" > "$notes"; }
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --draft \
             --title "PC TV $version" --notes-file "$notes" scripts/update.sh \
             "target/pc-tv-$version-amd64.tar.gz" "target/pc-tv-$version-amd64.tar.gz.sha256" \
             "target/pc-tv-$version.iso" "target/pc-tv-$version.iso.sha256"
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # A test release. Making it the latest one stays a decision by hand.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
