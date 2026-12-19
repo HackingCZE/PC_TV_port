@@ -26,7 +26,7 @@ In Ubuntu with WSLg, open the project folder with `code .` or run **WSL: Reopen 
 1. Press **Ctrl+Shift+B** to build the project and run the service and menu. Closing the window also stops the service started by this task.
 2. Run **Tasks: Run Test Task** to test the entire workspace.
 
-Under WSLg the menu uses XWayland to avoid crashes when resizing windows. Device metrics describe the Linux environment. Windows manages the physical Wi-Fi and Bluetooth adapters.
+Under WSLg the menu uses XWayland, because Weston can crash when you move or resize windows. The same build supports Wayland, but the installed session runs on X11. Device metrics describe the Linux environment. Windows manages the physical Wi-Fi and Bluetooth adapters.
 
 ## Run from a terminal
 
@@ -38,7 +38,7 @@ cargo test --workspace --locked
 bash scripts/dev.sh
 ```
 
-The script builds the Linux programs, starts the service and stops that service when the window closes. On WSL it also tries to build the Windows LAN helper. If the helper is unavailable, you can still work on the menu.
+The script builds the Linux programs, starts the service and stops that service when the window closes. Build artifacts go into the Linux cache, so the project can stay on the Windows drive. On WSL it also tries to build the Windows LAN helper. If the helper is unavailable, you can still work on the menu.
 
 Use `PC_TV_INSTANCE=settings-alpha bash scripts/dev.sh` to run a second copy with its own build cache, profile, settings, service socket and window title.
 
@@ -54,7 +54,7 @@ Slint loads shared components from [widgets.slint](../crates/tv-ui/ui/widgets.sl
 
 ## Tests
 
-The workspace command above runs the default suite. Use `cargo test --locked -p tv-core` for headless rules and protocol tests. The following graphical checks are opt-in. See [Contributing](../CONTRIBUTING.md#testing) for which environment to use.
+The workspace command above runs the default suite. GitHub runs it for every pull request and release branch, with a syntax check of the shell scripts. Use `cargo test --locked -p tv-core` for headless rules and protocol tests. The following graphical checks are opt-in. See [Contributing](../CONTRIBUTING.md#testing) for which environment to use.
 
 ### Appearance
 
@@ -78,7 +78,7 @@ PC_TV_MEDIA_ROOT="$PWD/target/test-media" cargo test --locked -p tv-ui play_loca
 
 Start with `bash scripts/dev.sh --pair-phone`. Follow the [pairing steps](usage.md#pair-a-phone) after configuring the connection below.
 
-WSL NAT requires Windows Rust with MSVC and the Windows SDK. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443.
+WSL NAT requires Windows Rust with MSVC and the Windows SDK. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443. With HTTPS or a fixed address, pair the phone again after each restart.
 
 **HTTPS** is the default when there is no `phone-http-ip` file. Transfer the public `pc-tv-root.crt` from the PC to your phone over a trusted channel and enable trust for it. WSL development exports it to `target/pc-tv-root.crt`. Never transfer `phone-identity.pem`. If the LAN IP changes, remove the old trust and repeat with the new certificate. The default WSL address is `https://<LAN-IP>/`. Allow only the helper on TCP 443 from your trusted local subnet for this mode.
 
