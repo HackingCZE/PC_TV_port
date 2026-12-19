@@ -130,6 +130,9 @@ pub fn attach(menu: &MenuWindow) {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
         use slint::winit_030::winit::event::{ElementState, TouchPhase};
+        if matches!(event, WindowEvent::CursorMoved { .. }) {
+            crate::phone::mouse_moved(&menu);
+        }
         if matches!(
             event,
             WindowEvent::MouseInput {

@@ -93,6 +93,8 @@ impl Event {
                 delta_y: -f32::from(y),
             }),
         }
+        // Last, as Slint shows the mouse cursor again over a button.
+        crate::phone::pointer_used(menu);
     }
 }
 

@@ -1,7 +1,9 @@
 use crate::{MenuWindow, Page, Ui, navigation, remote::Remote, t};
-use slint::{ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer};
+use slint::{
+    ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, winit_030::WinitWindowAccessor,
+};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -117,6 +119,33 @@ impl Listener {
         }
         refresh(&ui, remote);
     }
+}
+
+thread_local! {
+    static POINTER: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Only the pointer moved last is on the screen. The phone has just moved its
+/// own, so the mouse cursor goes.
+pub fn pointer_used(menu: &MenuWindow) {
+    POINTER.set(Some(Instant::now()));
+    menu.window()
+        .with_winit_window(|window| window.set_cursor_visible(false));
+}
+
+/// The mouse moved: its cursor comes back and the phone's pointer goes. Chrome's
+/// window changing under a mouse at rest reports a move as well, so nothing
+/// counts right after the phone.
+pub fn mouse_moved(menu: &MenuWindow) {
+    if POINTER
+        .get()
+        .is_some_and(|at| at.elapsed() < Duration::from_millis(500))
+    {
+        return;
+    }
+    menu.global::<Ui>().set_cursor_visible(false);
+    menu.window()
+        .with_winit_window(|window| window.set_cursor_visible(true));
 }
 
 pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
@@ -267,4 +296,18 @@ fn phone_rebinds_and_replaces_the_qr_when_the_interface_changes() {
     assert_ne!(pixels(ui.get_qr()), old_code);
     assert_eq!(pixels(ui.get_qr()), pixels(qr(&url)));
     assert_eq!(ui.get_phone_pin().len(), 4);
+}
+
+#[test]
+fn the_mouse_takes_over_from_the_phones_pointer() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    ui.invoke_cursor_activity();
+    pointer_used(&menu);
+    mouse_moved(&menu);
+    assert!(ui.get_cursor_visible());
+    POINTER.set(Instant::now().checked_sub(Duration::from_secs(1)));
+    mouse_moved(&menu);
+    assert!(!ui.get_cursor_visible());
 }
