@@ -54,6 +54,9 @@ textarea { width:100%; padding:16px; min-height:100px; resize:vertical; margin:1
 #popups span { flex:none; width:46px; border-radius:20px; padding:3px; background:#546970 }
 #popups span::before { content:""; display:block; width:20px; height:20px; border-radius:50%; background:white }
 #popups[aria-checked=true] span { background:var(--accent) }
+details { margin-top:16px; color:var(--muted) }
+summary { cursor:pointer; padding:8px 0 }
+#phoneName { flex:2; padding:14px }
 #popups[aria-checked=true] span::before { transform:translateX(20px); background:var(--ink) }
 footer { border-top:1px solid var(--card); padding-top:20px }
 footer button { display:flex; align-items:center; justify-content:center; gap:10px; min-height:68px }
@@ -70,6 +73,7 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
 <span id="rescan" hidden>{{phone.rescan}}</span>
 <span id="offline" hidden>{{phone.offline}}</span>
 <span id="connected" hidden>{{connected}}</span>
+<span id="takeover" hidden>{{phone.takeover}}</span>
 <form id="pairing" hidden>
   <label for="pin">{{phone.pin}}</label>
   <input id="pin" inputmode="none" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" required placeholder="PIN">
@@ -121,12 +125,19 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
     <button data-key="home"><svg viewBox="0 0 24 24"><path d="M3 10l9-8 9 8v11h-6v-8H9v8H3z"/></svg>{{home}}</button>
   </footer>
   <button id="popups" role="switch" aria-checked="false">{{phone.auto_block}}<span aria-hidden="true"></span></button>
+  <details id="identity">
+    <summary>{{phone.name}}</summary>
+    <form class="row" id="rename">
+      <input id="phoneName" aria-label="{{phone.name}}" placeholder="{{phone.name}}" required maxlength="24" autocomplete="off">
+      <button class="primary">{{save}}</button>
+    </form>
+  </details>
 </div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 let draft = "";
-let handoff = /^#resume=([0-9a-f]{64}):(arrows|touchpad|keyboard):(\d{2,3})$/.exec(location.hash);
+let handoff = /^#resume=([0-9a-f]{64}):(arrows|touchpad|keyboard):(\d{2,3})(?::(live|full))?$/.exec(location.hash);
 if (location.hash) history.replaceState(null, "", location.pathname);
 $("host").textContent = location.host;
 
@@ -140,7 +151,7 @@ function showRemote(connected, error) {
   $("status").textContent = connected && !error ? $("connected").textContent : "";
   $("notice").textContent = error ? $(error).textContent : "";
   $("notice").hidden = !error;
-  if (!connected) { draft = $("typing").value = ""; stopPad(); }
+  if (!connected) { writer.failed = true; draft = ""; resetLive(); $("typing").value = ""; stopPad(); }
 }
 
 async function prepareRecovery() {
@@ -170,10 +181,27 @@ async function post(path, body, pin) {
         $("popups").setAttribute("aria-checked", mode === "block");
         if ($("remote").hidden) await prepareRecovery();
       }
+      if (path === "/name") $("phoneName").value = await response.text();
       lastContact = Date.now();
       if (!finding) showRemote(true);
-      return true;
+      return path === "/live" ? Number(await response.text()) : true;
     }
+    if (path === "/live" && response.status === 409) {
+      const edit = JSON.parse(body);
+      if (edit.take) return false;
+      edit.take = Number(await response.text());
+      if (!confirm($("takeover").textContent)) return false;
+      // Another phone changed the text. Never replay offsets from the old copy.
+      if (edit.revision) {
+        resetLive();
+        if (!edit.insert) return false;
+        edit.before = edit.erase = edit.after = 0;
+        edit.revision = 0;
+      }
+      return post(path, JSON.stringify(edit));
+    }
+    if (response.status === 412) return false;
+    if (response.status === 400) return false;
     if ((response.status === 403 || response.status === 429) &&
         (!recovery || await response.text() === "unpaired")) {
       showRemote(false, path === "/resume" ? "rescan" : pin ? "bad" : "");
@@ -227,7 +255,15 @@ async function checkConnection() {
 }
 document.addEventListener("visibilitychange", checkConnection);
 window.addEventListener("online", checkConnection);
-setInterval(() => { if (recovery && Date.now() - lastContact >= 4000) checkConnection(); }, 4000);
+setInterval(() => { if (Date.now() - lastContact >= 4000) checkConnection(); }, 4000);
+$("identity").ontoggle = () => {
+  if ($("identity").open) command("/name");
+};
+$("rename").onsubmit = async event => {
+  event.preventDefault();
+  const name = $("phoneName").value.trim();
+  if (name && await command("/name", name)) $("identity").open = false;
+};
 const typing = $("typing");
 for (const tab of document.querySelectorAll("[data-panel]")) {
   // A swipe can suppress the next synthetic click on mobile Chrome.
@@ -250,7 +286,11 @@ for (const tab of document.querySelectorAll("[data-panel]")) {
 }
 for (const button of document.querySelectorAll("[data-key]")) {
   const key = button.dataset.key;
-  const press = () => command("/key/" + key);
+  const press = () => {
+    if (live && button.closest("#keyboard") && key === "delete") return backspace();
+    if (key !== "delete") resetLive();
+    return command("/key/" + key);
+  };
   button.onclick = press;
   if (!["up","down","left","right"].includes(key)) continue;
   let timer;
@@ -399,7 +439,7 @@ function flush() {
     }).finally(() => { posting = false; flush(); });
   }
 }
-$("click").onclick = () => { clicks++; flush(); };
+$("click").onclick = () => { resetLive(); clicks++; flush(); };
 track.onpointerdown = event => {
   if (event.pointerType === "mouse" && event.button !== 0) return;
   event.preventDefault();
@@ -442,16 +482,25 @@ function stopPad() {
 }
 document.addEventListener("visibilitychange", () => document.hidden ? stopPad() : (padVisible() && startPad()));
 
+const modeKey = "pc-tv.typingMode";
 let live = true;
-function setMode(enabled) {
+// Live editing is inserted here by remote::page.
+function setMode(enabled, remember = true) {
+  if (remember && live === enabled) return typing.focus();
+  resetLive();
   live = enabled;
   $("live").setAttribute("aria-pressed", live);
   $("full").setAttribute("aria-pressed", !live);
   $("send").hidden = $("clear").hidden = live;
   for (const key of $("keyboard").querySelectorAll("[data-key]")) key.hidden = !live;
   typing.value = live ? "" : draft;
-  typing.focus();
+  if (remember) {
+    try { localStorage.setItem(modeKey, live ? "live" : "full"); } catch {}
+    if (!$("keyboard").hidden) typing.focus();
+  }
 }
+try { live = localStorage.getItem(modeKey) !== "full"; } catch {}
+setMode(live, false);
 $("live").onclick = () => setMode(true);
 $("full").onclick = () => setMode(false);
 $("clear").onclick = () => { draft = typing.value = ""; typing.focus(); };
@@ -471,20 +520,6 @@ function text(value) {
   }
   if (block) return command("/text", block);
 }
-typing.onbeforeinput = event => {
-  if (!live || event.isComposing) return;
-  if (event.inputType === "deleteContentBackward" || event.inputType === "insertLineBreak") {
-    event.preventDefault();
-    command(event.inputType === "insertLineBreak" ? "/key/ok" : "/key/delete");
-  }
-};
-function commitInput() {
-  if (!live) { draft = typing.value; return; }
-  text(typing.value);
-  typing.value = "";
-}
-typing.oninput = event => { if (!event.isComposing) commitInput(); };
-typing.oncompositionend = () => queueMicrotask(commitInput);
 $("send").onclick = async () => {
   const submitted = typing.value;
   $("send").disabled = true;
@@ -532,7 +567,7 @@ async function findTV() {
           if (found || document.hidden || recovery !== account || proof !== account.proofs.slice((host-1)*32, host*32)) continue;
           found = true;
           const panel = document.querySelector("nav [aria-pressed=true]").dataset.panel;
-          base.hash = "resume=" + account.ticket + ":" + panel + ":" + sensitivity.value;
+          base.hash = "resume=" + account.ticket + ":" + panel + ":" + sensitivity.value + (live ? ":live" : ":full");
           location.replace(base.href);
         } catch {}
       }
@@ -553,11 +588,12 @@ async function findTV() {
 
 async function openRemote() {
   if (!handoff) return post("/status");
-  const [,ticket,panel,speed] = handoff;
+  const [,ticket,panel,speed,mode] = handoff;
   handoff = null;
   if (!await post("/resume", undefined, ticket)) return;
   sensitivity.value = speed;
   sensitivity.oninput();
+  if (mode) setMode(mode === "live");
   document.querySelector('[data-panel="' + panel + '"]').click();
 }
 openRemote();

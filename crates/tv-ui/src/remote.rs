@@ -16,7 +16,9 @@ use std::{
 use tiny_http::{Header, Method, Request, Response};
 
 mod pointer;
+mod live;
 mod recovery;
+mod sessions;
 use recovery::Phone;
 
 pub const LIFETIME: u64 = 120;
@@ -33,6 +35,7 @@ pub struct Access {
     windows_http: bool,
     code: Option<Code>,
     phones: Vec<Phone>,
+    listener: Option<sessions::ListenerId>,
     endpoint: Option<Ipv4Addr>,
     // The folder that keeps the phones, see `restore`.
     store: Option<std::path::PathBuf>,
@@ -101,13 +104,34 @@ impl Access {
             .map(|phone| phone.name.as_str().into())
             .collect()
     }
+    pub fn presence(&self, twelve_hour: bool) -> Vec<slint::SharedString> {
+        let now = chrono::Local::now();
+        self.phones.iter().map(|phone| {
+            let seen = phone.last_seen.get();
+            if !phone.token.is_empty() && now.timestamp().saturating_sub(seen) < 15 {
+                return t("connected").into();
+            }
+            let Some(date) = chrono::DateTime::from_timestamp(seen, 0) else {
+                return "—".into();
+            };
+            let date = date.with_timezone(&chrono::Local);
+            let mut time = crate::time_text(date.time(), twelve_hour);
+            if date.date_naive() != now.date_naive() {
+                time = format!("{} {time}", date.date_naive());
+            }
+            t("phone.last_seen").replace("{time}", &time).into()
+        }).collect()
+    }
     pub fn remove(&mut self, i: usize) {
         if i < self.phones.len() {
-            self.phones.remove(i);
+            live::release(&self.phones.remove(i).token);
             self.save();
         }
     }
     fn pair(&mut self, pin: &str, name: String) -> Result<String, u16> {
+        if self.phones.len() >= 100 {
+            return Err(429);
+        }
         if self.remaining() == 0 {
             return Err(429);
         }
@@ -132,6 +156,7 @@ impl Access {
             .split(';')
             .filter_map(|s| s.trim().strip_prefix(&prefix))
             .find_map(|v| self.phones.iter().find(|p| !v.is_empty() && p.token == v))
+            .inspect(|phone| phone.last_seen.set(chrono::Local::now().timestamp()))
     }
 }
 
@@ -312,8 +337,7 @@ impl Remote {
             || (installed && mask == Ipv4Addr::new(255, 255, 255, 0));
         {
             let mut state = access.lock().unwrap();
-            state.windows_http = http_scope.is_some();
-            state.bind(dynamic.then_some(*addr.ip()));
+            state.listen_at(addr, http_scope.is_some(), dynamic);
         }
         let weak = Arc::downgrade(&access);
         let worker = std::thread::spawn(move || {
@@ -357,7 +381,8 @@ impl Remote {
                 let mut policy = String::from(
                     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
                 );
-                if req.method() == &Method::Get && req.url() == "/" && reply.code == 200 {
+                let page = req.method() == &Method::Get && req.url() == "/" && reply.code == 200;
+                if page {
                     // Host was validated by handle. Some browsers require an explicit WS origin.
                     let protocol = if req.secure() { "wss" } else { "ws" };
                     policy.push_str(&format!(" {protocol}://{}", header(&req, "Host")));
@@ -372,7 +397,7 @@ impl Remote {
                 }
                 policy.push_str("; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
                 for (key, value) in [
-                    ("Content-Type", "text/html; charset=utf-8"),
+                    ("Content-Type", if page { "text/html; charset=utf-8" } else { "text/plain; charset=utf-8" }),
                     ("Cache-Control", "no-store"),
                     ("X-Frame-Options", "DENY"),
                     ("Referrer-Policy", "no-referrer"),
@@ -440,7 +465,7 @@ fn page() -> String {
         rest = after;
     }
     html.push_str(rest);
-    html
+    html.replace("// Live editing is inserted here by remote::page.", include_str!("remote/live.js"))
 }
 
 fn handle(
@@ -497,6 +522,7 @@ fn handle(
         };
         match result {
             Ok(token) => {
+                access.save();
                 reply.code = 200;
                 reply.body = mode(&access).into();
                 let scope = if req.secure() {
@@ -534,13 +560,44 @@ fn handle(
         }
         return reply;
     }
-    let Some(phone) = access
-        .paired(header(req, "Cookie"), addr.port())
-        .filter(|_| value == "remote")
+    let Some(phone) = (value == "remote")
+        .then(|| access.paired(header(req, "Cookie"), addr.port()))
+        .flatten()
     else {
         reply.body = "unpaired".into();
         return reply;
     };
+    if req.url() == "/live" {
+        let token = phone.token.clone();
+        drop(access);
+        return live::receive(menu, token, req.as_reader());
+    }
+    if req.url() == "/name" {
+        let token = phone.token.clone();
+        drop(access);
+        let mut name = String::new();
+        if req.as_reader().take(97).read_to_string(&mut name).is_err()
+            || name.len() > 96 || name.chars().count() > 24
+            || (!name.is_empty() && name.trim().is_empty())
+            || name.chars().any(char::is_control)
+        {
+            reply.code = 400;
+            return reply;
+        }
+        let mut access = state.lock().unwrap();
+        let Some(phone) = access.phones.iter_mut().find(|p| p.token == token) else {
+            return reply;
+        };
+        if !name.is_empty() {
+            phone.name = name.trim().to_owned();
+        }
+        reply.body = phone.name.clone();
+        reply.code = 200;
+        if !name.is_empty() {
+            access.save();
+        }
+        return reply;
+    }
     if req.url() == "/recovery" {
         reply.code = 200;
         reply.body = phone.credentials().unwrap_or_default();

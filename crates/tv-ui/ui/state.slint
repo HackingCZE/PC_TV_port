@@ -83,6 +83,7 @@ export global Ui {
     in-out property <bool> pin-locked;
     in-out property <int> reset-delay;
     in-out property <[string]> phones;
+    in-out property <[string]> phone-status;
     in-out property <float> cursor-x: 0.5;
     in-out property <float> cursor-y: 0.5;
     in-out property <bool> cursor-visible;
@@ -93,7 +94,7 @@ export global Ui {
     in-out property <[bool]> held;
     callback physical-key(string, bool);
     in-out property <int> pressed-id: -1;
-    changed page => { held = []; pressed-id = -1; }
+    changed page => { held = []; pressed-id = -1; reset-editor(); }
     in-out property <string> time;
     in-out property <string> date;
     pure callback lookup(string, int) -> string;
@@ -150,6 +151,12 @@ export global Ui {
     in-out property <string> address;
     in-out property <string> name;
     in-out property <int> field;
+    // Number of Unicode characters after the insertion point.
+    in-out property <int> caret-tail;
+    in-out property <int> editor-id;
+    pure callback with-caret(string, int) -> string;
+    function reset-editor() { caret-tail = 0; editor-id += 1; }
+    changed field => { reset-editor(); }
     in-out property <int> swatch;
     // The new favorite opens in TV mode, and it shows the orange focus ring.
     in-out property <bool> site-tv;

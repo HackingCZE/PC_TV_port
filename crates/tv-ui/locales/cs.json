@@ -44,6 +44,8 @@
     "pair.expired": "Neplatný",
     "pair.reset": "Nový PIN",
     "pair.session": "Používejte jen důvěryhodnou domácí síť. Telefon zůstane spárovaný, dokud ho neodeberete v Nastavení → Telefony.",
+    "phone.last_seen": "Naposledy {time}",
+    "phone.takeover": "Do tohoto pole píše jiný telefon. Převzít psaní?",
     "pair.empty": "Zvolte Spárovat telefon pro zobrazení QR kódu a PINu.",
     "pair.network": "Ve stejné síti nejdřív ověřte certifikát PC TV.",
     "pair.title": "Připojit telefon",

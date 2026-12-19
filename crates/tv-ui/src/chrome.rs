@@ -2,6 +2,11 @@
 //! A private X server keeps popups inside the Wayland window.
 mod display;
 mod focus;
+static FIELD_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub(crate) fn field_id() -> u32 {
+    FIELD_ID.load(std::sync::atomic::Ordering::Relaxed)
+}
 mod input;
 pub(crate) mod surface;
 

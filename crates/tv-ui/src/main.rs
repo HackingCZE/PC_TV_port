@@ -215,6 +215,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     select_renderer();
     let window = MenuWindow::new()?;
     window.set_instance(std::env::var("PC_TV_INSTANCE").unwrap_or_default().into());
+    window.global::<Ui>().on_with_caret(entry::with_caret);
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
     ui.set_version(env!("CARGO_PKG_VERSION").into());

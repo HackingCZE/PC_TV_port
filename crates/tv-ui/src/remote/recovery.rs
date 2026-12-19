@@ -21,6 +21,8 @@ fn random_hex<const N: usize>() -> Result<String, u16> {
 pub(super) struct Phone {
     pub name: String,
     pub token: String,
+    #[serde(default)]
+    pub last_seen: std::cell::Cell<i64>,
     recovery: Option<Recovery>,
 }
 
@@ -42,6 +44,7 @@ impl Phone {
         Ok(Self {
             name,
             token: random_hex::<32>()?,
+            last_seen: std::cell::Cell::new(chrono::Local::now().timestamp()),
             recovery: match ip {
                 Some(original) => Some(Recovery {
                     original,
@@ -67,11 +70,13 @@ impl Phone {
     }
 }
 
-/// `phones.json`: the phones and the address they were paired at.
+/// `phones.json`: the phones, and the address and listener they were paired
+/// at. Version 0.2.1 stored no listener.
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Stored {
     endpoint: Option<Ipv4Addr>,
+    listener: Option<super::sessions::ListenerId>,
     phones: Vec<Phone>,
 }
 
@@ -82,6 +87,7 @@ impl Access {
         let data = fs::read(dir.join("phones.json")).unwrap_or_default();
         let stored: Stored = serde_json::from_slice(&data).unwrap_or_default();
         self.endpoint = stored.endpoint;
+        self.listener = stored.listener;
         self.phones = stored.phones;
         self.expire_moved();
         self.store = Some(dir.into());
@@ -96,7 +102,9 @@ impl Access {
         let write = || -> io::Result<()> {
             fs::create_dir_all(dir)?;
             let file = tempfile::NamedTempFile::new_in(dir)?;
-            let data = serde_json::json!({"endpoint": self.endpoint, "phones": self.phones});
+            let data = serde_json::json!({
+                "endpoint": self.endpoint, "listener": self.listener, "phones": self.phones,
+            });
             serde_json::to_writer(&file, &data)?;
             file.as_file().sync_all()?;
             file.persist(dir.join("phones.json"))?;
@@ -211,12 +219,13 @@ fn phones_outlive_a_restart_until_they_are_removed() {
     let dir = tempfile::tempdir().unwrap();
     let ip = |last| Some(Ipv4Addr::new(192, 168, 1, last));
     // PC TV starting again at an address, with the phones paired before.
-    let start = |address| {
+    let listen = |address: Option<Ipv4Addr>, port, dynamic| {
         let mut a = Access::default();
         a.restore(dir.path());
-        a.bind(address);
+        a.listen_at(std::net::SocketAddrV4::new(address.unwrap(), port), false, dynamic);
         a
     };
+    let start = |address| listen(address, 80, true);
     let mut a = start(ip(101));
     let pin = a.issue().unwrap();
     let cookie = format!("pctv_80={}", a.pair(&pin, "phone".into()).unwrap());
@@ -243,6 +252,25 @@ fn phones_outlive_a_restart_until_they_are_removed() {
     assert_eq!(start(ip(111)).count(), 0);
     fs::write(&file, "{").unwrap();
     assert_eq!(start(ip(111)).count(), 0);
+    // A fixed address has no tickets. The phone stays at the same address and
+    // port only.
+    let fixed = |address, port| listen(address, port, false);
+    let mut a = fixed(ip(5), 8443);
+    let pin = a.issue().unwrap();
+    let cookie = format!("pctv_8443={}", a.pair(&pin, "fixed".into()).unwrap());
+    assert!(fixed(ip(5), 8443).authorized(&cookie, 8443));
+    assert_eq!(fixed(ip(6), 8443).count(), 0);
+}
+
+#[test]
+fn phones_of_version_0_2_1_stay_paired() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = r#"{"endpoint":"192.168.1.7","phones":[{"name":"phone","token":"abc","recovery":null}]}"#;
+    fs::write(dir.path().join("phones.json"), old).unwrap();
+    let mut a = Access::default();
+    a.restore(dir.path());
+    a.listen_at("192.168.1.7:80".parse().unwrap(), false, true);
+    assert!(a.authorized("pctv_80=abc", 80));
 }
 
 #[test]

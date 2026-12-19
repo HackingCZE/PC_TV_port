@@ -78,7 +78,11 @@ Enter the four-digit PIN shown beside the two-minute countdown. A new random cod
 
 Each browser has a separate session, which lasts until you remove it in Phones, also across restarts. The remote's page is available whenever a phone is paired and the laptop is awake. During sleep its network is off, so wake it with the mouse first. The sessions are in `phones.json` in the configuration folder (usually `~/.config/pc-tv-port`), which only the user can read.
 
-Sessions last across restarts only over HTTP and with the netmask 255.255.255.0 (/24), which most home networks use. On another network, or with HTTPS, pair the phone again after a restart.
+With a fixed address or HTTPS a phone stays paired as long as the address and the port stay the same.
+
+Open **Phone name** on the remote to rename this phone. **Settings → Phones** on the TV lists the name and connection status or last activity. Remove a phone there to revoke its access.
+
+**Live** sends cursor movement, insertions and deletions as you edit. The phone shows only what you type on it. If another phone is typing in the same field, confirm before taking over. **Full text** keeps a draft until you press **Send**. Your browser remembers the mode for this address.
 
 Slide one finger to move the TV cursor, tap to click and slide two fingers to scroll. Adjust **Sensitivity** from 25% to 300%. The original speed is 100%. The browser remembers the setting for this address. **Round trip** shows the measured time in milliseconds from sending a message to receiving a reply. This excludes the TV display refresh. The remote also supports arrows and live or batch typing. The remote accepts only requests to the selected private IPv4 address from its local subnet.
 

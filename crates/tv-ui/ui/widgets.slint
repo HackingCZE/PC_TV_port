@@ -85,7 +85,8 @@ export component Field inherits Rectangle {
     Label { x: 28px * Ui.s; y: 14px * Ui.s; text: root.caption; size: 24; color: root.active ? Ui.raised : Ui.muted; }
     Label {
         x: 28px * Ui.s; width: parent.width - 56px * Ui.s; y: 52px * Ui.s; size: 36;
-        text: root.value + (root.active ? "│" : ""); overflow: elide; color: root.active ? Ui.dark : white;
+        text: root.active ? Ui.with-caret(root.value, Ui.caret-tail) : root.value;
+        overflow: elide; color: root.active ? Ui.dark : white;
     }
     Hit { target: root.target; }
 }

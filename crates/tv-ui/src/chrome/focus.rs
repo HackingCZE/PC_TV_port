@@ -188,6 +188,10 @@ impl Pages {
             if message["method"] == "Runtime.bindingCalled"
                 && message["params"]["name"] == "pcTvControls"
             {
+                if message["params"]["payload"] == "field" {
+                    super::FIELD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    continue;
+                }
                 if message["params"]["payload"] == "playing" {
                     self.playback = Some(Instant::now());
                     continue;

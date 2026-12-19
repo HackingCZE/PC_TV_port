@@ -367,10 +367,8 @@ pub fn password_text(menu: &MenuWindow, text: &str) {
     }
     net.set_progress("".into());
     let mut value = net.get_passphrase().to_string();
-    if text.is_empty() {
-        value.pop();
-    } else if value.len() + text.len() <= 64 && !text.chars().any(char::is_control) {
-        value.push_str(text);
+    if value.len() + text.len() <= 64 && !text.chars().any(char::is_control) {
+        crate::entry::edit(&menu.global::<Ui>(), &mut value, text);
     }
     set_password(&net, value);
 }

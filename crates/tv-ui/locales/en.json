@@ -44,6 +44,8 @@
     "pair.expired": "Expired",
     "pair.reset": "Reset PIN",
     "pair.session": "Only use a trusted home network. The phone stays paired until you remove it in Settings → Phones.",
+    "phone.last_seen": "Last seen {time}",
+    "phone.takeover": "Another phone is typing in this field. Take over?",
     "pair.empty": "Select Pair phone to display your QR code and PIN.",
     "pair.network": "On the same LAN, trust the PC TV certificate first.",
     "pair.title": "Pair phone",
