@@ -2,13 +2,14 @@
 mod apps;
 mod commands;
 mod control;
+mod screen;
 mod ssh;
 use commands::apply;
 use ssh::ssh;
 
 use crate::{MenuWindow, Page, Ui, navigation, preferences, sites::Bookmark, t};
-use slint::{ComponentHandle, Model};
 use rustix::process::{Pid, Signal, kill_process};
+use slint::{ComponentHandle, Model};
 use std::{
     cell::{Cell, RefCell},
     os::unix::process::ExitStatusExt,
@@ -184,7 +185,13 @@ mod tests {
         open_terminal(&menu, sleep);
         assert!(ui.get_terminal_open());
         let process = format!("/proc/{}", TERMINAL.get().unwrap().as_raw_nonzero());
-        for url in ["/key/down", "/key/ok", "/key/back", "/pointer/move?x=9&y=0", "/pointer/click"] {
+        for url in [
+            "/key/down",
+            "/key/ok",
+            "/key/back",
+            "/pointer/move?x=9&y=0",
+            "/pointer/click",
+        ] {
             phone(url, "");
         }
         phone("/text", " ");

@@ -1,7 +1,7 @@
 //! Same-user local control. No listener on a network port and no shell commands.
-use super::{Bookmark, MenuWindow, Rc, RefCell, Ui};
+use super::{Bookmark, MenuWindow, Rc, RefCell, Ui, screen};
 use slint::ComponentHandle;
-use std::io::{self, Read, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::time::Duration;
@@ -9,6 +9,8 @@ use std::time::Duration;
 const HELP: &str = "pctv favorite add NAME URL | favorite remove NAME
 pctv app add NAME /absolute/path | app remove NAME
 pctv set wallpaper|accent|text-size|sleep|fps NUMBER
+pctv screenshot > FILE.png
+pctv key up|down|left|right|ok|back|home|CHARACTER ...
 pctv restart | logs | updates";
 
 fn address() -> io::Result<SocketAddr> {
@@ -33,6 +35,11 @@ fn request(args: &[String]) -> io::Result<String> {
     let mut reply = String::new();
     socket.read_to_string(&mut reply)?;
     Ok(reply)
+}
+
+fn fail(error: impl std::fmt::Display) -> ! {
+    eprintln!("{error}");
+    std::process::exit(1)
 }
 
 pub fn cli() -> ! {
@@ -71,17 +78,30 @@ pub fn cli() -> ! {
                 std::process::exit(1);
             }
         },
-        _ => match request(&args) {
-            Ok(reply) if reply == "ok" => println!("ok"),
-            result => {
-                let error = result
-                    .ok()
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("Cannot contact the TV menu".into());
-                eprintln!("{error}");
-                std::process::exit(1);
+        ["screenshot"] if io::stdout().is_terminal() => {
+            fail("A terminal cannot show a PNG. Use pctv screenshot > FILE.png")
+        }
+        command => {
+            let reply = request(&args)
+                .ok()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Cannot contact the TV menu".into());
+            if reply != "ok" {
+                fail(reply);
             }
-        },
+            // The menu only permits these two. They concern the whole screen,
+            // whichever program is in front.
+            let done = match command {
+                ["screenshot"] => screen::screenshot(),
+                ["key", names @ ..] => screen::press(names),
+                _ => Ok(()),
+            };
+            match done {
+                Err(error) => fail(error),
+                Ok(()) if command == ["screenshot"] => {}
+                Ok(()) => println!("ok"),
+            }
+        }
     }
     std::process::exit(0)
 }

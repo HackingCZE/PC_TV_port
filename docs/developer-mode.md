@@ -32,6 +32,8 @@ pctv app add "Calculator" /usr/bin/gnome-calculator
 pctv app remove "Calculator"
 pctv set text-size 2
 pctv set sleep 1800
+pctv screenshot > screen.png
+pctv key down down ok
 pctv logs
 pctv updates
 pctv restart
@@ -41,6 +43,8 @@ pctv restart
 - **Apps** appear as launchers under **Home → My apps**. Supply the absolute path of an installed executable. The example requires GNOME Calculator. Reusing an app name replaces its launcher. The command accepts no shell expression or arguments. Removing a launcher keeps the app installed.
 - **Names** can contain up to 32 characters. Quote names containing spaces.
 - **Settings** apply immediately and are saved like menu changes.
+- **Screenshot** writes a PNG of the whole screen to standard output, whichever program is in front. From another computer, run `ssh tv@192.168.1.25 pctv screenshot > screen.png`. Windows PowerShell damages such files, so run the command in Command Prompt or Git Bash there.
+- **Key** presses keys in the focused window: `up`, `down`, `left`, `right`, `ok`, `back`, `home` or single characters that the laptop's keyboard layout has. An unknown name presses none of them.
 - **Logs** prints the last 100 lines of the installed session’s `~/tv-ui.log`.
 - **Updates** compares the installed package version with the latest release tag, including prereleases. It leaves installation to the user.
 - **Restart** exits the menu. The installed system starts a fresh TV session through automatic console login. A standalone development session simply exits.
