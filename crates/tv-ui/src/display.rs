@@ -1,12 +1,14 @@
-//! Screens and their modes as xrandr lists them, the mode set at the start,
-//! and Settings → Display.
+//! Screens and their modes as xrandr lists them, the mode set at the start and
+//! when a cable is plugged in or out, and Settings → Display.
 use crate::i18n::t;
 use crate::{MenuWindow, Net, Page, Screen, ScreenOutput, ScreenSize, Ui};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{cell::RefCell, collections::BTreeMap, ffi::OsStr, fs, io, path::Path, thread};
+use x11rb::connection::Connection;
+use x11rb::protocol::randr::{ConnectionExt as _, NotifyMask};
 
 /// One rate of a resolution. The rate is kept as xrandr printed it, because
 /// `xrandr --rate` takes it back.
@@ -124,14 +126,24 @@ fn best(modes: &[Mode]) -> Option<&Mode> {
         .min_by(|a, b| off(a).total_cmp(&off(b)))
 }
 
-/// xrandr arguments that set `mode` on `output` and turn the other connected
-/// outputs off, so that choosing the TV turns the laptop panel off.
-pub fn args(output: &str, mode: &Mode, outputs: &[Output]) -> Vec<String> {
+/// xrandr arguments that set `mode` on `output` and turn the other outputs in
+/// `text` off, so that choosing the TV turns the laptop panel off. One without
+/// a cable counts while it has a place on the desktop, such as `1920x1080+0+0`:
+/// a TV just unplugged keeps its mode until it is turned off.
+pub fn args(output: &str, mode: &Mode, text: &str) -> Vec<String> {
     let size = mode.size();
     let mut args = vec!["--output", output, "--mode", &size, "--rate", &mode.rate];
     args.extend(["--pos", "0x0", "--primary"]);
-    for other in outputs.iter().filter(|o| o.name != output) {
-        args.extend(["--output", &other.name, "--off"]);
+    for line in text.lines().filter(|l| !l.starts_with(char::is_whitespace)) {
+        let words: Vec<_> = line.split_whitespace().collect();
+        let on = match words.get(1) {
+            Some(&"connected") => true,
+            Some(&"disconnected") => words.iter().any(|word| word.contains('+')),
+            _ => false,
+        };
+        if on && words[0] != output {
+            args.extend(["--output", words[0], "--off"]);
+        }
     }
     args.into_iter().map(String::from).collect()
 }
@@ -185,10 +197,68 @@ pub fn apply() -> Result<(), String> {
         .and_then(|dir| fs::read(dir.join("display.json")).ok())
         .unwrap_or_default();
     let (output, size, rate) = saved(&data);
-    let outputs = parse(&xrandr(&["--query"])?);
-    let (name, mode) = pick(&outputs, Some((&output, &size, &rate)))
+    let text = xrandr(&["--query"])?;
+    let (name, mode) = pick(&parse(&text), Some((&output, &size, &rate)))
         .ok_or_else(|| t("display.none").to_owned())?;
-    xrandr(&args(&name, &mode, &outputs)).map(drop)
+    xrandr(&args(&name, &mode, &text)).map(drop)
+}
+
+/// Follows the cables while PC TV runs: without the TV the picture moves to the
+/// laptop panel, and back when the TV returns, as `apply` picks them. Changes
+/// of modes, our own too, come as the same event and plug nothing in or out.
+pub fn watch(window: &MenuWindow) {
+    let weak = window.as_weak();
+    let plugged = || -> Option<Vec<String>> {
+        let outputs = parse(&xrandr(&["--query"]).ok()?);
+        Some(outputs.into_iter().map(|o| o.name).collect())
+    };
+    let follow = move || -> Result<(), Box<dyn std::error::Error>> {
+        let (x, screen) = x11rb::connect(None)?;
+        let root = x.setup().roots[screen].root;
+        x.randr_select_input(root, NotifyMask::OUTPUT_CHANGE)?
+            .check()?;
+        let mut before = plugged();
+        loop {
+            x.wait_for_event()?;
+            // A plug bounces, so this waits until it sits.
+            thread::sleep(Duration::from_secs(1));
+            while x.poll_for_event()?.is_some() {}
+            let now = plugged();
+            // Without any screen, such as a desktop's TV turned off, the mode
+            // is set when one is back.
+            if now == before || now.as_ref().is_none_or(Vec::is_empty) {
+                before = now.or(before.take());
+                continue;
+            }
+            before = now;
+            weak.upgrade_in_event_loop(|window| replugged(&window))?;
+        }
+    };
+    thread::spawn(move || {
+        if let Err(error) = follow() {
+            eprintln!("PC TV does not follow the screens plugged in: {error}");
+        }
+    });
+}
+
+/// Sets the mode for the screens plugged in now. A question still open ends
+/// unanswered, as the mode to go back to may belong to a screen that is gone.
+fn replugged(window: &MenuWindow) {
+    window.global::<Screen>().set_left(0);
+    ASKED.take();
+    refocus(window);
+    let weak = window.as_weak();
+    let language = crate::i18n::current();
+    thread::spawn(move || {
+        crate::i18n::use_language(language);
+        let result = apply();
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            if let Err(message) = result {
+                window.set_message(message.into());
+            }
+            window.global::<Screen>().invoke_refresh();
+        });
+    });
 }
 
 /// The way out of a mode the TV cannot show, where the screen stays black and
@@ -300,7 +370,8 @@ fn wanted(outputs: &[Output], saved: &Saved, name: &str, size: &str, rate: &str)
 /// Sets the mode `wanted` gives, and gives it and the mode in use before, each
 /// as output, size and rate. Without a mode in use to go back to, nothing is set.
 fn change(name: &str, size: &str, rate: &str) -> Result<[[String; 3]; 2], String> {
-    let outputs = parse(&xrandr(&["--query"])?);
+    let text = xrandr(&["--query"])?;
+    let outputs = parse(&text);
     let saved = load(crate::config_dir().as_deref());
     let mode = wanted(&outputs, &saved, name, size, rate);
     let before = outputs
@@ -309,7 +380,7 @@ fn change(name: &str, size: &str, rate: &str) -> Result<[[String; 3]; 2], String
     let (Some(mode), Some((old, before))) = (mode, before) else {
         return Err(t("display.unlisted").into());
     };
-    xrandr(&args(name, &mode, &outputs))?;
+    xrandr(&args(name, &mode, &text))?;
     Ok([
         [name.into(), mode.size(), mode.rate],
         [old, before.size(), before.rate.clone()],
@@ -604,6 +675,11 @@ HDMI-2 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 1210mm
         format!("{output} {} {}", mode.size(), mode.rate)
     }
 
+    fn set(text: &str) -> String {
+        let (output, mode) = pick(&parse(text), None).unwrap();
+        args(&output, &mode, text).join(" ")
+    }
+
     #[test]
     fn display_tv_before_the_panel_and_at_most_full_hd() {
         assert_eq!(picked(LAPTOP, None), "HDMI-1 1920x1080 60.00");
@@ -614,12 +690,30 @@ HDMI-2 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 1210mm
         assert_eq!(picked(LAPTOP, saved), "eDP-1 1920x1080 60.00");
         let saved = Some(("DP-1", "2560x1440", "59.95"));
         assert_eq!(picked(LAPTOP, saved), "HDMI-1 1920x1080 60.00");
-        let outputs = parse(LAPTOP);
-        let (output, mode) = pick(&outputs, None).unwrap();
         assert_eq!(
-            args(&output, &mode, &outputs).join(" "),
+            set(LAPTOP),
             "--output HDMI-1 --mode 1920x1080 --rate 60.00 --pos 0x0 --primary --output eDP-1 --off"
         );
+    }
+
+    #[test]
+    fn display_unplugged_tv_is_turned_off_for_the_panel() {
+        // xrandr keeps the mode of the TV that was just unplugged.
+        let unplugged = "\
+Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384
+eDP-1 connected (normal left inverted right x axis y axis)
+   1366x768      60.00 +  40.00
+HDMI-1 disconnected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 0mm x 0mm
+   1920x1080 (0x4b) 148.500MHz +HSync +VSync
+DP-1 disconnected (normal left inverted right x axis y axis)
+";
+        assert_eq!(
+            set(unplugged),
+            "--output eDP-1 --mode 1366x768 --rate 60.00 --pos 0x0 --primary --output HDMI-1 --off"
+        );
+        // The saved TV gives way to the panel while it is away.
+        let saved = Some(("HDMI-1", "1920x1080", "60.00"));
+        assert_eq!(picked(unplugged, saved), "eDP-1 1366x768 60.00");
     }
 
     #[test]

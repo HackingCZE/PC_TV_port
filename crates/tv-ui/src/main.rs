@@ -426,8 +426,11 @@ fn main() -> Result<(), slint::PlatformError> {
         && !window.global::<Net>().get_host()
         && std::env::var_os("RES").is_none_or(|v| v.is_empty());
     let recovered = sets_mode && display::recover();
-    if sets_mode && let Err(message) = display::apply() {
-        window.set_message(message.into());
+    if sets_mode {
+        if let Err(message) = display::apply() {
+            window.set_message(message.into());
+        }
+        display::watch(&window);
     }
     if !demo && std::env::args().any(|a| a == "--pair-phone") {
         let ui = window.global::<Ui>();
