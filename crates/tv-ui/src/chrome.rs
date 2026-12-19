@@ -792,6 +792,12 @@ impl Browser {
                 }
                 // Chrome's own fullscreen, for players without a button for it.
                 10 => Event::Key(char::from(Key::F11).into(), false, false, false),
+                // The bar stays, as one step is rarely enough.
+                11 | 12 => {
+                    web.set_area(WebArea::Toolbar);
+                    let key = if id == 11 { "=" } else { "-" };
+                    Event::Key(key.into(), true, false, false)
+                }
                 _ => return,
             };
             state.send(event);
@@ -819,7 +825,7 @@ impl Browser {
                 if is(Key::UpArrow) {
                     web.set_area(WebArea::Tabs);
                 } else if is(Key::LeftArrow) || is(Key::RightArrow) {
-                    web.set_selected((i + if is(Key::LeftArrow) { 10 } else { 1 }) % 11);
+                    web.set_selected((i + if is(Key::LeftArrow) { 12 } else { 1 }) % 13);
                 } else if is(Key::Return) || text == " " {
                     web.invoke_shortcut(i);
                 } else if is(Key::DownArrow) || is(Key::Escape) {

@@ -50,11 +50,13 @@ component TvBar inherits Rectangle {
         {name:Ui.t("account"), icon:@image-url("art/account.svg")},
         {name:Ui.t("menu"), icon:@image-url("art/more.svg")},
         {name:Web.television ? Ui.t("mode.web") : Ui.t("mode.tv"), icon:Web.television ? @image-url("art/laptop.svg") : @image-url("art/monitor.svg")},
-        {name:Ui.t("fullscreen"), icon:@image-url("art/expand.svg")}
+        {name:Ui.t("fullscreen"), icon:@image-url("art/expand.svg")},
+        {name:Ui.t("zoom.in"), icon:@image-url("art/zoom-in.svg")},
+        {name:Ui.t("zoom.out"), icon:@image-url("art/zoom-out.svg")}
     ]: Rectangle {
         property <bool> active: Web.selected == i;
-        x: (16 + i * 168) * 1px * Ui.s; y: 24px * Ui.s;
-        width: 160px * Ui.s; height: 124px * Ui.s;
+        x: (16 + i * 142) * 1px * Ui.s; y: 24px * Ui.s;
+        width: 136px * Ui.s; height: 124px * Ui.s;
         border-radius: Ui.r * (20px * Ui.s); background: active ? white : Ui.card;
         Image {
             y: 10px * Ui.s; width: 44px * Ui.s; height: self.width;
@@ -62,8 +64,8 @@ component TvBar inherits Rectangle {
         }
         Label {
             // Two lines for a name that is wider than the tile.
-            x: 8px * Ui.s; y: 58px * Ui.s; width: parent.width - 16px * Ui.s; height: 62px * Ui.s;
-            text: action.name; size: 23; wrap: word-wrap; horizontal-alignment: center;
+            x: 4px * Ui.s; y: 58px * Ui.s; width: parent.width - 8px * Ui.s; height: 62px * Ui.s;
+            text: action.name; size: 22; wrap: word-wrap; horizontal-alignment: center;
             color: parent.active ? Ui.dark : white;
         }
         TouchArea {
