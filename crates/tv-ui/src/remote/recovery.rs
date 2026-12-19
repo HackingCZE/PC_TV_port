@@ -40,6 +40,10 @@ struct Recovery {
 }
 
 impl Phone {
+    /// Its page has called within the last seconds.
+    pub(super) fn here(&self, now: i64) -> bool {
+        !self.token.is_empty() && now.saturating_sub(self.last_seen.get()) < 15
+    }
     pub fn new(name: String, ip: Option<Ipv4Addr>) -> Result<Self, u16> {
         Ok(Self {
             name,

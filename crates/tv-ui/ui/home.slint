@@ -87,8 +87,12 @@ export component Home inherits Rectangle {
     Rectangle {
         x: Ui.flow(1824px * Ui.s - self.width, parent.width - self.width); y: 54px * Ui.s; width: clock.width + 176px * Ui.s; height: 96px * Ui.s;
         if Ui.page == Page.home && Ui.focus-id == 2: Ring { radius: 28px * Ui.s; }
-        for symbol[i] in [@image-url("art/phone.svg"), @image-url("art/volume.svg"), @image-url("art/wifi.svg")]: Image {
+        for symbol[i] in [@image-url("art/phone.svg"), Ui.volume-icon, Ui.network-icon]: Image {
             x: Ui.flow(i * 56px * Ui.s, parent.width - self.width); width: 36px * Ui.s; height: self.width; source: symbol; colorize: Ui.muted;
+            opacity: i == 0 && Ui.phones-here == 0 ? 0.35 : 1;
+        }
+        if Ui.phones-here > 1: Label {
+            x: Ui.flow(30px * Ui.s, parent.width - self.width); y: 24px * Ui.s; text: Ui.phones-here; size: 20; weight: 700;
         }
         clock := Clock { x: Ui.flow(176px * Ui.s, parent.width - self.width); y: 0; }
         Hit { target: 2; }

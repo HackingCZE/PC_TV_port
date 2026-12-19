@@ -365,7 +365,7 @@ impl Session {
             ui.set_playing(true);
             go(&ui, Page::Video, 0);
             let width = (window.window().size().width.clamp(640, 1920) / 32) * 32;
-            self.playback = Some(video::start(path, (width, width * 9 / 16), ui.get_volume()));
+            self.playback = Some(video::start(path, (width, width * 9 / 16), 100));
         }
     }
 
@@ -510,9 +510,7 @@ impl Session {
                 }
                 (Page::Video, 3) => self.send(Control::Subtitle),
                 (Page::Video, 4 | 5) => {
-                    let volume = (ui.get_volume() + if id == 4 { -5 } else { 5 }).clamp(0, 100);
-                    ui.set_volume(volume);
-                    self.send(Control::Volume(volume));
+                    crate::navigation::volume(window, if id == 4 { -1 } else { 1 })
                 }
                 _ if ui.get_demo() => go(&ui, Page::Home, 3),
                 _ => self.back(window),

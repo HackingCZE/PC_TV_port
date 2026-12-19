@@ -19,6 +19,7 @@ mod setup;
 mod sites;
 mod sleep;
 mod sound;
+mod indicators;
 mod tls;
 mod updates;
 mod view_model;
@@ -463,6 +464,9 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     if !demo {
         developer::listen(&window);
+        if !window.global::<Net>().get_host() {
+            indicators::watch(&window);
+        }
         let weak = window.as_weak();
         thread::spawn(move || {
             let mut last = None;

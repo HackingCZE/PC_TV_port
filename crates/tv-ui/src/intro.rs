@@ -105,7 +105,7 @@ pub fn attach(window: &MenuWindow) {
                     (1920, 1080)
                 };
                 let sound = ui.get_intro_sound();
-                let volume = if sound { ui.get_volume() } else { 0 };
+                let volume = if sound { 100 } else { 0 };
                 *player = Some(video::start(path.clone(), size, volume));
                 *since = Instant::now();
             }

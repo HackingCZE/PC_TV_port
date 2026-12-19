@@ -104,11 +104,15 @@ impl Access {
             .map(|phone| phone.name.as_str().into())
             .collect()
     }
+    pub fn connected(&self) -> usize {
+        let now = chrono::Local::now().timestamp();
+        self.phones.iter().filter(|p| p.here(now)).count()
+    }
     pub fn presence(&self, twelve_hour: bool) -> Vec<slint::SharedString> {
         let now = chrono::Local::now();
         self.phones.iter().map(|phone| {
             let seen = phone.last_seen.get();
-            if !phone.token.is_empty() && now.timestamp().saturating_sub(seen) < 15 {
+            if phone.here(now.timestamp()) {
                 return t("connected").into();
             }
             let Some(date) = chrono::DateTime::from_timestamp(seen, 0) else {

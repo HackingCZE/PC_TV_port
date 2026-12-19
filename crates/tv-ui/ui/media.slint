@@ -72,7 +72,7 @@ component TransportOverlay inherits Rectangle {
             x: 216px * Ui.s + i * 214px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s;
             width: 194px * Ui.s; caption: action; target: i + 1;
         }
-        Label { x: 1340px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: Ui.volume + " %"; }
+        Label { x: 1340px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: Ui.silent ? Ui.t("volume.muted") : Ui.volume + " %"; }
     }
     Button { x: 1580px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; width: 244px * Ui.s; caption: Ui.t("exit"); target: root.photos ? 3 : 6; }
 }

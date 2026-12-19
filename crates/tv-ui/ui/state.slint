@@ -114,7 +114,19 @@ export global Ui {
     in-out property <[Site]> home;
     in-out property <int> offset;
     in-out property <int> section;
+    // The system's own, see src/indicators.rs.
     in-out property <int> volume: 60;
+    in-out property <bool> silent;
+    out property <image> volume-icon: silent || volume == 0 ? @image-url("art/volume-off.svg") : volume < 50 ? @image-url("art/volume-low.svg") : @image-url("art/volume.svg");
+    // Empty without a connection.
+    in-out property <string> network: "—";
+    in-out property <bool> cable;
+    in-out property <bool> internet: true;
+    in-out property <int> bars: 3;
+    out property <image> network-icon: network == "" ? @image-url("art/wifi-off.svg") : cable ? @image-url("art/cable.svg")
+        : bars == 1 ? @image-url("art/wifi-1.svg") : bars == 2 ? @image-url("art/wifi-2.svg") : @image-url("art/wifi.svg");
+    // Phones connected now, out of those paired.
+    in-out property <int> phones-here: demo ? 2 : 0;
     in-out property <int> output;
     in-out property <int> sleep-index: 1;
     in-out property <int> language;

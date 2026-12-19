@@ -341,7 +341,6 @@ export component Settings inherits Rectangle {
     }
     Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.section == 10 ? Ui.t("dev.title") : Ui.sections[Ui.section]; }
     Clock {}
-    if !Ui.demo && Ui.section == 0: Label { x: Ui.flow(1180px * Ui.s, parent.width - self.width); y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
     Rectangle {
         x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
         if Ui.section == 0: Sound {}

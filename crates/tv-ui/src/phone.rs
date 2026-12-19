@@ -76,6 +76,7 @@ impl Listener {
             use slint::Model;
             let mut state = self.access.lock().unwrap();
             let expired = state.expire_moved();
+            ui.set_phones_here(state.connected() as i32);
             let count = ui.get_phones().row_count();
             let visible = ui.get_page() == Page::Settings && ui.get_section() == 4;
             if visible || expired || state.count() != count {

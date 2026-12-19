@@ -1,4 +1,5 @@
 use crate::i18n::t;
+use crate::indicators::Change;
 use crate::{MenuWindow, Page, Ui, status};
 use slint::{ComponentHandle, Model, ModelRc, platform::Key};
 
@@ -117,11 +118,28 @@ fn preview(window: &MenuWindow) {
     window.set_message(t("settings.demo").into());
 }
 
-fn volume(window: &MenuWindow, step: i32) {
+pub fn volume(window: &MenuWindow, step: i32) {
     let ui = window.global::<Ui>();
-    ui.set_volume((ui.get_volume() + step * 5).clamp(0, 100));
-    if !ui.get_demo() {
-        preview(window)
+    let volume = (ui.get_volume() + step * 5).clamp(0, 100);
+    ui.set_volume(volume);
+    crate::indicators::send(Change::Volume(volume));
+    if ui.get_silent() {
+        mute(window);
+    }
+}
+
+pub fn mute(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    ui.set_silent(!ui.get_silent());
+    crate::indicators::send(Change::Mute(ui.get_silent()));
+}
+
+/// The volume's three places: the bar switches the sound off and on.
+fn sound(window: &MenuWindow, id: i32) {
+    match id {
+        0 => mute(window),
+        1 => volume(window, -1),
+        _ => volume(window, 1),
     }
 }
 
@@ -189,10 +207,11 @@ fn setting(window: &MenuWindow, id: i32) {
     let layouts = ui.get_layouts().row_count() as i32;
     match (ui.get_section(), option) {
         (0, 0..=2) => {
-            volume(window, if option == 1 { -1 } else { 1 });
+            sound(window, option);
             return;
         }
-        (0, 3..=5) => ui.set_output(option - 3),
+        (0, 3 | 4) if !ui.get_demo() => return crate::sound::follow(option == 3),
+        (0, 3..=5) if ui.get_demo() => ui.set_output(option - 3),
         (1, 0..=4) => {
             crate::sleep::set_delay(&ui, crate::sleep::DELAYS[option as usize]);
         }
@@ -270,9 +289,9 @@ pub fn activate(window: &MenuWindow, id: i32) {
         }
         Page::Favorite => favorite(&ui, id),
         Page::Panel => match id {
-            0..=2 => volume(window, if id == 1 { -1 } else { 1 }),
-            3..=6 => settings(&ui, [0, 1, 4, 0][(id - 3) as usize]),
-            7..=9 => power(window, id - 7),
+            0..=2 => sound(window, id),
+            3..=7 => settings(&ui, [0, 5, 4, 1, 0][(id - 3) as usize]),
+            8..=10 => power(window, id - 8),
             _ => {}
         },
         Page::Settings => setting(window, id),
@@ -703,7 +722,7 @@ pub fn key(window: &MenuWindow, text: &str) {
             }
             if dy > 0 { 3 } else { 0 }
         }
-        Page::Panel => ring(id, &[3, 1, 1, 1, 1, 3], dx, dy, wrap),
+        Page::Panel => ring(id, &[3, 1, 1, 1, 1, 1, 3], dx, dy, wrap),
         Page::Settings => settings_move(window, id, dx, dy),
         Page::Pairing if !ui.get_demo() && ui.get_phone_url().is_empty() => 0,
         Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 1),
