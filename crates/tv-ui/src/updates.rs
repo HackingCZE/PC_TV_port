@@ -1,10 +1,16 @@
-//! Explicit checks only. Git handles private repositories through its credential helper.
+//! Explicit checks only, and a release is installed only when asked. Git handles
+//! private repositories through its credential helper.
+use crate::i18n::t;
 use crate::{MenuWindow, Ui};
 use semver::Version;
 use slint::ComponentHandle;
-use std::process::{Command, Stdio};
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
 
 const ORIGIN: &str = "https://github.com/HackingCZE/PC_TV_port.git";
+
+/// Downloads, verifies and stages a release for the next session.
+const SCRIPT: &str = include_str!("../../../scripts/update.sh");
 
 fn latest(refs: &str) -> Option<Version> {
     refs.lines()
@@ -37,11 +43,73 @@ fn fetch(git: &str) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-pub fn check(window: &MenuWindow) {
-    let ui = window.global::<Ui>();
-    if ui.get_update_status() == "updates.checking" {
+/// Calls `each` with every line of a script's output that is a number, the
+/// percentage it has downloaded.
+pub(crate) fn percentages(script: &mut Child, mut each: impl FnMut(u8)) {
+    let Some(output) = script.stdout.take() else {
         return;
+    };
+    for line in BufReader::new(output).lines().map_while(|line| line.ok()) {
+        if let Ok(percent) = line.trim().parse() {
+            each(percent);
+        }
     }
+}
+
+/// The button of the page checks first, then installs the version found, then
+/// restarts the session, which starts it.
+pub fn activate(window: &MenuWindow) {
+    match window.global::<Ui>().get_update_status().as_str() {
+        "updates.checking" | "updates.installing" => {}
+        "updates.new" | "updates.failed" => install(window),
+        // Leaving the menu restarts the session, see image/session.sh.
+        "updates.ready" => drop(slint::quit_event_loop()),
+        _ => check(window),
+    }
+}
+
+fn install(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    let version = ui.get_latest().to_string();
+    let progress = move |ui: &Ui, version: &str, percent: u8| {
+        let text = match percent {
+            100.. => t("updates.finish").into(),
+            _ => t("updates.percent")
+                .replace("{version}", version)
+                .replace("{percent}", &percent.to_string()),
+        };
+        ui.set_update_progress(text.into());
+    };
+    ui.set_update_status("updates.installing".into());
+    progress(&ui, &version, 0);
+    let weak = window.as_weak();
+    std::thread::spawn(move || {
+        // The script's errors go to the log of tv-ui.
+        let done = Command::new("bash")
+            .args(["-c", SCRIPT, "update.sh", &format!("v{version}")])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .and_then(|mut script| {
+                percentages(&mut script, |percent| {
+                    let version = version.clone();
+                    let _ = weak.upgrade_in_event_loop(move |window| {
+                        progress(&window.global::<Ui>(), &version, percent);
+                    });
+                });
+                script.wait()
+            })
+            .is_ok_and(|status| status.success());
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            let ui = window.global::<Ui>();
+            ui.set_update_progress("".into());
+            ui.set_update_status(if done { "updates.ready" } else { "updates.failed" }.into());
+        });
+    });
+}
+
+fn check(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
     ui.set_update_status("updates.checking".into());
     ui.set_latest("".into());
     let weak = window.as_weak();
@@ -79,6 +147,64 @@ fn update_tags_sort_numerically_and_ignore_other_refs() {
         "0.1.0"
     );
     assert!(latest("").is_none());
+}
+
+/// Serves releases to the real script. Only one whose checksum fits and that
+/// runs as the version asked for may replace the one in use.
+#[test]
+fn update_script_keeps_the_version_in_use_unless_the_new_one_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let shell = |script: &str, args: &[&str], releases: &str| {
+        Command::new("bash")
+            .args(["-c", script, "update.sh"])
+            .args(args)
+            .current_dir(dir.path())
+            .env("XDG_DATA_HOME", &data)
+            .env("PC_TV_RELEASES", releases)
+            .stderr(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    // Each release is a tv-ui that prints a version: the right one, another
+    // one, and the right one changed after its checksum was made.
+    let make = r#"for r in 1.0.0=1.0.0 2.0.0=1.9.0 3.0.0=3.0.0 4.0.0=4.0.0; do
+        v=${r%=*} f=pc-tv-${r%=*}-amd64.tar.gz; mkdir -p "v$v"; cd "v$v"
+        printf '#!/bin/sh\necho %s\n' "${r#*=}" > tv-ui; chmod +x tv-ui; cp tv-ui tv-service
+        tar -czf "$f" tv-ui tv-service; sha256sum "$f" > "$f.sha256"; cd ..
+    done; echo >> v3.0.0/pc-tv-3.0.0-amd64.tar.gz"#;
+    assert!(shell(make, &[], "").status.success());
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let releases = format!("http://{}", server.server_addr());
+    let files = dir.path().to_owned();
+    std::thread::spawn(move || {
+        for request in server.incoming_requests() {
+            let file = std::fs::File::open(files.join(&request.url()[1..]));
+            let _ = match file {
+                Ok(file) => request.respond(tiny_http::Response::from_file(file)),
+                Err(_) => request.respond(tiny_http::Response::empty(404)),
+            };
+        }
+    });
+    let in_use = || {
+        let ui = data.join("pc-tv-port/current/tv-ui");
+        let output = Command::new(ui).output().unwrap().stdout;
+        String::from_utf8(output).unwrap().trim().to_owned()
+    };
+    let update = |tag: &str| shell(SCRIPT, &[tag], &releases);
+    let first = update("v1.0.0");
+    assert!(first.status.success());
+    assert!(String::from_utf8_lossy(&first.stdout).contains("100\n"));
+    assert_eq!(in_use(), "1.0.0");
+    for broken in ["v2.0.0", "v3.0.0", "v9.0.0", "v1", "../v1.0.0"] {
+        assert!(!update(broken).status.success(), "{broken}");
+        assert_eq!(in_use(), "1.0.0", "{broken}");
+    }
+    assert!(update("v4.0.0").status.success());
+    assert_eq!(in_use(), "4.0.0");
+    // The one before stays, and nothing of the refused ones.
+    let kept = std::fs::read_dir(data.join("pc-tv-port/releases")).unwrap();
+    assert_eq!(kept.count(), 2);
 }
 
 #[test]

@@ -20,8 +20,6 @@ impl App {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request {
     Memory,
-    PhoneSessions,
-    SavePhoneSessions(Vec<u8>),
     Launch(App),
     Status,
     Website(Website),
@@ -98,8 +96,6 @@ pub fn request(stream: &UnixStream) -> io::Result<Request> {
     match read_byte(stream)? {
         0 => Ok(Request::Memory),
         5 => Ok(Request::Status),
-        7 => Ok(Request::PhoneSessions),
-        8 => read_sessions(stream).map(Request::SavePhoneSessions),
         6 => {
             let mut size = [0; 2];
             (&*stream).read_exact(&mut size)?;
@@ -145,43 +141,6 @@ pub fn status() -> io::Result<[u8; 4]> {
     let mut bytes = [0; 4];
     connect(5)?.read_exact(&mut bytes)?;
     Ok(bytes)
-}
-
-// Only the same-UID menu and service exchange this in-memory snapshot. The
-// service does not interpret it or log its contents, even on a short read.
-const SESSION_LIMIT: usize = 1024 * 1024;
-
-fn read_sessions(mut stream: &UnixStream) -> io::Result<Vec<u8>> {
-    let mut size = [0; 4];
-    stream.read_exact(&mut size)?;
-    let len = u32::from_le_bytes(size) as usize;
-    if len > SESSION_LIMIT {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    let mut data = vec![0; len];
-    stream.read_exact(&mut data)?;
-    Ok(data)
-}
-
-pub fn send_sessions(mut stream: &UnixStream, sessions: &[u8]) -> io::Result<()> {
-    if sessions.len() > SESSION_LIMIT {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    stream.write_all(&(sessions.len() as u32).to_le_bytes())?;
-    stream.write_all(sessions)
-}
-
-pub fn phone_sessions() -> io::Result<Vec<u8>> {
-    read_sessions(&connect(7)?)
-}
-
-pub fn save_phone_sessions(sessions: &[u8]) -> io::Result<()> {
-    let stream = connect(8)?;
-    send_sessions(&stream, sessions)?;
-    if read_byte(stream)? != 0 {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    Ok(())
 }
 
 fn result(stream: UnixStream) -> io::Result<LaunchResult> {
@@ -256,21 +215,6 @@ mod tests {
             request(&server).unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
-    }
-
-    #[test]
-    fn phone_sessions_are_length_delimited_and_bounded() {
-        let (mut client, server) = UnixStream::pair().unwrap();
-        client.write_all(&[8]).unwrap();
-        send_sessions(&client, b"abc").unwrap();
-        assert_eq!(request(&server).unwrap(), Request::SavePhoneSessions(b"abc".to_vec()));
-        client.write_all(&[7]).unwrap();
-        assert_eq!(request(&server).unwrap(), Request::PhoneSessions);
-        send_sessions(&server, b"abc").unwrap();
-        assert_eq!(read_sessions(&client).unwrap(), b"abc");
-        client.write_all(&[8]).unwrap();
-        client.write_all(&u32::MAX.to_le_bytes()).unwrap();
-        assert_eq!(request(&server).unwrap_err().kind(), io::ErrorKind::InvalidData);
     }
 
     #[test]

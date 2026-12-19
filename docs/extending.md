@@ -74,8 +74,6 @@ Pair a phone and try Tab between the two fields in **Add website**. Revoke that 
 | 1–4 | Launch Chrome, Video, Photos or Files | One result byte. Only external Chrome launch is supported here. |
 | 5 | Status | Four bytes in app order. 0 missing, 1 available, 2 running. |
 | 6 | Open website. Little-endian `u16` byte count followed by up to 2,048 UTF-8 bytes | One result byte |
-| 7 | Read phone pairings | Little-endian `u32` byte count followed by up to 1 MiB of session data |
-| 8 | Replace phone pairings using the same length and data format | Zero on success |
 
 Launch and website results are 0 for started, 1 for unavailable and 2 for failed. The menu polls 0 and 5 once per second. It launches its embedded Chrome and media views locally.
 

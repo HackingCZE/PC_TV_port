@@ -1,0 +1,30 @@
+Template: pctv/room
+Type: select
+Choices-C: continue, restart
+Choices: Continue to partitioning, Restart the computer
+Choices-cs.UTF-8: Pokračovat k rozdělení disků, Restartovat počítač
+Default: continue
+Description: Not enough free space for PC TV
+ No disk in this computer has the 16 GB of unallocated space that PC TV needs, so installing next to the system already on it would fail. Make room from the other system first:
+ .
+ Windows: right-click Start, open Disk Management, right-click C: and choose Shrink Volume. Leave at least 16 GB unallocated. If the drive uses BitLocker or Device Encryption, save the recovery key first. Turn off Fast Startup in Control Panel, Power Options, "Choose what the power buttons do".
+ .
+ Linux: shrink a partition with GParted, from that system or from a live USB stick. An encrypted or LVM partition needs its own steps.
+ .
+ Another system: shrink its partition with its own disk tool.
+ .
+ To get there, choose "Restart the computer" and remove this USB stick. When there is room, start this installer again and choose "Guided - use the largest continuous free space".
+ .
+ Without room, "Guided - use the largest continuous free space" fails. "Manual" can shrink an unencrypted Windows or Linux partition here with "Resize the partition". "Guided - use entire disk" erases the whole disk and everything on it.
+Description-cs.UTF-8: Pro PC TV není dost volného místa
+ PC TV potřebuje na disku alespoň 16 GB nepřiděleného místa. Žádný disk v tomto počítači ho tolik nemá, takže instalace vedle systému, který na něm už je, by se nezdařila. Nejdřív uvolněte místo v tom druhém systému:
+ .
+ Windows: klikněte pravým tlačítkem na Start, otevřete Správu disků, klikněte pravým tlačítkem na C: a zvolte Zmenšit svazek. Nechte alespoň 16 GB nepřiděleného místa. Pokud disk používá BitLocker nebo šifrování zařízení, nejdřív si uložte obnovovací klíč. Vypněte rychlé spuštění v Ovládacích panelech, v Možnostech napájení u nastavení tlačítek napájení.
+ .
+ Linux: zmenšete oddíl programem GParted, v tom systému nebo z živého USB disku. Šifrovaný oddíl nebo oddíl LVM potřebuje vlastní postup.
+ .
+ Jiný systém: zmenšete jeho oddíl jeho vlastním nástrojem pro disky.
+ .
+ Zvolte proto „Restartovat počítač“ a vytáhněte tento USB disk. Až bude místo, spusťte instalaci znovu a zvolte „Asistované - použít největší spojité volné místo“.
+ .
+ Bez volného místa „Asistované - použít největší spojité volné místo“ selže. „Ruční“ tu umí zmenšit nešifrovaný oddíl Windows nebo Linuxu volbou „Změnit velikost oblasti“. „Asistované - použít celý disk“ smaže celý disk a vše na něm.

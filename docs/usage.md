@@ -18,7 +18,7 @@ Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to th
 
 **Standalone Debian image.** Scan the QR or open `http://<LAN-IP>/`. HTTP leaves the PIN, session cookie and typed text unencrypted. Use only on a trusted LAN.
 
-Enter the four-digit PIN shown beside the two-minute countdown. A new random code appears automatically when the timer expires while pairing is open. After five wrong guesses, use **Reset PIN** on the TV to unlock pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone. Each browser has a separate session that you can remove in Phones. Pairings survive a menu restart while the same `tv-service` keeps running. Restarting that service or rebooting the box ends them.
+Enter the four-digit PIN shown beside the two-minute countdown. A new random code appears automatically when the timer expires while pairing is open. After five wrong guesses, use **Reset PIN** on the TV to unlock pairing. **Reset PIN** becomes available after 20 seconds. Success, five wrong attempts, leaving the pairing screen or expiry invalidate the PIN. Reopen pairing for another phone. Each browser has a separate session that you can remove in Phones. Pairings last until you remove them there, also across restarts.
 
 Open **Phone name** on the remote to rename this phone. **Settings → Phones** on the TV lists the name and connection status or last activity. Remove a phone there to revoke its access.
 
@@ -28,7 +28,7 @@ Slide one finger to move the TV cursor, tap to click and slide two fingers to sc
 
 **Automatic reconnection.** Leave the paired browser tab open on your trusted home Wi-Fi. After an interruption it retries the original address. With dynamic HTTP on a private /24, it can also find the same TV at a new IP, switch the tab to that address and restore the selected controls and sensitivity. Keep the tab visible during recovery. The TV accepts a one-time reconnection for five minutes after the address changes. The search makes up to four passes over the original /24 and stops when the TV is verified.
 
-If you close or reload the old page after the address changes, restart the service, move to a different subnet or miss the recovery window, use **Pair phone** again. The same applies if the browser blocks local requests. The TV refreshes the QR automatically.
+If you close or reload the old page after the address changes, restart PC TV during the move, move to a different subnet or miss the recovery window, use **Pair phone** again. The same applies if the browser blocks local requests. The TV refreshes the QR automatically.
 
 For a development build, see [pairing in WSL](development.md#phone-remote-in-wsl).
 
