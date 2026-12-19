@@ -2,7 +2,8 @@
 use crate::{MenuWindow, Ui};
 use semver::Version;
 use slint::ComponentHandle;
-use std::process::{Command, Stdio};
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
 
 const ORIGIN: &str = "https://github.com/HackingCZE/PC_TV_port.git";
 
@@ -35,6 +36,19 @@ fn fetch(git: &str) -> Option<String> {
         .status
         .success()
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Calls `each` with every line of a script's output that is a number, the
+/// percentage it has downloaded.
+pub(crate) fn percentages(script: &mut Child, mut each: impl FnMut(u8)) {
+    let Some(output) = script.stdout.take() else {
+        return;
+    };
+    for line in BufReader::new(output).lines().map_while(|line| line.ok()) {
+        if let Ok(percent) = line.trim().parse() {
+            each(percent);
+        }
+    }
 }
 
 pub fn check(window: &MenuWindow) {

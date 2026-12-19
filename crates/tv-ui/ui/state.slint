@@ -33,6 +33,9 @@ export global Ui {
     in-out property <string> setup-network;
     // The Chrome step's line, numbered as in src/setup.rs, 0 on other steps.
     in-out property <int> setup-chrome;
+    // The line with the percentage while Chrome downloads and installs,
+    // otherwise empty, see `install` in src/chrome.rs.
+    in-out property <string> chrome-wait;
     // Bullets for what the masked fields hold, by slot, see src/entry.rs.
     // `field` is the focus id of the one typed into.
     in-out property <[string]> masks;

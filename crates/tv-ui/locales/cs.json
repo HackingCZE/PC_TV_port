@@ -493,6 +493,8 @@
     "chrome.install.ask": "Google Chrome není nainstalován. Stáhnout ho teď? (asi 120 MB)",
     "chrome.install.download": "Stáhnout",
     "chrome.install.wait": "Stahuji a instaluji Google Chrome…",
+    "chrome.install.percent": "Stahuji Google Chrome… {percent} %",
+    "chrome.install.finish": "Google Chrome je stažený, instaluji ho…",
     "chrome.install.done": "Google Chrome je nainstalován.",
     "chrome.install.failed": "Google Chrome se nepodařilo nainstalovat. Zkontrolujte připojení k internetu a zkuste to znovu.",
     "chrome.frame": "Neznámý formát obrazu Xvfb",

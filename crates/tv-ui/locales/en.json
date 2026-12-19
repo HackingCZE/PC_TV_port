@@ -493,6 +493,8 @@
     "chrome.install.ask": "Google Chrome is not installed. Download it now? (about 120 MB)",
     "chrome.install.download": "Download",
     "chrome.install.wait": "Downloading and installing Google Chrome…",
+    "chrome.install.percent": "Downloading Google Chrome… {percent}%",
+    "chrome.install.finish": "Google Chrome is downloaded, installing it…",
     "chrome.install.done": "Google Chrome is installed.",
     "chrome.install.failed": "Google Chrome could not be installed. Check the internet connection and try again.",
     "chrome.frame": "Unknown Xvfb image format",
