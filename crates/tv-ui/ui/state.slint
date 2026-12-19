@@ -117,6 +117,8 @@ export global Ui {
     in-out property <string> ssh-address;
     in-out property <bool> terminal-open;
     in-out property <[string]> extra-apps;
+    // Programs started from My apps that have not ended yet.
+    in-out property <int> extra-running;
     callback control(string) -> string;
     callback check-ssh();
     in-out property <string> latest;

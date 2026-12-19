@@ -26,10 +26,10 @@ fn remaining(delay: i32, elapsed: u64) -> Option<i32> {
     (left == 0 || (delay > 30 && left <= 30)).then_some(left as i32)
 }
 
-fn blocked(menu: &MenuWindow) -> bool {
+pub(crate) fn blocked(menu: &MenuWindow) -> bool {
     let ui = menu.global::<Ui>();
     let net = menu.global::<Net>();
-    if ui.get_terminal_open() || ui.get_ssh_busy() {
+    if ui.get_terminal_open() || ui.get_extra_running() > 0 || ui.get_ssh_busy() {
         return true;
     }
     match ui.get_page() {
@@ -162,6 +162,9 @@ fn sleep_overlay_preserves_page_and_blocks_during_playback() {
     assert!(blocked(&menu));
     ui.set_playing(false);
     assert!(!blocked(&menu));
+    ui.set_terminal_open(true);
+    assert!(blocked(&menu));
+    ui.set_terminal_open(false);
     ui.set_page(Page::Browser);
     menu.global::<Web>().set_playing(true);
     assert!(blocked(&menu));
