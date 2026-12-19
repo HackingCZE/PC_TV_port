@@ -7,7 +7,8 @@ use slint::{
 };
 use std::{
     io::{BufRead, BufReader, Read},
-    net::{Ipv4Addr, SocketAddrV4, TcpListener, UdpSocket},
+    net::{Ipv4Addr, Shutdown, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
+    os::fd::OwnedFd,
     process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -188,6 +189,13 @@ fn lan(loopback: bool) -> Option<(Ipv4Addr, Ipv4Addr)> {
         .max_by_key(|(ip, _)| Some(std::net::IpAddr::V4(*ip)) == route)
 }
 
+/// Ends a listener that another thread still accepts on, and frees its port.
+/// tiny_http does this by connecting to itself, which fails once the address is
+/// gone, as in sleep. The port then stayed taken after waking.
+fn release(listener: TcpListener) {
+    let _ = TcpStream::from(OwnedFd::from(listener)).shutdown(Shutdown::Both);
+}
+
 impl Remote {
     pub fn start(
         window: &MenuWindow,
@@ -296,6 +304,7 @@ impl Remote {
             }
             Some(identity)
         };
+        let port = listener.try_clone()?;
         let server = tiny_http::Server::from_listener(listener, tls).map_err(|e| e.to_string())?;
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopping = stop.clone();
@@ -376,6 +385,7 @@ impl Remote {
                 }
                 let _ = req.respond(response);
             }
+            release(port);
         });
         Ok(Self {
             addr,
@@ -599,6 +609,19 @@ fn input(menu: &MenuWindow, url: &str, text: &str) {
             event.dispatch(menu);
         }
     }
+}
+
+#[test]
+fn phone_port_is_free_while_another_thread_still_accepts() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let accepting = listener.try_clone().unwrap();
+    let thread = std::thread::spawn(move || accepting.accept().is_err());
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(TcpListener::bind(address).is_err());
+    release(listener);
+    assert!(thread.join().unwrap());
+    assert!(TcpListener::bind(address).is_ok());
 }
 
 #[test]

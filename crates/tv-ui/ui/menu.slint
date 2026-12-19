@@ -10,7 +10,7 @@ import { Settings, About } from "settings.slint";
 import { Setup } from "setup.slint";
 import "fonts/Inter.ttf";
 import { Ui, Page, Site, Spec, RadioItem } from "state.slint";
-import { Label, OverlayClock } from "widgets.slint";
+import { Label, OverlayClock, Logo } from "widgets.slint";
 import { Home } from "home.slint";
 export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem }
 
@@ -188,6 +188,15 @@ export component MenuWindow inherits Window {
         opacity: 0;
         visible: self.opacity > 0;
         Image { width: parent.width; height: parent.height; source: Ui.intro-frame; image-fit: contain; }
+        // The still logo while a slow disk loads the player. A fast one shows
+        // the video before this appears.
+        if Ui.intro && Ui.intro-frame.width == 0: Logo {
+            x: (parent.width - self.preferred-width) / 2; y: (parent.height - self.height) / 2;
+            width: self.preferred-width; height: 160px * Ui.s;
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { delay: 900ms; duration: 600ms; easing: ease-in-out; }
+        }
         if Ui.intro: TouchArea {}
         states [
             playing when Ui.intro: {
