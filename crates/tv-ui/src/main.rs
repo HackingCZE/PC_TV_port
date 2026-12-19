@@ -423,6 +423,9 @@ fn main() -> Result<(), slint::PlatformError> {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    if std::env::args().nth(1).as_deref() == Some("--system") {
+        std::process::exit(updates::system_by_hand());
+    }
     let demo = std::env::args().any(|arg| arg == "--design");
     let window = dashboard(demo)?;
     // The screen's mode, set before the window is shown. The session's `RES`

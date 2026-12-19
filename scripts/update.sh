@@ -24,6 +24,12 @@ tar -xzf "$file" tv-ui tv-service
 # A version this system cannot run, such as one that needs a library the image
 # does not have, must not replace the one that works.
 [[ "$(timeout 20 ./tv-ui --version)" == "${tag#v}" ]] || { echo "$tag does not run here" >&2; exit 1; }
+# The part that belongs to root comes first, so that the new version finds its
+# packages. Systems from before 0.2.2 have no script for it, see updates.rs.
+system=/opt/pctv/update-system.sh
+if [[ -z "${PC_TV_RELEASES:-}" && -x "$system" ]]; then
+    sudo -n "$system" "${tag#v}" >&2 || { echo "The system part of $tag failed" >&2; exit 1; }
+fi
 rm "$file" "$file.sha256"
 ln -s "$work" "$work/current"
 old=$(readlink -f "$base/current" || true)
