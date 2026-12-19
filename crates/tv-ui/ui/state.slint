@@ -113,6 +113,8 @@ export global Ui {
     in-out property <[Spec]> about;
     in-out property <string> latest;
     in-out property <string> update-status: "updates.source";
+    // The line with the percentage while an update downloads, otherwise empty.
+    in-out property <string> update-progress;
     in-out property <bool> auto-update: true;
     out property <[string]> outputs: [Ui.t("sound.tv"), Ui.t("sound.internal"), Ui.t("sound.bluetooth")];
     out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];

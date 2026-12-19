@@ -53,7 +53,9 @@ Set a preset, a custom interval or **Never**. Delays over 30 seconds include a f
 
 **Check for updates** reads `v`-prefixed semantic version tags from the project on GitHub, including prereleases. The installed version comes from Cargo. Private repository access uses your Git credential helper, with Git for Windows as a fallback in WSL. No token is stored in PC TV.
 
-On a Linux installation with the build dependencies, run `bash scripts/update.sh TAG` with a trusted published tag to build both programs and stage them for the next TV session. This leaves your checkout and running session alone. The stock image includes Git for checks. Building releases requires the Rust development tools listed below. The installer and the underlying Debian packages are updated separately.
+When there is a newer version, the same button downloads and installs it, then restarts PC TV into it. Each step waits for you. `scripts/update.sh`, which the button runs, compares the checksum and starts the new version once to see that it works here. Otherwise the version in use stays. The versions are kept in `~/.local/share/pc-tv-port/releases`, the one in use and the one before. To go back to the image's own, delete the `current` link next to that folder and restart the session.
+
+`bash scripts/package.sh` builds the two files a GitHub release needs for this: `target/pc-tv-<version>-amd64.tar.gz` and its `.sha256`. The installer and the underlying Debian packages are updated separately.
 
 ### Pair a phone
 
