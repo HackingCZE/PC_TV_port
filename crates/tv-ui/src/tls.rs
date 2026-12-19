@@ -104,6 +104,7 @@ pub fn identity(dir: &Path, ip: Ipv4Addr) -> Result<(SslConfig, Vec<u8>)> {
     file.write_all(&config.certificate)?;
     file.write_all(&root)?;
     file.write_all(&config.private_key)?;
+    file.as_file().sync_all()?;
     file.persist(path)?;
     Ok((config, root))
 }

@@ -69,6 +69,7 @@ pub fn change(ui: &Ui, args: &[&str]) -> Result<(), &'static str> {
         fs::create_dir_all(dir)?;
         let file = tempfile::NamedTempFile::new_in(dir)?;
         serde_json::to_writer_pretty(&file, &apps)?;
+        file.as_file().sync_all()?;
         file.persist(path)?;
         Ok(())
     };

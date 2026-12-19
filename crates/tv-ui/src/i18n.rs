@@ -99,6 +99,7 @@ fn store(path: &Path, dir: &Path) -> Option<()> {
     fs::create_dir_all(dir).ok()?;
     let mut temp = tempfile::NamedTempFile::new_in(dir).ok()?;
     temp.write_all(&bytes).ok()?;
+    temp.as_file().sync_all().ok()?;
     temp.persist(dir.join(format!("{}.json", lang.code))).ok()?;
     Some(())
 }
@@ -249,13 +250,16 @@ pub fn select(window: &MenuWindow, index: i32) {
     } else {
         window.set_message("".into());
     }
-    if !ui.get_demo()
-        && crate::config_dir().is_none_or(|dir| {
-            fs::create_dir_all(&dir)
-                .and_then(|_| fs::write(dir.join("language"), &language.code))
-                .is_err()
-        })
-    {
+    let save = |dir: &Path| -> std::io::Result<()> {
+        use std::io::Write as _;
+        fs::create_dir_all(dir)?;
+        let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+        temp.write_all(language.code.as_bytes())?;
+        temp.as_file().sync_all()?;
+        temp.persist(dir.join("language"))?;
+        Ok(())
+    };
+    if !ui.get_demo() && crate::config_dir().is_none_or(|dir| save(&dir).is_err()) {
         window.set_message(t("language.error").into());
     }
 }

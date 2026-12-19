@@ -317,6 +317,7 @@ fn record(dir: &Path, boot: &str, now: u64) -> io::Result<usize> {
     fs::create_dir_all(dir)?;
     let file = tempfile::NamedTempFile::new_in(dir)?;
     fs::write(file.path(), &text)?;
+    file.as_file().sync_all()?;
     file.persist(dir.join("starts"))?;
     Ok(quick_restarts(&text))
 }
@@ -371,6 +372,7 @@ fn remember(dir: &Path, output: &str, size: &str, rate: &str) -> io::Result<()> 
     fs::create_dir_all(dir)?;
     let file = tempfile::NamedTempFile::new_in(dir)?;
     serde_json::to_writer_pretty(&file, &saved)?;
+    file.as_file().sync_all()?;
     file.persist(dir.join("display.json"))?;
     Ok(())
 }

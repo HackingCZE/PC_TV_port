@@ -299,6 +299,7 @@ pub fn store(ui: &Ui, sites: &mut Vec<Bookmark>, next: Vec<Bookmark>) -> Result<
         let save = || -> std::io::Result<()> {
             std::fs::create_dir_all(file.parent().unwrap())?;
             std::fs::write(&temp, serde_json::to_vec_pretty(&next)?)?;
+            std::fs::File::open(&temp)?.sync_all()?;
             std::fs::rename(temp, file)
         };
         save().map_err(|_| t("site.error"))?;

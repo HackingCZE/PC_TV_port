@@ -66,6 +66,9 @@ impl Preferences {
         fs::create_dir_all(dir)?;
         let file = tempfile::NamedTempFile::new_in(dir)?;
         serde_json::to_writer_pretty(&file, self)?;
+        // The new name can reach the disk before the data. A power cut in
+        // between would leave an empty file.
+        file.as_file().sync_all()?;
         file.persist(dir.join("preferences.json"))?;
         Ok(())
     }
