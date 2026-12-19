@@ -1,5 +1,8 @@
 //! A paired tab can recognize this TV without sending credentials to candidate IPs.
+//! The paired phones are kept on disk, so that they outlive a restart.
 use super::{Access, Duration, Instant, Ipv4Addr};
+use serde::{Deserialize, Serialize};
+use std::{fs, io, path::Path};
 
 const GRACE: Duration = Duration::from_secs(300);
 
@@ -14,14 +17,19 @@ fn random_hex<const N: usize>() -> Result<String, u16> {
     Ok(out)
 }
 
+#[derive(Serialize, Deserialize)]
 pub(super) struct Phone {
     pub name: String,
     pub token: String,
     recovery: Option<Recovery>,
 }
 
+#[derive(Serialize, Deserialize)]
 struct Recovery {
     original: Ipv4Addr,
+    // Not stored. A phone still looking for the TV when it restarts is gone,
+    // because its token is empty.
+    #[serde(skip)]
     moved: Option<Instant>,
     id: String,
     ticket: String,
@@ -59,7 +67,46 @@ impl Phone {
     }
 }
 
+/// `phones.json`: the phones and the address they were paired at.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Stored {
+    endpoint: Option<Ipv4Addr>,
+    phones: Vec<Phone>,
+}
+
 impl Access {
+    /// Takes the phones paired before from `dir` and keeps changes there. A
+    /// missing or unreadable file means none.
+    pub fn restore(&mut self, dir: &Path) {
+        let data = fs::read(dir.join("phones.json")).unwrap_or_default();
+        let stored: Stored = serde_json::from_slice(&data).unwrap_or_default();
+        self.endpoint = stored.endpoint;
+        self.phones = stored.phones;
+        self.expire_moved();
+        self.store = Some(dir.into());
+        // The page speaks the TV's language before a phone is paired again.
+        self.language = crate::i18n::current();
+    }
+
+    /// The file lets a phone in, so only the user may read it, as a temporary
+    /// file is created. It is on the disk before it replaces the old one.
+    pub(super) fn save(&self) {
+        let Some(dir) = &self.store else { return };
+        let write = || -> io::Result<()> {
+            fs::create_dir_all(dir)?;
+            let file = tempfile::NamedTempFile::new_in(dir)?;
+            let data = serde_json::json!({"endpoint": self.endpoint, "phones": self.phones});
+            serde_json::to_writer(&file, &data)?;
+            file.as_file().sync_all()?;
+            file.persist(dir.join("phones.json"))?;
+            Ok(())
+        };
+        if let Err(error) = write() {
+            eprintln!("PC TV could not save the paired phones: {error}");
+        }
+    }
+
     pub fn bind(&mut self, next: Option<Ipv4Addr>) {
         self.cancel();
         if self.endpoint != next || next.is_none() {
@@ -76,14 +123,22 @@ impl Access {
                 true
             });
         }
+        let moved = self.endpoint != next;
         self.endpoint = next;
+        if moved {
+            self.save();
+        }
     }
 
     pub fn expire_moved(&mut self) -> bool {
         let before = self.phones.len();
         self.phones
             .retain(|p| !p.token.is_empty() || p.moved().is_some());
-        self.phones.len() != before
+        let expired = self.phones.len() != before;
+        if expired {
+            self.save();
+        }
+        expired
     }
 
     pub fn proof(&self, id: &str, origin: &str) -> Option<&str> {
@@ -109,7 +164,9 @@ impl Access {
             })
             .ok_or(403u16)?;
         *phone = Phone::new(phone.name.clone(), self.endpoint)?;
-        Ok(phone.token.clone())
+        let token = phone.token.clone();
+        self.save();
+        Ok(token)
     }
 }
 
@@ -146,6 +203,46 @@ fn phone_handoff_is_bound_to_the_new_address_and_single_use() {
     assert_eq!(a.count(), 1);
     a.bind(Some(Ipv4Addr::new(192, 168, 2, 111)));
     assert_eq!(a.count(), 0);
+}
+
+#[test]
+fn phones_outlive_a_restart_until_they_are_removed() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let ip = |last| Some(Ipv4Addr::new(192, 168, 1, last));
+    // PC TV starting again at an address, with the phones paired before.
+    let start = |address| {
+        let mut a = Access::default();
+        a.restore(dir.path());
+        a.bind(address);
+        a
+    };
+    let mut a = start(ip(101));
+    let pin = a.issue().unwrap();
+    let cookie = format!("pctv_80={}", a.pair(&pin, "phone".into()).unwrap());
+    let file = dir.path().join("phones.json");
+    let mode = fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    let a = start(ip(101));
+    assert!(a.authorized(&cookie, 80));
+    assert!(!a.authorized("pctv_80=", 80));
+    // At another address the cookie ends, and the phone can only resume.
+    let ticket = a.phones[0].recovery.as_ref().unwrap().ticket.clone();
+    let mut a = start(ip(111));
+    assert!(!a.authorized(&cookie, 80));
+    let cookie = format!("pctv_80={}", a.resume(&ticket).unwrap());
+    let mut a = start(ip(111));
+    assert!(a.authorized(&cookie, 80));
+    // One that has not resumed before the next restart is gone.
+    drop(start(ip(101)));
+    assert_eq!(start(ip(101)).count(), 0);
+    let pin = a.issue().unwrap();
+    a.pair(&pin, "other".into()).unwrap();
+    a.remove(1);
+    a.remove(0);
+    assert_eq!(start(ip(111)).count(), 0);
+    fs::write(&file, "{").unwrap();
+    assert_eq!(start(ip(111)).count(), 0);
 }
 
 #[test]

@@ -1,4 +1,5 @@
-//! The listener is started only from Pair phone. No requests are forwarded to a shell.
+//! The listener runs while a phone is paired or being paired. No requests are
+//! forwarded to a shell.
 use crate::{MenuWindow, Page, Ui, chrome::PopupPolicy, t};
 use slint::{
     ComponentHandle,
@@ -32,6 +33,8 @@ pub struct Access {
     code: Option<Code>,
     phones: Vec<Phone>,
     endpoint: Option<Ipv4Addr>,
+    // The folder that keeps the phones, see `restore`.
+    store: Option<std::path::PathBuf>,
     language: usize,
 }
 
@@ -100,6 +103,7 @@ impl Access {
     pub fn remove(&mut self, i: usize) {
         if i < self.phones.len() {
             self.phones.remove(i);
+            self.save();
         }
     }
     fn pair(&mut self, pin: &str, name: String) -> Result<String, u16> {
@@ -114,6 +118,7 @@ impl Access {
         let phone = Phone::new(name, self.endpoint)?;
         let token = phone.token.clone();
         self.phones.push(phone);
+        self.save();
         self.cancel();
         Ok(token)
     }
@@ -492,7 +497,7 @@ fn handle(
                     "Path=/"
                 };
                 reply.cookie = Some(format!(
-                    "pctv_{}={token}; {scope}; HttpOnly; SameSite=Strict",
+                    "pctv_{}={token}; {scope}; Max-Age=31536000; HttpOnly; SameSite=Strict",
                     addr.port()
                 ));
                 if resume {
