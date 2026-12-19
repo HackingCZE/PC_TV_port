@@ -16,8 +16,22 @@ const EN: &str = include_str!("../locales/en.json");
 
 const SHIPPED: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
 
+fn right_to_left(code: &str) -> bool {
+    matches!(code.split(['-', '_']).next(), Some("ar" | "ur" | "he" | "fa"))
+}
+
+/// The first letter decides a line's direction. One that starts with a Latin
+/// name or a placeholder gets an invisible mark, so it still reads from the right.
+fn mark_direction(text: &mut String) {
+    let rtl = |c: char| ('\u{590}'..='\u{8ff}').contains(&c);
+    let first = text.chars().find(|c| c.is_alphabetic());
+    if first.is_some_and(|c| !rtl(c)) && text.chars().any(rtl) {
+        text.insert(0, '\u{200f}');
+    }
+}
+
 fn parse(code: &str, data: &[u8]) -> Option<Language> {
-    let lang: Language = serde_json::from_slice(data).ok()?;
+    let mut lang: Language = serde_json::from_slice(data).ok()?;
     if code != lang.code
         || lang.name.trim().is_empty()
         || lang.strings.is_empty()
@@ -29,6 +43,9 @@ fn parse(code: &str, data: &[u8]) -> Option<Language> {
         })
     {
         return None;
+    }
+    if right_to_left(&lang.code) {
+        lang.strings.values_mut().for_each(mark_direction);
     }
     Some(lang)
 }
@@ -134,10 +151,7 @@ pub fn t(id: &str) -> &'static str {
 }
 
 pub fn rtl() -> bool {
-    matches!(
-        chrome_locale().0.split(['-', '_']).next(),
-        Some("ar" | "ur" | "he" | "fa")
-    )
+    right_to_left(chrome_locale().0)
 }
 
 fn apply(ui: &Ui, index: usize) {
@@ -235,5 +249,19 @@ mod tests {
             "Áno"
         );
         assert_eq!(languages[0].code, "cs");
+    }
+
+    #[test]
+    fn right_to_left_lines_keep_their_direction() {
+        let strings = r#"{"a":"USB ڈرائیو","b":"{count} منٹ","c":"زبان","d":"Google Chrome"}"#;
+        let file = |code| {
+            format!(r#"{{"code":"{code}","name":"x","locale":"x","strings":{strings}}}"#)
+        };
+        let ur = parse("ur", file("ur").as_bytes()).unwrap().strings;
+        assert_eq!(ur["a"], "\u{200f}USB ڈرائیو");
+        assert_eq!(ur["b"], "\u{200f}{count} منٹ");
+        assert_eq!((ur["c"].as_str(), ur["d"].as_str()), ("زبان", "Google Chrome"));
+        let en = parse("en", file("en").as_bytes()).unwrap().strings;
+        assert_eq!(en["a"], "USB ڈرائیو");
     }
 }
