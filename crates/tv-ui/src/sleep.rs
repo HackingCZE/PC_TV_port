@@ -3,7 +3,30 @@ use slint::{
     ComponentHandle,
     winit_030::{WinitWindowAccessor, winit::event::WindowEvent},
 };
-use std::{cell::Cell, rc::Rc, time::Instant};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
+use std::{
+    cell::Cell,
+    process::Command,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+/// Whether the sleep screen covers the menu, for the phone's page, which is
+/// answered on other threads.
+pub static ASLEEP: AtomicBool = AtomicBool::new(false);
+
+/// When standby turned the screen off. From then on moving the mouse wakes it too.
+static DARK: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// How long a TV's answer to the lost picture is not taken for its return.
+const SETTLE: Duration = Duration::from_secs(10);
+
+fn dark() -> Option<Instant> {
+    *DARK.lock().unwrap()
+}
 
 pub const DELAYS: [i32; 5] = [300, 900, 1800, 3600, 0];
 
@@ -78,6 +101,10 @@ pub fn attach(menu: &MenuWindow) {
             });
         }
         ui.set_asleep(false);
+        ASLEEP.store(false, Ordering::Relaxed);
+        if DARK.lock().unwrap().take().is_some() {
+            screen("on");
+        }
         if woke {
             ui.invoke_intro_start();
         }
@@ -103,7 +130,8 @@ pub fn attach(menu: &MenuWindow) {
                     phase: TouchPhase::Started,
                     ..
                 })
-        ) || (!ui.get_asleep() && matches!(event, WindowEvent::CursorMoved { .. }))
+        ) || ((!ui.get_asleep() || dark().is_some())
+            && matches!(event, WindowEvent::CursorMoved { .. }))
         {
             let covered = ui.get_asleep() || ui.get_countdown() > 0;
             ui.invoke_activity();
@@ -164,14 +192,54 @@ pub fn attach(menu: &MenuWindow) {
     });
 }
 
-/// What sleep asks systemd for, from `PC_TV_SLEEP` in pctv.env. Suspend wakes
-/// in seconds on a click or key. Hibernate keeps the session through a power
-/// cut, but needs swap of at least the RAM and seldom wakes on USB input.
+/// How PC TV sleeps, from `PC_TV_SLEEP` in pctv.env. Standby only turns the
+/// screen off, so the phone and the TV can wake it. Suspend and hibernate are
+/// what systemd is asked for. They save more, but their network is off, so only
+/// a key or a click wakes them. Hibernate needs swap of at least the RAM.
 fn mode(value: Option<&str>) -> &'static str {
-    if value == Some("hibernate") {
-        "hibernate"
+    match value {
+        Some("suspend") => "suspend",
+        Some("hibernate") => "hibernate",
+        _ => "standby",
+    }
+}
+
+/// Turns the screen "off" or "on". `session.sh` keeps X from doing it by
+/// itself, and `-dpms` restores that.
+fn screen(state: &'static str) {
+    if cfg!(test) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _ = Command::new("xset").args(["dpms", "force", state]).status();
+        if state == "on" {
+            let _ = Command::new("xset").arg("-dpms").status();
+        }
+    });
+}
+
+/// The screen goes off a moment after the menu is covered. Until then the hand
+/// is still on the mouse that chose Sleep.
+fn standby(menu: &MenuWindow) {
+    let weak = menu.as_weak();
+    slint::Timer::single_shot(Duration::from_secs(3), move || {
+        if weak.upgrade().is_some_and(|menu| menu.global::<Ui>().get_asleep()) {
+            *DARK.lock().unwrap() = Some(Instant::now());
+            screen("off");
+        }
+    });
+}
+
+/// After a cable or a TV was switched, which turns the screen in use on. A TV
+/// that has come back, switched on or over to this input, ends standby.
+// ponytail: a TV that never drops its side of the cable gives no sign. That
+// needs CEC, see #12.
+pub fn replugged(menu: &MenuWindow, tv_back: bool) {
+    let Some(since) = dark() else { return };
+    if tv_back && since.elapsed() > SETTLE {
+        menu.global::<Ui>().invoke_activity();
     } else {
-        "suspend"
+        screen("off");
     }
 }
 
@@ -179,9 +247,14 @@ pub fn start(menu: &MenuWindow) {
     let ui = menu.global::<Ui>();
     ui.set_countdown(0);
     ui.set_asleep(true);
+    ASLEEP.store(true, Ordering::Relaxed);
     menu.global::<Net>().set_reveal(false);
-    let verb = mode(std::env::var("PC_TV_SLEEP").ok().as_deref());
-    request(menu, verb, "sleep.failed");
+    match mode(std::env::var("PC_TV_SLEEP").ok().as_deref()) {
+        // WSL and tests keep their screen, the menu is black there.
+        "standby" if cfg!(test) || menu.global::<Net>().get_host() => {}
+        "standby" => standby(menu),
+        verb => request(menu, verb, "sleep.failed"),
+    }
 }
 
 /// Sleep, power off or restart through systemd, off the UI thread. A refusal
@@ -193,7 +266,7 @@ pub fn request(menu: &MenuWindow, verb: &'static str, failed: &'static str) {
     }
     let weak = menu.as_weak();
     std::thread::spawn(move || {
-        let ok = std::process::Command::new("systemctl")
+        let ok = Command::new("systemctl")
             .args(["--no-ask-password", verb])
             .status()
             .is_ok_and(|s| s.success());
@@ -228,11 +301,29 @@ fn resume_shows_as_uptime_running_ahead() {
 }
 
 #[test]
-fn sleep_mode_is_suspend_unless_hibernate_is_set() {
-    assert_eq!(mode(None), "suspend");
-    assert_eq!(mode(Some("")), "suspend");
-    assert_eq!(mode(Some("poweroff")), "suspend");
+fn sleep_is_standby_unless_another_mode_is_set() {
+    assert_eq!(mode(None), "standby");
+    assert_eq!(mode(Some("")), "standby");
+    assert_eq!(mode(Some("poweroff")), "standby");
+    assert_eq!(mode(Some("suspend")), "suspend");
     assert_eq!(mode(Some("hibernate")), "hibernate");
+}
+
+#[test]
+fn a_tv_that_returns_ends_standby_but_not_right_after_the_screen_goes_off() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    let after = |seconds, tv_back| {
+        ui.set_asleep(true);
+        *DARK.lock().unwrap() = Instant::now().checked_sub(Duration::from_secs(seconds));
+        replugged(&menu, tv_back);
+        ui.get_asleep()
+    };
+    assert!(after(60, false));
+    assert!(after(2, true));
+    assert!(!after(60, true));
+    assert!(dark().is_none());
 }
 
 #[test]

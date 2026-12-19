@@ -57,6 +57,9 @@ textarea { width:100%; padding:16px; min-height:100px; resize:vertical; margin:1
 #popups[aria-checked=true] span::before { transform:translateX(20px); background:var(--ink) }
 footer { border-top:1px solid var(--card); padding-top:20px }
 footer button { display:flex; align-items:center; justify-content:center; gap:10px; min-height:68px }
+#wake { display:none; margin:auto; width:min(70vw,280px); height:min(70vw,280px); border-radius:50%; font-size:28px }
+#remote.asleep > * { display:none }
+#remote.asleep > #wake { display:block }
 @media (max-height:600px) { header { margin-bottom:14px } main { margin:12px auto } footer { padding-top:10px } footer button { min-height:50px } }
 </style>
 <header>
@@ -83,6 +86,7 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
   <button id="connect" class="primary" disabled>{{connect}}</button>
 </form>
 <div id="remote" hidden>
+  <button id="wake" class="primary">{{phone.wake}}</button>
   <nav>
     <button data-panel="arrows" aria-pressed="true">{{arrows}}</button>
     <button data-panel="touchpad" aria-pressed="false">{{touchpad}}</button>
@@ -168,6 +172,7 @@ async function post(path, body, pin) {
         const mode = await response.text();
         if (mode !== "block" && mode !== "ask") throw Error("Unexpected remote");
         $("popups").setAttribute("aria-checked", mode === "block");
+        $("remote").classList.toggle("asleep", response.headers.get("X-PC-TV") === "asleep");
         if ($("remote").hidden) await prepareRecovery();
       }
       lastContact = Date.now();
@@ -214,6 +219,11 @@ function command(path, body) {
   pending = pending.then(() => !$("remote").hidden && post(path, body));
   return pending;
 }
+// Any input wakes the TV and does nothing else.
+$("wake").onclick = async () => {
+  await command("/key/ok");
+  await command("/status");
+};
 const popups = $("popups");
 popups.onclick = async () => {
   popups.disabled = true;
