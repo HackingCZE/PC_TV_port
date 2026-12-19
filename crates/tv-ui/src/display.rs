@@ -190,6 +190,13 @@ fn xrandr<S: AsRef<OsStr>>(args: &[S]) -> Result<String, String> {
     }
 }
 
+/// Sets the mode, and sends the sound along with the picture.
+fn show_on(output: &str, mode: &Mode, text: &str) -> Result<(), String> {
+    xrandr(&args(output, mode, text))?;
+    crate::sound::follow(!panel(output));
+    Ok(())
+}
+
 /// Sets the mode `pick` gives, with the choice saved in Settings. The error is
 /// the message to show.
 pub fn apply() -> Result<(), String> {
@@ -200,7 +207,7 @@ pub fn apply() -> Result<(), String> {
     let text = xrandr(&["--query"])?;
     let (name, mode) = pick(&parse(&text), Some((&output, &size, &rate)))
         .ok_or_else(|| t("display.none").to_owned())?;
-    xrandr(&args(&name, &mode, &text)).map(drop)
+    show_on(&name, &mode, &text)
 }
 
 /// Follows the cables while PC TV runs: without the TV the picture moves to the
@@ -380,7 +387,7 @@ fn change(name: &str, size: &str, rate: &str) -> Result<[[String; 3]; 2], String
     let (Some(mode), Some((old, before))) = (mode, before) else {
         return Err(t("display.unlisted").into());
     };
-    xrandr(&args(name, &mode, &text))?;
+    show_on(name, &mode, &text)?;
     Ok([
         [name.into(), mode.size(), mode.rate],
         [old, before.size(), before.rate.clone()],

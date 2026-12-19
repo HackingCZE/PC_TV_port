@@ -16,6 +16,7 @@ mod remote;
 mod setup;
 mod sites;
 mod sleep;
+mod sound;
 mod tls;
 mod updates;
 mod view_model;
