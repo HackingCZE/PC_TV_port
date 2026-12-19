@@ -4654,7 +4654,9 @@ dependencies = [
 name = "tv-service"
 version = "0.2.1"
 dependencies = [
+ "png",
  "tv-core",
+ "x11rb",
 ]
 
 [[package]]
