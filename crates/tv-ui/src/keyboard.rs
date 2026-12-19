@@ -81,17 +81,28 @@ fn pages(language: &str) -> &'static [&'static str] {
     }
 }
 
-pub fn show(ui: &Ui, page: usize) {
+fn chosen(ui: &Ui) -> &'static [&'static str] {
     let code = i18n::chrome_locale()
         .0
         .split(['-', '_'])
         .next()
         .unwrap_or("en");
-    let keys: &[&str] = match ui.get_keyboard() {
+    match ui.get_keyboard() {
         0 => &[CZ, ACCENTS],
         1 => &[US, ACCENTS],
         _ => pages(code),
-    };
+    }
+}
+
+/// Passwords and addresses need Latin letters. A language with another script
+/// has them on a later page, the others on their first.
+pub fn show_latin(ui: &Ui) {
+    let page = chosen(ui).iter().position(|keys| keys.contains('a'));
+    show(ui, page.unwrap_or_default());
+}
+
+pub fn show(ui: &Ui, page: usize) {
+    let keys = chosen(ui);
     let page = page % keys.len();
     let letters: Vec<SharedString> = keys[page]
         .chars()
@@ -106,4 +117,43 @@ pub fn show(ui: &Ui, page: usize) {
 
 pub fn next(ui: &Ui) {
     show(ui, ui.get_key_page() as usize + 1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{MenuWindow, navigation, password};
+    use slint::{ComponentHandle, Model};
+
+    fn preview() -> MenuWindow {
+        i_slint_backend_testing::init_no_event_loop();
+        crate::dashboard(true).unwrap()
+    }
+
+    fn choose(menu: &MenuWindow, code: &str) {
+        let languages = menu.global::<Ui>().get_languages();
+        let row = languages.iter().position(|name| name.starts_with(code));
+        i18n::select(menu, row.unwrap() as i32);
+    }
+
+    #[test]
+    fn passwords_and_addresses_open_on_latin_letters() {
+        let menu = preview();
+        let ui = menu.global::<Ui>();
+        let latin = || ui.get_letters().iter().any(|key| key == "q");
+        for code in ["RU", "AR", "UR", "HI", "BN", "ZH", "ES", "FR", "PT"] {
+            choose(&menu, code);
+            password::open(&ui);
+            assert!(latin(), "password in {code}");
+            password::close(&ui);
+            navigation::new_favorite(&ui, "", "", 0);
+            assert!(latin(), "address in {code}");
+            // The name is written in the language's own letters, and back on
+            // the address the Latin ones return.
+            ui.invoke_activate(52);
+            assert_eq!((ui.get_field(), ui.get_key_page()), (1, 0), "{code}");
+            ui.invoke_activate(0);
+            assert!(latin(), "address again in {code}");
+        }
+    }
 }

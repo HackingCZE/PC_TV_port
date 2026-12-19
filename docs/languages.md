@@ -61,7 +61,8 @@ For additional right-to-left scripts, see `rtl` in
 [i18n.rs](../crates/tv-ui/src/i18n.rs).
 
 Selecting a language also selects its on-screen keyboard. Use **More keys**
-to cycle through the available pages. The Chinese layout provides Latin
+to cycle through the available pages. Passwords and website addresses open
+on the page with Latin letters. The Chinese layout provides Latin
 letters, Pinyin with tone marks and a selection of common Chinese characters.
 It does not convert arbitrary Pinyin phrases into Chinese. Choose Czech
 QWERTZ or English QWERTY in Settings to override the automatic layout.

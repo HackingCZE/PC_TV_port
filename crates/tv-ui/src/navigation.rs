@@ -40,19 +40,24 @@ pub fn leave_form(ui: &Ui, row: i32) {
 pub fn new_favorite(ui: &Ui, address: &str, name: &str, field: i32) {
     ui.set_address(address.into());
     ui.set_name(name.into());
-    ui.set_field(field);
     ui.set_swatch(4);
     ui.set_site_tv(false);
     ui.set_site_ring(true);
     ui.set_site_icon(Default::default());
     ui.set_editing(-1);
     ui.set_form_return(-1);
-    keyboard(ui, false);
+    select_field(ui, field);
     go(ui, Page::Favorite, field);
 }
 
-pub(crate) fn keyboard(ui: &Ui, alt: bool) {
-    crate::keyboard::show(ui, usize::from(alt));
+/// Selects the address (0) or the name (1) and shows the letters it starts with.
+fn select_field(ui: &Ui, field: i32) {
+    ui.set_field(field);
+    if field == 0 {
+        crate::keyboard::show_latin(ui);
+    } else {
+        crate::keyboard::show(ui, 0);
+    }
     initial(ui);
 }
 
@@ -90,7 +95,7 @@ fn type_text(ui: &Ui, text: &str) {
 
 fn favorite(ui: &Ui, id: i32) {
     match id {
-        0 | 1 => ui.set_field(id),
+        0 | 1 => select_field(ui, id),
         2..=6 => ui.set_swatch(id - 2),
         8 => leave_form(ui, ui.get_sites().row_count() as i32),
         9..=48 => {
@@ -101,7 +106,7 @@ fn favorite(ui: &Ui, id: i32) {
         49 => type_text(ui, ""),
         50 => crate::keyboard::next(ui),
         51 => type_text(ui, " "),
-        52 => ui.set_field(1 - ui.get_field()),
+        52 => select_field(ui, 1 - ui.get_field()),
         53 => ui.set_site_tv(!ui.get_site_tv()),
         54 => ui.set_site_ring(!ui.get_site_ring()),
         _ => {}
@@ -613,7 +618,7 @@ pub fn key(window: &MenuWindow, text: &str) {
             return;
         }
         if c == char::from(Key::Tab) {
-            ui.set_field(1 - ui.get_field());
+            select_field(&ui, 1 - ui.get_field());
             return;
         }
         if !c.is_control() && !('\u{e000}'..='\u{f8ff}').contains(&c) {

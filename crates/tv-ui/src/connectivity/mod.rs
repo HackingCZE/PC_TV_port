@@ -299,7 +299,7 @@ pub fn activate(menu: &MenuWindow, id: i32) {
             net.set_progress("".into());
             net.set_finished(status_only);
             set_password(&net, String::new());
-            navigation::keyboard(&ui, false);
+            key_set(&ui, 0);
             navigation::go(&ui, Page::Connection, 0);
         }
         _ => {}
@@ -451,7 +451,7 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
 /// The keys for a password: letters (0), capitals (1) or symbols (2). The
 /// wizard's text entry uses them too.
 pub(crate) fn key_set(ui: &Ui, set: i32) {
-    navigation::keyboard(ui, false);
+    crate::keyboard::show_latin(ui);
     let keys: Vec<SharedString> = match set {
         1 => ui
             .get_letters()
