@@ -108,8 +108,8 @@ component Language inherits Rectangle {
             row * 3 + mod(max(0, Ui.focus-id - 10), 3)); }
         for cell in min(languages.rows * 3, Ui.languages.length - languages.start * 3): Button {
             property <int> index: languages.start * 3 + cell;
-            width: (parent.width + 20px * Ui.s) / min(3, Ui.languages.length) - 20px * Ui.s;
-            x: Ui.flow(mod(cell, 3) * (self.width + 20px * Ui.s), parent.width - self.width);
+            width: (languages.lane + 20px * Ui.s) / min(3, Ui.languages.length) - 20px * Ui.s;
+            x: Ui.flow(mod(cell, 3) * (self.width + 20px * Ui.s), languages.lane - self.width);
             y: floor(cell / 3) * 112px * Ui.s; height: 92px * Ui.s; size: 26;
             target: 10 + index; caption: Ui.languages[index];
             icon: @image-url("art/check.svg"); has-icon: Ui.language == index;

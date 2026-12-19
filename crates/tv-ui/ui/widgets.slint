@@ -177,6 +177,8 @@ export component FocusList inherits TouchArea {
     private property <int> offset;
     out property <int> start: clamp(offset, 0, max(0, count - capacity));
     out property <int> rows: min(count, capacity);
+    // The width left for the rows beside the scroll bar.
+    out property <length> lane: root.width - (root.count > root.capacity ? 36px : 0px) * Ui.s;
     init => { offset = max(0, selection - capacity + 1); }
     changed selection => { offset = clamp(start, max(0, selection - capacity + 1), selection); }
     // Keep focus on the same visible row as the viewport moves under the mouse.
@@ -192,7 +194,7 @@ export component FocusList inherits TouchArea {
         return accept;
     }
     Rectangle {
-        x: Ui.flow(0px, parent.width - self.width); width: root.width - (root.count > root.capacity ? 36px : 0px) * Ui.s;
+        x: Ui.flow(0px, parent.width - self.width); width: root.lane;
         @children
     }
     bar := TouchArea {
@@ -251,6 +253,7 @@ export component Heading inherits Label {
 // The PC TV logo: "PC" beside a mint badge with "TV", as at the end of the intro.
 // `height` sets its size; it does not follow the text size setting.
 export component Logo inherits HorizontalLayout {
+    width: self.preferred-width;
     height: 52px * Ui.s;
     spacing: self.height * 0.18;
     alignment: start;

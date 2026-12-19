@@ -32,7 +32,7 @@ export component Setup inherits Rectangle {
         for i in languages.rows: Row {
             property <int> position: languages.start + i;
             property <int> index: position < 2 ? 1 - position : position;
-            y: i * 112px * Ui.s; width: parent.width;
+            y: i * 112px * Ui.s; width: languages.lane;
             target: position < 2 ? position : position + 3;
             caption: Ui.languages[index]; selected: Ui.language == index; checked: self.selected;
         }
