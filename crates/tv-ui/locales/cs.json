@@ -335,7 +335,7 @@
     "dev.failed": "Terminál nebo aplikaci se nepodařilo otevřít.",
     "dev.ssh": "Přístup přes SSH",
     "dev.password": "Před zapnutím SSH změňte výchozí heslo v sekci Napájení.",
-    "dev.unavailable": "Ovládání SSH vyžaduje instalaci PC TV.",
+    "dev.unavailable": "Systémová část PC TV je starší než tato verze. Pro ovládání SSH ji aktualizujte.",
     "dev.wait": "Kontroluji SSH…",
     "dev.noip": "Chybí místní síťová adresa",
     "dev.error": "Přístup přes SSH se nepodařilo změnit. Zkontrolujte systémové záznamy.",
