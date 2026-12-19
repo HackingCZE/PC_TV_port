@@ -84,4 +84,10 @@ NFT
 grep -qF /etc/pctv-phone.nft /etc/nftables.conf || echo 'include "/etc/pctv-phone.nft"' >> /etc/nftables.conf
 systemctl enable nftables.service
 
+# Before 0.2.3 suspend was the only choice that worked, and the default. Standby
+# takes its place once. Someone who wants suspend can set it again.
+if dpkg --compare-versions "$(cat /opt/pctv/system-version 2>/dev/null || echo 0)" lt 0.2.3 &&
+    [ -f /home/tv/pctv.env ]; then
+    sed -i 's/^PC_TV_SLEEP=suspend$/PC_TV_SLEEP=standby/' /home/tv/pctv.env
+fi
 echo "$1" > /opt/pctv/system-version

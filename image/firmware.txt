@@ -4,6 +4,7 @@
 # detected and a new USB adapter works too. They are on Debian's image, where
 # scripts/build-iso.sh checks for them, and an update adds missing ones.
 # Not firmware-ipw2x00: it stops to ask for a license, for laptops of 2003.
+# Not firmware-b43-installer: it needs the internet while it is installed.
 firmware-amd-graphics
 firmware-intel-graphics
 firmware-nvidia-graphics
@@ -14,6 +15,11 @@ firmware-libertas
 firmware-mediatek
 firmware-realtek
 firmware-misc-nonfree
+firmware-linux-free
+firmware-ath9k-htc
+firmware-carl9170
+firmware-zd1211
+atmel-firmware
 bluez-firmware
 firmware-cirrus
 firmware-intel-misc
