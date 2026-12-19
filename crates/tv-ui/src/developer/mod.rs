@@ -27,6 +27,9 @@ pub fn attach(menu: &MenuWindow, sites: Rc<RefCell<Vec<Bookmark>>>, writable: bo
     control::attach(menu, sites, writable);
 }
 
+/// OK on a row of About. Seven on the kernel unlock Developer settings. The
+/// focus stays on the row, because more presses or the repeats of a held OK
+/// would act on whatever came under it, such as the SSH switch.
 pub fn tap(menu: &MenuWindow, id: i32) {
     let ui = menu.global::<Ui>();
     if !ui
@@ -60,8 +63,6 @@ pub fn tap(menu: &MenuWindow, id: i32) {
         listen(menu);
     }
     menu.set_message(t("dev.unlocked").into());
-    ui.set_section(9);
-    navigation::go(&ui, Page::Settings, 10);
 }
 
 pub fn activate(menu: &MenuWindow, option: i32) {
@@ -96,5 +97,41 @@ pub fn activate(menu: &MenuWindow, option: i32) {
             preferences::changed(menu);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Spec;
+    use slint::ModelRc;
+
+    #[test]
+    fn presses_after_the_unlock_change_nothing() {
+        i_slint_backend_testing::init_no_event_loop();
+        // The preview saves no preferences.
+        let menu = crate::dashboard(true).unwrap();
+        let ui = menu.global::<Ui>();
+        let row = |caption: &str| Spec {
+            caption: caption.into(),
+            ..Default::default()
+        };
+        ui.set_about(ModelRc::from([row("other"), row(t("about.kernel"))]));
+        navigation::go(&ui, Page::About, 1);
+        let press = |times| (0..times).for_each(|_| ui.invoke_activate(ui.get_focus_id()));
+        press(6);
+        assert!(!ui.get_developer());
+        // Another row starts the count again.
+        ui.invoke_activate(0);
+        press(6);
+        assert!(!ui.get_developer());
+        press(1);
+        assert!(ui.get_developer());
+        for _ in 0..8 {
+            press(1);
+            assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::About, 1));
+            assert_eq!(menu.get_message(), t("dev.unlocked"));
+            assert!(!ui.get_ssh_busy() && ui.get_ssh_message().is_empty());
+        }
     }
 }
