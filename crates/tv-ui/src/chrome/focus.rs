@@ -9,6 +9,8 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const SCRIPT: &str = concat!(include_str!("focus.js"), "\n", include_str!("player.js"));
+/// For the page's own world, as only that one reaches YouTube's player.
+const YOUTUBE: &str = include_str!("youtube.js");
 
 /// `quiet` lists the addresses of favorites that asked for no focus ring.
 pub(super) fn launch(command: &mut Command, quiet: &[String]) -> io::Result<(Child, Pages)> {
@@ -225,6 +227,11 @@ impl Pages {
                     "sessionId":session,
                     "method":"Page.addScriptToEvaluateOnNewDocument",
                     "params":{"source":self.script,"worldName":"PC TV focus","runImmediately":true}
+                }))?;
+                self.send(json!({
+                    "sessionId":session,
+                    "method":"Page.addScriptToEvaluateOnNewDocument",
+                    "params":{"source":YOUTUBE,"runImmediately":true}
                 }))?;
                 // The first page may already be loaded before the pipe connects.
                 self.send(json!({"sessionId": session, "method":"Page.getFrameTree"}))?;
