@@ -8,9 +8,9 @@ Back up everything on the laptop first, and see [what you need](../README.md#ins
 
 1. Write the ISO to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) on Windows, in either of its modes. On Linux use `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress conv=fsync`, where `/dev/sdX` is the whole stick. Everything on the stick is erased.
 2. Plug the stick into the laptop and start it from the stick. Most laptops show a boot menu on F12, F11, F9 or Esc right after power-on. Otherwise move USB to the top of the boot order in the BIOS or UEFI settings.
-3. Choose **Install PC TV**. The installer first asks for the language, the country and the keyboard layout. The time zone follows the country.
+3. Choose **Install PC TV**. The installer first asks for the language, the country and the keyboard layout. The time zone follows the country. With English, the list starts on United States, so choose your own.
 4. Under **Partitioning method**, choose where to install:
-   - **Guided - use the largest continuous free space** installs into unallocated space and leaves the other partitions alone. See [Next to Windows](#next-to-windows).
+   - **Guided - use the largest continuous free space** installs into unallocated space and leaves the other partitions alone. The installer offers it on a full disk too, where it fails. See [Next to Windows](#next-to-windows).
    - **Guided - use entire disk** erases a whole disk. It asks which disk, listed with its size and model, and the partitioning scheme. Keep the default, **All files in one partition**.
    - **Manual** lets you change the partitions yourself.
 
@@ -66,6 +66,8 @@ The system has one account, `tv`, with the password `pctv`. The setup offers to 
 
 Use the arrow keys to select a menu item and press Enter or Space, or click the item. Select the clock in the upper-right corner to open the quick panel. In Settings, press Left to return to the sidebar. From the volume control, press Up.
 
+With a mouse alone, the right button or a back button on its side goes back, as Esc does. On a page in Chrome, the right button opens Chrome's own menu instead.
+
 ## Pair a phone
 
 Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to the same trusted Wi-Fi or Ethernet network. Scan the QR and enter the PIN. The QR and the address on screen both use the TV's private IPv4 address.
@@ -76,17 +78,21 @@ Enter the four-digit PIN shown beside the two-minute countdown. A new random cod
 
 Each browser has a separate session, which lasts until you remove it in Phones, also across restarts. The remote's page is available whenever a phone is paired and the laptop is awake. During sleep its network is off, so wake it with the mouse first. The sessions are in `phones.json` in the configuration folder (usually `~/.config/pc-tv-port`), which only the user can read.
 
+Sessions last across restarts only over HTTP and with the netmask 255.255.255.0 (/24), which most home networks use. On another network, or with HTTPS, pair the phone again after a restart.
+
 Slide one finger to move the TV cursor, tap to click and slide two fingers to scroll. Adjust **Sensitivity** from 25% to 300%. The original speed is 100%. The browser remembers the setting for this address. **Round trip** shows the measured time in milliseconds from sending a message to receiving a reply. This excludes the TV display refresh. The remote also supports arrows and live or batch typing. The remote accepts only requests to the selected private IPv4 address from its local subnet.
 
 **Automatic reconnection.** Leave the paired browser tab open on your trusted home Wi-Fi. After an interruption it retries the original address. With dynamic HTTP on a private /24, it can also find the same TV at a new IP, switch the tab to that address and restore the selected controls and sensitivity. Keep the tab visible during recovery. The TV accepts a one-time reconnection for five minutes after the address changes. The search makes up to four passes over the original /24 and stops when the TV is verified.
 
-If you close or reload the old page after the address changes, restart PC TV, move to a different subnet or miss the recovery window, use **Pair phone** again. The same applies if the browser blocks local requests. The TV refreshes the QR automatically.
+If you close or reload the old page after the address changes, restart PC TV before the phone has found it, move to a different subnet or miss the recovery window, use **Pair phone** again. The same applies if the browser blocks local requests. The TV refreshes the QR automatically.
 
 For a development build, see [pairing in WSL](development.md#phone-remote-in-wsl).
 
 ## Chrome
 
 The Chrome tile and saved links open Google Chrome inside the PC TV window. Chrome supplies the tabs, address bar, three-dot menu, settings and profile. PC TV keeps its own profile separate from your regular desktop profile in `$XDG_DATA_HOME/pc-tv-port/chrome` (usually `~/.local/share/pc-tv-port/chrome`).
+
+If Chrome is not installed, its tile offers to download it, about 120 MB. Video smoothness and protected content still need testing on the target laptop.
 
 Going Home pauses Chrome and keeps it in memory. The Chrome tile and app switcher resume the same session. Selecting a favorite opens another tab. To quit Chrome, choose **Running apps → Chrome → Close**. Otherwise the paused session lasts until you exit PC TV.
 
@@ -139,11 +145,13 @@ Controls fade out after three seconds without input. Move the mouse, click or pr
 
 ## Display and sound
 
-PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV.
+PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. PC TV sends the sound to the TV at full volume, so set the volume on the TV. The **Sound** section of Settings is still a preview and does not switch the output.
 
-In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back.
+In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. PC TV remembers the mode for each screen. In WSL the Windows desktop sets the resolution.
 
-If the TV stays black after a change, turn the laptop off and on three times in a row, each within three minutes of the last start. PC TV then starts in Full HD and asks whether to keep it.
+If the TV stays black after a change, turn the laptop off and on three times in a row, each within three minutes of the last start. If PC TV had already been running for longer, the first time does not count. PC TV then starts in Full HD, or in the best mode of a smaller screen, and asks whether to keep it.
+
+For tests, `RES=1920x1080` in `~/pctv.env` sets that size on the first connected screen at every start. PC TV then ignores the screen and mode chosen in Settings at the start and does not follow the cable.
 
 ## Appearance and language
 
@@ -159,7 +167,7 @@ PC TV saves appearance, time format and keyboard preferences in `$XDG_CONFIG_HOM
 
 Set a preset, a custom interval or **Never**. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress. Native Linux asks systemd to suspend and reports a failure if the request is rejected. Suspend wakes in seconds on a click or key press.
 
-To hibernate instead, set `PC_TV_SLEEP=hibernate` in `~/pctv.env` and restart the session. Hibernation keeps the session through a power cut but needs swap of at least the RAM size, and a click seldom wakes it. Test swap, resume and user permissions on the laptop before relying on it.
+To hibernate instead, set `PC_TV_SLEEP=hibernate` in `~/pctv.env` and restart the session with `sudo systemctl restart getty@tty1`, or restart the laptop. Hibernation keeps the session through a power cut but needs swap of at least the RAM size, and a click seldom wakes it. Test swap, resume and user permissions on the laptop before relying on it.
 
 ## Device
 
@@ -172,7 +180,7 @@ Open **Settings → Network** for live download and upload rates on the default 
 Press **Test network** to measure latency and estimate download and upload speeds. From a network tab, press Up to reach the button. Only this action sends a ping to 1.1.1.1 and transfers 8 MB down and 2 MB of generated data up through [Cloudflare’s speed test endpoints](https://github.com/cloudflare/speedtest). No personal files are uploaded. Results stay in the top cards while live traffic continues below. A dash means no reading is available. Short transfers can underestimate the capacity of fast connections.
 
 - **Wi-Fi** lists nearby networks and their advertised security. Select a network and move up to **Security**. Press OK and use Up and Down to choose between Automatic, Open, WPA-PSK, WPA2-PSK and WPA3-SAE. The selection checks compatibility with the network. The operating system negotiates the connection. Enter the password with the physical or on-screen keyboard, or leave it blank for an open or saved network. Select **Connect** to see progress and the result.
-- **Bluetooth** lists paired and discoverable devices. Put the device into pairing mode and select **Scan again**. Choose a device, then select **Pair device**. If the system requests a PIN or confirmation, respond in its prompt. Windows manages connections to previously paired devices. Linux uses BlueZ for connection and disconnection.
+- **Bluetooth** lists paired and discoverable devices. Put the device into pairing mode and select **Scan again**. Choose a device, then select **Pair device**. If the system requests a PIN or confirmation, respond in its prompt. Windows manages connections to previously paired devices. Linux uses BlueZ for connection and disconnection. The PC TV image does not carry it yet, so on an installed TV run `sudo apt install bluez` first.
 - **Ethernet** shows physical ports and link status. On Windows select the port to open Ethernet settings. On Linux select a disconnected port to activate its NetworkManager connection. Link speed describes the cable connection, not internet throughput.
 
 Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover devices, request Wi-Fi connections and initiate pairing. Windows can require [location consent for Wi-Fi access](https://learn.microsoft.com/en-us/uwp/api/windows.devices.wifi.wifiadapter.connectasync). Use Up, Down or the mouse wheel to scroll through networks, devices and running processes. Passwords start hidden and can be revealed before connecting. Native Linux uses [NetworkManager](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html) and BlueZ. Availability depends on drivers, adapter capabilities and session permissions.
@@ -181,6 +189,6 @@ Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover 
 
 **Check for updates** reads `v`-prefixed semantic version tags from the project on GitHub, including prereleases. The installed version comes from Cargo. Private repository access uses your Git credential helper, with Git for Windows as a fallback in WSL. No token is stored in PC TV.
 
-When there is a newer version, the same button downloads and installs it, then restarts PC TV into it. Each step waits for you. The button runs [update.sh](../scripts/update.sh), which compares the checksum and starts the new version once to see that it works here. Otherwise the version in use stays.
+When there is a newer version, the same button downloads and installs it, then restarts PC TV into it. Each step waits for you, and the computer stays on. Installing works from version 0.2.0-rc.3 on. Older versions only check. The button runs [update.sh](../scripts/update.sh), which compares the checksum and starts the new version once to see that it works here. Otherwise the version in use stays.
 
 The versions are kept in `~/.local/share/pc-tv-port/releases`, the one in use and the one before. To go back to the image's own, delete the `current` link next to that folder and restart the session. The installer and the underlying Debian packages are updated separately.
