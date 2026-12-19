@@ -139,8 +139,17 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             },
         );
     });
+    let mut access = crate::remote::Access::new(popups);
+    // Phones paired before, which keep the remote's page available.
+    if !ui.get_demo()
+        && !cfg!(test)
+        && let Some(dir) = crate::config_dir()
+    {
+        access.restore(&dir);
+        ui.set_phones(ModelRc::from(access.names().as_slice()));
+    }
     let service = Rc::new(RefCell::new(Listener {
-        access: std::sync::Arc::new(std::sync::Mutex::new(crate::remote::Access::new(popups))),
+        access: std::sync::Arc::new(std::sync::Mutex::new(access)),
         ..Listener::default()
     }));
     let state = service.clone();

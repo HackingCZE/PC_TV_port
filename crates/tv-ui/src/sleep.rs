@@ -111,6 +111,29 @@ pub fn attach(menu: &MenuWindow) {
                 return slint::winit_030::EventResult::PreventDefault;
             }
         }
+        // With a mouse alone the right button, or one on its side, goes back.
+        // A page in Chrome gets its own clicks.
+        use slint::winit_030::winit::event::MouseButton;
+        let in_chrome = ui.get_page() == Page::Browser && menu.global::<Web>().get_ready();
+        if let WindowEvent::MouseInput {
+            state: ElementState::Pressed,
+            button: MouseButton::Right | MouseButton::Back,
+            ..
+        } = event
+            && !in_chrome
+        {
+            let weak = menu.as_weak();
+            // Not from within the event that is being handled.
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                let Some(menu) = weak.upgrade() else { return };
+                let text: slint::SharedString = slint::platform::Key::Escape.into();
+                use slint::platform::WindowEvent::{KeyPressed, KeyReleased};
+                menu.window()
+                    .dispatch_event(KeyPressed { text: text.clone() });
+                menu.window().dispatch_event(KeyReleased { text });
+            });
+            return slint::winit_030::EventResult::PreventDefault;
+        }
         slint::winit_030::EventResult::Propagate
     });
     let weak = menu.as_weak();
