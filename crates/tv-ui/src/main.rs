@@ -424,7 +424,6 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
 fn main() -> Result<(), slint::PlatformError> {
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--pctv") {
         developer::cli();
-        return Ok(());
     }
     // scripts/update.sh asks a new release for this before it is used.
     if std::env::args().nth(1).as_deref() == Some("--version") {
