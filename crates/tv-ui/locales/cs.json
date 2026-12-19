@@ -320,7 +320,7 @@
     "updates.check": "Vyhledat aktualizace",
     "updates.installing": "Aktualizuji…",
     "updates.percent": "Stahuji verzi {version}… {percent} %",
-    "updates.finish": "Ověřuji staženou verzi…",
+    "updates.finish": "Instaluji novou verzi. Může to trvat několik minut…",
     "updates.ready": "Nová verze je připravená. Spustí se po restartu počítače.",
     "updates.restart": "Restartovat počítač",
     "updates.failed": "Aktualizaci se nepodařilo stáhnout nebo ověřit. Dosavadní verze zůstala beze změny.",

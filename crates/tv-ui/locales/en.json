@@ -320,7 +320,7 @@
     "updates.check": "Check for updates",
     "updates.installing": "Updating…",
     "updates.percent": "Downloading version {version}… {percent}%",
-    "updates.finish": "Verifying the version downloaded…",
+    "updates.finish": "Installing the new version. This can take a few minutes…",
     "updates.ready": "The new version is ready. It starts when the computer restarts.",
     "updates.restart": "Restart the computer",
     "updates.failed": "The update could not be downloaded or verified. The version in use has not changed.",
