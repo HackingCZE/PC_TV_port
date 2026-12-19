@@ -40,28 +40,24 @@ pub fn leave_form(ui: &Ui, row: i32) {
 pub fn new_favorite(ui: &Ui, address: &str, name: &str, field: i32) {
     ui.set_address(address.into());
     ui.set_name(name.into());
-    ui.set_field(field);
     ui.set_swatch(4);
     ui.set_site_tv(false);
     ui.set_site_ring(true);
     ui.set_site_icon(Default::default());
     ui.set_editing(-1);
     ui.set_form_return(-1);
-    keyboard(ui, false);
+    select_field(ui, field);
     go(ui, Page::Favorite, field);
 }
 
-pub(crate) fn keyboard(ui: &Ui, alt: bool) {
-    ui.set_diacritics(alt);
-    let chars = if alt {
-        "ěščřžýáíéůúťďňóĚŠČŘŽÝÁÍÉÚŮŤĎŇÓ@_?!#,=+%&"
-    } else if ui.get_keyboard() == 1 {
-        "1234567890qwertyuiopasdfghjkl.zxcvbnm-/:"
+/// Selects the address (0) or the name (1) and shows the letters it starts with.
+fn select_field(ui: &Ui, field: i32) {
+    ui.set_field(field);
+    if field == 0 {
+        crate::keyboard::show_latin(ui);
     } else {
-        "1234567890qwertzuiopasdfghjkl.yxcvbnm-/:"
-    };
-    let keys: Vec<slint::SharedString> = chars.chars().map(|c| c.to_string().into()).collect();
-    ui.set_letters(ModelRc::from(keys.as_slice()));
+        crate::keyboard::show(ui, 0);
+    }
     initial(ui);
 }
 
@@ -99,7 +95,7 @@ fn type_text(ui: &Ui, text: &str) {
 
 fn favorite(ui: &Ui, id: i32) {
     match id {
-        0 | 1 => ui.set_field(id),
+        0 | 1 => select_field(ui, id),
         2..=6 => ui.set_swatch(id - 2),
         8 => leave_form(ui, ui.get_sites().row_count() as i32),
         9..=48 => {
@@ -108,9 +104,9 @@ fn favorite(ui: &Ui, id: i32) {
             }
         }
         49 => type_text(ui, ""),
-        50 => keyboard(ui, !ui.get_diacritics()),
+        50 => crate::keyboard::next(ui),
         51 => type_text(ui, " "),
-        52 => ui.set_field(1 - ui.get_field()),
+        52 => select_field(ui, 1 - ui.get_field()),
         53 => ui.set_site_tv(!ui.get_site_tv()),
         54 => ui.set_site_ring(!ui.get_site_ring()),
         _ => {}
@@ -190,6 +186,7 @@ fn setting(window: &MenuWindow, id: i32) {
     }
     let option = id - 10;
     let languages = ui.get_languages().row_count() as i32;
+    let layouts = ui.get_layouts().row_count() as i32;
     match (ui.get_section(), option) {
         (0, 0..=2) => {
             volume(window, if option == 1 { -1 } else { 1 });
@@ -212,8 +209,8 @@ fn setting(window: &MenuWindow, id: i32) {
             crate::i18n::select(window, option);
             return;
         }
-        (3, _) if option < languages + 2 => ui.set_keyboard(option - languages),
-        (3, _) => ui.set_format(option - languages - 2),
+        (3, _) if option < languages + layouts => ui.set_keyboard(option - languages),
+        (3, _) => ui.set_format(option - languages - layouts),
         (4, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
         (4, 0..) if !ui.get_demo() => return ui.invoke_manage_phone(option),
         (5, _) if !ui.get_demo() => return crate::connectivity::activate(window, id),
@@ -370,7 +367,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             return section;
         }
         if dx != 0 {
-            volume(window, dx)
+            volume(window, if ui.get_rtl() { -dx } else { dx })
         }
         return if dy == 1 { 13 } else { 10 };
     }
@@ -387,7 +384,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             language_rows = (0..count)
                 .step_by(3)
                 .map(|i| (count - i).min(3))
-                .chain([2, 2])
+                .chain([ui.get_layouts().row_count() as i32, 2])
                 .collect();
             &language_rows
         }
@@ -554,7 +551,8 @@ pub fn key(window: &MenuWindow, text: &str) {
         } else if c == char::from(Key::Return) || c == ' ' {
             ui.invoke_activate(id);
         } else if c == char::from(Key::LeftArrow) || c == char::from(Key::RightArrow) {
-            let step = if c == char::from(Key::LeftArrow) { -1 } else { 1 };
+            let left = c == char::from(Key::LeftArrow);
+            let step = if left != ui.get_rtl() { -1 } else { 1 };
             focus(&ui, ring(id - 7, &[5], step, 0, ui.get_wrap()) + 7);
         }
         return;
@@ -646,7 +644,7 @@ pub fn key(window: &MenuWindow, text: &str) {
             return;
         }
         if c == char::from(Key::Tab) {
-            ui.set_field(1 - ui.get_field());
+            select_field(&ui, 1 - ui.get_field());
             return;
         }
         if !c.is_control() && !('\u{e000}'..='\u{f8ff}').contains(&c) {
@@ -668,6 +666,13 @@ pub fn key(window: &MenuWindow, text: &str) {
             return;
         }
         _ => return,
+    };
+    // Mirrored menus count columns from the right. Keep media controls physical.
+    let mirrored = !matches!(page, Page::Mobile | Page::Video | Page::Photos | Page::Browser);
+    let dx = if ui.get_rtl() && mirrored {
+        -dx
+    } else {
+        dx
     };
     let n = ui.get_active().row_count().max(1) as i32;
     let wrap = ui.get_wrap();
@@ -694,7 +699,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         Page::Panel if id < 3 => {
             if dx != 0 {
-                volume(window, dx)
+                volume(window, if ui.get_rtl() { -dx } else { dx })
             }
             if dy > 0 { 3 } else { 0 }
         }

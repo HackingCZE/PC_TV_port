@@ -12,7 +12,7 @@ const NETWORK: i32 = 1;
 const CHROME: i32 = 2;
 const PASSWORD: i32 = 3;
 const SITES: i32 = 4;
-// Focus ids. The language rows are 0 (English) and 1 (Čeština).
+// Language rows 0 and 1 are English and Czech. Further rows skip the buttons 2–4.
 pub const BACK: i32 = 2;
 const SKIP: i32 = 3;
 pub const CONTINUE: i32 = 4;
@@ -246,8 +246,18 @@ pub fn start(window: &MenuWindow) {
         i18n::select(window, 1);
     }
     ui.set_setup_step(0);
-    // The focus starts on that language: English is row 0, Czech row 1.
-    go(&ui, Page::Setup, i32::from(i18n::current() == 0));
+    // The focus starts on that language.
+    go(&ui, Page::Setup, language_row(ui.get_language()));
+}
+
+/// The focus id of a language. English is row 0 and Czech row 1, and ids 2 to
+/// 4 are the buttons.
+fn language_row(language: i32) -> i32 {
+    if language < 2 {
+        1 - language
+    } else {
+        language + 3
+    }
 }
 
 pub fn activate(window: &MenuWindow, id: i32) {
@@ -265,8 +275,9 @@ pub fn activate(window: &MenuWindow, id: i32) {
         }
     }
     let target = match id {
-        0 | 1 if step == 0 => {
-            i18n::select(window, 1 - id);
+        0 | 1 | 5.. if step == 0 => {
+            let language = if id < 2 { 1 - id } else { id - 3 };
+            i18n::select(window, language);
             return ui.set_focus_id(CONTINUE);
         }
         // The download goes on when the wizard moves on. The preview never runs it.
@@ -319,9 +330,25 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
         };
         return entry::navigate(id, dx, dy, top, &[BACK, SKIP, CONTINUE]);
     }
+    if step == 0 {
+        if (BACK..=CONTINUE).contains(&id) {
+            if dy < 0 {
+                return language_row(ui.get_language());
+            }
+            return (id + dx).clamp(SKIP, CONTINUE);
+        }
+        let row = if id < 2 { id } else { id - 3 };
+        let next = (row + dy).max(0);
+        return if next >= ui.get_languages().row_count() as i32 || dx != 0 {
+            CONTINUE
+        } else if next < 2 {
+            next
+        } else {
+            next + 3
+        };
+    }
     // The first of the step's rows, how many there are and which is marked.
     let (top, rows, marked) = match step {
-        0 => (0, 2, 1 - ui.get_language()),
         SITES => (DEFAULTS, 2, (ui.get_sites().row_count() == 0) as i32),
         // Continue already keeps the default, so Up offers the other choice.
         PASSWORD => (DEFAULTS, 2, 1),
@@ -341,12 +368,10 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
             CONTINUE
         }
     } else if dy < 0 && rows > 0 {
-        // Back up to the row of the language in use, of the chosen sites, of
-        // an own password or of the first network.
+        // Return to the chosen sites, an own password or the first network.
         top + marked.clamp(0, 1)
     } else {
-        // Back is hidden on the first step.
-        (id + dx).clamp(if step == 0 { SKIP } else { BACK }, CONTINUE)
+        (id + dx).clamp(BACK, CONTINUE)
     }
 }
 

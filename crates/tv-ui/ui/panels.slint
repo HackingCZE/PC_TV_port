@@ -11,26 +11,26 @@ export component Scrim inherits Rectangle {
 
 export component Panel inherits Rectangle {
     Scrim {}
-    Rectangle { width: 700px * Ui.s; x: 1220px * Ui.s; background: Ui.panel; }
-    Heading { x: 1276px * Ui.s; size: Ui.demo ? 38 : 32; text: Ui.demo ? Ui.t("panel") : Ui.t("panel.preview"); }
+    Rectangle { width: 700px * Ui.s; x: Ui.flow(1220px * Ui.s, parent.width - self.width); background: Ui.panel; }
+    Heading { x: Ui.flow(1276px * Ui.s, parent.width - self.width); size: Ui.demo ? 38 : 32; text: Ui.demo ? Ui.t("panel") : Ui.t("panel.preview"); }
     Clock {}
     Rectangle {
-        x: 1276px * Ui.s; width: 548px * Ui.s;
+        x: Ui.flow(1276px * Ui.s, parent.width - self.width); width: 548px * Ui.s;
         Volume { y: 190px * Ui.s; target: 0; }
         for item[i] in [Ui.t("sound.output"), Ui.t("sleep.after"), Ui.t("phones"), Ui.t("settings.all")]: Rectangle {
             property <bool> active: Ui.focus-id == 3 + i;
             y: 384px * Ui.s + 106px * Ui.s * i; height: 92px * Ui.s; background: active ? white : Ui.card; border-radius: Ui.r * (28px * Ui.s);
-            Image { x: 22px * Ui.s; source: [@image-url("art/monitor.svg"), @image-url("art/moon.svg"), @image-url("art/phone.svg"), @image-url("art/settings.svg")][i]; colorize: parent.active ? Ui.dark : white; width: 38px * Ui.s; height: self.width; }
-            Label { x: 80px * Ui.s; text: item; size: 27; color: parent.active ? Ui.dark : white; }
+            Image { x: Ui.flow(22px * Ui.s, parent.width - self.width); source: [@image-url("art/monitor.svg"), @image-url("art/moon.svg"), @image-url("art/phone.svg"), @image-url("art/settings.svg")][i]; colorize: parent.active ? Ui.dark : white; width: 38px * Ui.s; height: self.width; }
+            Label { x: Ui.flow(80px * Ui.s, parent.width - self.width); text: item; size: 27; color: parent.active ? Ui.dark : white; }
             Label {
-                x: parent.width - self.width - 22px * Ui.s; size: 23; weight: 400;
+                x: Ui.flow(parent.width - self.width - 22px * Ui.s, parent.width - self.width); size: 23; weight: 400;
                 color: parent.active ? Ui.dark : Ui.muted;
                 text: [Ui.output == 0 ? Ui.outputs[0] : Ui.output == 1 ? Ui.t("laptop") : "Bluetooth", Ui.delays[Ui.sleep-index], Ui.demo ? Ui.t("phones.two") : "", ""][i];
             }
             Hit { target: 3 + i; }
         }
         PowerActions { y: 826px * Ui.s; height: 124px * Ui.s; first: 7; compact: true; }
-        Hints { x: 0; items: [{key: Ui.t("back"), caption: Ui.t("panel.close")}, {key: "◀ ▶", caption: Ui.t("volume")}]; }
+        Hints { x: Ui.flow(0px, parent.width - self.width); items: [{key: Ui.t("back"), caption: Ui.t("panel.close")}, {key: "◀ ▶", caption: Ui.t("volume")}]; }
     }
 }
 
@@ -41,7 +41,7 @@ export component Switcher inherits Rectangle {
     if Ui.active.length == 0: Label { text: Ui.t("apps.empty"); size: 38; }
     for app[i] in Ui.active: Rectangle {
         width: Ui.active.length == 4 ? 408px * Ui.s : 544px * Ui.s; height: 554px * Ui.s;
-        x: 96px * Ui.s + i * (self.width + (Ui.active.length == 4 ? 32px * Ui.s : 48px * Ui.s)); y: 234px * Ui.s;
+        x: Ui.flow(96px * Ui.s + i * (self.width + (Ui.active.length == 4 ? 32px * Ui.s : 48px * Ui.s)), parent.width - self.width); y: 234px * Ui.s;
         Button {
             width: parent.width; height: 440px * Ui.s; y: 0; target: i; outline: true; radius: 32px * Ui.s;
             Rectangle {
@@ -50,15 +50,15 @@ export component Switcher inherits Rectangle {
                     y: 0; height: 306px * Ui.s; width: parent.width; image-fit: cover;
                     source: Ui.demo ? [@image-url("art/webpage.svg"), @image-url("art/lake.svg"), @image-url("art/photo.svg"), @image-url("art/files.svg")][app] : Ui.art[app];
                 }
-                Label { x: 28px * Ui.s; y: 326px * Ui.s; size: 36; text: Ui.apps[app]; }
-                Label { x: 28px * Ui.s; y: 384px * Ui.s; size: 26; color: Ui.muted; weight: 400;
+                Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 326px * Ui.s; size: 36; text: Ui.apps[app]; }
+                Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 384px * Ui.s; size: 26; color: Ui.muted; weight: 400;
                     text: Ui.demo ? [Ui.t("demo.active"), Ui.t("demo.paused"), "", Ui.t("demo.idle")][app] : Ui.chrome-paused && app == 0 ? Ui.t("paused") : Ui.t("running"); }
             }
         }
         if Ui.demo || (Ui.chrome-paused && app == 0): Button { y: 476px * Ui.s; target: Ui.active.length + i; width: parent.width; caption: Ui.t("close"); icon: @image-url("art/close.svg"); has-icon: true; }
     }
-    if Ui.demo: Button { x: 96px * Ui.s; y: 838px * Ui.s; width: 360px * Ui.s; target: Ui.active.length * 2; caption: Ui.t("close.all"); }
-    Label { x: Ui.demo ? 500px * Ui.s : 96px * Ui.s; y: 838px * Ui.s; height: 80px * Ui.s; text: Ui.t("memory.label") + Ui.percentage + (Ui.demo ? Ui.t("video.auto") : Ui.t("switch.hint")); size: 28; }
+    if Ui.demo: Button { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 838px * Ui.s; width: 360px * Ui.s; target: Ui.active.length * 2; caption: Ui.t("close.all"); }
+    Label { x: Ui.flow(Ui.demo ? 500px * Ui.s : 96px * Ui.s, parent.width - self.width); y: 838px * Ui.s; height: 80px * Ui.s; text: Ui.t("memory.label") + Ui.percentage + (Ui.demo ? Ui.t("video.auto") : Ui.t("switch.hint")); size: 28; }
     Hints { items: [{key: "OK", caption: Ui.demo ? Ui.t("switch") : Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.screen")}]; }
 }
 
@@ -69,7 +69,7 @@ export component Sites inherits Rectangle {
     for i in Ui.sites.length + 1: SiteTile {
         property <int> line: floor(i / 6) - Ui.offset;
         visible: line >= 0 && line < 4;
-        x: 96px * Ui.s + mod(i, 6) * 292px * Ui.s; y: 186px * Ui.s + line * 200px * Ui.s;
+        x: Ui.flow(96px * Ui.s + mod(i, 6) * 292px * Ui.s, parent.width - self.width); y: 186px * Ui.s + line * 200px * Ui.s;
         site: Ui.sites[min(i, Ui.sites.length - 1)];
         add: i == Ui.sites.length;
         target: i;
@@ -81,37 +81,37 @@ export component Favorite inherits Rectangle {
     Heading { text: Ui.editing >= 0 ? Ui.t("site.edit") : Ui.t("favorite.add"); }
     // Deleting frees the site's place on the home screen.
     if Ui.editing >= 0: Button {
-        x: 1120px * Ui.s; y: 96px * Ui.s; width: 268px * Ui.s; height: 64px * Ui.s; radius: 20px * Ui.s; size: 26;
+        x: Ui.flow(1120px * Ui.s, parent.width - self.width); y: 96px * Ui.s; width: 268px * Ui.s; height: 64px * Ui.s; radius: 20px * Ui.s; size: 26;
         target: 56; caption: Ui.t("delete"); fill: #8B2A2A;
     }
     Clock {}
     Field { target: 0; y: 186px * Ui.s; caption: Ui.t("site.url"); value: Ui.address; }
     Field { target: 1; y: 334px * Ui.s; caption: Ui.t("site.title"); value: Ui.name; }
-    SiteTile { x: 1120px * Ui.s; y: 186px * Ui.s; site: {name: Ui.name, initials: Ui.initial, tint: Ui.colors[Ui.swatch], icon: Ui.site-icon}; }
-    Label { x: 1432px * Ui.s; y: 186px * Ui.s; size: 28; text: Ui.t("site.color"); }
+    SiteTile { x: Ui.flow(1120px * Ui.s, parent.width - self.width); y: 186px * Ui.s; site: {name: Ui.name, initials: Ui.initial, tint: Ui.colors[Ui.swatch], icon: Ui.site-icon}; }
+    Label { x: Ui.flow(1432px * Ui.s, parent.width - self.width); y: 186px * Ui.s; size: 28; text: Ui.t("site.color"); }
     for tint[i] in Ui.colors: Button {
-        x: 1432px * Ui.s + i * 82px * Ui.s; y: 232px * Ui.s; width: 64px * Ui.s; height: 64px * Ui.s;
+        x: Ui.flow(1432px * Ui.s + i * 82px * Ui.s, parent.width - self.width); y: 232px * Ui.s; width: 64px * Ui.s; height: 64px * Ui.s;
         fill: tint; radius: 20px * Ui.s; target: 2 + i; outline: true; has-icon: Ui.swatch == i; icon: @image-url("art/check.svg");
     }
     // A check mark means on.
     Button {
-        x: 1432px * Ui.s; y: 312px * Ui.s; width: 188px * Ui.s; height: 60px * Ui.s; radius: 20px * Ui.s; size: 23;
+        x: Ui.flow(1432px * Ui.s, parent.width - self.width); y: 312px * Ui.s; width: 188px * Ui.s; height: 60px * Ui.s; radius: 20px * Ui.s; size: 23;
         target: 53; caption: Ui.t("mode.tv"); has-icon: Ui.site-tv; icon: @image-url("art/check.svg");
     }
     Button {
-        x: 1636px * Ui.s; y: 312px * Ui.s; width: 188px * Ui.s; height: 60px * Ui.s; radius: 20px * Ui.s; size: 23;
+        x: Ui.flow(1636px * Ui.s, parent.width - self.width); y: 312px * Ui.s; width: 188px * Ui.s; height: 60px * Ui.s; radius: 20px * Ui.s; size: 23;
         target: 54; caption: Ui.t("site.ring"); has-icon: Ui.site-ring; icon: @image-url("art/check.svg");
     }
     // One row under the preview and the choices: fetch the icon, save, cancel.
-    Button { x: 1120px * Ui.s; y: 396px * Ui.s; width: 268px * Ui.s; size: 26; target: 55; caption: Ui.t("site.icon"); fill: Ui.raised; }
-    Button { x: 1432px * Ui.s; y: 396px * Ui.s; width: 188px * Ui.s; target: 7; caption: Ui.t("save"); fill: #0E5B50; }
-    Button { x: 1636px * Ui.s; y: 396px * Ui.s; width: 188px * Ui.s; target: 8; caption: Ui.t("cancel"); }
+    Button { x: Ui.flow(1120px * Ui.s, parent.width - self.width); y: 396px * Ui.s; width: 268px * Ui.s; size: 26; target: 55; caption: Ui.t("site.icon"); fill: Ui.raised; }
+    Button { x: Ui.flow(1432px * Ui.s, parent.width - self.width); y: 396px * Ui.s; width: 188px * Ui.s; target: 7; caption: Ui.t("save"); fill: #0E5B50; }
+    Button { x: Ui.flow(1636px * Ui.s, parent.width - self.width); y: 396px * Ui.s; width: 188px * Ui.s; target: 8; caption: Ui.t("cancel"); }
     for key[i] in Ui.letters: KeyButton {
-        x: 96px * Ui.s + mod(i, 10) * 144px * Ui.s; y: 498px * Ui.s + floor(i / 10) * 100px * Ui.s;
+        x: Ui.flow(96px * Ui.s + mod(i, 10) * 144px * Ui.s, parent.width - self.width); y: 498px * Ui.s + floor(i / 10) * 100px * Ui.s;
         width: 132px * Ui.s; height: 88px * Ui.s; caption: key; size: 36; target: 9 + i; radius: 20px * Ui.s;
     }
-    for item[i] in [Ui.t("delete"), Ui.diacritics ? Ui.t("letters") : Ui.t("diacritics"), Ui.t("space"), Ui.t("field.next")]: KeyButton {
-        x: 1536px * Ui.s; y: 498px * Ui.s + i * 100px * Ui.s; width: 288px * Ui.s; height: 88px * Ui.s;
+    for item[i] in [Ui.t("delete"), Ui.keyboard == 2 ? Ui.t("keyboard.more") : Ui.diacritics ? Ui.t("letters") : Ui.t("diacritics"), Ui.t("space"), Ui.t("field.next")]: KeyButton {
+        x: Ui.flow(1536px * Ui.s, parent.width - self.width); y: 498px * Ui.s + i * 100px * Ui.s; width: 288px * Ui.s; height: 88px * Ui.s;
         caption: item; target: 49 + i; radius: 20px * Ui.s; fill: Ui.raised;
     }
     Hints { items: [{key: "OK", caption: Ui.t("type")}, {key: Ui.t("back"), caption: Ui.t("cancel")}]; }

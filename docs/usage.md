@@ -163,7 +163,7 @@ In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest
 
 Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time in fullscreen mode. During video playback it follows visible player controls. For players that hide their controls from the page, PC TV uses the cursor and a three-second idle timeout. Both clocks are off by default.
 
-In **Settings → Language**, choose Czech or English, a 12-hour or 24-hour clock, and a QWERTZ or QWERTY layout for the PC TV on-screen keyboard. The physical keyboard layout stays unchanged. PC TV applies the language immediately and passes it to Chrome at launch. Web pages, file names and saved bookmark titles retain their own content.
+In **Settings → Language**, scroll through the 11 built-in languages or [import a personal translation through Files](languages.md#add-a-personal-translation). Arabic and Urdu use a right-to-left layout. Choose a 12-hour or 24-hour clock. The on-screen keyboard follows your language unless you select QWERTZ or QWERTY. Use **More keys** for additional characters. The physical keyboard layout stays unchanged. PC TV applies the language immediately and passes it to Chrome at launch. Web pages, file names and saved bookmark titles retain their own content.
 
 PC TV saves appearance, time format and keyboard preferences in `$XDG_CONFIG_HOME/pc-tv-port/preferences.json` (usually `~/.config/pc-tv-port/preferences.json`). It saves the language separately in `$XDG_CONFIG_HOME/pc-tv-port/language` (usually `~/.config/pc-tv-port/language`). Design preview (`--design`) saves neither.
 

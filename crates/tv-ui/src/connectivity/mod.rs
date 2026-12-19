@@ -300,7 +300,7 @@ pub fn activate(menu: &MenuWindow, id: i32) {
             net.set_progress("".into());
             net.set_finished(status_only);
             set_password(&net, String::new());
-            navigation::keyboard(&ui, false);
+            key_set(&ui, 0);
             navigation::go(&ui, Page::Connection, 0);
         }
         _ => {}
@@ -432,6 +432,10 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
     match (row, col) {
         (0, 10) => password_text(menu, ""),
         (3, 10) => password_text(menu, " "),
+        (1, 10) if ui.get_keyboard() == 2 => {
+            net.set_key_set(0);
+            crate::keyboard::next(&ui);
+        }
         (1 | 2, 10) => {
             let set = if net.get_key_set() == row { 0 } else { row };
             net.set_key_set(set);
@@ -448,18 +452,15 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
 /// The keys for a password: letters (0), capitals (1) or symbols (2). The
 /// wizard's text entry uses them too.
 pub(crate) fn key_set(ui: &Ui, set: i32) {
-    navigation::keyboard(ui, false);
-    let keys: Vec<SharedString> = match set {
-        1 => ui
-            .get_letters()
-            .iter()
-            .map(|s| s.to_uppercase().into())
-            .collect(),
-        2 => r##"!@#$%^&*()_+-={}[]|\:;'"<>,.?/~`12345678"##
-            .chars()
-            .map(|c| c.to_string().into())
-            .collect(),
-        _ => return,
-    };
-    ui.set_letters(ModelRc::from(keys.as_slice()));
+    crate::keyboard::show_latin(ui);
+    match set {
+        1 => {
+            let letters = ui.get_letters();
+            let capitals: Vec<SharedString> =
+                letters.iter().map(|s| s.to_uppercase().into()).collect();
+            ui.set_letters(ModelRc::from(capitals.as_slice()));
+        }
+        2 => crate::keyboard::fill(ui, crate::keyboard::PUNCTUATION.chars()),
+        _ => {}
+    }
 }

@@ -452,7 +452,9 @@ fn header<'a>(req: &'a Request, name: &'static str) -> &'a str {
 }
 
 fn page() -> String {
-    let mut html = String::new();
+    let direction = if crate::i18n::rtl() { "rtl" } else { "ltr" };
+    let lang = crate::i18n::chrome_locale().0;
+    let mut html = format!(r#"<!doctype html><html dir="{direction}" lang="{lang}">"#);
     let mut rest = include_str!("phone.html");
     while let Some((before, next)) = rest.split_once("{{") {
         html.push_str(before);

@@ -22,10 +22,10 @@ component Gauge inherits Rectangle {
     in property <float> percent;
     in property <color> tint;
     width: 412px * Ui.s; height: 156px * Ui.s; border-radius: Ui.r * (26px * Ui.s); background: Ui.card;
-    Label { x: 24px * Ui.s; y: 16px * Ui.s; size: 30; text: root.title; }
-    Label { x: parent.width - self.width - 24px * Ui.s; y: 14px * Ui.s; size: 34; text: root.percent < 0 ? "—" : round(root.percent) + " %"; color: root.tint; }
-    Meter { x: 24px * Ui.s; y: 76px * Ui.s; width: 364px * Ui.s; height: 12px * Ui.s; fill: root.tint; fraction: root.percent / 100; }
-    Label { x: 24px * Ui.s; width: 364px * Ui.s; y: 102px * Ui.s; text: root.detail; size: 22; weight: 400; color: Ui.muted; overflow: elide; }
+    Label { x: Ui.flow(24px * Ui.s, parent.width - self.width); y: 16px * Ui.s; size: 30; text: root.title; }
+    Label { x: Ui.flow(parent.width - self.width - 24px * Ui.s, parent.width - self.width); y: 14px * Ui.s; size: 34; text: root.percent < 0 ? "—" : round(root.percent) + " %"; color: root.tint; }
+    Meter { x: Ui.flow(24px * Ui.s, parent.width - self.width); y: 76px * Ui.s; width: 364px * Ui.s; height: 12px * Ui.s; fill: root.tint; fraction: root.percent / 100; }
+    Label { x: Ui.flow(24px * Ui.s, parent.width - self.width); width: 364px * Ui.s; y: 102px * Ui.s; text: root.detail; size: 22; weight: 400; color: Ui.muted; overflow: elide; }
 }
 
 export component Monitor inherits Rectangle {
@@ -34,32 +34,32 @@ export component Monitor inherits Rectangle {
     property <[color]> palette: [#80BDFF,#BE9DFF,#FFB37A,#4A776F];
     Rectangle {
         y: 0; height: 174px * Ui.s; background: Ui.card; border-radius: Ui.r * (28px * Ui.s);
-        Label { x: 28px * Ui.s; y: 20px * Ui.s; text: Ui.t("memory.title"); size: 32; }
-        Label { x: parent.width - self.width - 28px * Ui.s; y: 20px * Ui.s; text: Device.summary; size: 32; }
+        Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 20px * Ui.s; text: Ui.t("memory.title"); size: 32; }
+        Label { x: Ui.flow(parent.width - self.width - 28px * Ui.s, parent.width - self.width); y: 20px * Ui.s; text: Device.summary; size: 32; }
         Rectangle {
             y: 80px * Ui.s; width: 1216px * Ui.s; height: 22px * Ui.s; border-radius: Ui.r * (11px * Ui.s); clip: true;
             for part[i] in Device.split: Rectangle {
-                x: parent.width * [0,Device.split[0],Device.split[0]+Device.split[1],1-Device.split[3]][i];
+                x: Ui.flow(parent.width * [0,Device.split[0],Device.split[0]+Device.split[1],1-Device.split[3]][i], parent.width - self.width);
                 width: parent.width * part; background: root.palette[i];
             }
         }
         for item[i] in [Ui.t("apps"),Ui.t("memory.kernel"),Ui.t("other"),Ui.t("memory.available")]: Rectangle {
-            x: 28px * Ui.s + i*300px * Ui.s; y: 116px * Ui.s; width: 300px * Ui.s; height: 38px * Ui.s;
-            Rectangle { x: 0; width: 16px * Ui.s; height: self.width; border-radius: Ui.r * (8px * Ui.s); background: root.palette[i]; }
-            Label { x: 28px * Ui.s; size: 23; text: item + "  " + Device.values[i] + " GiB"; }
+            x: Ui.flow(28px * Ui.s + i*300px * Ui.s, parent.width - self.width); y: 116px * Ui.s; width: 300px * Ui.s; height: 38px * Ui.s;
+            Rectangle { x: Ui.flow(0px, parent.width - self.width); width: 16px * Ui.s; height: self.width; border-radius: Ui.r * (8px * Ui.s); background: root.palette[i]; }
+            Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); size: 23; text: item + "  " + Device.values[i] + " GiB"; }
         }
     }
-    Gauge { x: 0; y: 192px * Ui.s; title: "CPU"; detail: Ui.t("cpu.total"); percent: Device.cpu; tint: #80BDFF; }
-    Gauge { x: 430px * Ui.s; y: 192px * Ui.s; title: "GPU"; detail: Device.card-name; percent: Device.graphics; tint: #7CDAB3; }
-    Gauge { x: 860px * Ui.s; y: 192px * Ui.s; title: Ui.t("disk"); detail: Device.storage; percent: Device.disk; tint: Ui.accent; }
-    Label { x: 0; y: 370px * Ui.s; height: 68px * Ui.s; text: Ui.t("processes") + Device.tasks.length; size: 32; }
+    Gauge { x: Ui.flow(0px, parent.width - self.width); y: 192px * Ui.s; title: "CPU"; detail: Ui.t("cpu.total"); percent: Device.cpu; tint: #80BDFF; }
+    Gauge { x: Ui.flow(430px * Ui.s, parent.width - self.width); y: 192px * Ui.s; title: "GPU"; detail: Device.card-name; percent: Device.graphics; tint: #7CDAB3; }
+    Gauge { x: Ui.flow(860px * Ui.s, parent.width - self.width); y: 192px * Ui.s; title: Ui.t("disk"); detail: Device.storage; percent: Device.disk; tint: Ui.accent; }
+    Label { x: Ui.flow(0px, parent.width - self.width); y: 370px * Ui.s; height: 68px * Ui.s; text: Ui.t("processes") + Device.tasks.length; size: 32; }
     for item[i] in ["RAM", "CPU"]: Button {
-        x: 660px * Ui.s + i * 314px * Ui.s; y: 370px * Ui.s; width: 298px * Ui.s; height: 68px * Ui.s;
+        x: Ui.flow(660px * Ui.s + i * 314px * Ui.s, parent.width - self.width); y: 370px * Ui.s; width: 298px * Ui.s; height: 68px * Ui.s;
         target: 10+i; size: 24; radius: 20px * Ui.s; caption: item + (i == (Device.by-cpu ? 1 : 0) ? " ↓" : "");
         fill: i == (Device.by-cpu ? 1 : 0) ? Ui.raised : Ui.card;
     }
     for title[i] in [Ui.t("name"), "PID", "CPU", "RAM (RSS)"]: Label {
-        x: [24px * Ui.s,548px * Ui.s,756px * Ui.s,986px * Ui.s][i]; y: 456px * Ui.s; size: 22; text: title; color: Ui.muted;
+        x: Ui.flow([24px * Ui.s,548px * Ui.s,756px * Ui.s,986px * Ui.s][i], parent.width - self.width); y: 456px * Ui.s; size: 22; text: title; color: Ui.muted;
     }
     processes := FocusList {
         y: 494px * Ui.s; height: 258px * Ui.s; width: parent.width;
@@ -67,11 +67,11 @@ export component Monitor inherits Rectangle {
         for i in processes.rows: Rectangle {
             property <Task> item: Device.tasks[processes.start+i];
             y: i * 66px * Ui.s; height: 60px * Ui.s; background: Ui.card; border-radius: Ui.r * (16px * Ui.s); clip: true;
-            Rectangle { x: 0; width: min(1,parent.item.fraction) * parent.width; background: #315275; }
-            Label { x: 24px * Ui.s; width: 490px * Ui.s; text: parent.item.name; size: 26; overflow: elide; }
-            Label { x: 548px * Ui.s; text: parent.item.pid; size: 24; color: Ui.muted; }
-            Label { x: 756px * Ui.s; text: parent.item.load; size: 25; color: #7CDAB3; }
-            Label { x: 986px * Ui.s; text: parent.item.ram; size: 25; color: #A7D3FF; }
+            Rectangle { x: Ui.flow(0px, parent.width - self.width); width: min(1,parent.item.fraction) * parent.width; background: #315275; }
+            Label { x: Ui.flow(24px * Ui.s, parent.width - self.width); width: 490px * Ui.s; text: parent.item.name; size: 26; overflow: elide; }
+            Label { x: Ui.flow(548px * Ui.s, parent.width - self.width); text: parent.item.pid; size: 24; color: Ui.muted; }
+            Label { x: Ui.flow(756px * Ui.s, parent.width - self.width); text: parent.item.load; size: 25; color: #7CDAB3; }
+            Label { x: Ui.flow(986px * Ui.s, parent.width - self.width); text: parent.item.ram; size: 25; color: #A7D3FF; }
             if Ui.focus-id == 12 + processes.start + i: Rectangle {
                 border-width: 4px * Ui.s; border-color: Ui.accent; border-radius: parent.border-radius;
             }

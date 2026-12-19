@@ -29,6 +29,11 @@ export global Screen {
 
 export global Ui {
     in-out property <float> s: 1;
+    in-out property <bool> rtl;
+    // Place an item by its distance from the logical start of a row.
+    public pure function flow(offset: length, available: length) -> length {
+        return Ui.rtl ? available - offset : offset;
+    }
     in-out property <Page> page: Page.home;
     in-out property <int> focus-id: 3;
     in-out property <bool> demo;
@@ -114,6 +119,10 @@ export global Ui {
     in-out property <int> sleep-index: 1;
     in-out property <int> language;
     in-out property <int> keyboard;
+    in-out property <int> key-page;
+    out property <[string]> layouts: language < 2
+        ? [Ui.t("keyboard.cs"), Ui.t("keyboard.en")]
+        : [Ui.t("keyboard.cs"), Ui.t("keyboard.en"), Ui.t("keyboard.auto")];
     in-out property <int> format;
     in-out property <int> text-size: 1;
     out property <float> text-scale: [0.88, 1.0, 1.12][text-size];

@@ -5,7 +5,7 @@ import { Ui, Screen, ScreenOutput, ScreenSize } from "state.slint";
 import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome, Outcome } from "widgets.slint";
 
 component Subtitle inherits Label {
-    x: 0; height: 44px * Ui.s; size: 32;
+    x: Ui.flow(0px, 1272px * Ui.s - self.width); height: 44px * Ui.s; size: 32;
 }
 
 component Note inherits Label {
@@ -20,7 +20,7 @@ component Choices inherits Rectangle {
     in property <int> columns: items.length;
     for item[i] in items: Button {
         width: (root.width + 20px * Ui.s) / root.columns - 20px * Ui.s;
-        x: mod(i, root.columns) * (self.width + 20px * Ui.s);
+        x: Ui.flow(mod(i, root.columns) * (self.width + 20px * Ui.s), parent.width - self.width);
         y: floor(i / root.columns) * 112px * Ui.s;
         height: 92px * Ui.s;
         caption: item; target: root.first + i;
@@ -46,19 +46,19 @@ component Sleep inherits Rectangle {
     Choices { y: 64px * Ui.s; items: Ui.delays; first: 10; chosen: Ui.sleep-index; }
     Subtitle { y: 202px * Ui.s; text: Ui.t("sleep.custom"); }
     for unit[i] in [Ui.t("hours"), Ui.t("minutes"), Ui.t("seconds")]: Rectangle {
-        x: i * 430px * Ui.s; y: 266px * Ui.s; width: 412px * Ui.s; height: 148px * Ui.s;
+        x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 266px * Ui.s; width: 412px * Ui.s; height: 148px * Ui.s;
         background: Ui.card; border-radius: Ui.r * (28px * Ui.s);
-        Label { x: 30px * Ui.s; text: [floor(Ui.seconds / 3600), mod(floor(Ui.seconds / 60), 60), mod(Ui.seconds, 60)][i]; size: 58; }
-        Label { x: 140px * Ui.s; text: unit; color: Ui.muted; size: 26; }
+        Label { x: Ui.flow(30px * Ui.s, parent.width - self.width); text: [floor(Ui.seconds / 3600), mod(floor(Ui.seconds / 60), 60), mod(Ui.seconds, 60)][i]; size: 58; }
+        Label { x: Ui.flow(140px * Ui.s, parent.width - self.width); text: unit; color: Ui.muted; size: 26; }
         for symbol[j] in [@image-url("art/up.svg"), @image-url("art/down.svg")]: Button {
-            x: 320px * Ui.s; y: 10px * Ui.s + 68px * Ui.s * j; width: 80px * Ui.s; height: 60px * Ui.s;
+            x: Ui.flow(320px * Ui.s, parent.width - self.width); y: 10px * Ui.s + 68px * Ui.s * j; width: 80px * Ui.s; height: 60px * Ui.s;
             icon: symbol; has-icon: true; radius: 16px * Ui.s; fill: Ui.raised; target: 15 + i * 2 + j;
         }
     }
     Note { y: 450px * Ui.s; text: Ui.t(Net.host ? "sleep.wsl" : "sleep.native"); }
     Subtitle { y: 518px * Ui.s; text: Ui.t("sleep.wait"); }
     for name[i] in [Ui.t("sleep.video"), Ui.t("sleep.photos"), Ui.t("sleep.files")]: Row {
-        width: 412px * Ui.s; x: 430px * Ui.s * i; y: 584px * Ui.s; target: -1;
+        width: 412px * Ui.s; x: Ui.flow(430px * Ui.s * i, parent.width - self.width); y: 584px * Ui.s; target: -1;
         caption: name; icon: @image-url("art/check.svg"); has-icon: true;
     }
 }
@@ -72,25 +72,25 @@ component ToggleRow inherits Row {
 component Appearance inherits Rectangle {
     Subtitle { y: 0; text: Ui.t("wallpaper"); }
     for title[i] in [Ui.t("wallpaper.night"), Ui.t("wallpaper.sea"), Ui.t("wallpaper.forest"), Ui.t("wallpaper.none")]: Rectangle {
-        x: i * 326px * Ui.s; y: 48px * Ui.s; width: 294px * Ui.s; height: 192px * Ui.s;
+        x: Ui.flow(i * 326px * Ui.s, parent.width - self.width); y: 48px * Ui.s; width: 294px * Ui.s; height: 192px * Ui.s;
         if Ui.focus-id == i + 10: Ring { radius: 28px * Ui.s; }
         Rectangle {
             background: Ui.card; border-radius: Ui.r * (28px * Ui.s); clip: true;
             Wallpaper { scene: i; y: 0; height: 132px * Ui.s; }
-            Label { x: 20px * Ui.s; y: 132px * Ui.s; height: 60px * Ui.s; size: 27; text: title; }
-            if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: 236px * Ui.s; y: 144px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
+            Label { x: Ui.flow(20px * Ui.s, parent.width - self.width); y: 132px * Ui.s; height: 60px * Ui.s; size: 27; text: title; }
+            if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: Ui.flow(236px * Ui.s, parent.width - self.width); y: 144px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
         }
         Hit { target: 10 + i; }
     }
     Subtitle { y: 268px * Ui.s; text: Ui.t("accent"); }
     for color-name[i] in [Ui.t("apricot"), Ui.t("blue"), Ui.t("green"), Ui.t("yellow")]: Button {
-        x: i * 326px * Ui.s; y: 322px * Ui.s; width: 294px * Ui.s; height: 84px * Ui.s; target: 14 + i;
+        x: Ui.flow(i * 326px * Ui.s, parent.width - self.width); y: 322px * Ui.s; width: 294px * Ui.s; height: 84px * Ui.s; target: 14 + i;
         caption: color-name; size: 27; fill: Ui.accents[i]; outline: true;
         has-icon: Ui.accent-index == i; icon: @image-url("art/check.svg"); ink: Ui.dark;
     }
     Subtitle { y: 454px * Ui.s; text: Ui.t("text.size"); }
     Choices {
-        x: 340px * Ui.s; width: 932px * Ui.s; y: 430px * Ui.s;
+        x: Ui.flow(340px * Ui.s, parent.width - self.width); width: 932px * Ui.s; y: 430px * Ui.s;
         first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
     }
     ToggleRow { y: 552px * Ui.s; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 21; }
@@ -99,23 +99,30 @@ component Appearance inherits Rectangle {
 
 component Language inherits Rectangle {
     Subtitle { y: 0; text: Ui.t("language.system"); }
-    Flickable {
-        y: 64px * Ui.s; height: 224px * Ui.s; width: parent.width;
-        content-height: ceil(Ui.languages.length / 3) * 112px * Ui.s;
-        content-y: -max(0, floor((min(Ui.focus-id - 10, Ui.languages.length - 1)) / 3) - 1) * 112px * Ui.s;
-        Choices {
-            y: 0; width: parent.width; columns: min(3, Ui.languages.length); first: 10;
-            chosen: Ui.language; items: Ui.languages;
+    languages := FocusList {
+        y: 64px * Ui.s; height: 212px * Ui.s; width: parent.width;
+        count: ceil(Ui.languages.length / 3); capacity: 2;
+        current: floor(((Ui.focus-id >= 10 && Ui.focus-id < 10 + Ui.languages.length)
+            ? Ui.focus-id - 10 : Ui.language) / 3);
+        select-row(row) => { Ui.focus-id = 10 + min(Ui.languages.length - 1,
+            row * 3 + mod(max(0, Ui.focus-id - 10), 3)); }
+        for cell in min(languages.rows * 3, Ui.languages.length - languages.start * 3): Button {
+            property <int> index: languages.start * 3 + cell;
+            width: (languages.lane + 20px * Ui.s) / min(3, Ui.languages.length) - 20px * Ui.s;
+            x: Ui.flow(mod(cell, 3) * (self.width + 20px * Ui.s), languages.lane - self.width);
+            y: floor(cell / 3) * 112px * Ui.s; height: 92px * Ui.s; size: 26;
+            target: 10 + index; caption: Ui.languages[index];
+            icon: @image-url("art/check.svg"); has-icon: Ui.language == index;
         }
     }
     Subtitle { y: 318px * Ui.s; text: Ui.t("keyboard.layout"); }
-    Choices { y: 382px * Ui.s; first: 10 + Ui.languages.length; chosen: Ui.keyboard; items: [Ui.t("keyboard.cs"), Ui.t("keyboard.en")]; }
+    Choices { y: 382px * Ui.s; first: 10 + Ui.languages.length; chosen: Ui.keyboard; items: Ui.layouts; }
     Subtitle { y: 530px * Ui.s; text: Ui.t("time.format"); }
-    Choices { y: 594px * Ui.s; first: 12 + Ui.languages.length; chosen: Ui.format; items: [Ui.t("time.24"), Ui.t("time.12")]; }
+    Choices { y: 594px * Ui.s; first: 10 + Ui.languages.length + Ui.layouts.length; chosen: Ui.format; items: [Ui.t("time.24"), Ui.t("time.12")]; }
 }
 
 component Phones inherits Rectangle {
-    Button { x: 0; y: 0; width: 410px * Ui.s; target: 10; icon: @image-url("art/plus.svg"); has-icon: true; caption: Ui.t("pair.title"); }
+    Button { x: Ui.flow(0px, parent.width - self.width); y: 0; width: 410px * Ui.s; target: 10; icon: @image-url("art/plus.svg"); has-icon: true; caption: Ui.t("pair.title"); }
     Subtitle { y: 132px * Ui.s; text: Ui.t("phones.paired"); }
     if !Ui.demo: Rectangle {
         if Ui.phones.length == 0: Note { y: 212px * Ui.s; text: Ui.t("pair.empty"); }
@@ -132,12 +139,12 @@ component Phones inherits Rectangle {
     if Ui.demo: Rectangle {
         for name[i] in [Ui.t("demo.pixel"), Ui.t("demo.tablet"), Ui.t("demo.iphone")]: Rectangle {
             y: 200px * Ui.s + 152px * Ui.s * i; height: 134px * Ui.s; border-radius: Ui.r * (28px * Ui.s); background: Ui.card;
-            Image { x: 28px * Ui.s; width: 48px * Ui.s; height: self.width; source: @image-url("art/phone.svg"); }
-            Label { x: 100px * Ui.s; y: 22px * Ui.s; text: name; size: 32; }
-            Label { x: 100px * Ui.s; y: 74px * Ui.s; size: 26; weight: 400; color: Ui.muted;
+            Image { x: Ui.flow(28px * Ui.s, parent.width - self.width); width: 48px * Ui.s; height: self.width; source: @image-url("art/phone.svg"); }
+            Label { x: Ui.flow(100px * Ui.s, parent.width - self.width); y: 22px * Ui.s; text: name; size: 32; }
+            Label { x: Ui.flow(100px * Ui.s, parent.width - self.width); y: 74px * Ui.s; size: 26; weight: 400; color: Ui.muted;
                 text: [Ui.t("phone.active"), Ui.t("connected"), Ui.t("seen")][i]; }
             for action[j] in [Ui.t("rename"), Ui.t("remove")]: Button {
-                x: 722px * Ui.s + j * 274px * Ui.s; width: 260px * Ui.s; height: 102px * Ui.s; target: 11 + i * 2 + j;
+                x: Ui.flow(722px * Ui.s + j * 274px * Ui.s, parent.width - self.width); width: 260px * Ui.s; height: 102px * Ui.s; target: 11 + i * 2 + j;
                 caption: action; fill: Ui.raised; radius: 12px * Ui.s;
             }
         }
@@ -163,29 +170,29 @@ component Updates inherits Rectangle {
     if !Ui.demo: Rectangle {
         Rectangle {
             y: 0; width: parent.width; height: 260px * Ui.s; background: Ui.card; border-radius: 30px * Ui.s;
-            Label { x: 40px * Ui.s; y: 30px * Ui.s; size: 28; color: Ui.muted; text: Ui.t("updates.installed"); }
-            Label { x: 40px * Ui.s; y: 88px * Ui.s; size: 56; weight: 700; text: "PC TV   " + Ui.version; }
-            Label { x: 40px * Ui.s; y: 192px * Ui.s; size: 26; color: Ui.accent; text: "GitHub   ·   HackingCZE/PC_TV_port"; }
+            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 30px * Ui.s; size: 28; color: Ui.muted; text: Ui.t("updates.installed"); }
+            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 88px * Ui.s; size: 56; weight: 700; text: "PC TV   " + Ui.version; }
+            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 192px * Ui.s; size: 26; color: Ui.accent; text: "GitHub   ·   HackingCZE/PC_TV_port"; }
         }
-        Button { x: 0; y: 308px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 10;
+        Button { x: Ui.flow(0px, parent.width - self.width); y: 308px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 10;
             icon: @image-url("art/updates.svg"); has-icon: true;
             caption: Ui.t(Ui.update-status == "updates.checking" || Ui.update-status == "updates.installing" ? Ui.update-status
                 : Ui.update-status == "updates.new" || Ui.update-status == "updates.failed"
                     || Ui.update-status == "updates.system" || Ui.update-status == "updates.system.failed" ? "updates.install"
                 : Ui.update-status == "updates.ready" ? "updates.restart" : "updates.check"); }
-        Button { x: 0; y: 420px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 11; caption: Ui.t("about.title"); }
-        if Ui.developer: Button { x: 664px * Ui.s; y: 420px * Ui.s; width: 600px * Ui.s; height: 100px * Ui.s; target: 12; caption: Ui.t("dev.title"); }
+        Button { x: Ui.flow(0px, parent.width - self.width); y: 420px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 11; caption: Ui.t("about.title"); }
+        if Ui.developer: Button { x: Ui.flow(664px * Ui.s, parent.width - self.width); y: 420px * Ui.s; width: 600px * Ui.s; height: 100px * Ui.s; target: 12; caption: Ui.t("dev.title"); }
         if Ui.update-status != "updates.checking": Note { y: 540px * Ui.s; text: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }
         if Ui.latest != "": Row { y: 660px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
     }
     if Ui.demo: Rectangle {
         Rectangle {
             y: 0; height: 334px * Ui.s; border-radius: Ui.r * (28px * Ui.s); background: Ui.card;
-            Label { x: 36px * Ui.s; y: 38px * Ui.s; size: 40; text: Ui.t("updates.available"); }
-            Note { x: 36px * Ui.s; y: 122px * Ui.s; text: Ui.t("updates.changes"); }
-            Button { x: 36px * Ui.s; y: 216px * Ui.s; target: 10; caption: Ui.t("updates.install"); width: 488px * Ui.s; fill: Ui.raised; }
-            Button { x: 548px * Ui.s; y: 216px * Ui.s; target: 11; caption: Ui.t("later"); width: 208px * Ui.s; fill: Ui.raised; }
-            Note { x: 802px * Ui.s; y: 238px * Ui.s; text: Ui.t("updates.size"); }
+            Label { x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 38px * Ui.s; size: 40; text: Ui.t("updates.available"); }
+            Note { x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 122px * Ui.s; text: Ui.t("updates.changes"); }
+            Button { x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 216px * Ui.s; target: 10; caption: Ui.t("updates.install"); width: 488px * Ui.s; fill: Ui.raised; }
+            Button { x: Ui.flow(548px * Ui.s, parent.width - self.width); y: 216px * Ui.s; target: 11; caption: Ui.t("later"); width: 208px * Ui.s; fill: Ui.raised; }
+            Note { x: Ui.flow(802px * Ui.s, parent.width - self.width); y: 238px * Ui.s; text: Ui.t("updates.size"); }
         }
         Row { y: 378px * Ui.s; caption: Ui.t("updates.auto"); detail: Ui.auto-update ? Ui.t("on") : Ui.t("off"); target: 12; }
         Row { y: 488px * Ui.s; caption: Ui.t("updates.installed"); detail: Ui.t("updates.version"); target: -1; }
@@ -197,15 +204,15 @@ export component About inherits Rectangle {
     Heading { text: Ui.t("about.title"); }
     Clock {}
     specs := FocusList {
-        x: 96px * Ui.s; y: 186px * Ui.s; width: 1728px * Ui.s; height: 744px * Ui.s;
+        x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 1728px * Ui.s; height: 744px * Ui.s;
         first: 0; count: Ui.about.length; capacity: 7;
         for i in specs.rows: Rectangle {
             y: i * 108px * Ui.s; height: 96px * Ui.s;
             // A group is named beside its first row, and beside the top row while the list is scrolled into it.
             if i == 0 || Ui.about[specs.start + i].group != Ui.about[specs.start + i - 1].group: Label {
-                x: 0; width: 330px * Ui.s; size: 28; color: Ui.accent; text: Ui.about[specs.start + i].group;
+                x: Ui.flow(0px, parent.width - self.width); width: 330px * Ui.s; size: 28; color: Ui.accent; text: Ui.about[specs.start + i].group;
             }
-            Row { x: 350px * Ui.s; width: parent.width - self.x; target: specs.start + i; caption: Ui.about[specs.start + i].caption; detail: Ui.about[specs.start + i].detail; }
+            Row { x: Ui.flow(350px * Ui.s, parent.width - self.width); width: parent.width - 350px * Ui.s; target: specs.start + i; caption: Ui.about[specs.start + i].caption; detail: Ui.about[specs.start + i].detail; }
         }
     }
     Hints { items: [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.t("back"), caption: Ui.t("updates")}]; }
@@ -217,7 +224,7 @@ export component PowerActions inherits Rectangle {
     for item[i] in [Ui.t("power.suspend"), root.compact ? Ui.t("restart") : Ui.t("power.restart"), Ui.t("power.off")]: Rectangle {
         property <bool> active: Ui.focus-id == root.first + i;
         width: (root.width - (root.compact ? 24px * Ui.s : 48px * Ui.s)) / 3;
-        x: (root.width - self.width) * i / 2;
+        x: Ui.flow((root.width - self.width) * i / 2, parent.width - self.width);
         height: root.compact ? 124px * Ui.s : 258px * Ui.s;
         background: active ? white : Ui.card; border-radius: Ui.r * (28px * Ui.s);
         Image { y: root.compact ? 18px * Ui.s : 34px * Ui.s; width: root.compact ? 40px * Ui.s : 64px * Ui.s; height: self.width;
@@ -260,10 +267,10 @@ component ChangePassword inherits Rectangle {
     if Ui.setup-password == 0: Subtitle { y: 0; text: Ui.t("password.detail"); }
     if Ui.setup-password > 0: PasswordOutcome { y: 0; height: 56px * Ui.s; }
     for caption[i] in [Ui.t("password.current"), Ui.t("password.new"), Ui.t("password.again")]: SecretField {
-        x: i * 432px * Ui.s; y: 72px * Ui.s; width: 408px * Ui.s; height: 112px * Ui.s; slot: i; caption: caption;
+        x: Ui.flow(i * 432px * Ui.s, parent.width - self.width); y: 72px * Ui.s; width: 408px * Ui.s; height: 112px * Ui.s; slot: i; caption: caption;
     }
-    EntryKeys { x: 0; y: 208px * Ui.s; height: 212px * Ui.s; }
-    Button { x: 0; y: 444px * Ui.s; width: 420px * Ui.s; target: 57; caption: Ui.t("password.change"); }
+    EntryKeys { x: Ui.flow(0px, parent.width - self.width); y: 208px * Ui.s; height: 212px * Ui.s; }
+    Button { x: Ui.flow(0px, parent.width - self.width); y: 444px * Ui.s; width: 420px * Ui.s; target: 57; caption: Ui.t("password.change"); }
 }
 
 // The screens, the resolutions of the one shown and the rates of the
@@ -282,15 +289,15 @@ component Display inherits Rectangle {
     if Screen.left > 0: Rectangle {
         Subtitle { y: 0; text: Ui.t("display.ask"); }
         for item[i] in [Ui.t("display.keep"), Ui.t("display.back") + " · " + Screen.left + " s"]: Button {
-            x: i * 430px * Ui.s; y: 64px * Ui.s; width: 412px * Ui.s; height: 92px * Ui.s; target: 10 + i; caption: item;
+            x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 412px * Ui.s; height: 92px * Ui.s; target: 10 + i; caption: item;
         }
     }
     if Screen.outputs.length > 0 && Screen.left == 0: Rectangle {
         for title[i] in [Ui.t("display.output"), Ui.t("display.size"), Ui.t("display.rate")]: Subtitle {
-            x: [0px, 378px, 972px][i] * Ui.s; y: 0; text: title;
+            x: Ui.flow([0px, 378px, 972px][i] * Ui.s, parent.width - self.width); y: 0; text: title;
         }
         screens := FocusList {
-            x: 0; y: 64px * Ui.s; width: 360px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(0px, parent.width - self.width); y: 64px * Ui.s; width: 360px * Ui.s; height: 540px * Ui.s;
             first: 10; count: Screen.outputs.length; capacity: 5;
             for i in screens.rows: Row {
                 property <ScreenOutput> item: Screen.outputs[screens.start + i];
@@ -300,7 +307,7 @@ component Display inherits Rectangle {
             }
         }
         sizes := FocusList {
-            x: 378px * Ui.s; y: 64px * Ui.s; width: 576px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(378px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 576px * Ui.s; height: 540px * Ui.s;
             first: 30; count: root.output.sizes.length; capacity: 5;
             for i in sizes.rows: Row {
                 property <ScreenSize> item: root.output.sizes[sizes.start + i];
@@ -310,7 +317,7 @@ component Display inherits Rectangle {
             }
         }
         rates := FocusList {
-            x: 972px * Ui.s; y: 64px * Ui.s; width: 300px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(972px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 300px * Ui.s; height: 540px * Ui.s;
             first: 100; count: root.size.rates.length; capacity: 5;
             for i in rates.rows: Row {
                 y: i * 108px * Ui.s; target: 100 + rates.start + i;
@@ -323,20 +330,20 @@ component Display inherits Rectangle {
 export component Settings inherits Rectangle {
     background: Ui.dark;
     Rectangle {
-        x: 0; width: 480px * Ui.s; background: Ui.panel;
-        Heading { size: 48; text: Ui.t("settings"); }
+        x: Ui.flow(0px, parent.width - self.width); width: 480px * Ui.s; background: Ui.panel;
+        Heading { x: Ui.flow(96px * Ui.s, parent.width - self.width); size: 48; text: Ui.t("settings"); }
         for item[i] in Ui.sections: Row {
-            x: 72px * Ui.s; y: 186px * Ui.s + 84px * Ui.s * i; width: 376px * Ui.s; height: 76px * Ui.s;
+            x: Ui.flow(72px * Ui.s, parent.width - self.width); y: 186px * Ui.s + 84px * Ui.s * i; width: 376px * Ui.s; height: 76px * Ui.s;
             icon: Ui.symbols[i]; has-icon: true; caption: item;
             target: i; selected: Ui.section == i;
             background: Ui.focus-id == i ? white : Ui.section == i ? Ui.raised : transparent;
         }
     }
-    Heading { x: 552px * Ui.s; text: Ui.section == 10 ? Ui.t("dev.title") : Ui.sections[Ui.section]; }
+    Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.section == 10 ? Ui.t("dev.title") : Ui.sections[Ui.section]; }
     Clock {}
-    if !Ui.demo && Ui.section == 0: Label { x: 1180px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
+    if !Ui.demo && Ui.section == 0: Label { x: Ui.flow(1180px * Ui.s, parent.width - self.width); y: 54px * Ui.s; height: 96px * Ui.s; color: Ui.accent; size: 24; text: Ui.t("settings.preview"); }
     Rectangle {
-        x: 552px * Ui.s; y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
+        x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
         if Ui.section == 0: Sound {}
         if Ui.section == 1: Sleep {}
         if Ui.section == 2: Appearance {}
@@ -350,7 +357,7 @@ export component Settings inherits Rectangle {
         if Ui.section == 9: Display {}
         if Ui.section == 10 && Ui.developer: Developer {}
     }
-    Hints { x: 552px * Ui.s; items: Ui.password-view
+    Hints { x: Ui.flow(552px * Ui.s, parent.width - self.width); items: Ui.password-view
         ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]
-        : [{key: "▲ ▼", caption: Ui.t("move")}, {key: "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
+        : [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.rtl ? "▶" : "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
 }

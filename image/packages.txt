@@ -29,3 +29,6 @@ systemd-timesyncd
 python3-gi
 gir1.2-gtk-3.0
 gir1.2-vte-2.91
+# The scripts of the languages that DejaVu lacks, such as Chinese and Hindi.
+fonts-noto-core
+fonts-noto-cjk

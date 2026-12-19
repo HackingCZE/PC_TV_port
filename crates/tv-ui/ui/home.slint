@@ -17,18 +17,18 @@ export component AppTile inherits Rectangle {
         Image { y: 0; height: 270px * root.scale; width: parent.width; source: Ui.art[root.index]; opacity: Ui.missing[root.index] ? 0.3 : 1; }
         Rectangle {
             y: 254px * root.scale; height: 86px * root.scale; background: root.fill;
-            Label { x: 28px * root.scale; text: Ui.apps[root.index]; size: 38 * root.zoom; weight: 700; }
+            Label { x: Ui.flow(28px * root.scale, parent.width - self.width); text: Ui.apps[root.index]; size: 38 * root.zoom; weight: 700; }
         }
         if Ui.running[root.index] || Ui.missing[root.index]: Rectangle {
-            x: 16px * root.scale; y: self.x;
+            x: Ui.flow(16px * root.scale, parent.width - self.width); y: 16px * root.scale;
             width: badge.preferred-width + (Ui.missing[root.index] ? 36px : 62px) * root.scale;
             height: 48px * root.scale; background: Ui.dark; border-radius: Ui.r * (16px * root.scale);
             if !Ui.missing[root.index]: Rectangle {
-                x: 18px * root.scale; width: 14px * root.scale; height: self.width;
+                x: Ui.flow(18px * root.scale, parent.width - self.width); width: 14px * root.scale; height: self.width;
                 border-radius: self.width / 2; background: Ui.accent;
             }
             badge := Label {
-                x: (Ui.missing[root.index] ? 18px : 44px) * root.scale;
+                x: Ui.flow((Ui.missing[root.index] ? 18px : 44px) * root.scale, parent.width - self.width);
                 text: Ui.missing[root.index] ? Ui.t("missing") : Ui.chrome-paused && root.index == 0 ? Ui.t("paused") : Ui.t("running");
                 size: 24 * root.zoom; color: Ui.accent;
             }
@@ -52,7 +52,7 @@ export component SiteTile inherits Rectangle {
     border-width: placing ? 3px * Ui.s : 0px; border-color: Ui.accent;
     if (Ui.page == Page.home || Ui.page == Page.sites || Ui.page == Page.apps) && target >= 0 && Ui.focus-id == target: Ring { tint: root.placing ? Ui.accent : white; }
     Rectangle {
-        x: 16px * Ui.s; y: 16px * Ui.s; width: 80px * Ui.s; height: self.width;
+        x: Ui.flow(16px * Ui.s, parent.width - self.width); y: 16px * Ui.s; width: 80px * Ui.s; height: self.width;
         property <bool> pictured: !root.add && root.site.icon.width > 0;
         border-radius: Ui.r * (16px * Ui.s); clip: true;
         // Site icons are drawn for a light browser tab. Dark ones vanish on the tile.
@@ -74,32 +74,32 @@ export component SiteTile inherits Rectangle {
 export component Home inherits Rectangle {
     Wallpaper { scene: Ui.performance ? 3 : Ui.wallpaper; }
     if Ui.extra-apps.length > 0: Button {
-        x: 872px * Ui.s; y: 62px * Ui.s; width: 364px * Ui.s;
+        x: Ui.flow(872px * Ui.s, parent.width - self.width); y: 62px * Ui.s; width: 364px * Ui.s;
         target: 13; caption: Ui.t("dev.apps"); outline: true;
         highlighted: Ui.page == Page.home && Ui.focus-id == 13;
     }
     Button {
-        x: 96px * Ui.s; y: 62px * Ui.s; target: 0; icon: @image-url("art/apps.svg"); has-icon: true;
+        x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 62px * Ui.s; target: 0; icon: @image-url("art/apps.svg"); has-icon: true;
         caption: Ui.t("apps.running") + Ui.active.length; outline: true;
         width: 454px * Ui.s; highlighted: Ui.page == Page.home && Ui.focus-id == 0;
     }
-    Button { x: 578px * Ui.s; y: 62px * Ui.s; target: 1; icon: @image-url("art/settings.svg"); has-icon: true; caption: Ui.t("settings"); outline: true; highlighted: Ui.page == Page.home && Ui.focus-id == 1; width: 260px * Ui.s; }
+    Button { x: Ui.flow(578px * Ui.s, parent.width - self.width); y: 62px * Ui.s; target: 1; icon: @image-url("art/settings.svg"); has-icon: true; caption: Ui.t("settings"); outline: true; highlighted: Ui.page == Page.home && Ui.focus-id == 1; width: 260px * Ui.s; }
     Rectangle {
-        x: 1824px * Ui.s - self.width; y: 54px * Ui.s; width: clock.width + 176px * Ui.s; height: 96px * Ui.s;
+        x: Ui.flow(1824px * Ui.s - self.width, parent.width - self.width); y: 54px * Ui.s; width: clock.width + 176px * Ui.s; height: 96px * Ui.s;
         if Ui.page == Page.home && Ui.focus-id == 2: Ring { radius: 28px * Ui.s; }
         for symbol[i] in [@image-url("art/phone.svg"), @image-url("art/volume.svg"), @image-url("art/wifi.svg")]: Image {
-            x: i * 56px * Ui.s; width: 36px * Ui.s; height: self.width; source: symbol; colorize: Ui.muted;
+            x: Ui.flow(i * 56px * Ui.s, parent.width - self.width); width: 36px * Ui.s; height: self.width; source: symbol; colorize: Ui.muted;
         }
-        clock := Clock { x: 176px * Ui.s; y: 0; }
+        clock := Clock { x: Ui.flow(176px * Ui.s, parent.width - self.width); y: 0; }
         Hit { target: 2; }
     }
     for name[i] in Ui.apps: AppTile {
         index: i; target: 3 + i;
-        x: 300px * Ui.s + i * 440px * Ui.s - self.width / 2;
+        x: Ui.flow(300px * Ui.s + i * 440px * Ui.s - self.width / 2, parent.width - self.width);
         y: 412px * Ui.s - self.height / 2;
     }
     SiteTile {
-        x: 96px * Ui.s + 5 * 292px * Ui.s; y: 710px * Ui.s;
+        x: Ui.flow(96px * Ui.s + 5 * 292px * Ui.s, parent.width - self.width); y: 710px * Ui.s;
         add: true; glyph: @image-url("art/grid.svg"); label: Ui.t("sites.more");
         target: 12;
     }
@@ -108,19 +108,19 @@ export component Home inherits Rectangle {
     property <string> landing: placing && Ui.focus-id >= 7 && Ui.focus-id < 12 ? Ui.home[Ui.focus-id - 7].name : "";
     if placing: Rectangle { width: 1920px * Ui.s; height: 1080px * Ui.s; background: #000000c0; }
     Label {
-        x: 96px * Ui.s; y: 646px * Ui.s; height: 40px * Ui.s; size: 32;
+        x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 646px * Ui.s; height: 40px * Ui.s; size: 32;
         text: placing ? Ui.t("slot.choose") + ": " + Ui.sites[Ui.moving].name : Ui.t("sites");
         color: placing ? Ui.accent : white;
     }
     // What the orange ring means for the place under it.
     if placing: Label {
-        x: 96px * Ui.s; width: 1436px * Ui.s; y: 646px * Ui.s; height: 40px * Ui.s; size: 28;
-        horizontal-alignment: right; color: Ui.accent;
+        x: Ui.flow(96px * Ui.s, parent.width - self.width); width: 1436px * Ui.s; y: 646px * Ui.s; height: 40px * Ui.s; size: 28;
+        horizontal-alignment: Ui.rtl ? left : right; color: Ui.accent;
         text: landing == "" ? Ui.t("slot.free") : landing == Ui.sites[Ui.moving].name ? Ui.t("slot.same") : Ui.t("slot.swap") + ": " + landing;
     }
     // Five places for sites, then the way to all of them.
     for site[i] in Ui.home: SiteTile {
-        x: 96px * Ui.s + i * 292px * Ui.s; y: 710px * Ui.s;
+        x: Ui.flow(96px * Ui.s + i * 292px * Ui.s, parent.width - self.width); y: 710px * Ui.s;
         site: site; add: site.name == ""; label: Ui.t("slot.free");
         target: 7 + i; placing: root.placing;
     }
@@ -132,7 +132,7 @@ export component Home inherits Rectangle {
         ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("hold.ok"), caption: Ui.t("slot.move")}, {key: Ui.t("hold.back"), caption: Ui.t("site.edit")}]
         : [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.return")}]; }
     // In the corner, on the line of the key hints.
-    logo := Logo { x: 1824px * Ui.s - self.preferred-width; y: 972px * Ui.s; opacity: 0.85; }
+    logo := Logo { x: Ui.flow(1824px * Ui.s - self.preferred-width, parent.width - self.width); y: 972px * Ui.s; opacity: 0.85; }
 }
 
 export component ExtraApps inherits Rectangle {
@@ -143,7 +143,7 @@ export component ExtraApps inherits Rectangle {
         property <int> line: floor(i / 6) - Ui.offset;
         visible: line >= 0 && line < 4;
         target: i; label: title; glyph: @image-url("art/apps.svg"); add: true;
-        x: (96px + mod(i, 6) * 292px) * Ui.s; y: (186px + line * 200px) * Ui.s;
+        x: Ui.flow((96px + mod(i, 6) * 292px) * Ui.s, parent.width - self.width); y: (186px + line * 200px) * Ui.s;
     }
     Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("home")}]; }
 }

@@ -53,7 +53,7 @@ impl Preferences {
         ui.set_text_size(self.font.clamp(-1, 1) + 1);
         ui.set_media_clock(self.media_clock);
         ui.set_chrome_clock(self.chrome_clock);
-        ui.set_keyboard(self.keyboard.clamp(0, 1));
+        ui.set_keyboard(self.keyboard.clamp(0, 2));
         ui.set_format(i32::from(self.twelve_hour));
         ui.set_fps_on(self.fps);
         ui.set_developer(self.developer);
