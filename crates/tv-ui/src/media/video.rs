@@ -63,6 +63,25 @@ pub fn start(path: PathBuf, size: (u32, u32), volume: i32) -> Playback {
     }
 }
 
+/// The render node of the graphics chip that a screen is connected to, from
+/// /sys/class/drm. libva takes the first chip on its own. In a laptop with two
+/// that can be one that cannot decode, such as a Radeon R5 M330. The sound plays
+/// without a picture, and the driver hangs in the kernel. Then PC TV cannot end
+/// and a restart of the session leaves a black screen until the next boot.
+fn decoder(drm: &Path) -> Option<CString> {
+    let connector = std::fs::read_dir(drm).ok()?.flatten().find(|entry| {
+        std::fs::read_to_string(entry.path().join("status"))
+            .is_ok_and(|status| status.trim() == "connected")
+    })?;
+    // The connector's device is the card, and the card's device the chip.
+    let nodes = std::fs::read_dir(connector.path().join("device/device/drm")).ok()?;
+    let node = nodes
+        .flatten()
+        .filter_map(|node| node.file_name().into_string().ok())
+        .find(|name| name.starts_with("renderD"))?;
+    CString::new(format!("/dev/dri/{node}")).ok()
+}
+
 struct Player {
     handle: *mut mpv::mpv_handle,
     renderer: *mut mpv::mpv_render_context,
@@ -119,6 +138,13 @@ impl Player {
                 c"hwdec".as_ptr(),
                 hwdec.as_ptr(),
             ))?;
+            if let Some(device) = decoder(Path::new("/sys/class/drm")) {
+                check(mpv::mpv_set_option_string(
+                    handle,
+                    c"vaapi-device".as_ptr(),
+                    device.as_ptr(),
+                ))?;
+            }
             if std::env::var("PULSE_SERVER").as_deref() == Ok("unix:/mnt/wslg/PulseServer") {
                 check(mpv::mpv_set_option_string(
                     handle,
@@ -296,6 +322,29 @@ impl Drop for Player {
             mpv::mpv_terminate_destroy(self.handle);
         }
     }
+}
+
+/// A laptop as the kernel shows it: a Radeon first, without a screen, and the
+/// Intel chip with the panel.
+#[test]
+fn the_chip_with_the_screen_decodes() {
+    let dir = tempfile::tempdir().unwrap();
+    let drm = dir.path().join("class");
+    assert_eq!(decoder(&drm), None);
+    for (card, node, connector, status) in [
+        ("card0", "renderD128", "card0-VGA-1", "disconnected\n"),
+        ("card1", "renderD129", "card1-eDP-1", "connected\n"),
+    ] {
+        let chip = dir.path().join(format!("chip-{card}"));
+        std::fs::create_dir_all(chip.join("drm").join(node)).unwrap();
+        std::fs::create_dir_all(chip.join("drm").join(card)).unwrap();
+        std::fs::create_dir_all(drm.join(card)).unwrap();
+        std::os::unix::fs::symlink(&chip, drm.join(card).join("device")).unwrap();
+        std::fs::create_dir_all(drm.join(connector)).unwrap();
+        std::fs::write(drm.join(connector).join("status"), status).unwrap();
+        std::os::unix::fs::symlink(drm.join(card), drm.join(connector).join("device")).unwrap();
+    }
+    assert_eq!(decoder(&drm).unwrap().as_c_str(), c"/dev/dri/renderD129");
 }
 
 #[test]
