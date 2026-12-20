@@ -84,7 +84,7 @@ Open **Phone name** on the remote to rename this phone. **Settings → Phones** 
 
 **Live** sends cursor movement, insertions and deletions as you edit. The phone shows only what you type on it. If another phone is typing in the same field, confirm before taking over. **Full text** keeps a draft until you press **Send**. Your browser remembers the mode for this address.
 
-Slide one finger to move the TV cursor, tap to click and slide two fingers to scroll. Adjust **Sensitivity** from 25% to 300%. The original speed is 100%. The browser remembers the setting for this address. **Round trip** shows the measured time in milliseconds from sending a message to receiving a reply. This excludes the TV display refresh. The remote also supports arrows and live or batch typing. The remote accepts only requests to the selected private IPv4 address from its local subnet.
+Slide one finger to move the TV cursor, tap to click and slide two fingers to scroll. The two buttons beside the touchpad scroll up and down too, hold one to go on. Adjust **Sensitivity** from 25% to 300%. The original speed is 100%. The browser remembers the setting for this address. **Round trip** shows the measured time in milliseconds from sending a message to receiving a reply. This excludes the TV display refresh. The remote also supports arrows and live or batch typing. The remote accepts only requests to the selected private IPv4 address from its local subnet.
 
 **Automatic reconnection.** Leave the paired browser tab open on your trusted home Wi-Fi. After an interruption it retries the original address. With dynamic HTTP on a private /24, it can also find the same TV at a new IP, switch the tab to that address and restore the selected controls and sensitivity. Keep the tab visible during recovery. The TV accepts a one-time reconnection for five minutes after the address changes. The search makes up to four passes over the original /24 and stops when the TV is verified.
 
@@ -115,7 +115,7 @@ Launching Chrome from the keyboard also opens the TV toolbar. With a mouse, clic
 | ← / → on the tabs | Switch tabs immediately. |
 | OK on the tabs | Return control to the current page. |
 | ↓ on the tabs | Return to the last selected TV toolbar button. |
-| ← / → and OK on the toolbar | Choose and confirm an action such as opening a tab, switching tabs or opening the account controls or menu. |
+| ← / → and OK on the toolbar | Choose and confirm an action such as opening a tab, switching tabs or opening the account controls or menu. The zoom buttons make the page larger or smaller and leave the toolbar open. |
 | ↓ on the toolbar | Move to the page. |
 | Hold ↑ or ↓ on a page | Scroll continuously, subject to the site's scrolling behavior. |
 | Arrow keys and OK on a page | Select and activate a nearby link, button or field. |
@@ -149,7 +149,7 @@ Controls fade out after three seconds without input. Move the mouse, click or pr
 
 ## Display and sound
 
-PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. PC TV sends the sound to the TV at full volume, so set the volume on the TV. The **Sound** section of Settings is still a preview and does not switch the output.
+PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. PC TV sends the sound to the TV at full volume, so set the volume on the TV. **Settings → Sound** also chooses the TV or the laptop by hand, and turns off the quiet sounds that follow the focus in the menu. The quick panel changes the volume of the whole system.
 
 In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. PC TV remembers the mode for each screen. In WSL the Windows desktop sets the resolution.
 
@@ -163,7 +163,7 @@ In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest
 
 Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time in fullscreen mode. During video playback it follows visible player controls. For players that hide their controls from the page, PC TV uses the cursor and a three-second idle timeout. Both clocks are off by default.
 
-In **Settings → Language**, scroll through the 11 built-in languages or [import a personal translation through Files](languages.md#add-a-personal-translation). Arabic and Urdu use a right-to-left layout. Choose a 12-hour or 24-hour clock. The on-screen keyboard follows your language unless you select QWERTZ or QWERTY. Use **More keys** for additional characters. The physical keyboard layout stays unchanged. PC TV applies the language immediately and passes it to Chrome at launch. Web pages, file names and saved bookmark titles retain their own content.
+In **Settings → Language**, scroll through the 11 built-in languages or [import a personal translation through Files](languages.md#add-a-personal-translation). Arabic and Urdu use a right-to-left layout. Choose the time zone and a 12-hour or 24-hour clock. The on-screen keyboard follows your language unless you select QWERTZ or QWERTY. Use **More keys** for additional characters. The physical keyboard layout stays unchanged. PC TV applies the language immediately and passes it to Chrome at launch. Web pages, file names and saved bookmark titles retain their own content.
 
 PC TV saves appearance, time format and keyboard preferences in `$XDG_CONFIG_HOME/pc-tv-port/preferences.json` (usually `~/.config/pc-tv-port/preferences.json`). It saves the language separately in `$XDG_CONFIG_HOME/pc-tv-port/language` (usually `~/.config/pc-tv-port/language`). Design preview (`--design`) saves neither.
 
