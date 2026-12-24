@@ -2969,11 +2969,11 @@ fn settings_mouse_wheel_track_and_drag() {
         assert_eq!(
             ui.get_focus_id(),
             first + 1,
-            "wheel down in section {section}"
+            "wheel down in section {section:?}"
         );
         wheel(60.);
         send(WindowEvent::PointerMoved { position: row });
-        assert_eq!(ui.get_focus_id(), first, "wheel up in section {section}");
+        assert_eq!(ui.get_focus_id(), first, "wheel up in section {section:?}");
         send(WindowEvent::PointerPressed {
             position: track,
             button,
@@ -2985,7 +2985,7 @@ fn settings_mouse_wheel_track_and_drag() {
         assert_eq!(
             ui.get_focus_id(),
             first + 12 - rows,
-            "track click in section {section}"
+            "track click in section {section:?}"
         );
         send(WindowEvent::PointerPressed {
             position: track,
@@ -2997,7 +2997,7 @@ fn settings_mouse_wheel_track_and_drag() {
             position: end,
             button,
         });
-        assert_eq!(ui.get_focus_id(), first, "drag in section {section}");
+        assert_eq!(ui.get_focus_id(), first, "drag in section {section:?}");
         press(&menu, Key::DownArrow);
         assert_eq!(ui.get_focus_id(), first + 1);
     }
