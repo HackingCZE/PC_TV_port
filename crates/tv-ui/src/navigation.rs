@@ -181,6 +181,7 @@ fn setting(window: &MenuWindow, id: i32) {
     if id < 10 {
         crate::password::close(&ui);
         crate::signin::close(&ui);
+        ui.set_zone_view(false);
         settings(&ui, id);
         return;
     }

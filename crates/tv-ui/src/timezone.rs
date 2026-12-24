@@ -239,4 +239,9 @@ fn back_leaves_the_zones_one_level_at_a_time() {
     press(Key::Escape);
     assert!(!ui.get_zone_view());
     assert_eq!(ui.get_focus_id(), row(&ui));
+    // A click on another section closes them, or they would take its keys.
+    ui.invoke_activate(row(&ui));
+    assert!(ui.get_zone_view());
+    ui.invoke_activate(0);
+    assert!(!ui.get_zone_view() && ui.get_section() == 0);
 }
