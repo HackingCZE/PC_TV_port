@@ -237,6 +237,6 @@ fn back_leaves_the_zones_one_level_at_a_time() {
     // A click on another section closes them, or they would take its keys.
     ui.invoke_activate(row(&ui));
     assert!(ui.get_zone_view());
-    ui.invoke_activate(Section::Sound);
+    ui.invoke_activate(crate::navigation::row(&ui, Section::Sound));
     assert!(!ui.get_zone_view() && ui.get_section() == Section::Sound);
 }

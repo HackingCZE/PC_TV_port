@@ -32,7 +32,22 @@ fn focus(ui: &Ui, id: i32) {
     }
 }
 
-fn settings(ui: &Ui, section: i32) {
+/// The row of a section in the sidebar.
+pub fn row(ui: &Ui, section: Section) -> i32 {
+    let position = ui
+        .get_sections()
+        .iter()
+        .position(|item| item.section == section);
+    position.unwrap_or(0) as i32
+}
+
+/// The section behind a row of the sidebar.
+fn section_at(ui: &Ui, row: i32) -> Section {
+    let item = ui.get_sections().row_data(row as usize);
+    item.unwrap_or_default().section
+}
+
+fn settings(ui: &Ui, section: Section) {
     ui.set_section(section);
     go(ui, Page::Settings, 10);
 }
@@ -223,7 +238,7 @@ fn setting(window: &MenuWindow, id: i32) {
         crate::password::close(&ui);
         crate::signin::close(&ui);
         ui.set_zone_view(false);
-        settings(&ui, id);
+        settings(&ui, section_at(&ui, id));
         return;
     }
     if ui.get_sign_in_view() {
@@ -448,7 +463,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             return 10;
         }
         let next = (id + dy).clamp(0, 9);
-        ui.set_section(next);
+        ui.set_section(section_at(&ui, next));
         return next;
     }
     let next = content_move(window, id, dx, dy);
@@ -458,7 +473,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
             ui.set_section(Section::Updates);
             return 12;
         }
-        return ui.get_section();
+        return row(&ui, ui.get_section());
     }
     next
 }
@@ -470,7 +485,7 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let section = ui.get_section();
     if section == Section::Sound && id <= 12 {
         if dy < 0 {
-            return section;
+            return row(&ui, section);
         }
         if dx != 0 {
             volume(window, if ui.get_rtl() { -dx } else { dx })

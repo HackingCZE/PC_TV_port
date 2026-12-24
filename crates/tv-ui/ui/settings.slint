@@ -1,7 +1,7 @@
 import { Wallpaper } from "wallpaper.slint";
 import { Connections, Net } from "connectivity.slint";
 import { Monitor } from "device.slint";
-import { Ui, Screen, ScreenOutput, ScreenSize, SoundOutput } from "state.slint";
+import { Ui, Section, Screen, ScreenOutput, ScreenSize, SoundOutput } from "state.slint";
 import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome, Outcome } from "widgets.slint";
 import { SignInChoice } from "signin.slint";
 
@@ -363,29 +363,29 @@ export component Settings inherits Rectangle {
         Heading { x: Ui.flow(96px * Ui.s, parent.width - self.width); size: 48; text: Ui.t("settings"); }
         for item[i] in Ui.sections: Row {
             x: Ui.flow(72px * Ui.s, parent.width - self.width); y: 186px * Ui.s + 84px * Ui.s * i; width: 376px * Ui.s; height: 76px * Ui.s;
-            icon: Ui.symbols[i]; has-icon: true; caption: item;
-            target: i; selected: Ui.section == i;
-            background: Ui.focus-id == i ? white : Ui.section == i ? Ui.raised : transparent;
+            icon: item.icon; has-icon: true; caption: item.title;
+            target: i; selected: Ui.section == item.section;
+            background: Ui.focus-id == i ? white : Ui.section == item.section ? Ui.raised : transparent;
         }
     }
-    Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.section == 10 ? Ui.t("dev.title") : Ui.sections[Ui.section]; }
+    Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.section == Section.developer ? Ui.t("dev.title") : Ui.sections[Ui.section-index].title; }
     Clock {}
     Rectangle {
         x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
-        if Ui.section == 0: Sound {}
-        if Ui.section == 1: Sleep {}
-        if Ui.section == 2: Appearance {}
-        if Ui.section == 3 && !Ui.zone-view: Language {}
-        if Ui.section == 3 && Ui.zone-view: TimeZone {}
-        if Ui.section == 4: Phones {}
-        if Ui.section == 5: Network {}
-        if Ui.section == 6: Monitor {}
-        if Ui.section == 7: Updates {}
-        if Ui.section == 8 && !Ui.password-view && !Ui.sign-in-view: Power {}
-        if Ui.section == 8 && Ui.sign-in-view: SignInChoice {}
-        if Ui.section == 8 && Ui.password-view: ChangePassword {}
-        if Ui.section == 9: Display {}
-        if Ui.section == 10 && Ui.developer: Developer {}
+        if Ui.section == Section.sound: Sound {}
+        if Ui.section == Section.sleep: Sleep {}
+        if Ui.section == Section.appearance: Appearance {}
+        if Ui.section == Section.language && !Ui.zone-view: Language {}
+        if Ui.section == Section.language && Ui.zone-view: TimeZone {}
+        if Ui.section == Section.phones: Phones {}
+        if Ui.section == Section.network: Network {}
+        if Ui.section == Section.device: Monitor {}
+        if Ui.section == Section.updates: Updates {}
+        if Ui.section == Section.power && !Ui.password-view && !Ui.sign-in-view: Power {}
+        if Ui.section == Section.power && Ui.sign-in-view: SignInChoice {}
+        if Ui.section == Section.power && Ui.password-view: ChangePassword {}
+        if Ui.section == Section.display: Display {}
+        if Ui.section == Section.developer && Ui.developer: Developer {}
     }
     Hints { x: Ui.flow(552px * Ui.s, parent.width - self.width); items: Ui.password-view || Ui.sign-in-view || Ui.zone-view
         ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]

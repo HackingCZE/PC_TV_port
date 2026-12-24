@@ -1,6 +1,6 @@
 //! Short, quiet sounds that confirm a key in the menu. They are computed here,
 //! so there are no recordings to ship, and played by PipeWire's own player.
-use crate::{Page, Ui};
+use crate::{Page, Section, Ui};
 use slint::platform::Key;
 use std::process::{Child, Command, Stdio};
 use std::{cell::RefCell, io::Write};
@@ -19,7 +19,7 @@ enum Sound {
 pub struct Place {
     page: Page,
     focus: i32,
-    section: i32,
+    section: Section,
     volume: i32,
 }
 

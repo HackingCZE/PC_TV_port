@@ -368,7 +368,7 @@ fn language_switch_updates_existing_ui_and_navigation() {
     press(&menu, Key::Return);
     assert_eq!(ui.get_language(), 1);
     assert_eq!(ui.get_apps().row_data(2).unwrap(), "Photos");
-    assert_eq!(ui.get_sections().row_data(3).unwrap(), "Language");
+    assert_eq!(ui.get_sections().row_data(3).unwrap().title, "Language");
     assert_eq!(t("no"), "No");
     assert!(MemoryView::from_sample(None).details.starts_with("Waiting"));
     for _ in 0..ui.get_languages().row_count().div_ceil(3) {
