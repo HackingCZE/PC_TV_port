@@ -72,7 +72,7 @@ With a mouse alone, the right button or a back button on its side goes back, as 
 
 Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to the same trusted Wi-Fi or Ethernet network. Scan the QR and enter the PIN. The QR and the address on screen both use the TV's private IPv4 address.
 
-The installed system also shows `http://pctv.local/`, which leads to the same page and stays right when the router gives the TV another address. iPhones, computers and newer Android phones find it, older ones need the address. Use one of the two: to the browser they are different sites, so a phone paired at one has to pair again at the other. A phone paired at the name stays paired when the address changes within the same /24 network. With two PC TVs at home the name leads to only one of them.
+The installed system also shows `http://pctv.local/`, which leads to the same page and stays right when the router gives the TV another address. iPhones, computers and newer Android phones find it, older ones need the address. Use one of the two: to the browser they are different sites, so a phone paired at one has to pair again at the other. **Settings → Phones** then lists it twice, and it stays paired until both are revoked. A phone paired at the name stays paired when the address changes within the same /24 network. With two PC TVs at home the name leads to only one of them.
 
 **Standalone Debian image.** Scan the QR or open `http://<LAN-IP>/`. HTTP leaves the PIN, session cookie and typed text unencrypted. Use only on a trusted LAN.
 
