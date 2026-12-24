@@ -25,6 +25,12 @@ ca-certificates
 git
 usb-modeswitch
 systemd-timesyncd
+# Video decoding on the graphics chip: older Intel, newer Intel, then AMD and
+# others. vainfo lists what the chip can decode.
+i965-va-driver
+intel-media-va-driver
+mesa-va-drivers
+vainfo
 # The developer terminal.
 python3-gi
 gir1.2-gtk-3.0
