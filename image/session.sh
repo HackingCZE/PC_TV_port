@@ -20,7 +20,32 @@ openbox &
 # measured 17.8 s without this and 1.7 s with it.
 (nice ionice -c3 cat /opt/google/chrome/chrome /opt/google/chrome/*.pak /opt/google/chrome/*.so* /opt/google/chrome/*.dat /opt/google/chrome/*.bin > /dev/null 2>&1 &)
 bin=/opt/pctv
-current=$(readlink -f "${XDG_DATA_HOME:-$HOME/.local/share}/pc-tv-port/current")
+base="${XDG_DATA_HOME:-$HOME/.local/share}/pc-tv-port"
+current=$(readlink -f "$base/current")
+# A version that was just installed is on trial. scripts/update.sh names it in
+# this file, with its starts so far and the version before it. The menu removes
+# the file after half a minute, see crates/tv-ui/src/updates.rs, so only starts
+# that ended or hung before that count. After three of them the version before
+# comes back, and as it is not on trial, this happens once.
+if [ -f "$base/trial" ] && read -r release starts previous < "$base/trial" && [ "$release" = "${current##*/}" ]; then
+    case $starts in
+    [0-2]) echo "$release $((starts + 1)) $previous" > "$base/trial.new" && mv -f "$base/trial.new" "$base/trial" ;;
+    3)
+        # The menu says so and does not offer this version by itself again.
+        echo "$release" > "$base/failed"
+        if [ -n "$previous" ] && [ -x "$base/releases/$previous/tv-ui" ]; then
+            ln -sfn "$base/releases/$previous" "$base/current.new" && mv -Tf "$base/current.new" "$base/current"
+        elif [ -x "$bin/tv-ui" ]; then
+            # The version of the installation, which has no link.
+            rm -f "$base/current"
+        else
+            rm -f "$base/failed"
+        fi
+        rm -f "$base/trial"
+        current=$(readlink -f "$base/current")
+        ;;
+    esac
+fi
 if [ -x "$current/tv-service" ] && [ -x "$current/tv-ui" ]; then bin=$current; fi
 "$bin/tv-service" &
 exec "$bin/tv-ui" > "$HOME/tv-ui.log" 2>&1

@@ -511,6 +511,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if std::env::var_os("PC_TV_FULLSCREEN").is_some() {
         window.window().set_fullscreen(true);
     }
+    updates::trial::start();
     slint::run_event_loop()?;
     window.hide()
 }
