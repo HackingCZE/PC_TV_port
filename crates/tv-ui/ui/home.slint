@@ -74,7 +74,9 @@ export component SiteTile inherits Rectangle {
         // picks it up too. Sliding off the tile calls it off, as with a click.
         Timer {
             interval: 600ms;
+            // The home screen also stays under the quick panel and the Power question.
             running: hit.pressed && !hit.spent && !root.add && Ui.moving < 0 && !Ui.locked
+                && (Ui.page == Page.home || Ui.page == Page.sites)
                 && hit.mouse-x >= 0 && hit.mouse-x <= hit.width && hit.mouse-y >= 0 && hit.mouse-y <= hit.height;
             triggered => { hit.spent = true; Ui.focus-id = root.target; Ui.hold(true); }
         }

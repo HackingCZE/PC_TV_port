@@ -1082,6 +1082,53 @@ fn a_held_mouse_button_places_and_edits_a_site() {
 }
 
 #[test]
+fn a_mouse_button_held_while_something_comes_up_leaves_that_alone() {
+    use i_slint_backend_testing::mock_elapsed_time;
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.window().set_size(LogicalSize::new(1920., 1080.));
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let wait = |ms| mock_elapsed_time(Duration::from_millis(ms));
+    let state = || (ui.get_page(), ui.get_focus_id(), ui.get_moving());
+    let back = |down| crate::sleep::back_button(&menu, down);
+
+    // The left button on the second place, with the home screen still there
+    // under the Power question.
+    let position = LogicalPosition::new(522., 798.);
+    let button = PointerEventButton::Left;
+    let send = |event| menu.window().dispatch_event(event);
+    send(WindowEvent::PointerMoved { position });
+    send(WindowEvent::PointerPressed { position, button });
+    wait(300);
+    crate::navigation::go(&ui, Page::Power, 0);
+    wait(650);
+    assert_eq!(state(), (Page::Power, 0, -1));
+    send(WindowEvent::PointerReleased { position, button });
+    // The quick panel's focus ids are no places.
+    crate::navigation::go(&ui, Page::Panel, 8);
+    ui.invoke_hold(false);
+    assert_eq!(state(), (Page::Panel, 8, -1));
+
+    // The right button let go over a question does not answer it.
+    ui.set_demo(false);
+    crate::navigation::go(&ui, Page::Home, 7);
+    back(true);
+    crate::navigation::go(&ui, Page::Power, 0);
+    back(false);
+    assert_eq!(state(), (Page::Power, 0, -1));
+    crate::navigation::go(&ui, Page::Home, 7);
+    back(true);
+    ui.set_update_waiting(true);
+    assert!(ui.get_update_notice());
+    back(false);
+    assert!(ui.get_update_notice());
+    assert_eq!(state(), (Page::Home, 7, -1));
+    ui.set_update_waiting(false);
+    menu.hide().unwrap();
+}
+
+#[test]
 fn edit_and_save_a_favorite_in_preview() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
