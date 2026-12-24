@@ -141,3 +141,152 @@ thread_local! {
     static TRIES: RefCell<Tries> = RefCell::default();
 }
 
+/// Files in the configuration folder. The choice has one of its own, so that
+/// damaged preferences do not switch it off. Tests keep nothing.
+fn kept(file: &str) -> Option<PathBuf> {
+    config_dir()
+        .filter(|_| !cfg!(test))
+        .map(|dir| dir.join(file))
+}
+const CHOICE: &str = "sign-in";
+const FAILED: &str = "sign-in-failures";
+
+/// Without the file sign-in is off. One that cannot be read or understood
+/// asks at every occasion.
+fn read(path: &Path) -> i32 {
+    match fs::read(path) {
+        Ok(text) if text.trim_ascii() == b"start" => START,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => OFF,
+        _ => BOTH,
+    }
+}
+
+fn write(path: &Path, choice: i32) -> io::Result<()> {
+    let dir = path.parent().ok_or(io::ErrorKind::NotFound)?;
+    if choice == OFF {
+        fs::remove_file(path)?;
+    } else {
+        let text = ["start", "start and wake"][usize::from(choice == BOTH)];
+        fs::create_dir_all(dir)?;
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        writeln!(file, "{text}")?;
+        file.as_file().sync_all()?;
+        file.persist(path)?;
+    }
+    // The folder too, or a power cut could bring the old choice back.
+    fs::File::open(dir)?.sync_all()
+}
+
+/// Keeps the count for the next start. It is raised before the password is
+/// checked, so that ending the program meanwhile does not save a try.
+fn remember(failed: u32) {
+    if let Some(path) = kept(FAILED) {
+        let _ = if failed == 0 {
+            fs::remove_file(path)
+        } else {
+            fs::write(path, failed.to_string())
+        };
+    }
+}
+
+pub fn attach(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    let weak = window.as_weak();
+    ui.on_sign_in_tick(move || tick(&weak.unwrap()));
+    // Alt+F4 would restart the session, and the console in between can be
+    // interrupted.
+    let weak = window.as_weak();
+    window.window().on_close_requested(move || {
+        if weak.unwrap().global::<Ui>().get_locked() {
+            CloseRequestResponse::KeepWindowShown
+        } else {
+            CloseRequestResponse::HideWindow
+        }
+    });
+    if ui.get_demo() {
+        return;
+    }
+    if let Some(path) = kept(CHOICE) {
+        ui.set_sign_in(read(&path));
+        LOCKED.store(ui.get_sign_in() != OFF, Ordering::Relaxed);
+    }
+    let failed = kept(FAILED)
+        .and_then(|path| fs::read_to_string(path).ok())
+        .map_or(0, |text| text.trim().parse().unwrap_or(3));
+    TRIES.with_borrow_mut(|tries| tries.count(failed, Instant::now()));
+}
+
+/// At the start, once the first page is chosen and before the window shows.
+pub fn start(window: &MenuWindow) {
+    if window.global::<Ui>().get_sign_in() != OFF {
+        lock(window);
+    }
+}
+
+/// The box goes to sleep, or has slept without PC TV's doing. What was open is
+/// left as Home leaves it, and nothing of its own window stays over the menu.
+pub fn slept(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    if !ui.get_locked() {
+        if ui.get_sign_in() != BOTH {
+            return;
+        }
+        crate::developer::close_programs();
+        match ui.get_page() {
+            Page::Browser => window.global::<Web>().invoke_home(),
+            Page::Connection => {
+                window.global::<Net>().set_choosing(false);
+                crate::connectivity::password_action(window, 0);
+            }
+            _ if crate::media::handles(&ui) => ui.invoke_key(Key::Home.into()),
+            _ => {}
+        }
+        navigation::go(&ui, Page::Home, 3);
+    }
+    lock(window);
+}
+
+fn lock(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    TRIES.with_borrow_mut(|tries| {
+        tries.round += 1;
+        if !ui.get_locked() {
+            tries.focus = ui.get_focus_id();
+        }
+    });
+    ui.set_locked(true);
+    LOCKED.store(true, Ordering::Relaxed);
+    ui.set_moving(-1);
+    ui.set_held(ModelRc::default());
+    ask_for(window);
+}
+
+fn unlock(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    entry::open(&ui, 0);
+    ui.set_focus_id(TRIES.with_borrow(|tries| tries.focus));
+    ui.set_locked(false);
+    LOCKED.store(false, Ordering::Relaxed);
+}
+
+/// Shows the empty field, or how long to wait for it.
+fn ask_for(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    entry::open(&ui, 1);
+    ui.set_focus_id(FIELD);
+    ui.set_sign_in_note("".into());
+    tick(window);
+}
+
+fn tick(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    let left = TRIES.with_borrow(|tries| tries.left(Instant::now()));
+    if left > 0 {
+        let text = t("signin.wait").replace("{seconds}", &left.to_string());
+        ui.set_sign_in_note(text.into());
+    } else if ui.get_sign_in_wait() > 0 {
+        ui.set_sign_in_note("".into());
+    }
+    ui.set_sign_in_wait(left);
+}
+
