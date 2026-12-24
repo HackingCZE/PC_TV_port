@@ -188,6 +188,13 @@ fn same(a: &Path, b: &Path) -> bool {
     a == b || id(a).is_some_and(|a| id(b) == Some(a))
 }
 
+/// Whether two paths in one folder are one name on a drive that ignores case.
+/// Some of its drivers give each spelling an inode number of its own, so `same`
+/// cannot tell.
+fn same_name(a: &Path, b: &Path) -> bool {
+    shown(a).to_lowercase() == shown(b).to_lowercase()
+}
+
 /// Whether `path` is `folder` or anywhere in it, whatever links or mounts lead
 /// there. A path that cannot be read counts, as the answer keeps files safe.
 fn inside(path: &Path, folder: &Path) -> bool {
@@ -605,7 +612,8 @@ pub fn run(
                 let one_drive = || scan(&to).is_ok_and(|tree| !tree.drive);
                 // FAT takes "A" and "a" for one name. The first must not go for
                 // the second.
-                let replaceable = !placed.iter().any(|placed| same(placed, &to))
+                let brought = |placed: &PathBuf| same(placed, &to) || same_name(placed, &to);
+                let replaceable = !placed.iter().any(brought)
                     && (!old.is_dir()
                         || !inside(item, &to) && !holds_fixed(&to, fixed) && one_drive());
                 match always {

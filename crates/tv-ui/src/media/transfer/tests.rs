@@ -321,6 +321,23 @@ fn what_was_just_brought_is_not_replaced() {
 }
 
 #[test]
+fn the_same_name_in_other_letters_is_not_replaced_after_it_was_brought() {
+    let place = place();
+    let items = ["Film.mkv", "film.MKV"].map(|name| write(&place.from.join(name), name));
+    // The driver of such a drive shows what "Film.mkv" is under both names, and
+    // here with an inode number for each.
+    write(&place.to.join("film.MKV"), "Film.mkv");
+    let mut ask = |clash: &Clash| {
+        assert_eq!((clash.name, clash.replaceable), ("film.MKV", false));
+        Some((Choice::Rename, false))
+    };
+    let result = run(&items, &place.to, true, &[], &mut ask, &mut |_| Ok(()));
+    assert_eq!(result, done(2, 0));
+    let texts = ["Film.mkv", "film.MKV", "film (2).MKV"].map(|name| text(place.to.join(name)));
+    assert_eq!(texts, ["Film.mkv", "Film.mkv", "film.MKV"]);
+}
+
+#[test]
 fn in_its_own_folder_a_copy_gets_a_name_and_a_move_does_nothing() {
     let place = place();
     let (album, _) = album(&place);
