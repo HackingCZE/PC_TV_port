@@ -98,7 +98,7 @@ The Chrome tile and saved links open Google Chrome inside the PC TV window. Chro
 
 If Chrome is not installed, its tile offers to download it, about 120 MB. Video smoothness and protected content still need testing on the target laptop.
 
-Going Home pauses Chrome and keeps it in memory. The Chrome tile and app switcher resume the same session. Selecting a favorite opens another tab. To quit Chrome, choose **Running apps → Chrome → Close**. Otherwise the paused session lasts until you exit PC TV.
+Going Home pauses Chrome and keeps it in memory. The Chrome tile and app switcher resume the same session. Selecting a favorite opens another tab. To quit Chrome, choose **Running apps → Chrome → Close**. If Chrome does not respond and stays open, choose **Close** once more. PC TV then offers **Force close**, which loses unsaved work in Chrome. Otherwise the paused session lasts until you exit PC TV.
 
 When Chrome enters fullscreen mode (F11, video or a presentation), PC TV also requests fullscreen for its outer window and hides its icon. Leaving fullscreen or returning Home restores the previous window mode. Videos keep their original aspect ratio, so different formats may still have borders. Maximizing the PC TV window keeps the icon visible.
 

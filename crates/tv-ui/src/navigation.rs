@@ -276,6 +276,13 @@ pub fn activate(window: &MenuWindow, id: i32) {
                 _ => window.invoke_close_app(-1),
             }
         }
+        // Cancel, Try again and Force close.
+        Page::Force => {
+            go(&ui, Page::Switcher, n);
+            if id > 0 {
+                window.global::<crate::Web>().invoke_force(id == 2);
+            }
+        }
         Page::Favorite => favorite(&ui, id),
         Page::Panel => match id {
             0..=2 => sound(window, id),
@@ -591,6 +598,10 @@ pub fn key(window: &MenuWindow, text: &str) {
         go(&ui, Page::Home, 3);
         return;
     }
+    // Back is Cancel.
+    if page == Page::Force && (c == char::from(Key::Escape) || c == char::from(Key::Backspace)) {
+        return activate(window, 0);
+    }
     if page == Page::Settings && ui.get_zone_view() {
         return crate::timezone::key(window, c);
     }
@@ -717,6 +728,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Switcher if ui.get_active().row_count() > 0 => ring(id, &[n, n, 1], dx, dy, wrap),
         Page::Power | Page::Photos => ring(id, &[4], dx, dy, wrap),
         Page::Files | Page::List => ring(id, &[2, 5], dx, dy, wrap),
+        Page::Force => ring(id, &[3], dx, dy, wrap),
         Page::Video | Page::Recovery => ring(id, &[2], dx, dy, wrap),
         _ => id,
     };

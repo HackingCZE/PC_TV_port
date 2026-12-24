@@ -132,10 +132,10 @@ export component MenuWindow inherits Window {
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.connection: Connection {}
         if Ui.page == Page.panel: Panel {}
-        if Ui.page == Page.switcher: Switcher {}
+        if Ui.page == Page.switcher || Ui.page == Page.force: Switcher {}
         if Ui.page == Page.favorite: Favorite {}
         if Ui.page == Page.sites: Sites {}
-        if Ui.page == Page.sleep || Ui.page == Page.power || Ui.page == Page.recovery: Alert {}
+        if Ui.page == Page.sleep || Ui.page == Page.power || Ui.page == Page.recovery || Ui.page == Page.force: Alert {}
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.about: About {}
         if Ui.page == Page.apps: ExtraApps {}

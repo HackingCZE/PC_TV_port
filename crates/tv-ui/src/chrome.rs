@@ -55,7 +55,8 @@ pub static RING_OFF: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Chosen by eye, adjust if the clock leaves too early or too late.
 const OVERLAY: Duration = Duration::from_secs(5);
 /// Chrome that has not closed after this long waits for an answer, such as
-/// whether to leave a page with unsaved text.
+/// whether to leave a page with unsaved text, or it hangs. From then on Close
+/// in Running apps offers to force it.
 const ASKS: Duration = Duration::from_secs(4);
 
 /// Whether Chrome is playing media. Chrome tells the desktop so for the media
@@ -143,6 +144,8 @@ enum Event {
     Resume(Option<String>),
     /// Close as a window's own button does, so that pages can object.
     Quit,
+    /// End at once and without a question, for a Chrome that hangs.
+    Kill,
     Resize(Size),
     Direct(Option<u32>),
     Stop,
@@ -166,6 +169,19 @@ fn switch_tab(previous: bool) -> Event {
 }
 
 struct Process(Child);
+impl Process {
+    /// Ends Chrome, also a stopped one, with the processes it started. They
+    /// are its process group, which nothing else is in.
+    fn kill(&mut self) {
+        use rustix::process::{Pid, Signal, kill_process_group};
+        // Its number is its own only until it has been waited for.
+        if matches!(self.0.try_wait(), Ok(None))
+            && let Some(group) = Pid::from_raw(self.0.id() as i32)
+        {
+            let _ = kill_process_group(group, Signal::KILL);
+        }
+    }
+}
 impl Drop for Process {
     fn drop(&mut self) {
         if let Ok(None) = self.0.try_wait() {
@@ -399,6 +415,10 @@ fn run(
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
+                Ok(Event::Kill) => {
+                    chrome.kill();
+                    return Ok(());
+                }
                 Ok(Event::Direct(parent)) => {
                     direct = parent.is_some();
                     if direct {
@@ -424,6 +444,10 @@ fn run(
                             }
                             Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                                 break Event::Stop;
+                            }
+                            Ok(Event::Kill) => {
+                                chrome.kill();
+                                return Ok(());
                             }
                             _ => {}
                         }
@@ -482,6 +506,8 @@ struct Chrome {
     direct: bool,
     restore_maximized: Option<bool>,
     television: bool,
+    /// When the user first asked it to close.
+    asked: Option<Instant>,
 }
 impl Drop for Chrome {
     fn drop(&mut self) {
@@ -548,11 +574,11 @@ impl Browser {
             ui.set_chrome_paused(false);
         }
         if ui.get_chrome_paused() {
-            ui.set_chrome_paused(false);
-            self.fullscreen(window, window.global::<Web>().get_fullscreen());
-            self.send(Event::Resume(address.map(str::to_owned)));
-            navigation::go(&ui, Page::Browser, 0);
-            return;
+            // The user goes on with it, so the next Close asks it again.
+            if let Some(chrome) = self.0.borrow_mut().as_mut() {
+                chrome.asked = None;
+            }
+            return self.resume(window, address);
         }
         let address = address.unwrap_or("https://www.google.com/");
         let root = std::env::var_os("XDG_DATA_HOME")
@@ -566,6 +592,14 @@ impl Browser {
         // Its own profile keeps the television name away from other sites.
         let profile = if television { "chrome-tv" } else { "chrome" };
         self.start(window, address, root.join("pc-tv-port").join(profile), television);
+    }
+
+    fn resume(&self, window: &MenuWindow, address: Option<&str>) {
+        let ui = window.global::<Ui>();
+        ui.set_chrome_paused(false);
+        self.fullscreen(window, window.global::<Web>().get_fullscreen());
+        self.send(Event::Resume(address.map(str::to_owned)));
+        navigation::go(&ui, Page::Browser, 0);
     }
 
     #[cfg(test)]
@@ -611,6 +645,7 @@ impl Browser {
             direct: false,
             restore_maximized: None,
             television,
+            asked: None,
         }));
         navigation::go(&window.global::<Ui>(), Page::Browser, 0);
     }
@@ -643,7 +678,7 @@ impl Browser {
     }
 
     /// Asks Chrome to close. One left open in the background wakes up for it.
-    /// It is never forced: the pages may ask first, see `aside`.
+    /// It is not forced: the pages may ask first, see `aside`.
     pub fn quit(&self, window: &MenuWindow) {
         let web = window.global::<Web>();
         // Before its first picture there is nothing to lose or to ask about.
@@ -652,6 +687,24 @@ impl Browser {
         }
         web.set_closing(true);
         self.send(Event::Quit);
+    }
+
+    /// Close chosen by the user. Chrome that is still there a while after that
+    /// can be forced to close, but only through a question.
+    pub fn close(&self, window: &MenuWindow) {
+        let late = |chrome: &Chrome| chrome.asked.is_some_and(|at| at.elapsed() >= ASKS);
+        if self.0.borrow().as_ref().is_some_and(late) {
+            return navigation::go(&window.global::<Ui>(), Page::Force, 0);
+        }
+        self.ask(window);
+    }
+
+    /// Asks Chrome to close because the user wants it to.
+    pub fn ask(&self, window: &MenuWindow) {
+        if let Some(chrome) = self.0.borrow_mut().as_mut() {
+            chrome.asked.get_or_insert_with(Instant::now);
+        }
+        self.quit(window);
     }
 
     /// Chrome has ended, or is ended here.
@@ -667,6 +720,10 @@ impl Browser {
         let ui = window.global::<Ui>();
         ui.set_chrome_paused(false);
         crate::status(&ui, [1; 4]);
+        // Nothing is left to force.
+        if ui.get_page() == Page::Force {
+            navigation::go(&ui, Page::Switcher, 0);
+        }
     }
 
     fn crashed(&self, window: &MenuWindow) {
@@ -677,18 +734,15 @@ impl Browser {
     /// Looks after Chrome while another page is shown.
     fn aside(&self, window: &MenuWindow) {
         let web = window.global::<Web>();
-        let Some((ended, failed, asks, downloading, television)) =
-            self.0.borrow().as_ref().map(|chrome| {
-                let mut out = chrome.output.lock().unwrap();
-                (
-                    out.closed,
-                    out.error.is_some(),
-                    std::mem::take(&mut out.asks),
-                    out.downloading.take(),
-                    chrome.television,
-                )
-            })
-        else {
+        let Some((ended, failed, asks, downloading)) = self.0.borrow().as_ref().map(|chrome| {
+            let mut out = chrome.output.lock().unwrap();
+            (
+                out.closed,
+                out.error.is_some(),
+                std::mem::take(&mut out.asks),
+                out.downloading.take(),
+            )
+        }) else {
             return;
         };
         if let Some(downloading) = downloading {
@@ -702,7 +756,7 @@ impl Browser {
             web.set_closing(false);
             let ui = window.global::<Ui>();
             if matches!(ui.get_page(), Page::Home | Page::Switcher) {
-                self.open(window, None, television);
+                self.resume(window, None);
             } else {
                 // Never over another app. The question waits in Chrome.
                 self.send(Event::Pause);
@@ -749,6 +803,17 @@ impl Browser {
         let state = browser.clone();
         let weak = window.as_weak();
         web.on_aside(move || state.aside(&weak.unwrap()));
+        let state = browser.clone();
+        let weak = window.as_weak();
+        web.on_force(move |force| {
+            let window = weak.unwrap();
+            if force {
+                state.send(Event::Kill);
+                state.gone(&window);
+            } else {
+                state.ask(&window);
+            }
+        });
         let state = browser.clone();
         let weak = window.as_weak();
         web.on_answer(move |allow| {
@@ -991,6 +1056,7 @@ fn a_chrome_that_ends_or_asks_leaves_other_apps_alone() {
             direct: false,
             restore_maximized: None,
             television: false,
+            asked: None,
         }));
         web.set_ready(true);
         menu.set_message("".into());

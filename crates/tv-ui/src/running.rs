@@ -33,7 +33,7 @@ pub fn attach(window: &MenuWindow, browser: Browser, media: Rc<RefCell<Session>>
         if index < 0 {
             state.borrow().close_all(&window);
         } else if let Some(app) = App::ALL.get(index as usize) {
-            state.borrow().close(&window, *app);
+            state.borrow().close_chosen(&window, *app);
         }
     });
     let low = window.global::<Low>();
@@ -121,6 +121,15 @@ impl Running {
         }
     }
 
+    /// Close under an app in Running apps. Only this way leads to the question
+    /// whether to force Chrome. The guard uses `close`, which never does.
+    fn close_chosen(&self, window: &MenuWindow, app: App) {
+        if app == App::Chrome && !window.global::<Ui>().get_demo() {
+            return self.browser.close(window);
+        }
+        self.close(window, app);
+    }
+
     fn close(&self, window: &MenuWindow, app: App) {
         if window.global::<Ui>().get_demo() {
             return close_preview(window, Some(app));
@@ -146,7 +155,7 @@ impl Running {
         }
         drop(media);
         if ui.get_chrome_paused() || ui.get_page() == Page::Browser {
-            self.browser.quit(window);
+            self.browser.ask(window);
         }
     }
 

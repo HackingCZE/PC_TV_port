@@ -35,6 +35,8 @@ export global Web {
     callback tick();
     // In place of tick while Chrome is not on the screen.
     callback aside();
+    // The answer for a Chrome that did not close: force it or ask it again.
+    callback force(bool);
 }
 
 component TvBar inherits Rectangle {
