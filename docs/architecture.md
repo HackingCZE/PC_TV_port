@@ -65,6 +65,7 @@ crates/
     src/i18n.rs              load translations and select a language
     src/preferences.rs       load and save PC TV preferences
     src/display.rs           screen modes from xrandr, kept only after Keep, per screen
+    src/power_button.rs      the laptop's power button, held back from systemd-logind
     src/sound.rs             the sound output that belongs to the screen in use
     src/chrome.rs            Chrome process, display capture and input
     src/device.rs            resource usage and process list
@@ -124,6 +125,10 @@ The `chrome/focus.rs` module uses inherited Chrome DevTools pipes to register th
 The Network page uses separate workers for passive byte counters, hardware discovery, and the optional speed test. A one-second timer reads Linux interface counters while the page is open. The first reading and a route change start a fresh measurement interval. **Test network** explicitly starts the ping and bounded HTTPS transfers. The automated test exercises both directions on loopback with synthetic data.
 
 On WSL a fixed PowerShell script accepts JSON on standard input and reads Windows adapters through NetAdapter and WinRT. It can submit a selected Wi-Fi network or start system Bluetooth pairing. Device IDs associate actions with the selected scan result. The host manages Ethernet settings and paired Bluetooth profiles. On Linux the UI sends requests to NetworkManager or BlueZ outside the UI thread. PC TV passes credentials through standard input and clears its password field on submit or cancellation. The operating system may save a connection profile.
+
+### Power button
+
+systemd-logind shuts the laptop down on a short press, and `image/system.sh` leaves that default alone. While the menu runs, `power_button.rs` holds a `handle-power-key` inhibitor lock through `systemd-inhibit`, which logind always honors, and receives the key through a grab on the X root window. So the press arrives whichever window has the focus. The lock hangs on a pipe that closes with the menu, also after a crash, and a menu that does not answer a press within five seconds loses it. A press then shuts the laptop down in order.
 
 ### Developer tools
 

@@ -102,6 +102,9 @@ pub fn attach(menu: &MenuWindow) {
         clock.set(Instant::now());
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
+        if ui.get_asleep() || ui.get_countdown() > 0 {
+            crate::power_button::woke();
+        }
         ui.set_countdown(0);
         // Every wake passes here: a refused hibernate and the first input
         // after a real one. vmwgfx drops the host pointer image when a refused

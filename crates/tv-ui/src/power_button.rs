@@ -1,0 +1,129 @@
+//! The laptop's power button. A short press turns the laptop off, unless a
+//! program asks systemd-logind to leave the button alone. The menu asks for
+//! that as long as it runs: a press then wakes PC TV or opens the Power
+//! question. The request ends with the menu, however that ends, so a laptop
+//! without a menu can still be shut down in order. A button held for seconds is
+//! the firmware's and always cuts the power.
+use crate::{MenuWindow, Ui, navigation};
+use slint::{ComponentHandle, Weak, winit_030::WinitWindowAccessor};
+use std::{
+    cell::Cell,
+    error::Error,
+    process::{Child, Command, Stdio},
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+use x11rb::connection::Connection;
+use x11rb::protocol::{
+    Event,
+    xproto::{ConnectionExt as _, GrabMode, ModMask},
+};
+
+/// KEY_POWER is 116 in the kernel, and X adds 8 to every code whatever the
+/// keyboard layout. For X the button is one more keyboard.
+const BUTTON: u8 = 116 + 8;
+
+/// A press can arrive twice, from two devices of the laptop, or late, after the
+/// laptop has woken from suspend by it. So a wake or a press that counted
+/// makes the presses after it not count for this long.
+const SAME: Duration = Duration::from_secs(3);
+
+/// A menu that has not answered by then hangs.
+const ANSWER: Duration = Duration::from_secs(5);
+
+thread_local! {
+    static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Input woke PC TV or stopped the countdown to sleep.
+pub fn woke() {
+    LAST.set(Some(Instant::now()));
+}
+
+pub fn press(menu: &MenuWindow) {
+    let ui = menu.global::<Ui>();
+    let covered = ui.get_asleep() || ui.get_countdown() > 0;
+    let same = LAST.get().is_some_and(|at| at.elapsed() < SAME);
+    // This calls `woke` when PC TV is covered.
+    ui.invoke_activity();
+    // As any key, it does nothing during the logo video.
+    if covered || same || ui.get_intro() {
+        return;
+    }
+    LAST.set(Some(Instant::now()));
+    // The terminal or a program of My apps may cover the menu.
+    menu.window()
+        .with_winit_window(|window| window.focus_window());
+    navigation::power_question(menu);
+}
+
+/// Keeps logind from acting on the button while it lives. `cat` ends when its
+/// input closes, which also happens when the menu crashes or is killed.
+struct Lock(Child);
+
+impl Lock {
+    fn take() -> std::io::Result<Self> {
+        Command::new("systemd-inhibit")
+            .args(["--what=handle-power-key", "--mode=block", "--who=PC TV"])
+            .args(["--why=The button wakes PC TV or opens its Power question"])
+            .args(["--no-ask-password", "cat"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .map(Self)
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        // This closes the input first.
+        let _ = self.0.wait();
+    }
+}
+
+/// Follows the button in the TV session.
+pub fn watch(menu: &MenuWindow) {
+    let weak = menu.as_weak();
+    thread::spawn(move || {
+        if let Err(error) = follow(&weak) {
+            eprintln!("PC TV leaves the power button to the system: {error}");
+        }
+    });
+}
+
+fn follow(menu: &Weak<MenuWindow>) -> Result<(), Box<dyn Error>> {
+    let (x, screen) = x11rb::connect(None)?;
+    let root = x.setup().roots[screen].root;
+    // Straight from X, so that it arrives whichever window has the focus, and
+    // only here.
+    x.grab_key(
+        true,
+        root,
+        ModMask::ANY,
+        BUTTON,
+        GrabMode::ASYNC,
+        GrabMode::ASYNC,
+    )?
+    .check()?;
+    loop {
+        let lock = Lock::take()?;
+        let answer = loop {
+            if !matches!(x.wait_for_event()?, Event::KeyPress(_)) {
+                continue;
+            }
+            let (tx, rx) = mpsc::channel();
+            menu.upgrade_in_event_loop(move |menu| {
+                let _ = tx.send(());
+                press(&menu);
+            })?;
+            if rx.recv_timeout(ANSWER).is_err() {
+                break rx;
+            }
+        };
+        // The next press shuts the laptop down, unless the menu comes back.
+        eprintln!("PC TV hangs and leaves the power button to the system");
+        drop(lock);
+        answer.recv()?;
+    }
+}

@@ -154,6 +154,37 @@ fn power(window: &MenuWindow, index: i32) {
     }
 }
 
+/// The Power question from any page, for the laptop's power button. It leaves
+/// the page as Home does, so Chrome is paused and a video stops.
+pub fn power_question(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    let page = ui.get_page();
+    let wizard = page == Page::Setup;
+    if page == Page::Power {
+        return;
+    }
+    if page == Page::Browser && !ui.get_demo() {
+        window.global::<crate::Web>().invoke_home();
+    } else if !wizard {
+        // Home does not close the list of a Wi-Fi network's security.
+        window.global::<crate::Net>().set_choosing(false);
+        ui.invoke_key(Key::Home.into());
+    }
+    ui.set_power_return(if wizard { ui.get_focus_id() } else { -1 });
+    go(&ui, Page::Power, 0);
+}
+
+/// From the Power question to Home, or back to the wizard it was opened over.
+fn leave_power(ui: &Ui) {
+    let id = ui.get_power_return();
+    ui.set_power_return(-1);
+    if id >= 0 {
+        go(ui, Page::Setup, id)
+    } else {
+        go(ui, Page::Home, 3)
+    }
+}
+
 fn app(window: &MenuWindow, index: i32) {
     let ui = window.global::<Ui>();
     if ui.get_demo() {
@@ -311,13 +342,14 @@ pub fn activate(window: &MenuWindow, id: i32) {
             go(&ui, Page::Home, 3)
         }
         Page::Power if id == 0 && ui.get_demo() => go(&ui, Page::Sleep, 0),
-        // Sleep instead, Shut down and Restart. Cancel goes Home below.
-        Page::Power if id < 3 => {
-            go(&ui, Page::Home, 3);
+        // Sleep instead, Shut down, Restart and Cancel.
+        Page::Power => {
+            leave_power(&ui);
             match id {
                 0 => crate::sleep::start(window),
                 1 => crate::sleep::request(window, "poweroff", "power.failed"),
-                _ => crate::sleep::request(window, "reboot", "power.failed"),
+                2 => crate::sleep::request(window, "reboot", "power.failed"),
+                _ => {}
             }
         }
         // Yes, Full HD (0) goes Home like the rest, No to Settings → Display.
@@ -615,6 +647,13 @@ pub fn key(window: &MenuWindow, text: &str) {
     if page == Page::Sleep {
         go(&ui, Page::Home, 3);
         return;
+    }
+    if page == Page::Power
+        && [Key::Escape, Key::Backspace, Key::Home]
+            .iter()
+            .any(|k| c == char::from(*k))
+    {
+        return leave_power(&ui);
     }
     if page == Page::Settings && ui.get_zone_view() {
         return crate::timezone::key(window, c);

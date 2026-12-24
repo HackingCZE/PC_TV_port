@@ -65,7 +65,9 @@ ExecStart=-/sbin/agetty --autologin tv --noclear %I $TERM
 X
 
 # The lid stays closed for good. Closing it neither sleeps nor locks the box,
-# PC TV decides when to sleep.
+# PC TV decides when to sleep. The power button keeps its default, an orderly
+# shutdown, for when the menu does not run. A running menu takes it over, see
+# crates/tv-ui/src/power_button.rs, so ignoring it here would leave no way out.
 mkdir -p /etc/systemd/logind.conf.d
 cat > /etc/systemd/logind.conf.d/pctv.conf <<'X'
 [Login]

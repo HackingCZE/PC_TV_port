@@ -242,4 +242,7 @@ export global Ui {
     // The home tile the form was opened from, to go back to. -1 when it was
     // opened from "All sites".
     in-out property <int> form-return: -1;
+    // The wizard's focus id to go back to from the Power question, or -1 for
+    // Home. Only the laptop's power button opens the question over the wizard.
+    in-out property <int> power-return: -1;
 }
