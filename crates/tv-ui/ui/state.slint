@@ -287,6 +287,9 @@ export global Ui {
     in-out property <string> initial;
     in-out property <[string]> letters;
     in-out property <bool> playing: true;
+    // A slideshow: how long it shows each photo, and whether in a random order.
+    in-out property <int> slide-seconds: 5;
+    in-out property <bool> shuffle;
     in-out property <int> seconds: 900;
     in-out property <bool> asleep;
     in-out property <int> countdown;

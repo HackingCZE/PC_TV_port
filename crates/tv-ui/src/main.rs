@@ -524,6 +524,7 @@ fn main() -> Result<(), slint::PlatformError> {
         updates::notice::check(&window);
         if !window.global::<Net>().get_host() {
             indicators::watch(&window);
+            media::usb::watch(&window);
         }
         let weak = window.as_weak();
         thread::spawn(move || {

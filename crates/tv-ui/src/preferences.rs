@@ -33,6 +33,8 @@ struct Preferences {
     // Stored as "done", so that a file without it, as on a fresh installation
     // or one from before the wizard, means "not done yet" and shows it.
     setup_done: bool,
+    slide_seconds: Option<i32>,
+    shuffle: bool,
 }
 
 impl Preferences {
@@ -58,6 +60,8 @@ impl Preferences {
             updates_by_hand: !ui.get_auto_update(),
             sleep_seconds: (ui.get_seconds() != 900).then(|| ui.get_seconds()),
             setup_done: ui.get_setup_done(),
+            slide_seconds: (ui.get_slide_seconds() != 5).then(|| ui.get_slide_seconds()),
+            shuffle: ui.get_shuffle(),
         }
     }
 
@@ -82,6 +86,8 @@ impl Preferences {
         });
         ui.set_auto_update(!self.updates_by_hand);
         ui.set_setup_done(self.setup_done);
+        ui.set_slide_seconds(self.slide_seconds.unwrap_or(5).clamp(1, 3600));
+        ui.set_shuffle(self.shuffle);
     }
 
     fn save(&self, dir: &Path) -> io::Result<()> {
@@ -160,7 +166,13 @@ mod tests {
         navigation::go(&ui, Page::Settings, 12);
         ui.invoke_activate(12);
         assert!(!ui.get_auto_update());
+        // The preview's slideshow: ten seconds, shuffled.
+        navigation::go(&ui, Page::Photos, 0);
+        for id in [4, 5] {
+            ui.invoke_activate(id);
+        }
         let settings = Preferences::from_ui(&ui);
+        assert_eq!((settings.slide_seconds, settings.shuffle), (Some(10), true));
         let dir = tempfile::tempdir().unwrap();
         settings.save(dir.path()).unwrap();
         let loaded: Preferences =

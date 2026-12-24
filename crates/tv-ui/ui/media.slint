@@ -1,4 +1,4 @@
-import { Media } from "library.slint";
+import { Media, Question } from "library.slint";
 import { Ui, Page } from "state.slint";
 import { Label, Clock, Button, Row, Meter, Heading, Hints, Hit } from "widgets.slint";
 
@@ -53,11 +53,13 @@ component TransportOverlay inherits Rectangle {
             x: 96px * Ui.s + 116px * Ui.s * i; y: 930px * Ui.s; width: 96px * Ui.s; height: 96px * Ui.s;
             icon: item; has-icon: true; target: i + 1;
         }
-        Button { x: 328px * Ui.s; width: 506px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; target: 0;
+        Button { x: 328px * Ui.s; width: 470px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; target: 0;
             caption: Ui.playing ? Ui.t("slides.stop") : Ui.t("slides.start");
             icon: Ui.playing ? @image-url("art/pause.svg") : @image-url("art/play.svg"); has-icon: true; }
-        Label { x: 894px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: Ui.t("slides.interval"); }
-        if Ui.demo: Label { x: 1180px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; text: Ui.t("slides.shuffle"); }
+        Button { x: 818px * Ui.s; width: 340px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; target: 4; caption: Media.format-interval(Ui.slide-seconds, Ui.language); }
+        // A check mark means on.
+        Button { x: 1178px * Ui.s; width: 382px * Ui.s; y: 930px * Ui.s; height: 96px * Ui.s; target: 5;
+            caption: Ui.t("slides.shuffle"); has-icon: Ui.shuffle; icon: @image-url("art/check.svg"); }
     }
     if !root.photos: Rectangle {
         if Ui.demo: Rectangle { width: 998px * Ui.s; height: 84px * Ui.s; y: 600px * Ui.s; background: #000000A8; border-radius: Ui.r * (10px * Ui.s);
@@ -96,6 +98,7 @@ export component Player inherits Rectangle {
         pointer-event(event) => { if event.kind == PointerEventKind.move { Ui.pointer-activity(); } }
         clicked => { Ui.pointer-activity(); }
     }
+    if !Ui.demo && Media.ask != "": Question {}
 }
 
 export component Files inherits Rectangle {

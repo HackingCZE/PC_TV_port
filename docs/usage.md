@@ -134,20 +134,34 @@ Choose **All sites** to see every saved site and add another. On a keyboard, hol
 
 ## Local media
 
-**Video** and **Photos** open their respective folders. **Files** starts in your home directory. In WSL, folders under `/mnt/c/Users/$USER` are also available if your usernames match. Set `PC_TV_MEDIA_ROOT` to an absolute path to override the starting directory. You can browse folders and read files on local and already mounted drives. Copy, move and delete are still pending.
+**Video** and **Photos** open their respective folders. **Files** starts in your home directory. In WSL, folders under `/mnt/c/Users/$USER` are also available if your usernames match. Set `PC_TV_MEDIA_ROOT` to an absolute path to override the starting directory. You can browse folders and read files on local and already mounted drives.
+
+**USB drives.** The installed system opens a USB drive as you plug it in and shows it by its name in the column beside the files. Open it and choose **Eject** above the files before you unplug it. Wait for the message that you can.
+
+**Copy, move and delete.** Choose **Select** above the files and mark files and folders with OK. The column on the left then has **Select all**, **Copy**, **Cut** and **Delete**. Left from the files leads there. Open the target folder and choose **Paste** above the files.
+
+- If the name is taken, PC TV asks whether to skip the file, keep both or replace the old one. Replacing asks once more. A replaced folder goes with everything in it. The two are not merged.
+- **Go on in the background** or Home leaves the copying running, and the button above the files shows how far it is. PC TV does not go to sleep meanwhile.
+- A copy gets its name only when it is complete, and a move deletes the originals after that. A full or unplugged drive or **Cancel** leaves the original and the old file as they were.
+- Deleting is for good, there is no trash. The folders in the column on the left, your home folder and whole drives can be neither deleted nor moved.
+
+**Videos** go on from where you left them if you like. PC TV offers it for the last 200 videos, except in the first 30 seconds and at the very end. **Subtitles** below the video lists the tracks in the file and files such as `film.srt` beside it.
+
+**Slideshow.** Down in Photos leads to the buttons for the interval, 3 to 60 seconds, and for a random order. Up leads back to the photos.
 
 | Control | Action |
 |---|---|
 | Esc or Backspace | Return to the same folder and selection from the player, or go back one step in the file browser. |
 | Home | Return to the main menu. |
 | Page Up / Page Down | Move to the previous or next page of eight items. |
-| Space | Pause or resume playback, or toggle a slideshow with a five-second interval. |
+| Space | Pause or resume playback, or start and stop the slideshow. |
 | ← / → below a video | Select a button. Press OK to activate it. |
 | ↑ in a video | Move to the timeline. The slider thumb grows. |
 | ← / → on the timeline | Seek backward or forward 10 seconds. |
 | ↓ or OK on the timeline | Return to the last selected button. |
 | Click or drag on the timeline | Seek to the selected time. |
 | ← / → in Photos | Show the previous or next photo. |
+| ↓ / ↑ in Photos | Go to the slideshow settings and back. |
 
 Controls fade out after three seconds without input. Move the mouse, click or press OK once to reveal them. Press OK again on the pause button to pause the video and keep the controls visible. Space works even when the controls are hidden. Advancing a slideshow does not bring the controls back.
 

@@ -26,6 +26,8 @@ curl
 ca-certificates
 git
 usb-modeswitch
+# Mounts USB drives for Files and ejects them.
+udisks2
 systemd-timesyncd
 # Video decoding on the graphics chip: older Intel, newer Intel, then AMD and
 # others. vainfo lists what the chip can decode.

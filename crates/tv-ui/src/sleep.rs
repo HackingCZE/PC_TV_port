@@ -1,4 +1,4 @@
-use crate::{MenuWindow, Net, Page, Ui, Web, t};
+use crate::{Media, MenuWindow, Net, Page, Ui, Web, t};
 use slint::{
     ComponentHandle,
     winit_030::{WinitWindowAccessor, winit::event::WindowEvent},
@@ -82,6 +82,10 @@ fn resumed(before: (Option<f64>, Instant), now: (Option<f64>, Instant)) -> bool 
 pub(crate) fn blocked(menu: &MenuWindow) -> bool {
     let ui = menu.global::<Ui>();
     let net = menu.global::<Net>();
+    // Files are being copied, moved or deleted, on whatever page.
+    if menu.global::<Media>().get_busy() {
+        return true;
+    }
     if ui.get_terminal_open() || ui.get_extra_running() > 0 || ui.get_ssh_busy() || ui.get_updating()
     {
         return true;
@@ -373,6 +377,14 @@ fn sleep_overlay_preserves_page_and_blocks_during_playback() {
     ui.set_playing(true);
     assert!(blocked(&menu));
     ui.set_playing(false);
+    assert!(!blocked(&menu));
+    // A copy goes on behind any page.
+    menu.global::<Media>().set_busy(true);
+    for page in [Page::Home, Page::Files, Page::Video] {
+        ui.set_page(page);
+        assert!(blocked(&menu));
+    }
+    menu.global::<Media>().set_busy(false);
     assert!(!blocked(&menu));
     ui.set_terminal_open(true);
     assert!(blocked(&menu));

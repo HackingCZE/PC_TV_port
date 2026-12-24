@@ -112,7 +112,7 @@ The menu communicates with the service over a local Unix socket named `pc-tv-por
 
 ### Local media and localization
 
-The `tv-ui/src/media` module tracks folder history, selection and playback. The file browser and player share the same `MenuWindow`. Directory reads and image decoding run off the Slint thread. libmpv decodes video with software rendering. At most one RGB frame waits for redraw. Leaving the player closes the control channel. The worker releases the rendering context and then the player. Performance on the target laptop still needs measurement.
+The `tv-ui/src/media` module tracks folder history, selection and playback. The file browser and player share the same `MenuWindow`. Directory reads and image decoding run off the Slint thread. libmpv decodes video with software rendering. At most one RGB frame waits for redraw. A worker thread copies, moves and deletes files. `media/transfer.rs` has the rules that keep them safe and knows nothing of the screen. `media/usb.rs` asks udisks2 to mount and eject USB drives. Leaving the player closes the control channel. The worker releases the rendering context and then the player. Performance on the target laptop still needs measurement.
 
 Slint retrieves strings through `Ui.t(id)`. A binding to the language index refreshes the open screen on a language change. Rust uses the same keys through `i18n::t`. Workers receive the language when an app opens or requests data. Storing the language code preserves the user's choice if the list order changes.
 

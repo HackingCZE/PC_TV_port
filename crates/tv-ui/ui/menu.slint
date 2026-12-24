@@ -57,6 +57,8 @@ export component MenuWindow inherits Window {
             if Ui.locked { Ui.key(event.text); return accept; }
             if Ui.updating { return accept; }
             if Low.left > 0 { if !event.repeat { Low.key(event.text); } return accept; }
+            // A held OK answers one question about files and not the next one too.
+            if Media.ask != "" && event.repeat && (event.text == Key.Return || event.text == " ") { return accept; }
             if Ui.page == Page.browser && !Ui.demo {
                 if Web.pending != 0 {
                     if event.text == Key.Escape || event.text == Key.Backspace { Web.answer(false); }
@@ -160,7 +162,8 @@ export component MenuWindow inherits Window {
     }
     Timer {
         interval: Ui.page == Page.video ? 16ms : 60ms;
-        running: !Ui.demo && (Ui.page == Page.files || Ui.page == Page.list || Ui.page == Page.video || Ui.page == Page.photos);
+        // A copy goes on while other pages are open.
+        running: Media.task != "" || (!Ui.demo && (Ui.page == Page.files || Ui.page == Page.list || Ui.page == Page.video || Ui.page == Page.photos));
         triggered => { Media.tick(); }
     }
     // Each one covers those before it, in the order in which `keys` asks them.

@@ -4,7 +4,7 @@
 use crate::chrome::Browser;
 use crate::i18n::t;
 use crate::media::Session;
-use crate::{Low, LowApp, MenuWindow, Page, Ui, Web, navigation};
+use crate::{Low, LowApp, Media, MenuWindow, Page, Ui, Web, navigation};
 use slint::{ComponentHandle, Model, ModelRc, platform::Key, winit_030::WinitWindowAccessor};
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
@@ -76,13 +76,19 @@ impl Running {
             _ => kept.row_data(app as usize - 2).unwrap_or_default(),
         };
         let downloading = window.global::<Web>().get_downloading();
+        // Also while a copy waits for an answer, which Files asks for.
+        let transfer = !window.global::<Media>().get_task().is_empty();
         let apps = App::ALL.into_iter().zip(&mut self.since);
         apps.filter_map(|(app, since)| {
             *since = open(app).then(|| since.unwrap_or(now));
             Some(Idle {
                 app,
                 since: (*since)?,
-                busy: app == App::Chrome && downloading,
+                busy: match app {
+                    App::Chrome => downloading,
+                    App::Files => transfer,
+                    _ => false,
+                },
             })
         })
         .collect()
