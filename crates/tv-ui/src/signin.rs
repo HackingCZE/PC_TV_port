@@ -290,3 +290,138 @@ fn tick(window: &MenuWindow) {
     ui.set_sign_in_wait(left);
 }
 
+/// The view in Settings, in place of the Power section.
+pub fn open(window: &MenuWindow) {
+    window.global::<Ui>().set_sign_in_view(true);
+    ask_for(window);
+}
+
+pub fn close(ui: &Ui) {
+    if ui.get_sign_in_view() {
+        entry::open(ui, 0);
+        ui.set_sign_in_view(false);
+    }
+}
+
+/// OK in the view on the field, a key or one of the choices.
+pub fn choose(window: &MenuWindow, id: i32) {
+    if (BUTTON..=BUTTON + BOTH).contains(&id) {
+        submit(window, Purpose::Choose(id - BUTTON));
+    } else {
+        entry::activate(&window.global::<Ui>(), id);
+    }
+}
+
+pub fn navigate(id: i32, dx: i32, dy: i32) -> i32 {
+    let choices = [BUTTON + OFF, BUTTON + START, BUTTON + BOTH];
+    entry::navigate(id, dx, dy, &[FIELD], &choices)
+}
+
+/// OK or a click on the sign-in screen. Enter on the field signs in as well,
+/// because typing on a keyboard leaves the focus there.
+pub fn activate(window: &MenuWindow, id: i32) {
+    let ui = window.global::<Ui>();
+    if id == BUTTON || id == FIELD && entry::length(&ui) > 0 {
+        submit(window, Purpose::Enter);
+    } else {
+        entry::activate(&ui, id);
+    }
+}
+
+/// A key on the sign-in screen, which has no way back or home. The keys on the
+/// screen do not light up: the whole room could read the password there.
+pub fn key(window: &MenuWindow, text: &str) {
+    let ui = window.global::<Ui>();
+    if entry::typed(&ui, text) {
+        return;
+    }
+    let is = |key: Key| text.starts_with(char::from(key));
+    if is(Key::Return) {
+        return ui.invoke_activate(ui.get_focus_id());
+    }
+    let dx = i32::from(is(Key::RightArrow)) - i32::from(is(Key::LeftArrow));
+    let dy = i32::from(is(Key::DownArrow)) - i32::from(is(Key::UpArrow));
+    if (dx, dy) != (0, 0) {
+        let dx = if ui.get_rtl() { -dx } else { dx };
+        let id = ui.get_focus_id();
+        ui.set_focus_id(entry::navigate(id, dx, dy, &[FIELD], &[BUTTON]));
+    }
+}
+
+/// What the password was typed for.
+#[derive(Clone, Copy)]
+enum Purpose {
+    Enter,
+    Choose(i32),
+}
+
+fn submit(window: &MenuWindow, purpose: Purpose) {
+    let ui = window.global::<Ui>();
+    let [password, ..] = entry::take(&ui);
+    ui.set_focus_id(FIELD);
+    let choosing = matches!(purpose, Purpose::Choose(_));
+    // The system's password is none of the preview's or WSL's business.
+    if choosing && (ui.get_demo() || window.global::<Net>().get_host()) {
+        ui.set_sign_in_note(t("password.none").into());
+        return entry::wipe(password);
+    }
+    tick(window);
+    if password.is_empty() || ui.get_sign_in_busy() || ui.get_sign_in_wait() > 0 {
+        return entry::wipe(password);
+    }
+    ui.set_sign_in_busy(true);
+    let own = password != password::DEFAULT;
+    let round = TRIES.with_borrow(|tries| {
+        remember(tries.failed + 1);
+        tries.round
+    });
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        let verdict = check(password);
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            finish(&window, purpose, own, round, verdict);
+        });
+    });
+}
+
+/// `own` says that the password is not the one from the installation, `round`
+/// when it was typed, see `Tries`.
+fn finish(window: &MenuWindow, purpose: Purpose, own: bool, round: u32, verdict: Verdict) {
+    let ui = window.global::<Ui>();
+    ui.set_sign_in_busy(false);
+    let (failed, current) = TRIES.with_borrow_mut(|tries| {
+        match verdict {
+            Verdict::Right => tries.count(0, Instant::now()),
+            Verdict::Wrong => tries.count(tries.failed + 1, Instant::now()),
+            Verdict::Broken => {}
+        }
+        (tries.failed, tries.round)
+    });
+    remember(failed);
+    let note = match (verdict, purpose) {
+        (Verdict::Broken, _) => "signin.broken",
+        (Verdict::Wrong, _) => "password.wrong",
+        (Verdict::Right, Purpose::Enter) => {
+            if ui.get_locked() && round == current {
+                unlock(window);
+            }
+            return;
+        }
+        (Verdict::Right, Purpose::Choose(choice)) if choice != OFF && !own => "signin.own",
+        (Verdict::Right, Purpose::Choose(choice)) => {
+            let same = choice == ui.get_sign_in();
+            if same || kept(CHOICE).map_or(cfg!(test), |path| write(&path, choice).is_ok()) {
+                ui.set_sign_in(choice);
+                if ui.get_sign_in_view() {
+                    close(&ui);
+                    ui.set_focus_id(ROW);
+                }
+                return;
+            }
+            "settings.save_error"
+        }
+    };
+    ui.set_sign_in_note(t(note).into());
+    tick(window);
+}
+
