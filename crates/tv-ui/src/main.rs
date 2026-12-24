@@ -314,7 +314,13 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_hold(move |ok| {
         let window = holder.unwrap();
         let ui = window.global::<Ui>();
-        if ui.get_locked() {
+        // Not under what came up over the page meanwhile, and not while a site
+        // is being placed, which both mouse buttons together would allow.
+        let covered = ui.get_locked()
+            || ui.get_update_notice()
+            || ui.get_updating()
+            || window.global::<Low>().get_left() > 0;
+        if covered || ui.get_moving() >= 0 {
             return;
         }
         let sites = held.borrow();

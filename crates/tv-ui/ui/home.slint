@@ -68,7 +68,17 @@ export component SiteTile inherits Rectangle {
         text: root.add ? root.label : root.site.name;
         overflow: elide;
     }
-    if target >= 0: Hit { target: root.target; }
+    if target >= 0: hit := Hit {
+        target: root.target;
+        // Pressing a saved site for as long as a held OK, see menu.slint,
+        // picks it up too. Sliding off the tile calls it off, as with a click.
+        Timer {
+            interval: 600ms;
+            running: hit.pressed && !hit.spent && !root.add && Ui.moving < 0 && !Ui.locked
+                && hit.mouse-x >= 0 && hit.mouse-x <= hit.width && hit.mouse-y >= 0 && hit.mouse-y <= hit.height;
+            triggered => { hit.spent = true; Ui.focus-id = root.target; Ui.hold(true); }
+        }
+    }
 }
 
 export component Home inherits Rectangle {
@@ -107,10 +117,11 @@ export component Home inherits Rectangle {
         add: true; glyph: @image-url("art/grid.svg"); label: Ui.t("sites.more");
         target: 12;
     }
-    // While a site is being placed, everything but the five places goes dark.
+    // While a site is being placed, everything but the five places goes dark
+    // and takes no click.
     property <bool> placing: Ui.moving >= 0 && Ui.moving < Ui.sites.length;
     property <string> landing: placing && Ui.focus-id >= 7 && Ui.focus-id < 12 ? Ui.home[Ui.focus-id - 7].name : "";
-    if placing: Rectangle { width: 1920px * Ui.s; height: 1080px * Ui.s; background: #000000c0; }
+    if placing: Rectangle { width: 1920px * Ui.s; height: 1080px * Ui.s; background: #000000c0; TouchArea {} }
     Label {
         x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 646px * Ui.s; height: 40px * Ui.s; size: 32;
         text: placing ? Ui.t("slot.choose") + ": " + Ui.sites[Ui.moving].name : Ui.t("sites");
