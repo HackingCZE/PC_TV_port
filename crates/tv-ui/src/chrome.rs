@@ -1039,32 +1039,41 @@ fn chrome_download_is_offered_only_with_the_installer_and_without_chrome() {
     assert!(!offers_install(&absent, &absent));
 }
 
+/// A Chrome without a process, open behind `page`.
+#[cfg(test)]
+fn pretend(
+    menu: &MenuWindow,
+    browser: &Browser,
+    page: Page,
+) -> (mpsc::Receiver<Event>, Arc<Mutex<Output>>) {
+    let ui = menu.global::<Ui>();
+    let (tx, rx) = mpsc::channel();
+    let output = Arc::new(Mutex::new(Output::default()));
+    browser.0.replace(Some(Chrome {
+        tx,
+        output: output.clone(),
+        worker: None,
+        size: Size::of(menu),
+        last_resize: Instant::now(),
+        direct: false,
+        restore_maximized: None,
+        television: false,
+        asked: None,
+    }));
+    menu.global::<Web>().set_ready(true);
+    menu.set_message("".into());
+    ui.set_chrome_paused(page != Page::Browser);
+    crate::status(&ui, [1; 4]);
+    navigation::go(&ui, page, 0);
+    (rx, output)
+}
+
 #[test]
 fn a_chrome_that_ends_or_asks_leaves_other_apps_alone() {
     i_slint_backend_testing::init_no_event_loop();
     let (menu, browser) = crate::build_dashboard(false).unwrap();
     let (ui, web) = (menu.global::<Ui>(), menu.global::<Web>());
-    let start = |page: Page| {
-        let (tx, rx) = mpsc::channel();
-        let output = Arc::new(Mutex::new(Output::default()));
-        browser.0.replace(Some(Chrome {
-            tx,
-            output: output.clone(),
-            worker: None,
-            size: Size::of(&menu),
-            last_resize: Instant::now(),
-            direct: false,
-            restore_maximized: None,
-            television: false,
-            asked: None,
-        }));
-        web.set_ready(true);
-        menu.set_message("".into());
-        ui.set_chrome_paused(page != Page::Browser);
-        crate::status(&ui, [1; 4]);
-        navigation::go(&ui, page, 0);
-        (rx, output)
-    };
+    let start = |page| pretend(&menu, &browser, page);
     // A crash on the screen returns to the menu, one in the background only
     // takes Chrome off the list.
     for (page, after) in [(Page::Browser, Page::Home), (Page::Video, Page::Video)] {
@@ -1106,4 +1115,73 @@ fn a_chrome_that_ends_or_asks_leaves_other_apps_alone() {
     web.invoke_home();
     assert!(matches!(rx.try_recv(), Ok(Event::Direct(None))));
     assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
+}
+
+#[test]
+fn only_a_question_forces_a_chrome_that_did_not_close() {
+    i_slint_backend_testing::init_no_event_loop();
+    let (menu, browser) = crate::build_dashboard(false).unwrap();
+    let (ui, web) = (menu.global::<Ui>(), menu.global::<Web>());
+    let key = |key: Key| ui.invoke_key(char::from(key).into());
+    let close = || menu.invoke_close_app(0);
+    let place = || (ui.get_page(), ui.get_focus_id());
+    let late = || {
+        let mut chrome = browser.0.borrow_mut();
+        chrome.as_mut().unwrap().asked = Instant::now().checked_sub(ASKS);
+    };
+    let (rx, _output) = pretend(&menu, &browser, Page::Switcher);
+    // The first Close asks, and so does another one soon after.
+    for _ in 0..2 {
+        close();
+        assert!(matches!(rx.try_recv(), Ok(Event::Quit)));
+        assert_eq!(ui.get_page(), Page::Switcher);
+    }
+    // Then it is a question on Cancel, which Back and Home leave as well.
+    late();
+    for (answer, after) in [
+        (Key::Return, (Page::Switcher, 1)),
+        (Key::Escape, (Page::Switcher, 1)),
+        (Key::Backspace, (Page::Switcher, 1)),
+        (Key::Home, (Page::Home, 3)),
+    ] {
+        close();
+        assert_eq!(place(), (Page::Force, 0));
+        key(answer);
+        assert_eq!(place(), after);
+    }
+    // The memory guard only ever asks.
+    assert!(rx.try_recv().is_err());
+    browser.quit(&menu);
+    assert!(matches!(rx.try_recv(), Ok(Event::Quit)));
+    assert_eq!(ui.get_page(), Page::Home);
+    // Try again asks, Force close does not.
+    close();
+    key(Key::RightArrow);
+    key(Key::Return);
+    assert!(matches!(rx.try_recv(), Ok(Event::Quit)));
+    close();
+    key(Key::RightArrow);
+    key(Key::RightArrow);
+    key(Key::Return);
+    assert!(matches!(rx.try_recv(), Ok(Event::Kill)));
+    assert!(browser.0.borrow().is_none() && !ui.get_chrome_paused());
+    assert_eq!(place(), (Page::Switcher, 0));
+    assert_eq!(ui.get_active().row_count(), 0);
+
+    // Chrome that closes by itself takes the question with it.
+    let (_rx, output) = pretend(&menu, &browser, Page::Switcher);
+    late();
+    close();
+    output.lock().unwrap().closed = true;
+    web.invoke_aside();
+    assert_eq!(place(), (Page::Switcher, 0));
+    // One that is opened again is asked first the next time.
+    let (rx, _output) = pretend(&menu, &browser, Page::Switcher);
+    late();
+    browser.open(&menu, None, false);
+    assert!(matches!(rx.try_recv(), Ok(Event::Resume(None))));
+    web.invoke_home();
+    navigation::go(&ui, Page::Switcher, 0);
+    close();
+    assert_eq!(ui.get_page(), Page::Switcher);
 }
