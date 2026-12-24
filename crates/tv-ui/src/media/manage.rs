@@ -135,3 +135,109 @@ fn track_name(track: &Track, number: usize) -> String {
     }
     parts.join(" · ")
 }
+
+impl Clash {
+    fn view(&self) -> View {
+        let label = |answer, id: &str| (answer, t(id).to_owned());
+        if self.sure {
+            let text = t(match (self.all, self.folder) {
+                (true, _) => "replace.all",
+                (false, true) => "replace.folder",
+                (false, false) => "replace.file",
+            });
+            return View {
+                title: t("replace.title").replace("{name}", &self.name),
+                text: text.into(),
+                answers: vec![
+                    label(Answer::Return, "back"),
+                    label(Answer::Replace, "clash.replace"),
+                ],
+                marked: None,
+                portion: None,
+            };
+        }
+        let mut answers = vec![
+            label(Answer::Skip, "clash.skip"),
+            label(Answer::Rename, "clash.rename"),
+        ];
+        if self.replaceable {
+            answers.push(label(Answer::Replace, "clash.replace"));
+        }
+        let all = answers.len();
+        if self.more {
+            answers.push(label(Answer::All, "clash.all"));
+        }
+        answers.push(label(Answer::CancelAll, "cancel"));
+        View {
+            title: t("clash.title").replace("{name}", &self.name),
+            text: t("clash.hint").into(),
+            answers,
+            marked: self.all.then_some(all),
+            portion: None,
+        }
+    }
+}
+
+/// Runs the work on a thread of its own.
+fn start(work: Work, items: Vec<PathBuf>, target: PathBuf, fixed: Vec<PathBuf>) -> Job {
+    let (send, reports) = mpsc::channel();
+    let (replies, receive) = mpsc::channel::<Reply>();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let stop = cancel.clone();
+    thread::spawn(move || {
+        let mut shown: Option<Instant> = None;
+        // Without a window that listens the work ends as a cancelled one.
+        let mut step = |progress: &Progress| {
+            let cancelled = || io::Error::from(ErrorKind::Interrupted);
+            if stop.load(Ordering::Relaxed) {
+                return Err(cancelled());
+            }
+            if shown.is_none_or(|at| at.elapsed() >= Duration::from_millis(100)) {
+                shown = Some(Instant::now());
+                let portion = progress.done as f32 / progress.total.max(1) as f32;
+                let report = Report::Progress(portion, progress.name.to_owned());
+                send.send(report).map_err(|_| cancelled())?;
+            }
+            Ok(())
+        };
+        let mut ask = |clash: &transfer::Clash| {
+            let clash = Clash {
+                name: clash.name.to_owned(),
+                folder: clash.folder,
+                replaceable: clash.replaceable,
+                more: clash.more,
+                all: false,
+                sure: false,
+            };
+            send.send(Report::Clash(clash)).ok()?;
+            receive.recv().ok()?
+        };
+        let result = if work == Work::Delete {
+            transfer::delete(&items, &fixed, &mut step).map(|items| Done {
+                items,
+                ..Default::default()
+            })
+        } else {
+            let moves = work == Work::Move;
+            transfer::run(&items, &target, moves, &fixed, &mut ask, &mut step)
+        };
+        let mut left = items;
+        left.retain(|item| {
+            work == Work::Move && result.is_err() && item.symlink_metadata().is_ok()
+        });
+        let _ = send.send(Report::End(result, left));
+    });
+    Job {
+        work,
+        reports,
+        replies,
+        cancel,
+        portion: 0.,
+        name: String::new(),
+        clash: None,
+    }
+}
+
+fn listing(ui: &Ui) -> bool {
+    matches!(ui.get_page(), Page::Files | Page::List)
+}

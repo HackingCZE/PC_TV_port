@@ -125,3 +125,127 @@ impl Tv {
         });
     }
 }
+
+const COPY: i32 = 1;
+const CUT: i32 = 2;
+const DELETE: i32 = 3;
+
+#[test]
+fn picked_files_are_copied_and_can_be_pasted_again() {
+    let tv = Tv::new();
+    // Trip, the folder, comes first.
+    tv.pick(&[0, 1], COPY);
+    assert!(!tv.media().get_selecting());
+    assert_eq!(
+        (tv.media().get_clipboard(), tv.ui().get_focus_id()),
+        (2, PASTE)
+    );
+    tv.go(1);
+    tv.ok(PASTE);
+    assert!(tv.media().get_busy());
+    assert_eq!(tv.media().get_ask(), t("transfer.copying"));
+    tv.loaded();
+    assert_eq!(tv.names("b"), ["1.jpg", "Trip"]);
+    assert_eq!(tv.text("b/Trip/3.jpg"), "a/Trip/3.jpg");
+    assert_eq!(tv.names("a"), ["1.jpg", "2.jpg", "Trip"]);
+    // The list shows them, and nothing is left on the screen of the work.
+    assert_eq!(tv.media().get_count(), 2);
+    assert!(!tv.media().get_busy() && tv.media().get_task().is_empty());
+    assert!(tv.media().get_ask().is_empty());
+    assert_eq!(tv.window.get_message(), t("transfer.done"));
+    assert_eq!(tv.media().get_clipboard(), 2);
+}
+
+#[test]
+fn a_clash_asks_and_replaces_only_after_a_second_yes() {
+    let tv = Tv::new();
+    for name in ["b/1.jpg", "b/2.jpg"] {
+        fs::write(tv.path(name), "old").unwrap();
+    }
+    tv.pick(&[1, 2], CUT);
+    tv.go(1);
+    tv.ok(PASTE);
+    tv.asks("clash.title");
+    // Nothing is written while it waits, so PC TV may sleep.
+    assert!(!tv.media().get_busy());
+    assert_eq!(tv.ui().get_focus_id(), FIRST_ANSWER);
+    tv.choose("clash.all");
+    assert_eq!(tv.media().get_marked(), 3);
+    tv.choose("clash.replace");
+    tv.asks("replace.title");
+    assert_eq!(tv.media().get_ask_text(), t("replace.all"));
+    // OK by mistake, or Back, only goes back to the choice.
+    tv.press(Key::Return);
+    tv.asks("clash.title");
+    tv.choose("clash.replace");
+    tv.press(Key::Escape);
+    tv.asks("clash.title");
+    assert_eq!(tv.text("b/1.jpg"), "old");
+    tv.choose("clash.replace");
+    tv.choose("clash.replace");
+    tv.loaded();
+    assert_eq!(
+        (tv.text("b/1.jpg"), tv.text("b/2.jpg")),
+        ("a/1.jpg".into(), "a/2.jpg".into())
+    );
+    assert_eq!(tv.names("a"), ["Trip"]);
+    // What was cut can be pasted once.
+    assert_eq!(tv.media().get_clipboard(), 0);
+}
+
+#[test]
+fn a_clash_waits_while_the_user_is_elsewhere() {
+    let tv = Tv::new();
+    fs::write(tv.path("b/1.jpg"), "old").unwrap();
+    tv.pick(&[1], COPY);
+    tv.go(1);
+    tv.ok(PASTE);
+    tv.press(Key::Home);
+    assert_eq!(tv.ui().get_page(), Page::Home);
+    tv.wait("the question", || {
+        tv.window.get_message() == t("transfer.asks")
+    });
+    assert!(tv.media().get_ask().is_empty());
+    tv.ui().set_page(Page::Files);
+    tv.asks("clash.title");
+    // Back cancels and leaves everything as it was.
+    tv.press(Key::Escape);
+    tv.wait("the end", || tv.session.borrow().job.is_none());
+    assert_eq!(tv.window.get_message(), t("fault.cancelled"));
+    assert_eq!(
+        (tv.names("b"), tv.text("b/1.jpg")),
+        (vec!["1.jpg".into()], "old".into())
+    );
+    assert_eq!(tv.names("a").len(), 3);
+}
+
+#[test]
+fn deleting_asks_first_and_keeps_the_places() {
+    let tv = Tv::new();
+    tv.pick(&[1], DELETE);
+    assert_eq!(tv.media().get_ask(), t("delete.title"));
+    // The focus is on Cancel.
+    tv.press(Key::Return);
+    assert!(tv.media().get_ask().is_empty() && tv.media().get_selecting());
+    assert_eq!(tv.names("a").len(), 3);
+    tv.ok(DELETE);
+    tv.press(Key::Escape);
+    assert_eq!(tv.names("a").len(), 3);
+    tv.ok(DELETE);
+    tv.choose("delete");
+    tv.loaded();
+    assert_eq!(tv.names("a"), ["2.jpg", "Trip"]);
+    assert_eq!(tv.media().get_count(), 2);
+
+    // A folder that is one of the places stays.
+    let trip = ("Trip".into(), tv.path("a/Trip"));
+    tv.session.borrow_mut().places.push(trip);
+    tv.pick(&[0], DELETE);
+    tv.choose("delete");
+    tv.loaded();
+    assert_eq!(
+        tv.window.get_message(),
+        t("fault.fixed").replace("{name}", "Trip")
+    );
+    assert_eq!(tv.names("a/Trip"), ["3.jpg"]);
+}
