@@ -502,3 +502,150 @@ impl Session {
             _ => {}
         }
     }
+
+    fn show_clipboard(&self, window: &MenuWindow) {
+        let count = self.clipboard.0.len() as i32;
+        window.global::<Media>().set_clipboard(count);
+    }
+
+    /// Pastes the copied items into this folder, or shows the work that runs.
+    pub(super) fn paste(&mut self, window: &MenuWindow) {
+        let (items, moves) = self.clipboard.clone();
+        if self.job.is_some() {
+            self.ask(window, Question::Working);
+        } else if !items.is_empty() {
+            let work = if moves { Work::Move } else { Work::Copy };
+            self.work(window, work, items);
+        }
+    }
+
+    /// The folders that have to stay for PC TV to work as before.
+    fn fixed(&self) -> Vec<PathBuf> {
+        let mut fixed: Vec<_> = self.places.iter().map(|(_, path)| path.clone()).collect();
+        if let Some(home) = env::var_os("HOME").map(PathBuf::from) {
+            // The session does not start without its settings.
+            fixed.push(home.join("pctv.env"));
+            fixed.push(home);
+        }
+        fixed
+    }
+
+    fn work(&mut self, window: &MenuWindow, work: Work, items: Vec<PathBuf>) {
+        if self.job.is_some() {
+            return window.set_message(t("transfer.one").into());
+        }
+        let target = self.location.path.clone();
+        self.job = Some(start(work, items, target, self.fixed()));
+        let media = window.global::<Media>();
+        media.set_busy(true);
+        media.set_task(work.title().into());
+        self.ask(window, Question::Working);
+    }
+
+    /// Takes what the worker reports. It goes on while other pages are open.
+    pub(super) fn tick_job(&mut self, window: &MenuWindow) {
+        let ui = window.global::<Ui>();
+        let media = window.global::<Media>();
+        let mut end = None;
+        while let Some(job) = &mut self.job
+            && end.is_none()
+        {
+            match job.reports.try_recv() {
+                Ok(Report::Progress(portion, name)) => {
+                    (job.portion, job.name) = (portion, name);
+                    let percent = (portion * 100.) as i32;
+                    media.set_task(format!("{} {percent} %", job.work.title()).into());
+                    if matches!(self.question, Some(Question::Working)) {
+                        media.set_portion(portion);
+                        media.set_ask_text(job.name.as_str().into());
+                    }
+                }
+                Ok(Report::Clash(clash)) => {
+                    job.clash = Some(clash);
+                    // Nothing is written until the answer, so PC TV may sleep.
+                    media.set_busy(false);
+                    if !listing(&ui) {
+                        window.set_message(t("transfer.asks").into());
+                    }
+                }
+                Ok(Report::End(result, left)) => end = Some((result, left)),
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    end = Some((Err(Fault::Failed(job.name.clone())), Vec::new()));
+                }
+            }
+        }
+        if let Some((result, left)) = end
+            && let Some(job) = self.job.take()
+        {
+            media.set_task("".into());
+            media.set_busy(false);
+            if matches!(self.question, Some(Question::Working | Question::Clash)) {
+                self.close_question(window);
+            }
+            if job.work == Work::Move {
+                self.clipboard = (left, true);
+                self.show_clipboard(window);
+            }
+            window.set_message(outcome(job.work, &result).into());
+            self.stale = true;
+        }
+        let waits = self.job.as_ref().is_some_and(|job| job.clash.is_some());
+        if waits && listing(&ui) && matches!(self.question, None | Some(Question::Working)) {
+            self.ask(window, Question::Clash);
+        }
+        // A video on a drive that is gone ends by itself first.
+        let browsing = listing(&ui) || ui.get_page() == Page::Photos;
+        if browsing && self.drives != usb::changes() {
+            self.show_places(window);
+            if !self.location.path.exists() {
+                self.leave_drive(window);
+            }
+        }
+        let free = self.question.is_none() && !media.get_selecting();
+        if self.stale && free && listing(&ui) {
+            self.refresh(window);
+        }
+    }
+
+    /// Reads the folder again. The focus stays where it is.
+    fn refresh(&mut self, window: &MenuWindow) {
+        let id = window.global::<Ui>().get_focus_id();
+        let offset = window.global::<Media>().get_offset();
+        let index = if (FIRST_FILE..FIRST_ANSWER).contains(&id) {
+            (offset + id - FIRST_FILE) as usize
+        } else {
+            self.location.index
+        };
+        let path = self.location.path.clone();
+        let place = self.location.place;
+        self.browse(window, Location { path, place, index }, false);
+        self.keep = (id < FIRST_FILE && id != PASTE).then_some(id);
+    }
+
+    /// Goes to the home folder from a drive that is not there any more.
+    fn leave_drive(&mut self, window: &MenuWindow) {
+        self.stop(window);
+        self.history.clear();
+        if let Some((_, home)) = self.places.get(4) {
+            let path = home.clone();
+            let next = Location {
+                path,
+                place: 4,
+                index: 0,
+            };
+            self.browse(window, next, false);
+        }
+    }
+
+    pub(super) fn eject(&mut self, window: &MenuWindow) {
+        if self.job.is_some() {
+            return window.set_message(t("transfer.one").into());
+        }
+        let Some(root) = usb::root(&self.location.path) else {
+            return;
+        };
+        self.leave_drive(window);
+        usb::eject(window, &root);
+    }
+}

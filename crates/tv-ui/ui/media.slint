@@ -1,4 +1,4 @@
-import { Media } from "library.slint";
+import { Media, Question } from "library.slint";
 import { Ui, Page } from "state.slint";
 import { Label, Clock, Button, Row, Meter, Heading, Hints, Hit } from "widgets.slint";
 
@@ -98,6 +98,7 @@ export component Player inherits Rectangle {
         pointer-event(event) => { if event.kind == PointerEventKind.move { Ui.pointer-activity(); } }
         clicked => { Ui.pointer-activity(); }
     }
+    if !Ui.demo && Media.ask != "": Question {}
 }
 
 export component Files inherits Rectangle {

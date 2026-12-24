@@ -1,7 +1,7 @@
 import { Ui, Page } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Row, Hit } from "widgets.slint";
+import { Label, Clock, Heading, Button, Hints, Row, Hit, Meter, FocusList } from "widgets.slint";
 
-export struct FileItem { name: string, detail: string, kind: int, preview: image, loaded: bool }
+export struct FileItem { name: string, detail: string, kind: int, preview: image, loaded: bool, picked: bool }
 
 export global Media {
     in-out property <[FileItem]> files;
@@ -33,6 +33,54 @@ export global Media {
     // is on one that PC TV can eject.
     in-out property <int> usb: 8;
     in-out property <bool> ejectable;
+    // OK picks files, and how many are picked and how many Paste would bring.
+    in-out property <bool> selecting;
+    in-out property <int> picked;
+    in-out property <int> clipboard;
+    // The copy, move or deletion that runs, with its percentage, and whether
+    // it is writing right now and not waiting for an answer.
+    in-out property <string> task;
+    in-out property <bool> busy;
+    // The question on the screen, see src/media/manage.rs. Its answers have the
+    // focus ids from 100, `marked` has a check mark and `portion` is -1
+    // without progress.
+    in-out property <string> ask;
+    in-out property <string> ask-text;
+    in-out property <[string]> answers;
+    in-out property <int> marked: -1;
+    in-out property <float> portion: -1;
+}
+
+export component Question inherits Rectangle {
+    property <bool> bar: Media.portion >= 0;
+    property <length> top: (root.bar ? 316px : 266px) * Ui.s;
+    Rectangle {
+        background: #060D10C7;
+        // Nothing under the question takes a click.
+        TouchArea {}
+    }
+    Rectangle {
+        width: 1180px * Ui.s; height: root.top + answers.height + 48px * Ui.s;
+        background: Ui.panel; border-radius: Ui.r * (48px * Ui.s);
+        Heading { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 34px * Ui.s; width: 1068px * Ui.s; text: Media.ask; overflow: elide; size: 48; }
+        Label {
+            x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 134px * Ui.s; width: 1068px * Ui.s; height: 112px * Ui.s;
+            text: Media.ask-text; size: 30; weight: 400; wrap: word-wrap; overflow: elide; vertical-alignment: top;
+        }
+        if root.bar: Meter {
+            x: 56px * Ui.s; y: 262px * Ui.s; width: 1068px * Ui.s; height: 22px * Ui.s; fraction: Media.portion;
+        }
+        answers := FocusList {
+            x: Ui.flow(56px * Ui.s, parent.width - self.width); y: root.top; width: 1068px * Ui.s; height: (self.rows * 96px - 12px) * Ui.s;
+            first: 100; count: Media.answers.length; capacity: 6;
+            for i in answers.rows: Button {
+                property <int> index: answers.start + i;
+                x: Ui.flow(0px, parent.width - self.width); y: i * 96px * Ui.s; width: answers.lane; height: 84px * Ui.s; radius: 20px * Ui.s;
+                target: 100 + self.index; caption: Media.answers[self.index]; fill: Ui.raised;
+                has-icon: Media.marked == self.index; icon: @image-url("art/check.svg");
+            }
+        }
+    }
 }
 
 component FileTile inherits Rectangle {
@@ -63,32 +111,56 @@ component FileTile inherits Rectangle {
         x: Ui.flow(root.list ? 1080px * Ui.s : 20px * Ui.s, parent.width - self.width); y: root.list ? 0px : 220px * Ui.s; height: root.list ? 66px * Ui.s : 32px * Ui.s;
         text: root.item.detail; size: 24; color: root.focused ? Ui.raised : Ui.muted;
     }
+    if root.item.picked: Rectangle {
+        x: Ui.flow(parent.width - self.width - (root.list ? 12px : 20px) * Ui.s, parent.width - self.width); y: (root.list ? 10px : 18px) * Ui.s;
+        width: 46px * Ui.s; height: self.width; border-radius: self.width / 2; background: Ui.accent;
+        Image { source: @image-url("art/check.svg"); width: 30px * Ui.s; height: self.width; colorize: Ui.dark; }
+    }
     Hit { target: 20 + root.index; }
 }
 
 export component Library inherits Rectangle {
     property <bool> list: Ui.page == Page.list;
+    property <bool> eject: Media.ejectable && !Media.selecting;
     Rectangle {
         x: Ui.flow(0px, parent.width - self.width); width: 440px * Ui.s; background: Ui.panel;
         Heading { x: Ui.flow(96px * Ui.s, parent.width - self.width); text: Ui.t("files"); size: 48; }
-        for place[i] in Media.places: Row {
-            x: Ui.flow(56px * Ui.s, parent.width - self.width); width: 352px * Ui.s; y: 182px * Ui.s + i * 92px * Ui.s; height: 80px * Ui.s;
-            background: Ui.focus-id == i ? white : Media.place == i ? Ui.raised : transparent;
-            caption: place; target: i;
-            icon: [@image-url("art/videos.svg"), @image-url("art/photos.svg"), @image-url("art/download.svg"), @image-url("art/document.svg"), @image-url("art/home.svg"), @image-url("art/disk.svg"), @image-url("art/disk.svg"), @image-url("art/usb.svg")][i];
-            has-icon: true;
+        if Media.selecting: Rectangle {
+            for action[i] in [Ui.t("files.all"), Ui.t("copy"), Ui.t("cut"), Ui.t("delete"), Ui.t("cancel")]: Row {
+                x: Ui.flow(56px * Ui.s, parent.width - self.width); width: 352px * Ui.s; y: 182px * Ui.s + i * 92px * Ui.s; height: 80px * Ui.s;
+                caption: action; target: i;
+                icon: [@image-url("art/check.svg"), @image-url("art/copy.svg"), @image-url("art/cut.svg"), @image-url("art/trash.svg"), @image-url("art/close.svg")][i];
+                has-icon: true;
+            }
+        }
+        if !Media.selecting: Rectangle {
+            for place[i] in Media.places: Row {
+                x: Ui.flow(56px * Ui.s, parent.width - self.width); width: 352px * Ui.s; y: 182px * Ui.s + i * 92px * Ui.s; height: 80px * Ui.s;
+                background: Ui.focus-id == i ? white : Media.place == i ? Ui.raised : transparent;
+                caption: place; target: i;
+                icon: i >= Media.usb ? @image-url("art/usb.svg")
+                    : [@image-url("art/videos.svg"), @image-url("art/photos.svg"), @image-url("art/download.svg"), @image-url("art/document.svg"), @image-url("art/home.svg"), @image-url("art/disk.svg"), @image-url("art/disk.svg"), @image-url("art/disk.svg")][i];
+                has-icon: true;
+            }
         }
         Button { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 932px * Ui.s; width: 352px * Ui.s; height: 94px * Ui.s; target: 8; caption: Ui.t("to.menu"); icon: @image-url("art/home.svg"); has-icon: true; }
     }
-    Heading { x: Ui.flow(504px * Ui.s, parent.width - self.width); y: 48px * Ui.s; width: 984px * Ui.s; height: 66px * Ui.s; text: Media.directory; overflow: elide; size: 52; }
-    Label { x: Ui.flow(504px * Ui.s, parent.width - self.width); y: 118px * Ui.s; width: 984px * Ui.s; height: 34px * Ui.s; text: Media.location; overflow: elide; size: 24; color: Ui.muted; }
+    Heading { x: Ui.flow(504px * Ui.s, parent.width - self.width); y: 48px * Ui.s; width: (root.eject ? 700px : 984px) * Ui.s; height: 66px * Ui.s; text: Media.directory; overflow: elide; size: 52; }
+    Label { x: Ui.flow(504px * Ui.s, parent.width - self.width); y: 118px * Ui.s; width: 984px * Ui.s; height: 34px * Ui.s; overflow: elide; size: 24; color: Media.selecting ? Ui.accent : Ui.muted;
+        text: Media.selecting ? Ui.t("files.picked") + Media.picked : Media.location + "   ·   " + Ui.t("items") + Media.count; }
+    if root.eject: Button { x: Ui.flow(1220px * Ui.s, parent.width - self.width); y: 48px * Ui.s; width: 268px * Ui.s; height: 66px * Ui.s; target: 18; size: 26; caption: Ui.t("files.eject"); has-icon: true; icon: @image-url("art/eject.svg"); }
     Clock {}
     Button { x: Ui.flow(504px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 258px * Ui.s; height: 72px * Ui.s; target: 10; caption: Ui.t("back"); has-icon: true; icon: @image-url("art/back.svg"); }
     Button { x: Ui.flow(780px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 234px * Ui.s; height: 72px * Ui.s; target: 11; caption: Ui.t("up"); has-icon: true; icon: @image-url("art/up.svg"); }
-    Label { x: Ui.flow(1040px * Ui.s, parent.width - self.width); y: 186px * Ui.s; height: 72px * Ui.s; text: Ui.t("items") + Media.count; size: 26; color: Ui.muted; }
-    for item[i] in [Ui.t("tiles"), Ui.t("list")]: Button {
-        x: Ui.flow(1372px * Ui.s + i * 232px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 220px * Ui.s; height: 72px * Ui.s; target: i + 12;
-        caption: item; size: 26; has-icon: true; icon: i == 0 ? @image-url("art/grid.svg") : @image-url("art/list.svg");
+    if !Media.selecting && Media.count > 0: Button { x: Ui.flow(1032px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 270px * Ui.s; height: 72px * Ui.s; target: 16; size: 26; caption: Ui.t("files.select"); has-icon: true; icon: @image-url("art/check.svg"); }
+    // The work that runs takes the place of Paste, and OK shows it.
+    if !Media.selecting && (Media.clipboard > 0 || Media.task != ""): Button {
+        x: Ui.flow(1320px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 326px * Ui.s; height: 72px * Ui.s; target: 17; size: 26;
+        caption: Media.task != "" ? Media.task : Ui.t("paste") + " (" + Media.clipboard + ")"; has-icon: Media.task == ""; icon: @image-url("art/copy.svg");
+    }
+    for i in 2: Button {
+        x: Ui.flow(1664px * Ui.s + i * 88px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 72px * Ui.s; height: 72px * Ui.s; target: i + 12;
+        has-icon: true; icon: i == 0 ? @image-url("art/grid.svg") : @image-url("art/list.svg");
         fill: root.list == (i == 1) ? Ui.raised : Ui.card;
     }
     if Media.files.length == 0: Label {
@@ -107,6 +179,8 @@ export component Library inherits Rectangle {
     }
     if Media.count <= 8: Hints {
         x: Ui.flow(504px * Ui.s, parent.width - self.width);
-        items: [{key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("up")}, {key: Ui.t("home"), caption: Ui.t("to.menu")}];
+        items: Media.selecting ? [{key: "OK", caption: Ui.t("files.select")}, {key: Ui.t("back"), caption: Ui.t("cancel")}]
+            : [{key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("up")}, {key: Ui.t("home"), caption: Ui.t("to.menu")}];
     }
+    if Media.ask != "": Question {}
 }
