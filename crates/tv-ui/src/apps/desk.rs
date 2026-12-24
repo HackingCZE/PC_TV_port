@@ -146,3 +146,74 @@ impl Desk {
         });
         windows
     }
+
+    fn send(&self, to: Window, mask: EventMask, message: ClientMessageEvent) -> Result<()> {
+        self.c.send_event(false, to, mask, message)?;
+        Ok(self.c.flush()?)
+    }
+
+    /// Asks the window manager to bring a window to the front, as a taskbar
+    /// does (2), which it does not take for a window that pushes itself forward.
+    pub fn raise(&self, window: Window) {
+        let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        let message = ClientMessageEvent::new(32, window, self.active, [2, 0, 0, 0, 0]);
+        let _ = self.send(self.root, mask, message);
+    }
+
+    /// Does what the close button of a window does. False if it has none.
+    pub fn close(&self, window: Window) -> bool {
+        self.values(window, self.protocols, AtomEnum::ATOM)
+            .contains(&self.delete)
+            && {
+                let message =
+                    ClientMessageEvent::new(32, window, self.protocols, [self.delete, 0, 0, 0, 0]);
+                self.send(window, EventMask::NO_EVENT, message).is_ok()
+            }
+    }
+
+    /// Takes the Home key for PC TV, or leaves it to the window in front again.
+    pub fn grab(&self, on: bool) -> Result<()> {
+        let first = self.c.setup().min_keycode;
+        let count = self.c.setup().max_keycode - first + 1;
+        let map = self.c.get_keyboard_mapping(first, count)?.reply()?;
+        let keys = map.keysyms.chunks(map.keysyms_per_keycode.max(1).into());
+        for (code, _) in (first..=u8::MAX)
+            .zip(keys)
+            .filter(|(_, key)| HOME.contains(&key[0]))
+        {
+            if on {
+                let mode = GrabMode::ASYNC;
+                self.c
+                    .grab_key(false, self.root, ModMask::ANY, code, mode, mode)?;
+            } else {
+                self.c.ungrab_key(code, self.root, ModMask::ANY)?;
+            }
+        }
+        Ok(self.c.flush()?)
+    }
+
+    /// Presses a key of the phone in the window in front.
+    pub fn press(&self, name: &str) {
+        // Such as a letter that the keyboard layout does not have.
+        if let Err(error) = crate::developer::screen::press_on(&self.c, &[name]) {
+            eprintln!("Key for an app: {error}");
+        }
+    }
+
+    pub fn motion(&self, x: i16, y: i16) -> Result<()> {
+        // The 1 makes it a distance and not a place.
+        self.c
+            .xtest_fake_input(MOTION_NOTIFY_EVENT, 1, 0, x11rb::NONE, x, y, 0)?;
+        Ok(self.c.flush()?)
+    }
+
+    /// Button 1 is a click, 4 and 5 turn the wheel up and down.
+    pub fn click(&self, button: u8) -> Result<()> {
+        for kind in [BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT] {
+            self.c
+                .xtest_fake_input(kind, button, 0, x11rb::NONE, 0, 0, 0)?;
+        }
+        Ok(self.c.flush()?)
+    }
+}
+
