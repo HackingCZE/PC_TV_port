@@ -425,3 +425,138 @@ fn finish(window: &MenuWindow, purpose: Purpose, own: bool, round: u32, verdict:
     tick(window);
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::remote::input;
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use slint::{LogicalPosition, LogicalSize, Model};
+
+    #[test]
+    fn only_the_helpers_yes_is_a_yes() {
+        assert_eq!(verdict(Some(0)), Verdict::Right);
+        assert_eq!(verdict(Some(7)), Verdict::Wrong);
+        // Refused, unavailable, no such program, ended by a signal.
+        for code in [Some(4), Some(9), Some(127), None] {
+            assert_eq!(verdict(code), Verdict::Broken);
+        }
+        let missing = Command::new("/nonexistent/unix_chkpwd");
+        assert_eq!(ask(missing, "a"), Verdict::Broken);
+        // The password arrives on the pipe, whole and ended by a zero byte.
+        let shell = |password| {
+            let mut shell = Command::new("sh");
+            shell.args(["-c", r#"test "$(tr '\0' '|')" = "tajné 1|" || exit 7"#]);
+            ask(shell, password)
+        };
+        assert_eq!(shell("tajné 1"), Verdict::Right);
+        assert_eq!(shell("tajné"), Verdict::Wrong);
+    }
+
+    #[test]
+    fn the_session_user_is_found_by_number() {
+        let accounts = "root:x:0:0:root:/root:/bin/bash\n\nbroken\ntv:x:1000:1000:PC TV,,,:/home/tv:/bin/bash\n";
+        assert_eq!(name(accounts, 1000).as_deref(), Some("tv"));
+        assert_eq!(name(accounts, 100), None);
+    }
+
+    #[test]
+    fn the_delay_grows_to_a_minute() {
+        let pauses = [0, 1, 2, 3, 4, 5, 6, 7, 8, u32::MAX].map(|n| pause(n).as_secs());
+        assert_eq!(pauses, [0, 0, 0, 5, 10, 20, 40, 60, 60, 60]);
+        let now = Instant::now();
+        let mut tries = Tries::default();
+        assert_eq!(tries.left(now), 0);
+        tries.count(3, now);
+        assert_eq!(tries.left(now), 5);
+        assert_eq!(tries.left(now + Duration::from_millis(4100)), 1);
+        assert_eq!(tries.left(now + Duration::from_secs(5)), 0);
+    }
+
+    #[test]
+    fn a_damaged_choice_does_not_switch_sign_in_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pc-tv-port").join(CHOICE);
+        assert_eq!(read(&path), OFF);
+        for choice in [START, BOTH] {
+            write(&path, choice).unwrap();
+            assert_eq!(read(&path), choice);
+        }
+        fs::write(&path, "").unwrap();
+        assert_eq!(read(&path), BOTH);
+        write(&path, OFF).unwrap();
+        assert_eq!(read(&path), OFF);
+        fs::create_dir(&path).unwrap();
+        assert_eq!(read(&path), BOTH);
+    }
+
+    /// A menu with sign-in as chosen, and what the helper would have said.
+    fn menu(choice: i32) -> MenuWindow {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(false).unwrap();
+        menu.global::<Ui>().set_sign_in(choice);
+        menu
+    }
+    fn answer(menu: &MenuWindow, purpose: Purpose, verdict: Verdict) {
+        let round = TRIES.with_borrow(|tries| tries.round);
+        finish(menu, purpose, true, round, verdict);
+    }
+    fn press(menu: &MenuWindow, text: impl Into<slint::SharedString>) {
+        let text = text.into();
+        let window = menu.window();
+        window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        window.dispatch_event(WindowEvent::KeyReleased { text });
+    }
+
+    #[test]
+    fn nothing_but_the_password_gets_past_the_screen() {
+        let menu = menu(START);
+        let ui = menu.global::<Ui>();
+        ui.set_developer(true);
+        start(&menu);
+        menu.window().set_size(LogicalSize::new(1920., 1080.));
+        menu.show().unwrap();
+        // The Settings button of the home screen, which is under this one.
+        let click = || {
+            let position = LogicalPosition::new(700., 100.);
+            let button = PointerEventButton::Left;
+            let window = menu.window();
+            window.dispatch_event(WindowEvent::PointerMoved { position });
+            window.dispatch_event(WindowEvent::PointerPressed { position, button });
+            window.dispatch_event(WindowEvent::PointerReleased { position, button });
+        };
+        let typed = || ui.get_masks().row_data(0).unwrap_or_default();
+        click();
+        for key in [Key::Escape, Key::Home, Key::F8, Key::UpArrow, Key::Return] {
+            press(&menu, key);
+        }
+        // Ids of the home screen, its apps and a held site.
+        for id in [0, 1, 2, 3, 4, 6, 7, 12] {
+            ui.invoke_activate(id);
+        }
+        menu.invoke_launch(3);
+        ui.invoke_hold(true);
+        // The phone, which cannot type here either.
+        for url in ["/key/home", "/key/right", "/key/ok", "/pointer/click"] {
+            input(&menu, url, "");
+        }
+        input(&menu, "/text", "a");
+        let set = r#"["set","accent","1"]"#;
+        let favorite = r#"["favorite","remove","x"]"#;
+        for command in [set, r#"["key","ok"]"#, r#"["restart"]"#, favorite] {
+            assert_eq!(ui.invoke_control(command.into()), "Sign in on the TV first");
+        }
+        assert_eq!((ui.get_page(), ui.get_locked()), (Page::Home, true));
+        assert_eq!((typed().as_str(), ui.get_moving()), ("", -1));
+        assert!(!ui.get_sign_in_busy() && !ui.get_chrome_paused());
+        // The keyboard types, and lights no key that could be read.
+        press(&menu, "q");
+        assert_eq!((typed().as_str(), ui.get_held().row_count()), ("•", 0));
+
+        answer(&menu, Purpose::Enter, Verdict::Right);
+        assert_eq!((ui.get_locked(), ui.get_focus_id()), (false, 3));
+        assert!(!entry::is_open());
+        click();
+        assert_eq!(ui.get_page(), Page::Settings);
+        menu.hide().unwrap();
+    }
+
