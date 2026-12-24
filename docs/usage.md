@@ -171,7 +171,7 @@ PC TV shows its picture on the TV rather than the laptop screen, at most in Full
 
 In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. PC TV remembers the mode for each screen. In WSL the Windows desktop sets the resolution.
 
-If the TV stays black after a change, turn the laptop off and on three times in a row, each within three minutes of the last start. If PC TV had already been running for longer, the first time does not count. PC TV then starts in Full HD, or in the best mode of a smaller screen, and asks whether to keep it.
+If the TV stays black after a change, turn the laptop off and on three times in a row, each within three minutes of the last start. Hold its power button until it goes off, as a short press only opens a question that the screen does not show. If PC TV had already been running for longer, the first time does not count. PC TV then starts in Full HD, or in the best mode of a smaller screen, and asks whether to keep it.
 
 For tests, `RES=1920x1080` in `~/pctv.env` sets that size on the first connected screen at every start. PC TV then ignores the screen and mode chosen in Settings at the start and does not follow the cable.
 
@@ -195,7 +195,10 @@ Sleep is a standby: the screen goes off and the laptop keeps running with its ne
 
 - the phone with **Turn on**, or any of its buttons
 - the mouse or a key
+- a short press of the laptop's power button
 - a TV that connects again, because it was switched on or over to this input. Some TVs never let go of the cable and give no sign. They need CEC, see [#12](https://github.com/HackingCZE/PC_TV_port/issues/12).
+
+While PC TV is in use, a short press of the power button opens the **Power** question with **Sleep instead**, **Shut down** and **Restart**. As with Home, Chrome is paused and a video stops. The button never turns the laptop off by itself as long as the menu runs. When the menu has stopped or hangs, a press shuts the laptop down. After a hang that takes a second press, twenty seconds after the first. Holding the button for several seconds always cuts the power, which is up to the laptop.
 
 Standby uses more power than suspend. To suspend instead, set `PC_TV_SLEEP=suspend` in `~/pctv.env` and restart the laptop. Then only a click or a key press wakes it, in seconds.
 

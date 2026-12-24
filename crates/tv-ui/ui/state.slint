@@ -331,4 +331,7 @@ export global Ui {
     in-out property <int> form-return: -1;
     // The mode set after quick restarts, which Page.recovery asks about.
     in-out property <string> recovery-mode: "Full HD";
+    // The wizard's focus id to go back to from the Power question, or -1 for
+    // Home. Only the laptop's power button opens the question over the wizard.
+    in-out property <int> power-return: -1;
 }

@@ -15,6 +15,7 @@ mod navigation;
 mod password;
 mod phone;
 mod power;
+mod power_button;
 mod preferences;
 mod remote;
 mod running;
@@ -569,6 +570,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // takes it out of fullscreen when Chrome leaves its own.
     if std::env::var_os("PC_TV_FULLSCREEN").is_some() {
         window.window().set_fullscreen(true);
+        if !demo {
+            power_button::watch(&window);
+        }
     }
     updates::trial::start();
     slint::run_event_loop()?;
