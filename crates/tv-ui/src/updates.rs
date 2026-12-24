@@ -96,7 +96,13 @@ pub fn activate(window: &MenuWindow) {
             if !window.global::<Media>().get_task().is_empty()
                 || window.global::<crate::Apps>().get_working() =>
         {
-            navigation::go(&window.global::<Ui>(), Page::Power, 2);
+            let ui = window.global::<Ui>();
+            // The notice can come over Files, whose own question about the copy
+            // must not stay open behind this one.
+            if crate::media::handles(&ui) {
+                window.global::<Media>().invoke_leave();
+            }
+            navigation::go(&ui, Page::Power, 2);
         }
         "updates.ready" => crate::sleep::request(window, "reboot", "power.failed"),
         _ => check(window),
@@ -198,6 +204,13 @@ fn a_restart_for_an_update_asks_first_while_files_are_copied() {
     activate(&menu);
     // Restart has the focus and waits for OK.
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
+    // Asked over Files, those stay open as with Home.
+    navigation::go(&ui, Page::Home, 3);
+    menu.invoke_launch(3);
+    assert!(crate::media::handles(&ui));
+    activate(&menu);
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
+    assert_eq!(slint::Model::row_data(&ui.get_active(), 0), Some(3));
 }
 
 fn installed() -> Version {

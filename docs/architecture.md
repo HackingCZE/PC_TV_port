@@ -157,7 +157,7 @@ The Device panel requests samples only while visible. A worker reads `/proc`, di
 
 ### Session and crash recovery
 
-`image/session.sh` starts one `tv-service` for the session and keeps it when the menu crashes. A menu that ends with an error starts again in the same X session after a short wait. After five crashes, each within ten minutes of its start, `image/stopped.py` offers another try, a restart and a terminal instead. This count is separate from the three quick boots after which `display.rs` gives up a remembered screen mode, because menu restarts within a boot are not boots. A menu that ends well, as with `pctv restart`, ends the session, and automatic login starts a new one.
+`image/session.sh` starts one `tv-service` for the session and keeps it when the menu crashes. A menu that ends with an error starts again in the same X session after a short wait. After five crashes, each within ten minutes of its start, `image/stopped.py` offers another try, a restart and, unless the menu asks for a password at its start, a terminal instead. This count is separate from the three quick boots after which `display.rs` gives up a remembered screen mode, because menu restarts within a boot are not boots. A menu that ends well, as with `pctv restart`, ends the session, and automatic login starts a new one.
 
 ### Example of how the RAM policy divides responsibilities
 

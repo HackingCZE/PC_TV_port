@@ -1100,6 +1100,13 @@ fn chrome_news_wakes_the_page_once_and_waits_for_it() {
     web.set_fullscreen(true);
     web.invoke_tick();
     assert!(direct() && matches!(rx.try_recv(), Ok(Event::Direct(_))));
+    // The logo video after waking is drawn by Slint.
+    ui.set_intro(true);
+    web.invoke_tick();
+    assert!(!direct() && matches!(rx.try_recv(), Ok(Event::Direct(None))));
+    ui.set_intro(false);
+    web.invoke_tick();
+    assert!(direct() && matches!(rx.try_recv(), Ok(Event::Direct(_))));
     ui.set_cursor_visible(true);
     web.invoke_tick();
     assert!(!direct() && matches!(rx.try_recv(), Ok(Event::Direct(None))));

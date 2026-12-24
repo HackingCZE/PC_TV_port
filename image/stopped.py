@@ -35,8 +35,15 @@ def terminal(_):
     subprocess.Popen(["/usr/bin/python3", path])
 
 
-for text, action in [("Try again", lambda _: os._exit(0)),
-                     ("Restart the computer", restart), ("Terminal", terminal)]:
+buttons = [("Try again", lambda _: os._exit(0)), ("Restart the computer", restart)]
+# Where the menu asks for the password at its start, see signin.rs, a shell here
+# would be a way around it. The one on Ctrl+Alt+F2 asks for the password too.
+config = os.environ.get("XDG_CONFIG_HOME", "")
+if not os.path.isabs(config):
+    config = os.path.expanduser("~/.config")
+if not os.path.lexists(os.path.join(config, "pc-tv-port", "sign-in")):
+    buttons.append(("Terminal", terminal))
+for text, action in buttons:
     button = Gtk.Button(label=text)
     button.connect("clicked", action)
     row.add(button)
