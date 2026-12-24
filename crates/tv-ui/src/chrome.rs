@@ -298,16 +298,19 @@ fn run(
             fullscreen = windows.is_fullscreen();
             output.lock().unwrap().fullscreen = Some(fullscreen);
         }
-        if pages.playing() != page_playing {
-            page_playing = !page_playing;
+        // Sleep waits while either report says so. The page script misses a
+        // player in a frame of another site, Chrome's own report a muted one.
+        let media_playing = media.load(std::sync::atomic::Ordering::Relaxed);
+        let now_playing = pages.playing() || media_playing;
+        if now_playing != page_playing {
+            page_playing = now_playing;
             output.lock().unwrap().playing = Some(page_playing);
         }
         // Where the page script reads the player, its report decides. Elsewhere
         // the overlay is taken to leave a few seconds after the last input
         // while Chrome plays. Over a paused video the clock stays.
         let hidden = fullscreen
-            && (pages.controls_hidden()
-                || (media.load(std::sync::atomic::Ordering::Relaxed) && touched.elapsed() > OVERLAY));
+            && (pages.controls_hidden() || (media_playing && touched.elapsed() > OVERLAY));
         if controls_hidden != hidden {
             controls_hidden = hidden;
             output.lock().unwrap().controls_hidden = Some(hidden);
@@ -728,6 +731,9 @@ impl Browser {
             if let Some(e) = out.error.take() {
                 web.set_pending(0);
                 web.set_ready(false);
+                // Nothing reports the end of playback any more, and the page
+                // with the error would keep the TV awake.
+                web.set_playing(false);
                 state.fullscreen(&window, false);
                 web.set_fullscreen(false);
                 web.set_status(e.into());
@@ -838,6 +844,32 @@ impl Browser {
         });
         browser
     }
+}
+
+#[test]
+fn chrome_that_dies_while_playing_lets_the_tv_sleep() {
+    i_slint_backend_testing::init_no_event_loop();
+    let (menu, browser) = crate::build_dashboard(false).unwrap();
+    menu.global::<Ui>().set_page(Page::Browser);
+    let output = Arc::new(Mutex::new(Output {
+        playing: Some(true),
+        ..Output::default()
+    }));
+    browser.0.replace(Some(Chrome {
+        tx: mpsc::channel().0,
+        output: output.clone(),
+        worker: None,
+        size: Size::of(&menu),
+        last_resize: Instant::now(),
+        direct: false,
+        restore_maximized: None,
+        television: false,
+    }));
+    menu.global::<Web>().invoke_tick();
+    assert!(crate::sleep::blocked(&menu));
+    output.lock().unwrap().error = Some("exit".into());
+    menu.global::<Web>().invoke_tick();
+    assert!(!crate::sleep::blocked(&menu));
 }
 
 #[test]
