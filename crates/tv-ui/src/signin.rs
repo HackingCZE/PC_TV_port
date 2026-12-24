@@ -44,6 +44,10 @@ enum Verdict {
     Broken,
 }
 
+/// How long the helper may take, which needs well under a second. The screen
+/// would wait for good for one that hangs.
+const PATIENCE: Duration = Duration::from_secs(20);
+
 /// The helper's exit code: PAM_SUCCESS, PAM_AUTH_ERR, or something went wrong.
 fn verdict(code: Option<i32>) -> Verdict {
     match code {
@@ -72,7 +76,7 @@ fn check(password: String) -> Verdict {
             let mut helper = Command::new(HELPER);
             // An account without a password must not open with an empty one.
             helper.args([user.as_str(), "nonull"]);
-            ask(helper, &password)
+            ask(helper, &password, PATIENCE)
         }
         None => Verdict::Broken,
     };
@@ -80,7 +84,7 @@ fn check(password: String) -> Verdict {
     verdict
 }
 
-fn ask(mut helper: Command, password: &str) -> Verdict {
+fn ask(mut helper: Command, password: &str, patience: Duration) -> Verdict {
     let Ok(mut child) = helper
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -97,7 +101,19 @@ fn ask(mut helper: Command, password: &str) -> Verdict {
         .take()
         .is_some_and(|mut pipe| pipe.write_all(line.as_bytes()).is_ok());
     entry::wipe(line);
-    let code = child.wait().ok().and_then(|status| status.code());
+    let start = Instant::now();
+    let code = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.code(),
+            Ok(None) if start.elapsed() < patience => thread::sleep(Duration::from_millis(20)),
+            _ => {
+                if child.kill().is_ok() {
+                    let _ = child.wait();
+                }
+                break None;
+            }
+        }
+    };
     // A helper that did not take the password cannot have checked it.
     if sent { verdict(code) } else { Verdict::Broken }
 }
@@ -177,6 +193,16 @@ fn write(path: &Path, choice: i32) -> io::Result<()> {
     fs::File::open(dir)?.sync_all()
 }
 
+/// The count of the last start. One that cannot be read or understood waits as
+/// after three wrong passwords.
+fn failures(path: &Path) -> u32 {
+    match fs::read_to_string(path) {
+        Ok(text) => text.trim().parse().unwrap_or(3),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
+        Err(_) => 3,
+    }
+}
+
 /// Keeps the count for the next start. It is raised before the password is
 /// checked, so that ending the program meanwhile does not save a try.
 fn remember(failed: u32) {
@@ -210,9 +236,7 @@ pub fn attach(window: &MenuWindow) {
         ui.set_sign_in(read(&path));
         LOCKED.store(ui.get_sign_in() != OFF, Ordering::Relaxed);
     }
-    let failed = kept(FAILED)
-        .and_then(|path| fs::read_to_string(path).ok())
-        .map_or(0, |text| text.trim().parse().unwrap_or(3));
+    let failed = kept(FAILED).map_or(0, |path| failures(&path));
     TRIES.with_borrow_mut(|tries| tries.count(failed, Instant::now()));
 }
 
@@ -372,7 +396,7 @@ fn submit(window: &MenuWindow, purpose: Purpose) {
     ui.set_sign_in_busy(true);
     let own = password != password::DEFAULT;
     let round = TRIES.with_borrow(|tries| {
-        remember(tries.failed + 1);
+        remember(tries.failed.saturating_add(1));
         tries.round
     });
     let weak = window.as_weak();
@@ -392,7 +416,7 @@ fn finish(window: &MenuWindow, purpose: Purpose, own: bool, round: u32, verdict:
     let (failed, current) = TRIES.with_borrow_mut(|tries| {
         match verdict {
             Verdict::Right => tries.count(0, Instant::now()),
-            Verdict::Wrong => tries.count(tries.failed + 1, Instant::now()),
+            Verdict::Wrong => tries.count(tries.failed.saturating_add(1), Instant::now()),
             Verdict::Broken => {}
         }
         (tries.failed, tries.round)
@@ -441,12 +465,19 @@ mod tests {
             assert_eq!(verdict(code), Verdict::Broken);
         }
         let missing = Command::new("/nonexistent/unix_chkpwd");
-        assert_eq!(ask(missing, "a"), Verdict::Broken);
+        assert_eq!(ask(missing, "a", PATIENCE), Verdict::Broken);
+        // One that hangs is ended.
+        let mut hanging = Command::new("sleep");
+        hanging.arg("60");
+        let start = Instant::now();
+        let verdict = ask(hanging, "a", Duration::from_millis(100));
+        assert_eq!(verdict, Verdict::Broken);
+        assert!(start.elapsed() < Duration::from_secs(30));
         // The password arrives on the pipe, whole and ended by a zero byte.
         let shell = |password| {
             let mut shell = Command::new("sh");
             shell.args(["-c", r#"test "$(tr '\0' '|')" = "tajné 1|" || exit 7"#]);
-            ask(shell, password)
+            ask(shell, password, PATIENCE)
         };
         assert_eq!(shell("tajné 1"), Verdict::Right);
         assert_eq!(shell("tajné"), Verdict::Wrong);
@@ -487,6 +518,20 @@ mod tests {
         assert_eq!(read(&path), OFF);
         fs::create_dir(&path).unwrap();
         assert_eq!(read(&path), BOTH);
+    }
+
+    #[test]
+    fn a_damaged_count_still_waits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FAILED);
+        assert_eq!(failures(&path), 0);
+        fs::write(&path, "7").unwrap();
+        assert_eq!(failures(&path), 7);
+        let damaged = [&b""[..], b"-1", b"4294967296", b"\xff"];
+        for text in damaged {
+            fs::write(&path, text).unwrap();
+            assert_eq!(failures(&path), 3);
+        }
     }
 
     /// A menu with sign-in as chosen, and what the helper would have said.
