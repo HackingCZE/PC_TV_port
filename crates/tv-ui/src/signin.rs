@@ -560,3 +560,96 @@ mod tests {
         menu.hide().unwrap();
     }
 
+    #[test]
+    fn a_broken_helper_or_a_late_answer_opens_nothing() {
+        let menu = menu(BOTH);
+        let ui = menu.global::<Ui>();
+        start(&menu);
+        answer(&menu, Purpose::Enter, Verdict::Broken);
+        assert!(ui.get_locked());
+        assert_eq!(ui.get_sign_in_note(), t("signin.broken"));
+        // Not held against whoever typed.
+        assert_eq!(TRIES.with_borrow(|tries| tries.failed), 0);
+        // The right password, but the box went to sleep before the answer.
+        let round = TRIES.with_borrow(|tries| tries.round);
+        crate::sleep::start(&menu);
+        finish(&menu, Purpose::Enter, true, round, Verdict::Right);
+        assert!(ui.get_locked());
+    }
+
+    #[test]
+    fn the_delay_outlasts_the_screen_that_caused_it() {
+        let menu = menu(BOTH);
+        let ui = menu.global::<Ui>();
+        ui.set_section(8);
+        navigation::go(&ui, Page::Settings, ROW);
+        ui.invoke_activate(ROW);
+        assert!(ui.get_sign_in_view());
+        for _ in 0..3 {
+            answer(&menu, Purpose::Choose(OFF), Verdict::Wrong);
+        }
+        let waits = || (1..=5).contains(&ui.get_sign_in_wait());
+        assert!(waits());
+        assert_eq!(ui.get_sign_in(), BOTH);
+        // Out of the view and back, then to the sign-in screen by way of sleep.
+        press(&menu, Key::Escape);
+        assert_eq!((ui.get_sign_in_view(), ui.get_focus_id()), (false, ROW));
+        ui.invoke_activate(ROW);
+        assert!(waits());
+        crate::sleep::start(&menu);
+        ui.invoke_activity();
+        assert!(ui.get_locked() && waits());
+        // Meanwhile nothing is checked, and what was typed is gone.
+        press(&menu, "a");
+        press(&menu, Key::Return);
+        assert!(!ui.get_sign_in_busy());
+        assert!(ui.get_masks().iter().all(|mask| mask.is_empty()));
+        assert_ne!(ui.get_sign_in_note(), "");
+        // Only the right password starts the count again.
+        answer(&menu, Purpose::Enter, Verdict::Right);
+        assert_eq!(TRIES.with_borrow(|tries| tries.failed), 0);
+    }
+
+    #[test]
+    fn waking_asks_only_if_chosen_and_shows_nothing_that_was_open() {
+        let menu = menu(START);
+        let ui = menu.global::<Ui>();
+        navigation::go(&ui, Page::Settings, 10);
+        crate::sleep::start(&menu);
+        ui.invoke_activity();
+        assert_eq!((ui.get_locked(), ui.get_page()), (false, Page::Settings));
+        ui.set_sign_in(BOTH);
+        menu.invoke_launch(3);
+        assert_eq!(ui.get_page(), Page::Files);
+        crate::sleep::start(&menu);
+        assert_eq!((ui.get_locked(), ui.get_page()), (true, Page::Home));
+        // A phone turns the screen on, and that is all.
+        input(&menu, "/key/ok", "");
+        assert_eq!((ui.get_asleep(), ui.get_locked()), (false, true));
+    }
+
+    #[test]
+    fn sign_in_needs_an_own_password_and_the_current_one() {
+        let menu = menu(OFF);
+        let ui = menu.global::<Ui>();
+        let round = TRIES.with_borrow(|tries| tries.round);
+        let choose = |own, verdict| {
+            finish(&menu, Purpose::Choose(START), own, round, verdict);
+            ui.get_sign_in()
+        };
+        assert_eq!(choose(false, Verdict::Right), OFF);
+        assert_eq!(ui.get_sign_in_note(), t("signin.own"));
+        assert_eq!(choose(true, Verdict::Wrong), OFF);
+        assert_eq!(choose(true, Verdict::Broken), OFF);
+        assert_eq!(choose(true, Verdict::Right), START);
+        answer(&menu, Purpose::Choose(OFF), Verdict::Wrong);
+        assert_eq!(ui.get_sign_in(), START);
+        answer(&menu, Purpose::Choose(OFF), Verdict::Right);
+        assert_eq!(ui.get_sign_in(), OFF);
+        // And then the default password cannot come back.
+        ui.set_sign_in(START);
+        let default = || password::DEFAULT.to_owned();
+        password::submit(&menu, "a".into(), default(), default());
+        assert_eq!(ui.get_setup_note(), t("signin.own"));
+    }
+}
