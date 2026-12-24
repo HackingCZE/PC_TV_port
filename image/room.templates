@@ -66,7 +66,7 @@ Description-es.UTF-8: No hay suficiente espacio libre para PC TV
  .
  Windows: haga clic con el botón derecho en Inicio, abra Administración de discos, haga clic con el botón derecho en C: y elija Reducir volumen. Deje al menos 16 GB sin asignar. Si la unidad usa BitLocker o el cifrado de dispositivo, guarde antes la clave de recuperación. Desactive el inicio rápido en el Panel de control, en Opciones de energía, en los ajustes de los botones de encendido.
  .
- Linux: reduzca una partición con GParted, desde ese sistema o desde una memoria USB autónoma. Una partición cifrada o LVM necesita sus propios pasos.
+ Linux: reduzca una partición con GParted, desde ese sistema o desde una memoria USB con un sistema live. Una partición cifrada o LVM necesita sus propios pasos.
  .
  Otro sistema: reduzca su partición con su propia herramienta de discos.
  .
@@ -78,7 +78,7 @@ Description-fr.UTF-8: Pas assez d'espace libre pour PC TV
  .
  Windows : faites un clic droit sur Démarrer, ouvrez Gestion des disques, faites un clic droit sur C: et choisissez Réduire le volume. Laissez au moins 16 Go non alloués. Si le lecteur utilise BitLocker ou le chiffrement de l'appareil, enregistrez d'abord la clé de récupération. Désactivez le démarrage rapide dans le Panneau de configuration, sous Options d'alimentation, dans les réglages des boutons d'alimentation.
  .
- Linux : réduisez une partition avec GParted, depuis ce système ou depuis une clé USB autonome. Une partition chiffrée ou LVM demande une procédure particulière.
+ Linux : réduisez une partition avec GParted, depuis ce système ou depuis une clé USB live. Une partition chiffrée ou LVM demande une procédure particulière.
  .
  Autre système : réduisez sa partition avec son propre outil de gestion des disques.
  .
