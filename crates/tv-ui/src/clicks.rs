@@ -112,6 +112,16 @@ struct Player {
 }
 
 impl Player {
+    /// Makes the files for a new loudness, and again after Debian cleared them
+    /// from /tmp, which it does with files not used for ten days.
+    fn prepare(&mut self, level: i32) -> std::io::Result<()> {
+        if self.level != level || self.files.iter().any(|f| !f.path().exists()) {
+            self.files = files(level)?;
+            self.level = level;
+        }
+        Ok(())
+    }
+
     /// A held arrow or a turned wheel comes faster than the sound ends. Then it
     /// is left out, so nothing waits in a queue.
     fn play(&mut self, sound: Sound, level: i32) {
@@ -120,10 +130,8 @@ impl Player {
         {
             return;
         }
-        if self.level != level {
-            let Ok(files) = files(level) else { return };
-            self.files = files;
-            self.level = level;
+        if self.prepare(level).is_err() {
+            return;
         }
         self.last = Command::new("pw-play")
             .args(["--latency", "20ms"])
@@ -206,4 +214,20 @@ fn each_loudness_is_louder_and_none_is_cut_off() {
         assert!(normal[sound] * 2 < loud[sound]);
         assert!(loud[sound] < i16::MAX / 2);
     }
+}
+
+#[test]
+fn files_cleared_from_tmp_are_made_again() {
+    let mut player = Player {
+        level: 0,
+        files: Vec::new(),
+        last: None,
+    };
+    player.prepare(2).unwrap();
+    let path = player.files[0].path().to_owned();
+    player.prepare(2).unwrap();
+    assert_eq!(player.files[0].path(), path);
+    std::fs::remove_file(path).unwrap();
+    player.prepare(2).unwrap();
+    assert!(player.files.iter().all(|f| f.path().exists()));
 }
