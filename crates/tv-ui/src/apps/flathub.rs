@@ -126,3 +126,145 @@ pub fn fault(errors: &str) -> Fault {
         Fault::Other
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Task {
+    Install,
+    Update,
+    Remove,
+}
+
+/// Flathub's address is only given to flatpak right before the first
+/// installation. Later ones find it there and change nothing.
+fn steps(task: Task, id: &str) -> Vec<Vec<&str>> {
+    let app = |verb, from: &[&'static str]| {
+        let mut args = vec![verb, "--user", "--assumeyes", "--app"];
+        args.extend(from);
+        args.push(id);
+        args
+    };
+    match task {
+        Task::Install => vec![
+            vec!["remote-add", "--user", "--if-not-exists", "flathub", REMOTE],
+            app("install", &["flathub"]),
+        ],
+        Task::Update => vec![app("update", &[])],
+        Task::Remove => vec![app("uninstall", &[])],
+    }
+}
+
+/// Starts the app, which ends with PC TV, as no menu would lead back from it.
+pub fn start(id: &str) -> Command {
+    let mut command = Command::new(FLATPAK);
+    command.args(["run", "--user", "--die-with-parent", id]);
+    command
+}
+
+/// The way to stop a task from another thread.
+#[derive(Default)]
+pub struct Stop(Mutex<(bool, Option<Pid>)>);
+
+impl Stop {
+    pub fn now(&self) {
+        let mut state = self.0.lock().unwrap();
+        state.0 = true;
+        if let Some(pid) = state.1 {
+            let _ = kill_process(pid, Signal::TERM);
+        }
+    }
+
+    fn asked(&self) -> bool {
+        self.0.lock().unwrap().0
+    }
+}
+
+/// Runs flatpak and gives each percentage it prints to `each`.
+fn call(program: &Path, args: &[&str], stop: &Stop, each: &mut dyn FnMut(u8)) -> Result<(), Fault> {
+    let failed = |_| Fault::Other;
+    // A file, as a full pipe that nobody reads would hold flatpak up.
+    let mut errors = tempfile::tempfile().map_err(failed)?;
+    let mut child = {
+        let mut state = stop.0.lock().unwrap();
+        if state.0 {
+            return Err(Fault::Stopped);
+        }
+        let child = Command::new(program)
+            .args(args)
+            .env("LC_ALL", "C.UTF-8")
+            .env_remove("LANGUAGE")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(errors.try_clone().map_err(failed)?)
+            .spawn()
+            .map_err(failed)?;
+        state.1 = Some(Pid::from_child(&child));
+        child
+    };
+    // Some versions end a line of progress with \r, others with \n.
+    let mut line = Vec::new();
+    for byte in BufReader::new(child.stdout.take().unwrap())
+        .bytes()
+        .map_while(Result::ok)
+    {
+        if !matches!(byte, b'\r' | b'\n') {
+            line.push(byte);
+        } else if let Some(percent) = progress(&String::from_utf8_lossy(&std::mem::take(&mut line)))
+        {
+            each(percent);
+        }
+    }
+    // Before the wait, after which the number can belong to another program.
+    stop.0.lock().unwrap().1 = None;
+    let done = child.wait().is_ok_and(|status| status.success());
+    if done {
+        return Ok(());
+    }
+    if stop.asked() {
+        return Err(Fault::Stopped);
+    }
+    let mut text = String::new();
+    let _ = errors
+        .rewind()
+        .and_then(|()| errors.read_to_string(&mut text));
+    // For the log of tv-ui.
+    eprintln!("flatpak {}: {}", args.join(" "), text.trim());
+    Err(fault(&text))
+}
+
+/// Installs, updates or removes an app. Shared parts that no app needs any more
+/// go as well, also those that a stopped installation has already brought.
+pub fn work(
+    program: &Path,
+    task: Task,
+    id: &str,
+    stop: &Stop,
+    each: &mut dyn FnMut(u8),
+) -> Result<(), Fault> {
+    if !valid(id) {
+        return Err(Fault::Other);
+    }
+    let steps = steps(task, id);
+    let done = steps
+        .iter()
+        .try_for_each(|args| call(program, args, stop, each));
+    if task == Task::Remove || (task == Task::Install && done.is_err()) {
+        let unused = ["uninstall", "--user", "--assumeyes", "--unused"];
+        let _ = call(program, &unused, &Stop::default(), &mut |_| {});
+    }
+    done
+}
+
+/// Flatpak's folder for this user.
+fn folder() -> Option<PathBuf> {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+        .map(|path| path.join("flatpak"))
+}
+
+/// What the app needs on the disk, in MB. The shared part comes with drivers
+/// and codecs of its own, which flathub.org does not count. That is a guess.
+fn needed(offer: &Offer, shared: bool) -> u64 {
+    offer.download + offer.installed + if shared { 0 } else { offer.shared + 700 }
+}
