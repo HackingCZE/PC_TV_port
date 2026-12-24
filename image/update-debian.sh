@@ -16,10 +16,11 @@ step=${1:-}
     exit 2
 }
 # The TV session may end or crash meanwhile, and dpkg must not stop halfway. So
-# the installation gets a session of its own, and no signal or closed pipe of
-# the menu ends it.
-if [[ $step == install && -z "${PCTV_APART:-}" ]]; then
-    PCTV_APART=1 exec setsid --fork --wait "$0" install
+# this gets a session of its own, and no signal or closed pipe of the menu ends
+# it. A menu that starts anew may ask again before it is done. The lock keeps
+# that run away from this one's log, and no program started here inherits it.
+if [[ -z "${PCTV_APART:-}" ]]; then
+    PCTV_APART=1 exec setsid --fork --wait flock --nonblock --close --conflict-exit-code 3 "$log" "$0" "$step"
 fi
 trap '' HUP INT TERM PIPE
 cd /
@@ -115,8 +116,12 @@ if [[ $step == check ]]; then
     if says "$failed.*debian" || { [[ $code != 0 ]] && ! says "$failed"; }; then
         fail "$(why)"
     fi
+    says "$failed" && partly=1
     plan
-    echo "$(sort -u <<< "$packages"$'\n'"$unfinished" | grep -c .) $bytes"
+    count=$(sort -u <<< "$packages"$'\n'"$unfinished" | grep -c .)
+    # Without all of the servers nobody knows whether everything is current.
+    [[ $count != 0 || -z ${partly:-} ]] || fail 4
+    echo "$count $bytes"
     exit
 fi
 
@@ -140,5 +145,6 @@ if ! run "${apt[@]}" -o APT::Status-Fd=3 --no-download "${upgrade[@]}" 3> >(half
     run dpkg --force-confdef --force-confold --configure -a
     fail "$code"
 fi
-run apt-get clean
+# Everything is installed, whatever becomes of this.
+apt-get clean >> "$log" 2>&1
 exit 0
