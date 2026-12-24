@@ -27,6 +27,8 @@ export global Media {
     pure callback format-time(float) -> string;
     callback tick();
     callback seek(float);
+    // The text of the slideshow's interval in the given language.
+    pure callback format-interval(int, int) -> string;
 }
 
 component FileTile inherits Rectangle {

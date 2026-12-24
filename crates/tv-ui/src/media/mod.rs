@@ -39,11 +39,18 @@ pub struct Session {
     playback: Option<Playback>,
     last_input: Instant,
     last_photo: Instant,
+    /// The photos in the order of a shuffled slideshow.
+    order: Vec<usize>,
 }
 
 pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
     let media = window.global::<Media>();
     media.on_format_time(|seconds| timestamp(seconds.into()).into());
+    // The language is there for the binding to notice a change of it.
+    media.on_format_interval(|seconds, _| {
+        let text = t("slides.interval").replace("{seconds}", &seconds.to_string());
+        text.into()
+    });
     if window.global::<Ui>().get_demo() {
         set_time(&media, 1720., 4320.);
     }
@@ -62,6 +69,7 @@ pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
         playback: None,
         last_input: Instant::now(),
         last_photo: Instant::now(),
+        order: Vec::new(),
     }));
     let weak = window.as_weak();
     let state = session.clone();
@@ -89,6 +97,40 @@ pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
 pub fn handles(ui: &Ui) -> bool {
     ui.get_page() == Page::Video
         || (!ui.get_demo() && matches!(ui.get_page(), Page::Files | Page::List | Page::Photos))
+}
+
+/// The seconds a slideshow can show each photo.
+const INTERVALS: [i32; 6] = [3, 5, 10, 20, 30, 60];
+
+/// The two settings of a slideshow, by the focus id of their buttons.
+pub fn slides(window: &MenuWindow, id: i32) {
+    let ui = window.global::<Ui>();
+    if id == 5 {
+        ui.set_shuffle(!ui.get_shuffle());
+    } else {
+        let next = INTERVALS.iter().find(|&&s| s > ui.get_slide_seconds());
+        ui.set_slide_seconds(*next.unwrap_or(&INTERVALS[0]));
+    }
+    crate::preferences::changed(window);
+}
+
+/// The photos in a random order after `first`, the one on the screen.
+fn shuffle(mut photos: Vec<usize>, first: usize, mut random: impl FnMut() -> u32) -> Vec<usize> {
+    if let Some(at) = photos.iter().position(|&index| index == first) {
+        photos.swap(0, at);
+    }
+    for last in (2..photos.len()).rev() {
+        photos.swap(last, 1 + random() as usize % last);
+    }
+    photos
+}
+
+/// The button beside `id` in Photos, from the switch of the slideshow on.
+/// Previous and Next, 1 and 2, are for the mouse.
+pub fn photo_button(id: i32, dx: i32) -> i32 {
+    let row = [0, 4, 5, 3];
+    let at = row.iter().position(|&button| button == id).unwrap_or(0) as i32;
+    row[(at + dx).clamp(0, 3) as usize]
 }
 
 fn set_time(media: &Media, pos: f64, len: f64) {
@@ -178,6 +220,7 @@ impl Session {
         if remember {
             self.history.push(old)
         }
+        self.order.clear();
         self.entries.clear();
         self.show_page(window, 0);
         let media = window.global::<Media>();
@@ -370,16 +413,29 @@ impl Session {
     }
 
     fn next_photo(&mut self, window: &MenuWindow, step: i32) {
-        let len = self.entries.len() as i32;
-        for offset in 1..len {
-            let idx = (self.location.index as i32 + offset * step).rem_euclid(len) as usize;
-            if self.entries[idx].kind == Kind::Photo {
-                self.select(window, idx);
-                return;
-            }
+        let ui = window.global::<Ui>();
+        let photo = |index: &usize| self.entries[*index].kind == Kind::Photo;
+        let mut photos: Vec<_> = (0..self.entries.len()).filter(photo).collect();
+        let len = photos.len() as i32;
+        if len < 2 {
+            ui.set_playing(false);
+            window.set_message(t("photo.last").into());
+            return;
         }
-        window.global::<Ui>().set_playing(false);
-        window.set_message(t("photo.last").into());
+        let current = self.location.index;
+        let random = || getrandom::u32().unwrap_or_default();
+        // Only a slideshow is shuffled. Looking through a folder goes by name.
+        let shuffled = ui.get_playing() && ui.get_shuffle();
+        if shuffled {
+            // After the last one comes a new order.
+            if !self.order.contains(&current) || step > 0 && self.order.last() == Some(&current) {
+                self.order = shuffle(photos, current, random);
+            }
+            photos = self.order.clone();
+        }
+        let at = photos.iter().position(|&index| index == current);
+        let next = (at.unwrap_or(0) as i32 + step).rem_euclid(len);
+        self.select(window, photos[next as usize]);
     }
 
     fn send(&self, cmd: Control) {
@@ -480,12 +536,16 @@ impl Session {
                 if ui.get_focus_id() == media.get_timeline_id() {
                     ui.set_focus_id(media.get_last_button());
                 }
+                // Left and Right change the photo again.
+                if ui.get_page() == Page::Photos {
+                    ui.set_focus_id(0);
+                }
                 media.set_controls(false);
             }
             if ui.get_page() == Page::Photos
                 && media.get_ready()
                 && ui.get_playing()
-                && self.last_photo.elapsed() >= Duration::from_secs(5)
+                && self.last_photo.elapsed().as_secs() >= ui.get_slide_seconds() as u64
             {
                 self.next_photo(window, 1);
             }
@@ -505,6 +565,10 @@ impl Session {
                 }
                 (Page::Photos, 1 | 2) => self.next_photo(window, if id == 1 { -1 } else { 1 }),
                 (Page::Video, 1 | 2) => self.skip(&media, if id == 1 { -1 } else { 1 }),
+                (Page::Photos, 4 | 5) => {
+                    self.order.clear();
+                    slides(window, id);
+                }
                 (Page::Video, id) if id == media.get_timeline_id() => {
                     ui.set_focus_id(media.get_last_button())
                 }
@@ -615,8 +679,13 @@ impl Session {
             return;
         }
         if ui.get_page() == Page::Photos {
-            if dx != 0 {
-                self.activate(window, if dx < 0 { 1 } else { 2 });
+            // Down goes to the settings of the slideshow, Up leaves them.
+            match id {
+                3.. if dx != 0 => ui.set_focus_id(photo_button(id, dx)),
+                3.. if dy < 0 => ui.set_focus_id(0),
+                0..=2 if dy > 0 => ui.set_focus_id(4),
+                0..=2 if dx != 0 => self.activate(window, if dx < 0 { 1 } else { 2 }),
+                _ => {}
             }
             return;
         }

@@ -330,6 +330,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Photos if id == 1 || id == 2 => {
             ui.set_photo((ui.get_photo() + if id == 1 { 2 } else { 1 }) % 3)
         }
+        Page::Photos if id == 4 || id == 5 => crate::media::slides(window, id),
         Page::Pairing if ui.get_demo() => settings(&ui, 4),
         Page::Pairing => crate::phone::action(&ui, id),
         Page::About => crate::developer::tap(window, id),
@@ -746,7 +747,9 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Switcher if ui.get_chrome_paused() => ring(id, &[n, 1], dx, dy, wrap),
         Page::Switcher => ring(id, &[n], dx, dy, wrap),
         Page::Ram => ring(id, &[3], dx, dy, wrap),
-        Page::Power | Page::Photos => ring(id, &[4], dx, dy, wrap),
+        Page::Power => ring(id, &[4], dx, dy, wrap),
+        // Without real photos Left and Right only move between the buttons.
+        Page::Photos => crate::media::photo_button(id, dx),
         Page::Files | Page::List => ring(id, &[2, 5], dx, dy, wrap),
         Page::Video | Page::Recovery => ring(id, &[2], dx, dy, wrap),
         _ => id,
