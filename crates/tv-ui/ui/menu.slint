@@ -154,6 +154,11 @@ export component MenuWindow inherits Window {
         running: !Ui.demo && (Ui.page == Page.files || Ui.page == Page.list || Ui.page == Page.video || Ui.page == Page.photos);
         triggered => { Media.tick(); }
     }
+    Timer {
+        interval: Web.closing ? 200ms : 1s;
+        running: (Web.closing || Ui.chrome-paused) && Ui.page != Page.browser && !Ui.demo;
+        triggered => { Web.aside(); }
+    }
     // Fullscreen Chrome frames are drawn over this window with a hole of
     // exactly this size left open, see chrome/surface.rs. The box fills the
     // hole, or the page drawn before fullscreen would show around the text.

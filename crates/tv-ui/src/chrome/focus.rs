@@ -58,6 +58,7 @@ pub(super) fn launch(command: &mut Command, quiet: &[String]) -> io::Result<(Chi
             serde_json::to_string(quiet)?
         ),
         playback: None,
+        downloads: HashSet::new(),
     };
     Ok((child, pages))
 }
@@ -85,6 +86,7 @@ pub(super) struct Pages {
     hidden_controls: Option<Instant>,
     script: String,
     playback: Option<Instant>,
+    downloads: HashSet<String>,
 }
 
 impl Pages {
@@ -100,7 +102,16 @@ impl Pages {
         self.send(json!({"method":"Target.createTarget","params":{"url":url}}))
     }
 
+    pub fn downloading(&self) -> bool {
+        !self.downloads.is_empty()
+    }
+
     pub fn start(&mut self) -> io::Result<()> {
+        // Chrome keeps its own way of downloading and only reports it.
+        self.send(json!({
+            "method": "Browser.setDownloadBehavior",
+            "params": {"behavior":"default", "eventsEnabled":true}
+        }))?;
         self.send(json!({
             "method": "Target.setAutoAttach",
             "params": {"autoAttach":true, "flatten":true, "waitForDebuggerOnStart":true,
@@ -200,6 +211,13 @@ impl Pages {
                 }
                 self.hidden_controls =
                     (message["params"]["payload"] == "hidden").then(Instant::now);
+            } else if message["method"] == "Browser.downloadProgress" {
+                let id = message["params"]["guid"].as_str().unwrap_or_default();
+                if message["params"]["state"] == "inProgress" {
+                    self.downloads.insert(id.into());
+                } else {
+                    self.downloads.remove(id);
+                }
             } else if message["method"] == "Target.attachedToTarget" {
                 let session = &message["params"]["sessionId"];
                 let info = &message["params"]["targetInfo"];

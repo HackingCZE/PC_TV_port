@@ -11,6 +11,9 @@ export global Web {
     // This Chrome says it is a television, for youtube.com/tv.
     in-out property <bool> television;
     in-out property <bool> playing;
+    in-out property <bool> downloading;
+    // Asked to close, which its pages may delay, see src/chrome.rs.
+    in-out property <bool> closing;
     out property <bool> clock-visible: Ui.chrome-clock && ready && fullscreen && !controls-hidden && pending == 0 && area == WebArea.page;
     in-out property <WebArea> area;
     in-out property <bool> back-held;
@@ -30,6 +33,8 @@ export global Web {
     callback home();
     callback close();
     callback tick();
+    // In place of tick while Chrome is not on the screen.
+    callback aside();
 }
 
 component TvBar inherits Rectangle {

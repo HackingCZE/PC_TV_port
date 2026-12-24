@@ -54,6 +54,9 @@ pub static RING_OFF: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// How long a player's overlay stays after the last key or pointer move.
 /// Chosen by eye, adjust if the clock leaves too early or too late.
 const OVERLAY: Duration = Duration::from_secs(5);
+/// Chrome that has not closed after this long waits for an answer, such as
+/// whether to leave a page with unsaved text.
+const ASKS: Duration = Duration::from_secs(4);
 
 /// Whether Chrome is playing media. Chrome tells the desktop so for the media
 /// keys (MPRIS). Unlike the page script this also holds for a player in a
@@ -138,6 +141,8 @@ enum Event {
     Answer(u32, bool),
     Pause,
     Resume(Option<String>),
+    /// Close as a window's own button does, so that pages can object.
+    Quit,
     Resize(Size),
     Direct(Option<u32>),
     Stop,
@@ -151,6 +156,8 @@ struct Output {
     fullscreen: Option<bool>,
     controls_hidden: Option<bool>,
     playing: Option<bool>,
+    downloading: Option<bool>,
+    asks: bool,
 }
 
 fn switch_tab(previous: bool) -> Event {
@@ -256,6 +263,8 @@ fn run(
         }
     });
     let mut page_playing = false;
+    let mut downloading = false;
+    let mut quit: Option<Instant> = None;
     let mut windows = display::Windows::default();
     // Since when, how many and how long: frames presented without Slint.
     let mut meter = (Instant::now(), 0u32, Duration::ZERO);
@@ -301,6 +310,15 @@ fn run(
         if pages.playing() != page_playing {
             page_playing = !page_playing;
             output.lock().unwrap().playing = Some(page_playing);
+        }
+        if pages.downloading() != downloading {
+            downloading = !downloading;
+            output.lock().unwrap().downloading = Some(downloading);
+        }
+        // Without a window it is only busy ending.
+        if quit.is_some_and(|since| since.elapsed() >= ASKS) && !windows.open.is_empty() {
+            quit = None;
+            output.lock().unwrap().asks = true;
         }
         // Where the page script reads the player, its report decides. Elsewhere
         // the overlay is taken to leave a few seconds after the last input
@@ -396,21 +414,39 @@ fn run(
                     let group = Pid::from_raw(chrome.0.id() as i32).ok_or("Chrome PID")?;
                     kill_process_group(group, Signal::STOP)?;
                     let action = loop {
-                        match rx.recv() {
-                            Ok(Event::Resume(url)) => break Some(url),
-                            Ok(Event::Stop) | Err(_) => break None,
+                        match rx.recv_timeout(Duration::from_secs(1)) {
+                            Ok(event @ (Event::Resume(_) | Event::Quit)) => break event,
+                            // The kernel can end it here when memory runs out.
+                            Err(mpsc::RecvTimeoutError::Timeout)
+                                if chrome.0.try_wait()?.is_some() =>
+                            {
+                                break Event::Resume(None);
+                            }
+                            Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                                break Event::Stop;
+                            }
                             _ => {}
                         }
                     };
                     kill_process_group(group, Signal::CONT)?;
                     match action {
-                        Some(Some(url)) => pages.open(&url)?,
-                        Some(None) => {}
-                        None => return Ok(()),
+                        Event::Resume(Some(url)) => pages.open(&url)?,
+                        Event::Quit => {
+                            windows.close(&display.connection)?;
+                            quit = Some(Instant::now());
+                        }
+                        Event::Stop => return Ok(()),
+                        _ => {}
                     }
                     dirty = true;
                     break;
                 }
+                Ok(Event::Quit) => {
+                    windows.close(&display.connection)?;
+                    quit = Some(Instant::now());
+                }
+                // Opened again while it was closing.
+                Ok(Event::Resume(Some(url))) => pages.open(&url)?,
                 Ok(Event::Resize(next)) if size != next => {
                     display.resize(next, &windows.open)?;
                     size = next;
@@ -544,6 +580,8 @@ impl Browser {
         web.set_controls_hidden(false);
         web.set_television(television);
         web.set_playing(false);
+        web.set_downloading(false);
+        web.set_closing(false);
         web.set_status(t("chrome.start").into());
         web.set_ready(false);
         web.set_area(WebArea::Page);
@@ -604,6 +642,75 @@ impl Browser {
         }
     }
 
+    /// Asks Chrome to close. One left open in the background wakes up for it.
+    /// It is never forced: the pages may ask first, see `aside`.
+    pub fn quit(&self, window: &MenuWindow) {
+        let web = window.global::<Web>();
+        // Before its first picture there is nothing to lose or to ask about.
+        if !web.get_ready() {
+            return web.invoke_close();
+        }
+        web.set_closing(true);
+        self.send(Event::Quit);
+    }
+
+    /// Chrome has ended, or is ended here.
+    fn gone(&self, window: &MenuWindow) {
+        self.fullscreen(window, false);
+        self.0.take();
+        let web = window.global::<Web>();
+        web.set_closing(false);
+        web.set_downloading(false);
+        web.set_playing(false);
+        web.set_ready(false);
+        web.set_frame(Image::default());
+        let ui = window.global::<Ui>();
+        ui.set_chrome_paused(false);
+        crate::status(&ui, [1; 4]);
+    }
+
+    fn crashed(&self, window: &MenuWindow) {
+        self.gone(window);
+        window.set_message(t("app.crashed").replace("{app}", "Google Chrome").into());
+    }
+
+    /// Looks after Chrome while another page is shown.
+    fn aside(&self, window: &MenuWindow) {
+        let web = window.global::<Web>();
+        let Some((ended, failed, asks, downloading, television)) =
+            self.0.borrow().as_ref().map(|chrome| {
+                let mut out = chrome.output.lock().unwrap();
+                (
+                    out.closed,
+                    out.error.is_some(),
+                    std::mem::take(&mut out.asks),
+                    out.downloading.take(),
+                    chrome.television,
+                )
+            })
+        else {
+            return;
+        };
+        if let Some(downloading) = downloading {
+            web.set_downloading(downloading);
+        }
+        if ended {
+            self.gone(window);
+        } else if failed {
+            self.crashed(window);
+        } else if asks {
+            web.set_closing(false);
+            let ui = window.global::<Ui>();
+            if matches!(ui.get_page(), Page::Home | Page::Switcher) {
+                self.open(window, None, television);
+            } else {
+                // Never over another app. The question waits in Chrome.
+                self.send(Event::Pause);
+                window.set_message(t("app.asks").replace("{app}", "Google Chrome").into());
+            }
+        }
+    }
+
     pub fn attach(window: &MenuWindow) -> Self {
         let browser = Self::default();
         let web = window.global::<Web>();
@@ -629,14 +736,12 @@ impl Browser {
         let weak = window.as_weak();
         web.on_close(move || {
             let window = weak.unwrap();
-            state.fullscreen(&window, false);
-            state.0.take();
-            let ui = window.global::<Ui>();
-            ui.set_chrome_paused(false);
-            crate::status(&ui, [1; 4]);
-            window.global::<Web>().set_frame(Image::default());
+            state.gone(&window);
             navigation::go(&window.global::<Ui>(), Page::Home, 3);
         });
+        let state = browser.clone();
+        let weak = window.as_weak();
+        web.on_aside(move || state.aside(&weak.unwrap()));
         let state = browser.clone();
         let weak = window.as_weak();
         web.on_answer(move |allow| {
@@ -700,6 +805,18 @@ impl Browser {
             if out.closed {
                 web.invoke_close();
                 return;
+            }
+            if out.asks {
+                web.set_closing(false);
+            }
+            if let Some(downloading) = out.downloading {
+                web.set_downloading(downloading);
+            }
+            // Chrome that was in use crashed: back to the menu.
+            if out.error.is_some() && web.get_ready() {
+                eprintln!("Chrome ended while it was in use");
+                state.crashed(&window);
+                return navigation::go(&window.global::<Ui>(), Page::Home, 3);
             }
             if let Some(frame) = out.frame.take() {
                 web.set_frame(Image::from_rgb8(frame));
