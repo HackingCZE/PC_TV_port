@@ -8,11 +8,11 @@ Notes from 2026-12-15 to 2026-12-17, before version 0.1.0. The work is merged. T
 
 Measured on 2026-12-16 with `scripts/bench-vm.sh`, see "Core count benchmark" below. Menu and local video are smooth on one core. Chrome is the only slow part, and two things limit it:
 
-- **Windowed Chrome stops at about 35 frames per second** with four and with six cores, while the processor is 40 to 55 % busy. The limit is in the path that carries Chrome's picture through Slint (`display.capture` in `chrome.rs`), not in the CPU. Not investigated yet.
+- **Windowed Chrome stops at about 35 frames per second** with four and with six cores, while the processor is 40 to 55 % busy. The likely limit, read from the code: the page fetched frames with a timer of 25 ms, so at most 40 per second. Now the worker wakes the page for each frame (`Outbox` in `chrome.rs`). Not measured again yet.
 - **Fullscreen Chrome reaches about 50 of 60 frames per second** with four or six cores and drops to about 28 with one. Two cores gave 50 with H.264 and between 28 and 49 with VP9 in two runs.
 - **YouTube never played 1080p in the test.** The player chose 480p with one and two cores and 720p with four and six, although the page asks for 1080p. So the YouTube rows below understate the cost of 1080p. The local VP9 clip is the closer stand-in.
 
-Next step, not decided: find the windowed limit, or hand web video to the local player (see "Things that did not work").
+Next step: repeat the benchmark for the windowed rate. Not decided: hand web video to the local player (see "Things that did not work").
 
 ### 2. The whole menu window shrinks after Chrome leaves fullscreen: fix not confirmed
 

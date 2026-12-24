@@ -153,6 +153,34 @@ struct Output {
     playing: Option<bool>,
 }
 
+/// The worker's end of `Output`. What it puts in wakes the UI thread, once until
+/// that has looked. So a frame does not wait for a timer, and none has to run
+/// fast while the page stands still.
+struct Outbox {
+    output: Arc<Mutex<Output>>,
+    woken: Arc<AtomicBool>,
+    window: slint::Weak<MenuWindow>,
+}
+
+impl Outbox {
+    fn put(&self, change: impl FnOnce(&mut Output)) {
+        change(&mut self.output.lock().unwrap());
+        if self.woken.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let woken = self.woken.clone();
+        let _ = self.window.upgrade_in_event_loop(move |window| {
+            woken.store(false, Ordering::Relaxed);
+            window.global::<Web>().invoke_tick();
+        });
+    }
+
+    /// Whether the UI thread has yet to take the last frame.
+    fn behind(&self) -> bool {
+        self.output.lock().unwrap().frame.is_some()
+    }
+}
+
 fn switch_tab(previous: bool) -> Event {
     let key = if previous { Key::PageUp } else { Key::PageDown };
     Event::Key(char::from(key).into(), true, false, false)
@@ -183,7 +211,7 @@ fn run(
     television: bool,
     mut size: Size,
     rx: mpsc::Receiver<Event>,
-    output: &Mutex<Output>,
+    output: &Outbox,
     popups: PopupPolicy,
 ) -> Result<()> {
     std::fs::create_dir_all(profile)?;
@@ -272,7 +300,7 @@ fn run(
         let deadline = Instant::now() + Duration::from_millis(16);
         if let Some(status) = chrome.0.try_wait()? {
             if started && status.success() {
-                output.lock().unwrap().closed = true;
+                output.put(|out| out.closed = true);
                 return Ok(());
             }
             return Err(t("chrome.exit")
@@ -296,11 +324,11 @@ fn run(
         }
         if windows.is_fullscreen() != fullscreen {
             fullscreen = windows.is_fullscreen();
-            output.lock().unwrap().fullscreen = Some(fullscreen);
+            output.put(|out| out.fullscreen = Some(fullscreen));
         }
         if pages.playing() != page_playing {
             page_playing = !page_playing;
-            output.lock().unwrap().playing = Some(page_playing);
+            output.put(|out| out.playing = Some(page_playing));
         }
         // Where the page script reads the player, its report decides. Elsewhere
         // the overlay is taken to leave a few seconds after the last input
@@ -310,7 +338,7 @@ fn run(
                 || (media.load(std::sync::atomic::Ordering::Relaxed) && touched.elapsed() > OVERLAY));
         if controls_hidden != hidden {
             controls_hidden = hidden;
-            output.lock().unwrap().controls_hidden = Some(hidden);
+            output.put(|out| out.controls_hidden = Some(hidden));
         }
         // The native map request and the DevTools page arrive independently.
         // Moving an existing tab into a window may not create a new page.
@@ -340,17 +368,19 @@ fn run(
         if request != prompt {
             prompt = request;
             ticket = ticket.wrapping_add(1).max(1);
-            output.lock().unwrap().prompt = Some((
-                if prompt.is_some() { ticket } else { 0 },
-                matches!(prompt, Some(Request::Tab(_))),
-            ));
+            let id = if prompt.is_some() { ticket } else { 0 };
+            let tab = matches!(prompt, Some(Request::Tab(_)));
+            output.put(|out| out.prompt = Some((id, tab)));
         }
         let blocked = pages.checking() || windows.pending.is_some() || prompt.is_some();
         let visible = direct && fullscreen && !blocked && started;
         if !visible {
             dirty |= surface.hide();
         }
-        if (dirty || surface.exposed()) && started && !blocked {
+        // Copying a frame that replaces one nobody has seen is wasted. The change
+        // stays noted and is copied once the UI thread took the last frame.
+        let behind = !visible && output.behind();
+        if (dirty || surface.exposed()) && started && !blocked && !behind {
             if !std::mem::replace(&mut shown, true) {
                 eprintln!(
                     "Chrome picture after {:.1} s",
@@ -363,7 +393,7 @@ fn run(
                 meter.2 += presenting.elapsed();
             } else {
                 let frame = display.capture(size)?;
-                output.lock().unwrap().frame = Some(frame);
+                output.put(|out| out.frame = Some(frame));
             }
             if meter.0.elapsed() >= Duration::from_secs(1) {
                 if meter.1 > 0 && crate::fps_on() {
@@ -552,16 +582,20 @@ impl Browser {
         web.set_after_escape(false);
         let (tx, rx) = mpsc::channel();
         let output = Arc::new(Mutex::new(Output::default()));
-        let target = output.clone();
+        let outbox = Outbox {
+            output: output.clone(),
+            woken: Arc::default(),
+            window: window.as_weak(),
+        };
         let url = address.to_owned();
         let language = crate::i18n::current();
         let size = Size::of(window);
         let popups = self.popup_policy();
         let worker = thread::spawn(move || {
             crate::i18n::use_language(language);
-            if let Err(e) = run(&profile, &url, television, size, rx, &target, popups) {
+            if let Err(e) = run(&profile, &url, television, size, rx, &outbox, popups) {
                 eprintln!("Chrome: {e}");
-                target.lock().unwrap().error = Some(format!("{} · {e}", t("chrome.error")));
+                outbox.put(|out| out.error = Some(format!("{} · {e}", t("chrome.error"))));
             }
         });
         self.0.replace(Some(Chrome {
@@ -685,6 +719,11 @@ impl Browser {
         web.on_tick(move || {
             let window = weak.unwrap();
             let web = window.global::<Web>();
+            // The worker's last news may arrive after the page was left. It
+            // waits there until the page is back.
+            if window.global::<Ui>().get_page() != Page::Browser {
+                return;
+            }
             let Some(mut out) = state.0.borrow_mut().as_mut().map(|chrome| {
                 let size = Size::of(&window);
                 if chrome.size != size && chrome.last_resize.elapsed() >= Duration::from_millis(100)
@@ -732,14 +771,7 @@ impl Browser {
                 web.set_fullscreen(false);
                 web.set_status(e.into());
             }
-            let ui = window.global::<Ui>();
-            let direct = !ui.get_cursor_visible()
-                && !ui.get_asleep()
-                && ui.get_countdown() == 0
-                && web.get_fullscreen()
-                && web.get_area() == WebArea::Page
-                && web.get_pending() == 0
-                && !web.get_clock_visible();
+            let direct = web.get_uncovered();
             if let Some(chrome) = state.0.borrow_mut().as_mut()
                 && chrome.direct != direct
             {
