@@ -17,6 +17,21 @@ pub struct Sink {
     /// computer without any output has none.
     pub card: Option<u64>,
     pub number: Option<u64>,
+    /// The port in use, such as the speakers or the headphones. PipeWire
+    /// remembers a volume and a mute for each. Empty when it is not known.
+    pub port: String,
+}
+
+impl Sink {
+    /// The name with the port, by which a mute is written down.
+    pub fn label(&self) -> String {
+        format!("{} {}", self.name, self.port).trim_end().into()
+    }
+
+    /// Whether `entry` is this one, also when its port was not known then.
+    pub fn is(&self, entry: &str) -> bool {
+        entry == self.label() || entry == self.name
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,6 +50,19 @@ pub struct Output {
     pub rank: (bool, bool, u64),
 }
 
+impl Output {
+    /// What its volume is remembered by. The speakers and the headphones of a
+    /// card are one output, but what suits the one is too loud for the other.
+    pub fn volume_key(&self) -> String {
+        match &self.sink {
+            Some(sink) if self.kind != TV && !sink.port.is_empty() => {
+                format!("{}/{}", self.key, sink.port)
+            }
+            _ => self.key.clone(),
+        }
+    }
+}
+
 /// All that PC TV needs from one `pw-dump`.
 #[derive(Debug, Default)]
 pub struct Dump {
@@ -47,7 +75,7 @@ pub struct Dump {
 impl Dump {
     pub fn read(objects: &[Value]) -> Self {
         let sinks = objects.iter().filter(|o| class(o, "Audio/Sink"));
-        let sinks: Vec<_> = sinks.filter_map(sink).collect();
+        let sinks: Vec<_> = sinks.filter_map(|o| sink(o, objects)).collect();
         let cards = objects.iter().filter(|o| class(o, "Audio/Device"));
         let mut outputs: Vec<_> = cards.flat_map(|card| of_card(card, &sinks)).collect();
         outputs.sort_by(|a, b| (a.kind, &a.key).cmp(&(b.kind, &b.key)));
@@ -76,13 +104,20 @@ fn class(object: &Value, name: &str) -> bool {
     object["info"]["props"]["media.class"] == name
 }
 
-fn sink(object: &Value) -> Option<Sink> {
+fn sink(object: &Value, objects: &[Value]) -> Option<Sink> {
     let props = &object["info"]["props"];
+    let (card, number) = (&props["device.id"], &props["card.profile.device"]);
+    let route = objects
+        .iter()
+        .filter(|o| class(o, "Audio/Device") && o["id"] == *card)
+        .flat_map(|o| list(&o["info"]["params"]["Route"]))
+        .find(|r| r["direction"] == "Output" && r["device"] == *number);
     Some(Sink {
         id: object["id"].as_u64()?,
         name: text(&props["node.name"]).into(),
-        card: props["device.id"].as_u64(),
-        number: props["card.profile.device"].as_u64(),
+        card: card.as_u64(),
+        number: number.as_u64(),
+        port: route.map_or("", |r| text(&r["name"])).into(),
     })
 }
 
@@ -225,6 +260,9 @@ const SAMPLE: &str = r#"[
       {"index": 5, "name": "input:analog-stereo", "priority": 65, "available": "unknown", "classes": [1, ["Audio/Source", 1, "card.profile.devices", [0]]]},
       {"index": 6, "name": "pro-audio", "priority": 1, "available": "yes", "classes": [1, ["Audio/Sink", 2, "card.profile.devices", [2, 3]]]}],
     "Profile": [{"index": 1, "name": "output:analog-stereo+input:analog-stereo", "save": false}],
+    "Route": [
+      {"index": 0, "direction": "Input", "device": 0, "name": "analog-input-internal-mic"},
+      {"index": 1, "direction": "Output", "device": 6, "name": "analog-output-speaker"}],
     "EnumRoute": [
       {"index": 0, "direction": "Input", "name": "analog-input-internal-mic", "priority": 8900, "available": "unknown", "info": [1, "port.type", "mic"], "profiles": [1, 5], "devices": [0]},
       {"index": 1, "direction": "Output", "name": "analog-output-speaker", "priority": 10000, "available": "unknown", "info": [1, "port.type", "speaker"], "profiles": [1], "devices": [6]},
@@ -271,6 +309,15 @@ fn outputs_from_pw_dump() {
     assert_eq!(keys, keys_expected);
     let default = dump.default.as_deref();
     assert_eq!(default, Some("alsa_output.pci-0000_00_1f.3.analog-stereo"));
+    // The port in use counts for the volume and the mute. Bluetooth here has none.
+    let speaker = "alsa_card.pci-0000_00_1f.3/analog-output-speaker";
+    assert_eq!(dump.outputs[1].volume_key(), speaker);
+    let labels: Vec<_> = dump.sinks.iter().map(Sink::label).collect();
+    let labels_expected = [
+        "alsa_output.pci-0000_00_1f.3.analog-stereo analog-output-speaker",
+        "bluez_output.AA_BB_CC_DD_EE_FF.1",
+    ];
+    assert_eq!(labels, labels_expected);
     // The TV unplugged, and headphones off, which leaves the card without a sink.
     let away = SAMPLE
         .replace(r#"5800, "available": "yes""#, r#"5800, "available": "no""#)

@@ -1,7 +1,7 @@
 //! Decides what to change in PipeWire, from the outputs it has, the choice of
 //! the user and where the picture is, and keeps the choice, the volumes and the
 //! mutes of its own in `sound.json`.
-use super::outputs::{Dump, Output, TV};
+use super::outputs::{Dump, Output, Sink, TV};
 use super::page::{PICTURE_ROW, View};
 use super::{PICTURE, Step, beside_picture, step};
 use crate::SoundOutput;
@@ -26,9 +26,9 @@ pub struct Choice {
 struct Saved {
     /// None follows the picture.
     output: Option<Choice>,
-    /// In percent, by the key of the output.
+    /// In percent, by `Output::volume_key`.
     volumes: BTreeMap<String, i32>,
-    /// The sinks that PC TV itself has muted, by name. PipeWire remembers a
+    /// The sinks that PC TV itself has muted, by label. PipeWire remembers a
     /// mute, also of a sink that is gone, so this has to outlive a restart.
     muted: BTreeSet<String>,
 }
@@ -56,7 +56,7 @@ enum Order {
     Default(u64),
     Volume(u64, i32),
     Mute(u64),
-    /// With the name of the sink.
+    /// With its entry in `Saved::muted`.
     Unmute(u64, String),
 }
 
@@ -102,9 +102,10 @@ pub struct Sound {
     gone: bool,
     /// The user has turned the sound on although the output is gone.
     allowed: bool,
-    /// The output and the sink that play now.
+    /// The output that plays now, what its volume is remembered by and its sink.
     playing: Option<String>,
-    sink: Option<String>,
+    level: Option<String>,
+    sink: Option<Sink>,
     busy: bool,
 }
 
@@ -132,8 +133,11 @@ impl Sound {
         let mut orders = Vec::new();
         let default = dump.default.as_deref();
         let plays = |o: &&Output| o.sink.as_ref().is_some_and(|s| Some(&*s.name) == default);
-        self.playing = dump.outputs.iter().find(plays).map(|o| o.key.clone());
-        self.sink = dump.default.clone();
+        let playing = dump.outputs.iter().find(plays);
+        self.playing = playing.map(|o| o.key.clone());
+        self.level = playing.map(Output::volume_key);
+        let current = dump.sinks.iter().find(|s| Some(&*s.name) == default);
+        self.sink = current.cloned();
         let target = self.target(&dump.outputs);
         self.gone = matches!(target, Target::Gone);
         let Target::Output(output) = target else {
@@ -142,10 +146,10 @@ impl Sound {
                 self.unmute(dump, &mut orders);
             } else if !silent
                 && !self.allowed
-                && let Some(sink) = dump.sinks.iter().find(|s| Some(&*s.name) == default)
+                && let Some(sink) = current
                 && sink.card.is_some()
             {
-                self.saved.muted.insert(sink.name.clone());
+                self.saved.muted.insert(sink.label());
                 orders.push(Order::Mute(sink.id));
             }
             return orders;
@@ -186,24 +190,23 @@ impl Sound {
             return;
         };
         self.arrived = true;
-        if let Some(percent) = self.saved.volumes.get(&output.key) {
+        if let Some(percent) = self.saved.volumes.get(&output.volume_key()) {
             orders.push(Order::Volume(sink.id, *percent));
         } else if moved && output.kind == TV {
-            self.saved.volumes.insert(output.key.clone(), 100);
+            self.saved.volumes.insert(output.volume_key(), 100);
             self.unsaved = true;
             orders.push(Order::Volume(sink.id, 100));
-            orders.push(Order::Unmute(sink.id, sink.name.clone()));
+            orders.push(Order::Unmute(sink.id, sink.label()));
         }
     }
 
-    /// Undoes the mutes PC TV has set, and no others. One of a sink that is not
-    /// there now waits until the sink is back.
+    /// Undoes the mutes PC TV has set, and no others. One of a sink or a port
+    /// that is not there now waits until it is back.
     fn unmute(&self, dump: &Dump, orders: &mut Vec<Order>) {
-        let ours = dump
-            .sinks
-            .iter()
-            .filter(|s| self.saved.muted.contains(&s.name));
-        orders.extend(ours.map(|s| Order::Unmute(s.id, s.name.clone())));
+        for entry in &self.saved.muted {
+            let sink = dump.sinks.iter().find(|s| s.is(entry));
+            orders.extend(sink.map(|s| Order::Unmute(s.id, entry.clone())));
+        }
     }
 
     pub fn load() -> Self {
@@ -228,7 +231,7 @@ impl Sound {
 
     /// The user has set the volume.
     pub fn volume(&mut self, percent: i32) {
-        if let Some(key) = &self.playing {
+        if let Some(key) = &self.level {
             self.saved.volumes.insert(key.clone(), percent);
             self.unsaved = true;
         }
@@ -241,10 +244,18 @@ impl Sound {
             return;
         }
         self.allowed = self.gone;
-        let sink = self.sink.as_ref();
-        if sink.is_some_and(|s| self.saved.muted.remove(s)) {
+        if self.own() {
             self.save();
         }
+    }
+
+    /// Leaves the mute of the sink in use to the user. Whether it was PC TV's.
+    fn own(&mut self) -> bool {
+        let before = self.saved.muted.len();
+        if let Some(sink) = &self.sink {
+            self.saved.muted.retain(|entry| !sink.is(entry));
+        }
+        self.saved.muted.len() < before
     }
 
     /// Uses an output from now on, or follows the picture again.
@@ -330,7 +341,7 @@ impl Sound {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sound::outputs::{LAPTOP, OTHER, Sink};
+    use crate::sound::outputs::{LAPTOP, OTHER};
 
     /// The parts of a laptop as `Dump` has them: one card with the speakers
     /// (sink 60) and HDMI (sink 61), of which only the profile in use has its
@@ -341,6 +352,7 @@ mod tests {
             name: name.into(),
             card: Some(card),
             number: None,
+            port: String::new(),
         };
         let now = match on_tv {
             true => sink(61, "hdmi", 50),
@@ -452,6 +464,37 @@ mod tests {
     }
 
     #[test]
+    fn speakers_and_headphones_have_a_volume_and_a_mute_each() {
+        let at = |port: &str| {
+            let mut dump = laptop(false, false, false, "speakers");
+            dump.sinks[0].port = port.into();
+            dump.outputs[0].sink = Some(dump.sinks[0].clone());
+            dump
+        };
+        let mut sound = chosen("tv", TV);
+        assert_eq!(sound.plan(&at("speaker"), false), [Order::Mute(60)]);
+        // The laptop chosen with headphones in it: the speakers still wait.
+        sound.saved.output = chosen("laptop", LAPTOP).saved.output;
+        assert_eq!(sound.plan(&at("headphones"), false), []);
+        let plan = sound.plan(&at("speaker"), true);
+        assert_eq!(plan, [Order::Unmute(60, "speakers speaker".into())]);
+        unmuted(&mut sound, &plan);
+        sound.volume(90);
+        // The loud speakers do not make the headphones loud after a restart.
+        let restarted = |port: &str| {
+            let mut again = chosen("laptop", LAPTOP);
+            again.saved.volumes = sound.saved.volumes.clone();
+            again.plan(&at(port), false)
+        };
+        assert_eq!(restarted("headphones"), []);
+        assert_eq!(restarted("speaker"), [Order::Volume(60, 90)]);
+        // A mute from before the port was known ends too.
+        sound.saved.muted.insert("speakers".into());
+        let plan = sound.plan(&at("speaker"), true);
+        assert_eq!(plan, [Order::Unmute(60, "speakers".into())]);
+    }
+
+    #[test]
     fn a_mute_outlives_a_restart_and_still_ends() {
         let mut sound = chosen("tv", TV);
         sound.plan(&laptop(false, false, false, "speakers"), false);
@@ -479,7 +522,7 @@ mod tests {
         let away = laptop(false, false, false, "speakers");
         assert_eq!(sound.plan(&away, false), [Order::Mute(60)]);
         // What `mute` does, without writing the file.
-        sound.saved.muted.clear();
+        assert!(sound.own());
         sound.allowed = sound.gone;
         assert_eq!(sound.plan(&away, false), []);
         assert_eq!(sound.view(&away).playing, 1);
