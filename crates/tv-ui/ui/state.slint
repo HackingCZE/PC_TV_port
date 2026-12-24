@@ -129,7 +129,9 @@ export global Ui {
     // The system's own, see src/indicators.rs.
     in-out property <int> volume: 60;
     in-out property <bool> silent;
-    out property <image> volume-icon: silent || volume == 0 ? @image-url("art/volume-off.svg") : volume < 50 ? @image-url("art/volume-low.svg") : @image-url("art/volume.svg");
+    // Muted, low, medium or high, in thirds of the volume.
+    out property <int> loudness: silent || volume == 0 ? 0 : volume < 34 ? 1 : volume < 67 ? 2 : 3;
+    out property <image> volume-icon: [@image-url("art/volume-off.svg"), @image-url("art/volume-low.svg"), @image-url("art/volume-medium.svg"), @image-url("art/volume-high.svg")][loudness];
     // Empty without a connection.
     in-out property <string> network: "—";
     in-out property <bool> cable;
@@ -137,6 +139,9 @@ export global Ui {
     in-out property <int> bars: 3;
     out property <image> network-icon: network == "" ? @image-url("art/wifi-off.svg") : cable ? @image-url("art/cable.svg")
         : bars == 1 ? @image-url("art/wifi-1.svg") : bars == 2 ? @image-url("art/wifi-2.svg") : @image-url("art/wifi.svg");
+    // Names of the Bluetooth devices connected, empty without one.
+    in-out property <string> bluetooth;
+    callback check-bluetooth();
     // Phones connected now, out of those paired.
     in-out property <int> phones-here: demo ? 2 : 0;
     in-out property <int> output;

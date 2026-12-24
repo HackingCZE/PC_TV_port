@@ -840,6 +840,81 @@ fn dashboard_sections_and_shared_volume() {
 }
 
 #[test]
+fn quick_panel_opens_what_its_rows_show() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let opened = |id| {
+        navigation::go(&ui, Page::Panel, id);
+        ui.invoke_activate(id);
+        assert_eq!(ui.get_page(), Page::Settings);
+        let tab = menu.global::<Net>().get_tab();
+        (ui.get_section(), ui.get_focus_id(), tab)
+    };
+    assert_eq!(opened(6), (5, 11, 1));
+    assert_eq!(opened(4), (5, 10, 0));
+    assert_eq!(opened(5).0, 4);
+    assert_eq!(opened(7).0, 1);
+    // The buttons under the rows: Restart asks first.
+    navigation::go(&ui, Page::Panel, 8);
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::RightArrow);
+    press(&menu, Key::Return);
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
+    menu.hide().unwrap();
+}
+
+#[test]
+fn only_the_open_panel_asks_for_bluetooth() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    let asked = Rc::new(Cell::new(0));
+    let count = asked.clone();
+    ui.on_check_bluetooth(move || count.set(count.get() + 1));
+    menu.window().set_size(LogicalSize::new(1920., 1080.));
+    menu.show().unwrap();
+    // Input over the page creates what is on it.
+    let on = |page| {
+        navigation::go(&ui, page, 3);
+        let position = LogicalPosition::new(20., 20.);
+        menu.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        asked.get()
+    };
+    assert_eq!([on(Page::Home), on(Page::Panel), on(Page::Home)], [0, 1, 1]);
+    menu.hide().unwrap();
+}
+
+#[test]
+fn volume_icon_has_four_steps() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    let ui = menu.global::<Ui>();
+    let steps = [0, 5, 33, 34, 66, 67, 100].map(|volume| {
+        ui.set_volume(volume);
+        ui.get_loudness()
+    });
+    assert_eq!(steps, [0, 1, 1, 2, 2, 3, 3]);
+    ui.set_silent(true);
+    assert_eq!(ui.get_loudness(), 0);
+}
+
+#[test]
+fn removing_the_last_phone_clears_the_count() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_phones(ModelRc::from([slint::SharedString::from("Phone")].as_slice()));
+    ui.set_phones_here(1);
+    ui.set_section(4);
+    navigation::go(&ui, Page::Settings, 11);
+    ui.invoke_activate(11);
+    assert_eq!((ui.get_phones().row_count(), ui.get_phones_here()), (0, 0));
+}
+
+#[test]
 fn hold_places_edits_and_deletes_a_site() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
