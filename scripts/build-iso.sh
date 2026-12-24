@@ -21,7 +21,10 @@ mkdir -p "$cache" target
 
 cargo build --release --workspace --locked
 if ! echo "$sha256  $base" | sha256sum --check --status 2>/dev/null; then
-    wget -O "$base" "https://cdimage.debian.org/debian-cd/$version/amd64/iso-cd/debian-$version-amd64-netinst.iso"
+    # Debian keeps only the newest version there and moves the others away.
+    file="$version/amd64/iso-cd/debian-$version-amd64-netinst.iso"
+    wget -O "$base" "https://cdimage.debian.org/debian-cd/$file" ||
+        wget -O "$base" "https://cdimage.debian.org/cdimage/archive/$file"
     echo "$sha256  $base" | sha256sum --check
 fi
 
