@@ -434,9 +434,13 @@ mod tests {
         copy("");
         assert_eq!(short().len(), 2);
         // Nobody sees the warning behind an update, and an offered one waits.
-        ui.set_update_status("updates.installing".into());
-        short();
-        assert_eq!(low.get_left(), 0);
+        for (pc_tv, debian) in [("updates.installing", ""), ("", "debian.installing")] {
+            ui.set_update_status(pc_tv.into());
+            ui.set_debian_status(debian.into());
+            short();
+            assert_eq!(low.get_left(), 0);
+        }
+        ui.set_debian_status("".into());
         ui.set_update_status("updates.new".into());
         ui.set_update_waiting(true);
         assert!(ui.get_update_notice());

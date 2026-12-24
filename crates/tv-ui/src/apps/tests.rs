@@ -3,7 +3,7 @@ use crate::{Apps, Low};
 use slint::{Model, platform::Key};
 
 /// A program that waits, as an app that is open does.
-fn waiting(menu: &MenuWindow, name: &str) -> Pid {
+pub fn waiting(menu: &MenuWindow, name: &str) -> Pid {
     let mut command = Command::new("sleep");
     command.arg("60");
     assert!(run(menu, command, name, Image::default()));
@@ -221,6 +221,16 @@ fn one_installation_at_a_time_goes_on_behind_other_pages() {
     ui.set_update_status("updates.ready".into());
     crate::updates::activate(&menu);
     assert_eq!(ui.get_page(), Page::Power);
+    // So does one for Debian's updates, and the power button leads there too.
+    store::open(&menu);
+    ui.set_debian_status("debian.ready".into());
+    crate::updates::debian::activate(&menu);
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
+    store::open(&menu);
+    ui.invoke_activate(3);
+    crate::power_button::press(&menu);
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 0));
+    assert!(apps.get_working());
     store::open(&menu);
     ui.invoke_activate(0);
     assert_eq!(

@@ -5,9 +5,9 @@ mod desk;
 mod flathub;
 pub mod store;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 
-use crate::{ExtraApp, Media, MenuWindow, Page, Ui, Web, navigation, t};
+use crate::{ExtraApp, MenuWindow, Page, Ui, navigation, t};
 use flathub::App;
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 use slint::winit_030::WinitWindowAccessor;
@@ -256,21 +256,25 @@ fn raise_menu(menu: &MenuWindow) {
     }
 }
 
-/// Home while an app is in front. The app goes on behind the menu.
+/// The menu comes over the app in front, which goes on behind it. The keys and
+/// the phone are the menu's again.
+pub fn behind(menu: &MenuWindow) {
+    if menu.global::<Ui>().get_app_front() {
+        front(menu, false);
+        raise_menu(menu);
+    }
+}
+
+/// Home while an app is in front.
 pub fn home(menu: &MenuWindow) {
     let ui = menu.global::<Ui>();
     if !ui.get_app_front() {
         return;
     }
     ui.invoke_activity();
-    front(menu, false);
-    raise_menu(menu);
+    behind(menu);
     // An app can come up over a page in Chrome or a video, which Home stops.
-    match ui.get_page() {
-        Page::Browser => menu.global::<Web>().invoke_home(),
-        _ if crate::media::handles(&ui) => menu.global::<Media>().invoke_leave(),
-        _ => {}
-    }
+    navigation::leave(menu);
     navigation::go(&ui, Page::Home, 13);
 }
 
@@ -489,10 +493,7 @@ pub fn close_all(menu: &MenuWindow) {
 /// Ends all programs, each with what it has started itself, before the sign-in
 /// screen shows. An app with windows gets a moment to save.
 pub fn end(menu: &MenuWindow) {
-    if menu.global::<Ui>().get_app_front() {
-        front(menu, false);
-        raise_menu(menu);
-    }
+    behind(menu);
     RUNNING.with_borrow_mut(|running| {
         running.retain_mut(|app| {
             app.asked = true;

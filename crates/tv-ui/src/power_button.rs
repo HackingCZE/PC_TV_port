@@ -59,9 +59,10 @@ pub fn press(menu: &MenuWindow) {
         return;
     }
     LAST.set(Some(Instant::now()));
-    // The terminal or a program of My apps may cover the menu.
+    // The terminal or an app may cover the menu.
     menu.window()
         .with_winit_window(|window| window.focus_window());
+    crate::apps::behind(menu);
     if ui.get_locked() {
         crate::signin::ask_power(menu);
     } else {
@@ -302,16 +303,54 @@ mod tests {
         let menu = menu();
         let ui = menu.global::<Ui>();
         navigation::go(&ui, Page::Settings, 10);
-        ui.set_update_status("updates.installing".into());
-        press(&menu);
-        assert_eq!(ui.get_page(), Page::Settings);
-        ui.set_locked(true);
-        press(&menu);
-        assert!(!ui.get_locked_power());
-        // It still wakes.
+        // The updates of PC TV and those of Debian.
+        for (pc_tv, debian) in [("updates.installing", ""), ("", "debian.installing")] {
+            ui.set_update_status(pc_tv.into());
+            ui.set_debian_status(debian.into());
+            ui.set_locked(false);
+            later();
+            press(&menu);
+            assert_eq!(ui.get_page(), Page::Settings);
+            ui.set_locked(true);
+            press(&menu);
+            assert!(!ui.get_locked_power());
+            // It still wakes.
+            ui.set_asleep(true);
+            press(&menu);
+            assert!(!ui.get_asleep());
+        }
+    }
+
+    #[test]
+    fn the_question_comes_over_an_app_and_in_standby_the_button_only_wakes() {
+        let menu = menu();
+        menu.show().unwrap();
+        let ui = menu.global::<Ui>();
+        navigation::go(&ui, Page::Apps, 0);
+        crate::apps::tests::waiting(&menu, "A");
         ui.set_asleep(true);
         press(&menu);
-        assert!(!ui.get_asleep());
+        assert_eq!((ui.get_asleep(), ui.get_page()), (false, Page::Apps));
+        assert!(ui.get_app_front());
+        later();
+        press(&menu);
+        // The app goes on behind the question, which the phone can answer.
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 0));
+        assert_eq!((ui.get_app_front(), ui.get_extra_running()), (false, 1));
+        crate::remote::input(&menu, "/key/right", "");
+        assert_eq!(ui.get_focus_id(), 1);
+        // One that takes a while to close still covers the sign-in screen.
+        ui.set_sign_in(2);
+        crate::sleep::start(&menu);
+        press(&menu);
+        crate::apps::focused(&menu, false);
+        assert!(ui.get_locked() && ui.get_app_front());
+        later();
+        press(&menu);
+        assert!(ui.get_locked_power() && !ui.get_app_front());
+        menu.invoke_launch(4);
+        assert!(ui.get_locked_power() && !ui.get_app_front());
+        menu.hide().unwrap();
     }
 
     #[test]
