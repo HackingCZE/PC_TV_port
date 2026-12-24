@@ -244,10 +244,12 @@ export global Ui {
     out property <bool> updating: update-status == "updates.installing" || debian-status == "debian.installing";
     // The button for Debian's packages and Chrome, see src/updates/debian.rs:
     // what it does or what became of it, the question with their number and
-    // size, and whether the notice is about them and not about PC TV.
+    // size, and whether the notice and the line in Settings, which tells what
+    // became of the button pressed last, are about them and not about PC TV.
     in-out property <string> debian-status;
     in-out property <string> debian-text;
     in-out property <bool> debian-asks;
+    in-out property <bool> debian-last;
     out property <string> debian-note: debian-status == "debian.new" ? debian-text : Ui.t(debian-status);
     // What the button for updates does next, in Settings and in the notice.
     out property <string> update-action: update-status == "updates.checking" || updating ? update-status

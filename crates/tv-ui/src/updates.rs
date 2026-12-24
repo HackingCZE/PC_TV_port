@@ -92,8 +92,9 @@ pub fn activate(window: &MenuWindow) {
     if debian::busy(&ui) {
         return;
     }
-    // The page says what became of the button pressed last.
-    ui.set_debian_status("".into());
+    // The page says what became of the button pressed last. The one of the
+    // system updates keeps the restart that waits.
+    ui.set_debian_last(false);
     match ui.get_update_status().as_str() {
         "updates.checking" | "updates.installing" => {}
         "updates.new" | "updates.failed" => install(window),

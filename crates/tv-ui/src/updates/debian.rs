@@ -16,6 +16,7 @@ const HELPER: &str = "/opt/pctv/update-debian.sh";
 /// "debian.installing" or "debian.ready" for the restart.
 pub fn activate(window: &MenuWindow) {
     let ui = window.global::<Ui>();
+    ui.set_debian_last(true);
     match ui.get_debian_status().as_str() {
         "debian.checking" | "debian.new" | "debian.installing" => {}
         "debian.ready" => restart(window),
@@ -206,6 +207,19 @@ mod tests {
         assert!(ui.get_update_notice() && !ui.get_updating());
         menu.global::<Media>().set_task("Copying 10 %".into());
         notice::answer(&menu, 0);
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
+
+        // After Later the button still restarts, also once PC TV has looked for
+        // its own update, about which the page then speaks.
+        installed(&ui, Ok(()));
+        notice::answer(&menu, 1);
+        assert!(!ui.get_update_notice() && ui.get_debian_last());
+        ui.set_update_status("updates.checking".into());
+        crate::updates::activate(&menu);
+        assert!(!ui.get_debian_last());
+        assert_eq!(ui.get_debian_status(), "debian.ready");
+        navigation::go(&ui, Page::Settings, 14);
+        ui.invoke_activate(14);
         assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
     }
 
