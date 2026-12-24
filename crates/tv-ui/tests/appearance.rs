@@ -50,7 +50,7 @@ fn wallpaper_survives_restart() {
     let dir = tempfile::tempdir().unwrap();
     let (conn, screen) = x11rb::connect(None).unwrap();
     let root = conn.setup().roots[screen].root;
-    let sample = |window| {
+    let patch = |window| {
         // A patch of sky between the Settings button and the status icons.
         conn.get_image(ImageFormat::Z_PIXMAP, window, 650, 54, 40, 8, u32::MAX)
             .unwrap()
@@ -58,6 +58,12 @@ fn wallpaper_survives_restart() {
             .ok()
             .map(|reply| reply.data)
             .filter(|data| data.chunks_exact(4).any(|p| p[0] != 0 && p[1] != 0))
+    };
+    // The scene scaled to this window replaces the stretched one a moment later.
+    let sample = |window| {
+        let first = patch(window)?;
+        sleep(Duration::from_millis(500));
+        patch(window).filter(|again| *again == first)
     };
     let launch = || {
         let app = App(Command::new(env!("CARGO_BIN_EXE_tv-ui"))

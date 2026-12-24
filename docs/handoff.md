@@ -102,7 +102,7 @@ Built on 2026-12-16 and seen in the test machine: the home screen with five plac
 - The orange focus ring now hides together with a fullscreen player's controls (`pcTvRing` in `chrome/focus.js`, called from `player.js`). Checked by the existing tests only, not on YouTube.
 
 - The square-corner flag (commit `94f57b2`) measured no gain and has no Settings switch. Revert it unless it is wanted as a style.
-- The wallpaper bitmaps are 1920x1080. Other window sizes scale them with nearest neighbour, which looks jagged.
+- The wallpaper bitmaps are 1920x1080. For other window sizes `wallpaper.rs` scales each one once, smoothly and off the UI thread, and keeps the last four. A 4K one takes 25 MB. The result was not looked at on a 4K screen yet.
 - The test bench image enables SSH with the login `tv` / `pctv`. Keep it isolated. The normal image leaves SSH off and requires a changed password before enabling it in Developer settings.
 
 ## What was measured

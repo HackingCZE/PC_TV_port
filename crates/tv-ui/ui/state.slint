@@ -179,6 +179,10 @@ export global Ui {
     out property <[string]> outputs: [Ui.t("sound.tv"), Ui.t("sound.internal"), Ui.t("sound.bluetooth")];
     out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];
     in-out property <int> wallpaper;
+    // The scene (image, its index) at a width in pixels, see src/wallpaper.rs.
+    // The last argument is scaled-count, so that a finished one is asked for.
+    pure callback scaled(image, int, int, int) -> image;
+    in-out property <int> scaled-count;
     in-out property <int> accent-index;
     in-out property <int> photo;
     in-out property <int> mobile;
