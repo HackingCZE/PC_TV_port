@@ -200,6 +200,18 @@ impl Sound {
         }
     }
 
+    /// A TV that played before PC TV moved the sound to it keeps its volume.
+    /// Otherwise it would be new, and suddenly loud, the next time.
+    fn keep(&mut self, dump: &Dump, percent: i32) {
+        let playing = |o: &&Output| o.kind == TV && Some(&o.key) == self.playing.as_ref();
+        if let Some(tv) = dump.outputs.iter().find(playing)
+            && !self.saved.volumes.contains_key(&tv.volume_key())
+        {
+            self.saved.volumes.insert(tv.volume_key(), percent);
+            self.unsaved = true;
+        }
+    }
+
     /// Undoes the mutes PC TV has set, and no others. One of a sink or a port
     /// that is not there now waits until it is back.
     fn unmute(&self, dump: &Dump, orders: &mut Vec<Order>) {
@@ -276,8 +288,11 @@ impl Sound {
         if self.tv != tv {
             (self.tv, self.seen) = (tv, false);
         }
-        let silent = run("wpctl", &["get-volume", SINK]).and_then(|text| volume(&text));
-        let orders = self.plan(&dump, silent.is_some_and(|(_, muted)| muted));
+        let now = run("wpctl", &["get-volume", SINK]).and_then(|text| volume(&text));
+        let orders = self.plan(&dump, now.is_some_and(|(_, muted)| muted));
+        if let Some((percent, _)) = now {
+            self.keep(&dump, percent);
+        }
         self.busy = !orders.is_empty();
         // Written down first, so that a crash right after leaves no mute behind.
         if orders.iter().any(|o| matches!(o, Order::Mute(_))) {
@@ -422,6 +437,21 @@ mod tests {
         sound.tv = Some(true);
         let plan = sound.plan(&laptop(true, true, false, "hdmi"), false);
         assert_eq!(plan, [Order::Volume(61, 35)]);
+    }
+
+    #[test]
+    fn a_tv_that_played_already_does_not_get_loud_later() {
+        let mut sound = chosen("tv", TV);
+        let on_tv = laptop(true, true, true, "hdmi");
+        assert_eq!(sound.plan(&on_tv, false), []);
+        sound.keep(&on_tv, 40);
+        // Unplugged and back, with the sound on the headphones meanwhile.
+        let away = laptop(false, false, true, "blue");
+        assert_eq!(sound.plan(&away, false), [Order::Mute(80)]);
+        sound.keep(&away, 70);
+        let plan = sound.plan(&laptop(true, true, true, "blue"), false);
+        assert_eq!(plan, [Order::Volume(61, 40), Order::Default(61)]);
+        assert_eq!(sound.saved.volumes.len(), 1);
     }
 
     #[test]
