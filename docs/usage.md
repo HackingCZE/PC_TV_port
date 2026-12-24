@@ -8,7 +8,7 @@ Back up everything on the laptop first, and see [what you need](../README.md#ins
 
 1. Write the ISO to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) on Windows, in either of its modes. On Linux use `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress conv=fsync`, where `/dev/sdX` is the whole stick. Everything on the stick is erased.
 2. Plug the stick into the laptop and start it from the stick. Most laptops show a boot menu on F12, F11, F9 or Esc right after power-on. Otherwise move USB to the top of the boot order in the BIOS or UEFI settings.
-3. Choose **Install PC TV**. The installer first asks for the language, the country and the keyboard layout. The time zone follows the country. With English, the list starts on United States, so choose your own.
+3. Choose **Install PC TV**. The installer first asks for the language, the country and the keyboard layout. The time zone follows the country. With English, the list starts on United States, so choose your own. You can change the time zone later in **Settings → Language**.
 4. Under **Partitioning method**, choose where to install:
    - **Guided - use the largest continuous free space** installs into unallocated space and leaves the other partitions alone. The installer offers it on a full disk too, where it fails. See [Next to Windows](#next-to-windows).
    - **Guided - use entire disk** erases a whole disk. It asks which disk, listed with its size and model, and the partitioning scheme. Keep the default, **All files in one partition**.
