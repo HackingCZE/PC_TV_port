@@ -213,6 +213,8 @@ export global Ui {
     in-out property <bool> intro-sound: true;
     // Sounds of the keys in the menu, see src/clicks.rs: off, quiet, normal or loud.
     in-out property <int> clicks: 2;
+    // The wheel was turned over a list and moved the focus, or could not.
+    callback wheeled(bool);
     in-out property <image> intro-frame;
     callback intro-start();
     callback intro-tick();

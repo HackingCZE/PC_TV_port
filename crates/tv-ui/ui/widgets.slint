@@ -194,7 +194,9 @@ export component FocusList inherits TouchArea {
     }
     scroll-event(event) => {
         if count <= capacity || event.delta-y == 0 { return reject; }
+        let before = Ui.focus-id;
         root.scroll-to(start + (event.delta-y < 0 ? 1 : -1));
+        Ui.wheeled(Ui.focus-id != before);
         return accept;
     }
     Rectangle {

@@ -414,6 +414,10 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         navigation::physical_key(&keyboard_window.unwrap(), &text, pressed);
     });
     timezone::attach(&window);
+    let wheel_window = window.as_weak();
+    ui.on_wheeled(move |moved| {
+        clicks::wheel(&wheel_window.unwrap().global::<Ui>(), moved);
+    });
     ui.on_key(move |key| {
         let window = weak.unwrap();
         if media::handles(&window.global::<Ui>()) {

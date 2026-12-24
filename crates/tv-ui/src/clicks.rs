@@ -159,6 +159,12 @@ pub fn key(ui: &Ui, before: Place, key: &str) {
     }
 }
 
+/// Plays the sound of the wheel over a list, which moved the focus or did not.
+pub fn wheel(ui: &Ui, moved: bool) {
+    let sound = if moved { Sound::Move } else { Sound::Edge };
+    play(ui, ui.get_page(), sound);
+}
+
 #[test]
 fn keys_have_their_sounds() {
     let key = |key: Key, changed| pick(key.into(), changed);
