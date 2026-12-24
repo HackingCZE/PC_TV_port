@@ -67,6 +67,7 @@ fn the_phone_does_not_move_the_menu_behind_an_app() {
     let pid = waiting(&menu, "A");
     let state = || (ui.get_page(), ui.get_focus_id(), ui.get_cursor_x());
     let before = state();
+    assert!(awaited(&ui));
     for url in [
         "/key/right",
         "/key/ok",
@@ -87,6 +88,10 @@ fn the_phone_does_not_move_the_menu_behind_an_app() {
     assert_eq!((ui.get_app_front(), active(&ui)), (false, vec![4]));
     phone("/key/right", "");
     assert_eq!(ui.get_focus_id(), 2);
+    // Its first window takes the keyboard, but the user has gone on.
+    focused(&menu, false);
+    assert!(ui.get_app_front() && !awaited(&ui));
+    focused(&menu, true);
     // A TV with an app forgotten behind the menu still goes to sleep.
     assert!(!crate::sleep::blocked(&menu));
     end(&menu);

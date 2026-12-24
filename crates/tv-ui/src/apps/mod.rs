@@ -7,9 +7,10 @@ pub mod store;
 #[cfg(test)]
 mod tests;
 
-use crate::{ExtraApp, MenuWindow, Page, Ui, navigation, t};
+use crate::{ExtraApp, Media, MenuWindow, Page, Ui, Web, navigation, t};
 use flathub::App;
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
+use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer};
 use std::os::unix::process::CommandExt;
 use std::time::{Duration, Instant};
@@ -233,6 +234,13 @@ fn front(menu: &MenuWindow, app: bool) {
     }
 }
 
+/// Whether the menu itself has the keyboard, as while an app has no window yet
+/// or never opens one.
+pub fn menu_in_front(menu: &MenuWindow) -> bool {
+    let window = menu.window();
+    window.with_winit_window(|window| window.has_focus()) == Some(true)
+}
+
 /// The menu got or lost the keyboard, also by Alt+Tab or because an app ended.
 pub fn focused(menu: &MenuWindow, menu_has_it: bool) {
     let ui = menu.global::<Ui>();
@@ -257,7 +265,23 @@ pub fn home(menu: &MenuWindow) {
     ui.invoke_activity();
     front(menu, false);
     raise_menu(menu);
+    // An app can come up over a page in Chrome or a video, which Home stops.
+    match ui.get_page() {
+        Page::Browser => menu.global::<Web>().invoke_home(),
+        _ if crate::media::handles(&ui) => menu.global::<Media>().invoke_leave(),
+        _ => {}
+    }
     navigation::go(&ui, Page::Home, 13);
+}
+
+/// Whether the user still waits for an app where it was started. The new window
+/// has the keyboard by now, so `app-front` alone does not tell.
+fn awaited(ui: &Ui) -> bool {
+    ui.get_app_front()
+        && matches!(ui.get_page(), Page::Apps | Page::Store | Page::Switcher)
+        && !ui.get_locked()
+        && !ui.get_updating()
+        && !ui.get_asleep()
 }
 
 /// The first window of an app is there. It comes to the front, or behind the
@@ -277,11 +301,8 @@ fn appeared(menu: &MenuWindow) {
                 .filter(|app| app.pid == pid)
                 .for_each(|app| app.shown = true);
         });
-        let ui = menu.global::<Ui>();
-        let wanted =
-            ui.get_app_front() && !ui.get_locked() && !ui.get_updating() && !ui.get_asleep();
         match desk::get() {
-            Some(desk) if wanted => desk.raise(window),
+            Some(desk) if awaited(&menu.global::<Ui>()) => desk.raise(window),
             _ => raise_menu(menu),
         }
     }
@@ -393,7 +414,10 @@ fn count(menu: &MenuWindow) {
     ui.set_extra_running(apps.len() as i32);
     ui.set_opened(ModelRc::from(apps.as_slice()));
     crate::show_running(&ui);
-    if apps.is_empty() {
+    // One that ended before it had a window never took the keyboard, so no
+    // event tells that the menu is in front. Another may still be starting.
+    let starting = RUNNING.with_borrow(|running| running.iter().any(|a| a.alive && !a.shown));
+    if apps.is_empty() || (!starting && menu_in_front(menu)) {
         front(menu, false);
     }
 }
@@ -413,7 +437,9 @@ fn ended(pid: Pid) -> Option<Ended> {
             since: app.since,
             asked: app.asked,
         };
-        running.retain(|app| app.pid != pid || test_kill_process_group(pid).is_ok());
+        // Also those that ended before and have left nothing by now, as the
+        // system gives their numbers to other programs again.
+        running.retain(|app| app.alive || test_kill_process_group(app.pid).is_ok());
         Some(ended)
     })
 }

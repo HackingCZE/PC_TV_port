@@ -86,7 +86,11 @@ pub(crate) fn blocked(menu: &MenuWindow) -> bool {
     if menu.global::<Media>().get_busy() {
         return true;
     }
-    if ui.get_terminal_open() || ui.get_app_front() || ui.get_ssh_busy() || ui.get_updating() {
+    if ui.get_terminal_open() || ui.get_ssh_busy() || ui.get_updating() {
+        return true;
+    }
+    // A program that never opens a window leaves the menu in front.
+    if ui.get_app_front() && !crate::apps::menu_in_front(menu) {
         return true;
     }
     if menu.global::<crate::Apps>().get_working() {
