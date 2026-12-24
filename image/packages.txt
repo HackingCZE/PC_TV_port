@@ -18,6 +18,8 @@ network-manager
 bluez
 pipewire-pulse
 wireplumber
+# Sound over Bluetooth, which PipeWire only suggests.
+libspa-0.2-bluetooth
 sudo
 wget
 curl

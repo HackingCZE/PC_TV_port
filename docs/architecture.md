@@ -65,7 +65,8 @@ crates/
     src/i18n.rs              load translations and select a language
     src/preferences.rs       load and save PC TV preferences
     src/display.rs           screen modes from xrandr, kept only after Keep, per screen
-    src/sound.rs             the sound output that belongs to the screen in use
+    src/sound.rs             follow the picture with the sound and notice changes in PipeWire
+    src/sound/               the outputs, the one to use, its volume and mute, and their list
     src/chrome.rs            Chrome process, display capture and input
     src/device.rs            resource usage and process list
     src/connectivity/        live network traffic, Wi-Fi and Bluetooth
