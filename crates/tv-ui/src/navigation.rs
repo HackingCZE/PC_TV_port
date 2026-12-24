@@ -150,7 +150,10 @@ fn power(window: &MenuWindow, index: i32) {
         0 if ui.get_demo() => go(&ui, Page::Sleep, 0),
         0 => crate::sleep::start(window),
         // Restart and Power off ask first, on Restart or on Sleep instead.
-        _ => go(&ui, Page::Power, if index == 1 { 2 } else { 0 }),
+        _ => {
+            ui.set_power_return(-1);
+            go(&ui, Page::Power, if index == 1 { 2 } else { 0 })
+        }
     }
 }
 
