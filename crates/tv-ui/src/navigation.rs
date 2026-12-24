@@ -217,7 +217,7 @@ fn setting(window: &MenuWindow, id: i32) {
         (0, 3 | 4) if !ui.get_demo() => return crate::sound::follow(option == 3),
         (0, 3..=5) if ui.get_demo() => ui.set_output(option - 3),
         (0, 6) => {
-            ui.set_clicks(!ui.get_clicks());
+            ui.set_clicks((ui.get_clicks() + 1) % 4);
             return crate::preferences::changed(window);
         }
         (1, 0..=4) => {

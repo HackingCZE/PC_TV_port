@@ -2821,6 +2821,42 @@ fn pairing_loopback_preview() {
 }
 
 #[test]
+fn the_wheel_tells_whether_it_moved_the_focus() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let log = heard.clone();
+    ui.on_wheeled(move |moved| log.borrow_mut().push(moved));
+    ui.set_phones(ModelRc::new(slint::VecModel::from(
+        vec![slint::SharedString::from("Phone"); 6],
+    )));
+    menu.window().set_size(LogicalSize::new(1920., 1080.));
+    menu.show().unwrap();
+    ui.set_section(4);
+    navigation::go(&ui, Page::Settings, 11);
+    let wheel = |delta_y| {
+        menu.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(850., 420.),
+            delta_x: 0.,
+            delta_y,
+        });
+    };
+    // Six phones, four in sight: the list is at its top, goes down by two and
+    // is then at its end.
+    for delta_y in [60., -60., -60., -60.] {
+        wheel(delta_y);
+    }
+    assert_eq!(*heard.borrow(), [false, true, true, false]);
+    assert_eq!(ui.get_focus_id(), 13);
+    // The logo video after waking covers the list.
+    ui.set_intro(true);
+    wheel(60.);
+    assert_eq!((heard.borrow().len(), ui.get_focus_id()), (4, 13));
+    menu.hide().unwrap();
+}
+
+#[test]
 fn settings_mouse_wheel_track_and_drag() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(false).unwrap();

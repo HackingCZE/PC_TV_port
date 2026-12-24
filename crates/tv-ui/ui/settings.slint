@@ -44,7 +44,8 @@ component Sound inherits Rectangle {
         detail: Ui.demo ? [Ui.t("recommended"), Ui.t("lid.closed"), Ui.t("paired")][i] : "";
         checked: Ui.output == i;
     }
-    ToggleRow { y: 580px * Ui.s; caption: Ui.t("sound.clicks"); value: Ui.clicks; target: 16; }
+    Row { y: 580px * Ui.s; caption: Ui.t("sound.clicks"); target: 16; checked: Ui.clicks > 0;
+        detail: [Ui.t("off"), Ui.t("sound.quiet"), Ui.t("sound.normal"), Ui.t("sound.loud")][Ui.clicks]; }
     Note { y: 694px * Ui.s; text: Ui.t("sound.hint"); }
 }
 
