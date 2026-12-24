@@ -354,3 +354,151 @@ impl Session {
             self.act(window, answer, index);
         }
     }
+
+    fn act(&mut self, window: &MenuWindow, answer: Answer, index: usize) {
+        let all = |session: &Self| {
+            let clash = session.job.as_ref().and_then(|job| job.clash.as_ref());
+            clash.is_some_and(|clash| clash.all)
+        };
+        let clash = self.job.as_mut().and_then(|job| job.clash.as_mut());
+        match answer {
+            Answer::Close => self.close_question(window),
+            Answer::Delete => {
+                self.close_question(window);
+                let items = self.picked_paths();
+                self.pick(window, false);
+                self.work(window, Work::Delete, items);
+            }
+            Answer::Stop => {
+                if let Some(job) = &self.job {
+                    job.cancel.store(true, Ordering::Relaxed);
+                }
+                self.close_question(window);
+            }
+            Answer::Skip => self.reply(window, Some((Choice::Skip, all(self)))),
+            Answer::Rename => self.reply(window, Some((Choice::Rename, all(self)))),
+            Answer::Replace => match clash {
+                Some(clash) if !clash.sure => {
+                    clash.sure = true;
+                    self.show_question(window, 0);
+                }
+                _ => self.reply(window, Some((Choice::Replace, all(self)))),
+            },
+            Answer::All => {
+                if let Some(clash) = clash {
+                    clash.all = !clash.all;
+                }
+                self.show_question(window, index);
+            }
+            Answer::Return => {
+                if let Some(clash) = clash {
+                    clash.sure = false;
+                }
+                self.show_question(window, 0);
+            }
+            Answer::CancelAll => self.reply(window, None),
+            Answer::Play(from) => {
+                if let Some(Question::Resume(index, _)) = self.question {
+                    self.close_question(window);
+                    self.play(window, index, from);
+                }
+            }
+            Answer::Track(id) => {
+                self.send(Control::Subtitle(id));
+                self.close_question(window);
+            }
+        }
+    }
+
+    fn reply(&mut self, window: &MenuWindow, reply: Reply) {
+        if let Some(job) = &mut self.job {
+            job.clash = None;
+            let _ = job.replies.send(reply);
+            window.global::<Media>().set_busy(true);
+        }
+        self.close_question(window);
+    }
+
+    /// The keys while a question is shown. Back never does more than Cancel.
+    pub(super) fn question_key(&mut self, window: &MenuWindow, dy: i32, ok: bool, back: bool) {
+        let ui = window.global::<Ui>();
+        let id = ui.get_focus_id();
+        if ok {
+            self.answer(window, id);
+        } else if back {
+            let answers = self.view().map(|view| view.answers).unwrap_or_default();
+            let leaves = |answer: &Answer| matches!(answer, Answer::Return | Answer::CancelAll);
+            let answer = answers.iter().map(|(answer, _)| *answer).find(leaves);
+            self.act(window, answer.unwrap_or(Answer::Close), 0);
+        } else if dy != 0 {
+            let count = window.global::<Media>().get_answers().row_count() as i32;
+            ui.set_focus_id((id + dy).clamp(FIRST_ANSWER, FIRST_ANSWER + count - 1));
+        }
+    }
+
+    fn picked_paths(&self) -> Vec<PathBuf> {
+        let entries = self
+            .picked
+            .iter()
+            .filter_map(|&index| self.entries.get(index));
+        entries.map(|entry| entry.path.clone()).collect()
+    }
+
+    /// Starts or ends picking files with OK.
+    pub(super) fn pick(&mut self, window: &MenuWindow, on: bool) {
+        self.picked.clear();
+        window.global::<Media>().set_selecting(on);
+        self.show_picked(window);
+    }
+
+    fn show_picked(&self, window: &MenuWindow) {
+        let media = window.global::<Media>();
+        media.set_picked(self.picked.len() as i32);
+        let rows = media.get_files();
+        for (row, mut item) in rows.iter().enumerate() {
+            let picked = self.picked.contains(&(media.get_offset() as usize + row));
+            if item.picked != picked {
+                item.picked = picked;
+                rows.set_row_data(row, item);
+            }
+        }
+    }
+
+    pub(super) fn toggle(&mut self, window: &MenuWindow, index: usize) {
+        if index < self.entries.len() && !self.picked.remove(&index) {
+            self.picked.insert(index);
+        }
+        self.show_picked(window);
+    }
+
+    /// The column beside the files while they are picked: all, copy, cut,
+    /// delete and cancel.
+    pub(super) fn picked_action(&mut self, window: &MenuWindow, id: i32) {
+        let ui = window.global::<Ui>();
+        match id {
+            0 => {
+                let all = 0..self.entries.len();
+                let every = self.picked.len() == all.len();
+                self.picked = if every {
+                    Default::default()
+                } else {
+                    all.collect()
+                };
+                self.show_picked(window);
+            }
+            1..=3 if self.picked.is_empty() => window.set_message(t("files.none").into()),
+            1 | 2 => {
+                self.clipboard = (self.picked_paths(), id == 2);
+                self.pick(window, false);
+                self.show_clipboard(window);
+                ui.set_focus_id(PASTE);
+                window.set_message(t("files.ready").into());
+            }
+            3 => self.ask(window, Question::Delete),
+            4 => {
+                self.pick(window, false);
+                ui.set_focus_id(self.first());
+            }
+            _ => {}
+        }
+    }
