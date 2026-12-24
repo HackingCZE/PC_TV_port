@@ -147,3 +147,129 @@ fn running_apps_shows_apps_and_closes_each_only_when_told() {
     close_all(&menu);
     assert!(pids.into_iter().all(gone));
 }
+
+#[test]
+fn the_page_has_installed_apps_programs_and_no_empty_state() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    let app = |id: &str, name: &str| Installed {
+        app: App {
+            id: id.into(),
+            name: name.into(),
+        },
+        icon: Image::default(),
+    };
+    set_installed(
+        &menu,
+        vec![app("tv.kodi.Kodi", "Kodi"), app("org.videolan.VLC", "VLC")],
+    );
+    set_programs(&ui, vec!["Mine".into()]);
+    let names = || {
+        ui.get_extra_apps()
+            .iter()
+            .map(|app| app.name.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(), ["Kodi", "VLC", "Mine"]);
+    let kinds = TILES.with_borrow(|tiles| tiles.all(true));
+    assert!(matches!(
+        kinds[..],
+        [
+            Tile::Flatpak(_),
+            Tile::Flatpak(_),
+            Tile::Program(_),
+            Tile::Store
+        ]
+    ));
+    // The focus stays on a tile that is there, and an empty page leads Home.
+    navigation::go(&ui, Page::Apps, 2);
+    set_installed(&menu, Vec::new());
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Apps, 0));
+    set_programs(&ui, Vec::new());
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 3));
+}
+
+#[test]
+fn one_installation_at_a_time_goes_on_behind_other_pages() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let (ui, apps) = (menu.global::<Ui>(), menu.global::<Apps>());
+    let buttons = || {
+        apps.get_buttons()
+            .iter()
+            .map(|text| text.to_string())
+            .collect::<Vec<_>>()
+    };
+    let place = || (ui.get_page(), apps.get_chosen(), ui.get_focus_id());
+    store::open(&menu);
+    key(&ui, Key::DownArrow);
+    key(&ui, Key::RightArrow);
+    key(&ui, Key::Return);
+    assert_eq!(place(), (Page::Store, 3, 20));
+    assert_eq!(buttons(), [t("app.install"), t("back")]);
+    assert!(!apps.get_working() && !crate::sleep::blocked(&menu));
+    ui.invoke_activate(20);
+    assert_eq!(buttons(), [t("app.stop"), t("back")]);
+    assert!(apps.get_working() && crate::sleep::blocked(&menu));
+    // A restart for an update asks first.
+    ui.set_update_status("updates.ready".into());
+    crate::updates::activate(&menu);
+    assert_eq!(ui.get_page(), Page::Power);
+    store::open(&menu);
+    ui.invoke_activate(0);
+    assert_eq!(
+        (buttons(), apps.get_text().as_str()),
+        (vec![t("back").to_string()], t("app.busy"))
+    );
+    // Back closes the question, then the page.
+    key(&ui, Key::Escape);
+    assert_eq!(place(), (Page::Store, -1, 0));
+    ui.invoke_activate(3);
+    ui.invoke_activate(20);
+    assert_eq!(apps.get_text(), t("app.stopped"));
+    assert!(!apps.get_working());
+    key(&ui, Key::Backspace);
+    key(&ui, Key::Backspace);
+    assert_eq!(ui.get_page(), Page::Apps);
+}
+
+#[test]
+fn an_app_is_removed_only_after_a_second_question() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let (ui, apps) = (menu.global::<Ui>(), menu.global::<Apps>());
+    let app = App {
+        id: "org.videolan.VLC".into(),
+        name: "VLC".into(),
+    };
+    set_installed(
+        &menu,
+        vec![Installed {
+            app,
+            icon: Image::default(),
+        }],
+    );
+    store::open(&menu);
+    assert_eq!(
+        apps.get_store().row_data(0).unwrap().state,
+        t("app.installed")
+    );
+    ui.invoke_activate(0);
+    assert_eq!(apps.get_buttons().row_count(), 4);
+    // Remove opens the question on Back, which leads to the app again.
+    ui.invoke_activate(22);
+    assert_eq!((ui.get_focus_id(), apps.get_buttons().row_count()), (20, 2));
+    assert!(apps.get_text().contains("VLC"));
+    ui.invoke_activate(20);
+    assert_eq!((apps.get_chosen(), apps.get_buttons().row_count()), (0, 4));
+    assert!(!apps.get_working());
+    ui.invoke_activate(22);
+    ui.invoke_activate(21);
+    // One that is being removed is not stopped half way.
+    assert!(apps.get_working());
+    assert_eq!(
+        (apps.get_buttons().row_count(), apps.get_percent()),
+        (1, -1)
+    );
+}
