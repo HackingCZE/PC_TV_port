@@ -6,7 +6,7 @@
 //! docs/usage.md says what this protects against and what not.
 use crate::entry::{self, FIELD};
 use crate::i18n::t;
-use crate::{Media, MenuWindow, Net, Page, Ui, Web, config_dir, navigation, password};
+use crate::{MenuWindow, Net, Page, Ui, config_dir, navigation, password};
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, platform::Key};
 use std::cell::RefCell;
 use std::io::{self, Write};
@@ -20,6 +20,11 @@ use std::{fs, thread};
 /// ask, and the buttons under the keys: Sign in, or one for each choice.
 pub const ROW: i32 = 16;
 const BUTTON: i32 = entry::LAST + 1;
+
+/// The buttons of the power button's question over the sign-in screen.
+const RESTART: i32 = 0;
+const POWER_OFF: i32 = 1;
+const CANCEL: i32 = 2;
 
 /// `Ui.sign-in`: when the password is asked for.
 const OFF: i32 = 0;
@@ -256,18 +261,11 @@ pub fn slept(window: &MenuWindow) {
             return;
         }
         crate::developer::close_programs();
-        match ui.get_page() {
-            Page::Browser => window.global::<Web>().invoke_home(),
-            Page::Connection => {
-                window.global::<Net>().set_choosing(false);
-                crate::connectivity::password_action(window, 0);
-            }
+        if ui.get_page() == Page::Setup {
             // A Wi-Fi connection still running would take the fields away.
-            Page::Setup => ui.set_setup_view(crate::setup::wifi::OVERVIEW),
-            // Not the key, which a notice or an update could take.
-            _ if crate::media::handles(&ui) => window.global::<Media>().invoke_leave(),
-            _ => {}
+            ui.set_setup_view(crate::setup::wifi::OVERVIEW);
         }
+        navigation::leave(window);
         navigation::go(&ui, Page::Home, 3);
     }
     lock(window);
@@ -282,6 +280,7 @@ fn lock(window: &MenuWindow) {
         }
     });
     ui.set_locked(true);
+    ui.set_locked_power(false);
     LOCKED.store(true, Ordering::Relaxed);
     ui.set_moving(-1);
     ui.set_held(ModelRc::default());
@@ -299,7 +298,31 @@ fn unlock(window: &MenuWindow) {
     entry::open(&ui, 0);
     ui.set_focus_id(TRIES.with_borrow(|tries| tries.focus));
     ui.set_locked(false);
+    ui.set_locked_power(false);
     LOCKED.store(false, Ordering::Relaxed);
+}
+
+/// The laptop's power button on the sign-in screen asks here, as the Power
+/// page is under this one. What was typed stays, and Cancel is selected for an
+/// OK that was meant for it.
+pub fn ask_power(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    if !ui.get_locked_power() {
+        ui.set_locked_power(true);
+        ui.set_focus_id(CANCEL);
+    }
+}
+
+/// Every answer leads back to the password, also while the laptop turns off.
+fn answer_power(window: &MenuWindow, id: i32) {
+    let ui = window.global::<Ui>();
+    ui.set_locked_power(false);
+    ui.set_focus_id(FIELD);
+    match id {
+        RESTART => crate::sleep::request(window, "reboot", "power.failed"),
+        POWER_OFF => crate::sleep::request(window, "poweroff", "power.failed"),
+        _ => {}
+    }
 }
 
 /// Shows the empty field, or how long to wait for it.
@@ -354,6 +377,12 @@ pub fn navigate(id: i32, dx: i32, dy: i32) -> i32 {
 /// because typing on a keyboard leaves the focus there.
 pub fn activate(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
+    if ui.get_locked_power() {
+        if (RESTART..=CANCEL).contains(&id) {
+            answer_power(window, id);
+        }
+        return;
+    }
     if id == BUTTON || id == FIELD && entry::length(&ui) > 0 {
         submit(window, Purpose::Enter);
     } else {
@@ -365,10 +394,15 @@ pub fn activate(window: &MenuWindow, id: i32) {
 /// screen do not light up: the whole room could read the password there.
 pub fn key(window: &MenuWindow, text: &str) {
     let ui = window.global::<Ui>();
-    if entry::typed(&ui, text) {
+    let is = |key: Key| text.starts_with(char::from(key));
+    let asked = ui.get_locked_power();
+    if asked && (is(Key::Escape) || is(Key::Backspace) || is(Key::Home)) {
+        return answer_power(window, CANCEL);
+    }
+    // Typing goes nowhere while the question covers the field.
+    if !asked && entry::typed(&ui, text) {
         return;
     }
-    let is = |key: Key| text.starts_with(char::from(key));
     if is(Key::Return) {
         return ui.invoke_activate(ui.get_focus_id());
     }
@@ -377,7 +411,11 @@ pub fn key(window: &MenuWindow, text: &str) {
     if (dx, dy) != (0, 0) {
         let dx = if ui.get_rtl() { -dx } else { dx };
         let id = ui.get_focus_id();
-        ui.set_focus_id(entry::navigate(id, dx, dy, &[FIELD], &[BUTTON]));
+        ui.set_focus_id(if asked {
+            (id + dx).clamp(RESTART, CANCEL)
+        } else {
+            entry::navigate(id, dx, dy, &[FIELD], &[BUTTON])
+        });
     }
 }
 
@@ -559,6 +597,20 @@ mod tests {
         assert_eq!(ui.get_sign_in_wait(), 60);
         answer(&menu, Purpose::Enter, Verdict::Right);
         assert_eq!((ui.get_locked(), ui.get_focus_id()), (false, 4));
+    }
+
+    #[test]
+    fn signing_in_takes_the_question_of_the_power_button_along() {
+        let menu = menu(START);
+        let ui = menu.global::<Ui>();
+        start(&menu);
+        // The answer to a password sent just before the button was pressed.
+        ask_power(&menu);
+        answer(&menu, Purpose::Enter, Verdict::Wrong);
+        assert!(ui.get_locked() && ui.get_locked_power());
+        answer(&menu, Purpose::Enter, Verdict::Right);
+        assert!(!ui.get_locked() && !ui.get_locked_power());
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 3));
     }
 
     /// A menu with sign-in as chosen, and what the helper would have said.

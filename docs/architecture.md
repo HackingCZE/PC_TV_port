@@ -137,7 +137,7 @@ On WSL a fixed PowerShell script accepts JSON on standard input and reads Window
 
 ### Power button
 
-systemd-logind shuts the laptop down on a short press, and `image/system.sh` leaves that default alone. While the menu runs, `power_button.rs` holds a `handle-power-key` inhibitor lock through `systemd-inhibit`, which logind always honors, and receives the key through a grab on the X root window. So the press arrives whichever window has the focus. The lock hangs on a pipe that closes with the menu, also after a crash, and a menu that does not answer a press within twenty seconds loses it. A press then shuts the laptop down in order. A lock that was refused or whose process was killed is taken again within seconds.
+systemd-logind shuts the laptop down on a short press, and `image/system.sh` leaves that default alone. While the menu runs, `power_button.rs` holds a `handle-power-key` inhibitor lock through `systemd-inhibit`, which logind always honors, and receives the key through a grab on the X root window. So the press arrives whichever window has the focus. The lock hangs on a pipe that closes with the menu, also after a crash, and a menu that does not answer a press within twenty seconds loses it. A press then shuts the laptop down in order. A lock that was refused or whose process was killed is taken again within seconds. On the sign-in screen the question is `Ui.locked-power` in `signin.rs`, which covers that screen without opening a page.
 
 ### Developer tools
 

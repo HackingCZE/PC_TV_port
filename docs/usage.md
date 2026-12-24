@@ -198,7 +198,9 @@ Sleep is a standby: the screen goes off and the laptop keeps running with its ne
 - a short press of the laptop's power button
 - a TV that connects again, because it was switched on or over to this input. Some TVs never let go of the cable and give no sign. They need CEC, see [#12](https://github.com/HackingCZE/PC_TV_port/issues/12).
 
-While PC TV is in use, a short press of the power button opens the **Power** question with **Sleep instead**, **Shut down** and **Restart**. As with Home, Chrome is paused and a video stops. The button never turns the laptop off by itself as long as the menu runs. When the menu has stopped or hangs, a press shuts the laptop down. After a hang that takes a second press, twenty seconds after the first. Holding the button for several seconds always cuts the power, which is up to the laptop.
+While PC TV is in use, a short press of the power button opens the **Power** question with **Sleep instead**, **Shut down** and **Restart**. As with Home, Chrome and a video pause and stay open. The button never turns the laptop off by itself as long as the menu runs. When the menu has stopped or hangs, a press shuts the laptop down. After a hang that takes a second press, twenty seconds after the first. Holding the button for several seconds always cuts the power, which is up to the laptop.
+
+While an update installs, the button does nothing. On the [sign-in](#sign-in) screen it asks only between **Restart**, **Shut down** and **Cancel**.
 
 Standby uses more power than suspend. To suspend instead, set `PC_TV_SLEEP=suspend` in `~/pctv.env` and restart the laptop. Then only a click or a key press wakes it, in seconds.
 
@@ -224,7 +226,7 @@ The first command shows when each start began and ended, the second PC TV's own 
 | Ends in the middle, and the battery fell while the charger was **not connected** or the battery **Discharging** | The battery ran out. |
 | Ends in the middle, and the temperature rose | Overheating. The firmware can cut the power without a line in the log. |
 | Ends in the middle, with nothing unusual in PC TV's lines | A freeze, a crash or a power cut. Look for `kernel` lines near the end. |
-| `Power key pressed` near the end | The power button was pressed. That turns the laptop off, also in standby, where it only looks off. |
+| `Power key pressed` near the end | The power button was pressed. It turns the laptop off by itself only while the menu does not run or hangs, see [Sleep](#sleep). |
 | `PC TV asks systemd for poweroff` | **Power off** was chosen in the menu. |
 | `Sleep starts: suspend` or `hibernate` | The laptop slept deeper than standby, which looks off. `PC_TV_SLEEP` in `~/pctv.env` asks for it. |
 | `critical temperature` | Linux turned the laptop off because of the heat. |
@@ -238,6 +240,7 @@ PC TV starts without asking for anything. To make it ask for the password first,
 Until someone has signed in, the TV shows only the password screen:
 
 - The phone can turn the screen on, but it cannot sign in, type or control anything. Keep a keyboard, a mouse or a TV remote that works as a keyboard at hand.
+- The laptop's power button can turn it off or restart it without the password, after a question. Holding the button would do so anyway.
 - Chrome, favorites and My apps do not open, and `pctv` commands to the menu are refused.
 - From the third wrong password in a row on PC TV waits 5 seconds, then 10, 20, 40 and at most 60. Leaving the screen or restarting does not shorten that.
 

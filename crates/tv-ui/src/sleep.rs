@@ -319,7 +319,13 @@ pub fn request(menu: &MenuWindow, verb: &'static str, failed: &'static str) {
         if !ok {
             let _ = weak.upgrade_in_event_loop(move |menu| {
                 menu.global::<Ui>().invoke_activity();
-                menu.set_message(t(failed).into());
+                let ui = menu.global::<Ui>();
+                if ui.get_locked() {
+                    // The sign-in screen covers the message.
+                    ui.set_sign_in_note(t(failed).into());
+                } else {
+                    menu.set_message(t(failed).into());
+                }
             });
         }
     });

@@ -62,6 +62,24 @@ export component Alert inherits Rectangle {
     Clock {}
 }
 
+// The power button's question over the sign-in screen, see src/signin.rs. It
+// says the same whatever runs or is open underneath.
+export component LockedPower inherits Rectangle {
+    Scrim { background: #060D10C7; }
+    Dialog {
+        height: 542px * Ui.s;
+        Heading { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 38px * Ui.s; text: Ui.t("power"); }
+        Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 152px * Ui.s; width: 1068px * Ui.s; size: 34; weight: 400; wrap: word-wrap;
+            text: Ui.t("power.hint"); }
+        Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 294px * Ui.s; width: 1068px * Ui.s; size: 30; color: Ui.muted; wrap: word-wrap;
+            text: Ui.t("power.locked"); }
+        for item[i] in [Ui.t("power.restart"), Ui.t("power.off"), Ui.t("cancel")]: Button {
+            y: 394px * Ui.s; x: Ui.flow(56px * Ui.s + i * 361px * Ui.s, parent.width - self.width); height: 92px * Ui.s; width: 346px * Ui.s; radius: 20px * Ui.s;
+            fill: Ui.raised; target: i; caption: item;
+        }
+    }
+}
+
 // Over any page while the time runs, with keys and focus of its own.
 export component LowMemory inherits Rectangle {
     background: #060D10C7;

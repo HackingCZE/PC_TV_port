@@ -162,8 +162,24 @@ fn power(window: &MenuWindow, index: i32) {
     }
 }
 
-/// The Power question from any page, for the laptop's power button. It leaves
-/// the page as Home does, so Chrome is paused and a video stops.
+/// Leaves the page as Home does, for what comes over it by itself: Chrome and
+/// a video pause and stay open. Not by the key, which a notice or an update
+/// could take.
+pub fn leave(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    ui.set_moving(-1);
+    match ui.get_page() {
+        Page::Browser => window.global::<crate::Web>().invoke_home(),
+        Page::Connection => {
+            window.global::<crate::Net>().set_choosing(false);
+            crate::connectivity::password_action(window, 0);
+        }
+        _ if crate::media::handles(&ui) => window.global::<crate::Media>().invoke_leave(),
+        _ => {}
+    }
+}
+
+/// The Power question from any page, for the laptop's power button.
 pub fn power_question(window: &MenuWindow) {
     let ui = window.global::<Ui>();
     let page = ui.get_page();
@@ -171,14 +187,8 @@ pub fn power_question(window: &MenuWindow) {
     if page == Page::Power {
         return;
     }
-    if page == Page::Browser && !ui.get_demo() {
-        window.global::<crate::Web>().invoke_home();
-    } else if !wizard {
-        // Home does nothing in the list of a Wi-Fi network's security and while
-        // a site is given a place. Both end here.
-        window.global::<crate::Net>().set_choosing(false);
-        ui.set_moving(-1);
-        ui.invoke_key(Key::Home.into());
+    if !wizard {
+        leave(window);
     }
     ui.set_power_return(if wizard { ui.get_focus_id() } else { -1 });
     go(&ui, Page::Power, 0);

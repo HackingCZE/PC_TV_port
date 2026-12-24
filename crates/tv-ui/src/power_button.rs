@@ -53,15 +53,20 @@ pub fn press(menu: &MenuWindow) {
     let same = LAST.get().is_some_and(|at| at.elapsed() < SAME);
     // This calls `woke` when PC TV is covered.
     ui.invoke_activity();
-    // As any key, it does nothing during the logo video.
-    if covered || same || ui.get_intro() {
+    // As any key, it does nothing during the logo video or while an update
+    // installs, which must not be cut short.
+    if covered || same || ui.get_intro() || ui.get_updating() {
         return;
     }
     LAST.set(Some(Instant::now()));
     // The terminal or a program of My apps may cover the menu.
     menu.window()
         .with_winit_window(|window| window.focus_window());
-    navigation::power_question(menu);
+    if ui.get_locked() {
+        crate::signin::ask_power(menu);
+    } else {
+        navigation::power_question(menu);
+    }
 }
 
 /// Keeps logind from acting on the button while it lives. `cat` ends when its
@@ -162,7 +167,8 @@ fn follow(menu: &Weak<MenuWindow>) -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Net, Page, Web};
+    use crate::{Media, Net, Page, Web, entry};
+    use slint::{Model, platform::Key};
 
     fn later() {
         LAST.set(None);
@@ -258,6 +264,114 @@ mod tests {
         later();
         press(&menu);
         assert_eq!((ui.get_page(), ui.get_moving()), (Page::Power, -1));
+    }
+
+    #[test]
+    fn what_is_open_stays_open_and_a_notice_unanswered() {
+        let menu = menu();
+        let ui = menu.global::<Ui>();
+        let media = menu.global::<Media>();
+        let open = || ui.get_active().iter().collect::<Vec<_>>();
+        // A video on the screen, also after Sleep instead.
+        menu.invoke_launch(1);
+        navigation::go(&ui, Page::Video, 0);
+        press(&menu);
+        assert_eq!((ui.get_page(), open()), (Page::Power, vec![1]));
+        ui.invoke_activate(0);
+        assert!(ui.get_asleep());
+        assert_eq!(open(), [1]);
+        press(&menu);
+        assert_eq!((ui.get_asleep(), ui.get_page()), (false, Page::Home));
+        // Files under a question about an update and with a copy running. The
+        // Power page warns about the copy by `Media.task`.
+        menu.invoke_launch(3);
+        media.set_task("Copying 10 %".into());
+        ui.set_update_status("updates.new".into());
+        ui.set_update_waiting(true);
+        assert!(ui.get_update_notice());
+        later();
+        press(&menu);
+        assert_eq!((ui.get_page(), open()), (Page::Power, vec![1, 3]));
+        assert!(ui.get_update_waiting() && !ui.get_update_notice());
+        ui.invoke_activate(3);
+        assert!(ui.get_update_notice() && !media.get_task().is_empty());
+    }
+
+    #[test]
+    fn an_update_that_installs_is_not_cut_short() {
+        let menu = menu();
+        let ui = menu.global::<Ui>();
+        navigation::go(&ui, Page::Settings, 10);
+        ui.set_update_status("updates.installing".into());
+        press(&menu);
+        assert_eq!(ui.get_page(), Page::Settings);
+        ui.set_locked(true);
+        press(&menu);
+        assert!(!ui.get_locked_power());
+        // It still wakes.
+        ui.set_asleep(true);
+        press(&menu);
+        assert!(!ui.get_asleep());
+    }
+
+    #[test]
+    fn the_sign_in_screen_wakes_first_and_then_asks_only_how_to_turn_off() {
+        let menu = menu();
+        let ui = menu.global::<Ui>();
+        let typed = || ui.get_masks().row_data(0).unwrap();
+        ui.set_sign_in(2);
+        crate::sleep::start(&menu);
+        for _ in 0..2 {
+            press(&menu);
+            assert!(!ui.get_asleep() && ui.get_locked() && !ui.get_locked_power());
+        }
+        ui.invoke_key("q".into());
+        let ask = || {
+            later();
+            press(&menu);
+            assert_eq!((ui.get_locked_power(), ui.get_focus_id()), (true, 2));
+        };
+        ask();
+        // Neither typing, the screen underneath, an app nor a phone gets in.
+        ui.invoke_key("w".into());
+        for id in [entry::FIELD, entry::KEYS, entry::LAST + 1, 3, -1] {
+            ui.invoke_activate(id);
+        }
+        menu.invoke_launch(3);
+        crate::remote::input(&menu, "/key/ok", "");
+        assert!(ui.get_locked_power() && !ui.get_sign_in_busy());
+        assert_eq!(typed(), "•");
+        // Arrows stay on its buttons.
+        for (key, focus) in [(Key::UpArrow, 2), (Key::LeftArrow, 1), (Key::LeftArrow, 0)] {
+            ui.invoke_key(key.into());
+            assert_eq!(ui.get_focus_id(), focus);
+        }
+        ui.invoke_key(Key::Escape.into());
+        // Cancel in every way, and both answers: tests turn nothing off.
+        let back = || {
+            assert!(ui.get_locked() && !ui.get_locked_power());
+            assert_eq!(
+                (ui.get_page(), ui.get_focus_id()),
+                (Page::Home, entry::FIELD)
+            );
+            assert_eq!(typed(), "•");
+        };
+        back();
+        for key in [Key::Backspace, Key::Home, Key::Return] {
+            ask();
+            ui.invoke_key(key.into());
+            back();
+        }
+        for id in 0..3 {
+            ask();
+            ui.invoke_activate(id);
+            back();
+        }
+        // Sleep takes it away with what was typed.
+        ask();
+        crate::sleep::start(&menu);
+        assert!(ui.get_locked() && !ui.get_locked_power());
+        assert_eq!((ui.get_focus_id(), typed().as_str()), (entry::FIELD, ""));
     }
 
     #[test]
