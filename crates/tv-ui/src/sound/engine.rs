@@ -205,3 +205,124 @@ impl Sound {
             .filter(|s| self.saved.muted.contains(&s.name));
         orders.extend(ours.map(|s| Order::Unmute(s.id, s.name.clone())));
     }
+
+    pub fn load() -> Self {
+        let dir = crate::config_dir();
+        Self {
+            saved: dir.map(|dir| Saved::load(&dir)).unwrap_or_default(),
+            ..Self::default()
+        }
+    }
+
+    pub fn save(&mut self) -> bool {
+        self.unsaved = false;
+        crate::config_dir().is_some_and(|dir| self.saved.store(&dir).is_ok())
+    }
+
+    /// In a quiet moment, as a held key changes the volume many times.
+    pub fn save_volumes(&mut self) {
+        if self.unsaved {
+            self.save();
+        }
+    }
+
+    /// The user has set the volume.
+    pub fn volume(&mut self, percent: i32) {
+        if let Some(key) = &self.playing {
+            self.saved.volumes.insert(key.clone(), percent);
+            self.unsaved = true;
+        }
+    }
+
+    /// The user has turned the sound off or on. On also counts while the
+    /// chosen output is gone, until it is back.
+    pub fn mute(&mut self, muted: bool) {
+        if muted {
+            return;
+        }
+        self.allowed = self.gone;
+        let sink = self.sink.as_ref();
+        if sink.is_some_and(|s| self.saved.muted.remove(s)) {
+            self.save();
+        }
+    }
+
+    /// Uses an output from now on, or follows the picture again.
+    pub fn choose(&mut self, choice: Option<Choice>) -> bool {
+        self.saved.output = choice;
+        (self.aim, self.allowed) = (None, false);
+        self.save()
+    }
+
+    /// Whether the last look changed something, so that another one is due.
+    pub fn busy(&self) -> bool {
+        self.busy
+    }
+
+    /// Asks PipeWire, changes what has to change and gives what to show. None
+    /// while PipeWire does not run.
+    pub fn look(&mut self) -> Option<View> {
+        let objects: Vec<Value> = serde_json::from_str(&run("pw-dump", &[])?).ok()?;
+        let dump = Dump::read(&objects);
+        let tv = [None, Some(false), Some(true)][PICTURE.load(Ordering::Relaxed) as usize];
+        if self.tv != tv {
+            (self.tv, self.seen) = (tv, false);
+        }
+        let silent = run("wpctl", &["get-volume", SINK]).and_then(|text| volume(&text));
+        let orders = self.plan(&dump, silent.is_some_and(|(_, muted)| muted));
+        self.busy = !orders.is_empty();
+        // Written down first, so that a crash right after leaves no mute behind.
+        if orders.iter().any(|o| matches!(o, Order::Mute(_))) {
+            self.save();
+        }
+        for order in orders {
+            let args = order.args();
+            let args: Vec<_> = args.iter().map(String::as_str).collect();
+            if run("wpctl", &args).is_none() {
+                eprintln!("PC TV could not change the sound output: wpctl {args:?}");
+            } else if let Order::Unmute(_, name) = order
+                && self.saved.muted.remove(&name)
+            {
+                self.save();
+            }
+        }
+        Some(self.view(&dump))
+    }
+
+    fn view(&self, dump: &Dump) -> View {
+        let row = |key: &str, kind, name: &str, gone| SoundOutput {
+            key: key.into(),
+            kind,
+            name: name.into(),
+            gone,
+        };
+        let auto = self.saved.output.is_none();
+        let mut rows = vec![row("", PICTURE_ROW, "", auto && self.gone)];
+        rows.extend(
+            dump.outputs
+                .iter()
+                .map(|o| row(&o.key, o.kind, &o.name, false)),
+        );
+        if let Some(choice) = self.saved.output.as_ref().filter(|_| self.gone) {
+            rows.push(row(&choice.key, choice.kind, &choice.name, true));
+        }
+        let place = |key: &Option<String>| {
+            let key = key.as_deref()?;
+            Some(rows.iter().position(|r| r.key == key)? as i32)
+        };
+        let chosen = match auto {
+            true => 0,
+            false if self.gone => rows.len() as i32 - 1,
+            false => place(&self.aim).unwrap_or_default(),
+        };
+        let playing = match self.gone && !self.allowed {
+            true => chosen,
+            false => place(&self.playing).unwrap_or_default(),
+        };
+        View {
+            rows,
+            chosen,
+            playing,
+        }
+    }
+}
