@@ -298,16 +298,19 @@ fn run(
             fullscreen = windows.is_fullscreen();
             output.lock().unwrap().fullscreen = Some(fullscreen);
         }
-        if pages.playing() != page_playing {
-            page_playing = !page_playing;
+        // Sleep waits while either report says so. The page script misses a
+        // player in a frame of another site, Chrome's own report a muted one.
+        let media_playing = media.load(std::sync::atomic::Ordering::Relaxed);
+        let now_playing = pages.playing() || media_playing;
+        if now_playing != page_playing {
+            page_playing = now_playing;
             output.lock().unwrap().playing = Some(page_playing);
         }
         // Where the page script reads the player, its report decides. Elsewhere
         // the overlay is taken to leave a few seconds after the last input
         // while Chrome plays. Over a paused video the clock stays.
         let hidden = fullscreen
-            && (pages.controls_hidden()
-                || (media.load(std::sync::atomic::Ordering::Relaxed) && touched.elapsed() > OVERLAY));
+            && (pages.controls_hidden() || (media_playing && touched.elapsed() > OVERLAY));
         if controls_hidden != hidden {
             controls_hidden = hidden;
             output.lock().unwrap().controls_hidden = Some(hidden);
