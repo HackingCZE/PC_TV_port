@@ -127,3 +127,110 @@ fn follow(menu: &Weak<MenuWindow>) -> Result<(), Box<dyn Error>> {
         answer.recv()?;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Net, Page, Web};
+
+    fn later() {
+        LAST.set(None);
+    }
+
+    fn menu() -> MenuWindow {
+        i_slint_backend_testing::init_no_event_loop();
+        later();
+        crate::dashboard(false).unwrap()
+    }
+
+    #[test]
+    fn one_press_wakes_and_the_next_one_asks() {
+        let menu = menu();
+        let ui = menu.global::<Ui>();
+        navigation::go(&ui, Page::Settings, 10);
+        ui.set_asleep(true);
+        press(&menu);
+        assert!(!ui.get_asleep());
+        // The same press from a second device, or the key that woke it.
+        press(&menu);
+        assert_eq!(ui.get_page(), Page::Settings);
+        later();
+        press(&menu);
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 0));
+        // More presses neither answer the question nor move its focus.
+        ui.set_focus_id(3);
+        for _ in 0..3 {
+            later();
+            press(&menu);
+        }
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 3));
+        ui.invoke_activate(3);
+        assert_eq!(ui.get_page(), Page::Home);
+    }
+
+    #[test]
+    fn a_press_after_another_wake_or_in_the_countdown_does_not_ask() {
+        let menu = menu();
+        let ui = menu.global::<Ui>();
+        ui.set_asleep(true);
+        ui.invoke_activity();
+        press(&menu);
+        assert_eq!(ui.get_page(), Page::Home);
+        later();
+        ui.set_countdown(9);
+        press(&menu);
+        assert_eq!((ui.get_page(), ui.get_countdown()), (Page::Home, 0));
+        later();
+        ui.set_intro(true);
+        press(&menu);
+        assert_eq!(ui.get_page(), Page::Home);
+    }
+
+    #[test]
+    fn the_question_leaves_every_page_as_home_does() {
+        let menu = menu();
+        let ui = menu.global::<Ui>();
+        let web = menu.global::<Web>();
+        // Chrome that shows a page is paused, not closed.
+        navigation::go(&ui, Page::Browser, 0);
+        web.set_ready(true);
+        press(&menu);
+        assert_eq!(ui.get_page(), Page::Power);
+        assert!(ui.get_chrome_paused());
+        // The list of a Wi-Fi network's security does not stay open.
+        navigation::go(&ui, Page::Connection, 48);
+        menu.global::<Net>().set_choosing(true);
+        later();
+        press(&menu);
+        assert_eq!(ui.get_page(), Page::Power);
+        assert!(!menu.global::<Net>().get_choosing());
+        // A site being placed is given up.
+        navigation::go(&ui, Page::Home, 7);
+        ui.set_moving(0);
+        later();
+        press(&menu);
+        assert_eq!((ui.get_page(), ui.get_moving()), (Page::Power, -1));
+    }
+
+    #[test]
+    fn the_wizard_comes_back_after_the_question() {
+        let menu = menu();
+        let ui = menu.global::<Ui>();
+        let back: slint::SharedString = slint::platform::Key::Escape.into();
+        navigation::go(&ui, Page::Setup, 4);
+        press(&menu);
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 0));
+        ui.invoke_key(back.clone());
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Setup, 4));
+        later();
+        press(&menu);
+        ui.invoke_activate(3);
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Setup, 4));
+        // From elsewhere it leads Home.
+        navigation::go(&ui, Page::Settings, 10);
+        later();
+        press(&menu);
+        ui.invoke_key(back);
+        assert_eq!(ui.get_page(), Page::Home);
+    }
+}
