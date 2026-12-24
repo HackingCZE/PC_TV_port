@@ -155,3 +155,92 @@ fn installed(ui: &Ui, done: Result<(), Option<i32>>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Media, Page, navigation};
+    use slint::platform::Key;
+
+    #[test]
+    fn system_updates_ask_before_they_install_and_before_the_restart() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(false).unwrap();
+        let ui = menu.global::<Ui>();
+        ui.set_section(7);
+        navigation::go(&ui, Page::Settings, 14);
+        // Without the helper of an installed system the page says so.
+        ui.invoke_activate(14);
+        assert_eq!(ui.get_debian_status(), "debian.missing");
+        checked(&ui, Ok((0, 0)));
+        assert_eq!(ui.get_debian_status(), "debian.current");
+        checked(&ui, Err(Some(4)));
+        assert_eq!(ui.get_debian_status(), "debian.network");
+        assert!(!ui.get_update_notice());
+
+        // The question names the packages and rounds the size up. Later is
+        // selected, and the next press looks again.
+        checked(&ui, Ok((12, 45_000_001)));
+        assert!(ui.get_update_notice() && ui.get_debian_asks());
+        let note = ui.get_debian_note();
+        assert!(note.contains("12") && note.contains("46 MB"), "{note}");
+        notice::answer(&menu, ui.get_update_choice());
+        assert!(!ui.get_update_notice() && !ui.get_updating());
+        assert_eq!(ui.get_debian_status(), "");
+
+        // The progress screen takes the keys and keeps the TV awake.
+        checked(&ui, Ok((1, 1)));
+        notice::answer(&menu, 0);
+        assert!(ui.get_updating() && crate::sleep::blocked(&menu));
+        let back: slint::SharedString = Key::Escape.into();
+        assert!(notice::key(&menu, &back) && ui.get_updating());
+        progress(&ui, 40);
+        assert_eq!(ui.get_update_percent(), 40);
+        installed(&ui, Err(Some(5)));
+        assert_eq!(ui.get_debian_status(), "debian.space");
+        assert!(!ui.get_updating() && !ui.get_update_notice());
+
+        // Afterwards only the restart is asked for. It would stop a copy, which
+        // the question of the Restart button says.
+        installed(&ui, Ok(()));
+        assert!(ui.get_update_notice() && !ui.get_updating());
+        menu.global::<Media>().set_task("Copying 10 %".into());
+        notice::answer(&menu, 0);
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
+    }
+
+    #[test]
+    fn updates_of_pc_tv_wait_for_the_ones_of_the_system() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(false).unwrap();
+        let ui = menu.global::<Ui>();
+        ui.set_update_status("updates.current".into());
+        for status in ["debian.checking", "debian.new", "debian.installing"] {
+            ui.set_debian_status(status.into());
+            crate::updates::activate(&menu);
+            assert_eq!(ui.get_update_status(), "updates.current");
+            assert_eq!(ui.get_debian_status(), status);
+        }
+    }
+
+    #[test]
+    fn system_updates_are_right_of_the_check() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(false).unwrap();
+        let ui = menu.global::<Ui>();
+        ui.set_section(7);
+        let press = |from: i32, key: Key| {
+            navigation::go(&ui, Page::Settings, from);
+            navigation::key(&menu, &slint::SharedString::from(key));
+            ui.get_focus_id()
+        };
+        for (developer, below) in [(false, 11), (true, 12)] {
+            ui.set_developer(developer);
+            assert_eq!(press(10, Key::RightArrow), 14);
+            assert_eq!(press(14, Key::LeftArrow), 10);
+            assert_eq!(press(14, Key::UpArrow), 14);
+            assert_eq!(press(14, Key::DownArrow), below);
+        }
+        assert_eq!(press(12, Key::UpArrow), 14);
+    }
+}
