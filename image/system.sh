@@ -73,6 +73,16 @@ HandleLidSwitch=ignore
 HandleLidSwitchExternalPower=ignore
 HandleLidSwitchDocked=ignore
 X
+# The log of the last starts stays readable after the laptop turned itself off.
+# Debian keeps it on the disk where /var/log/journal exists, up to 4 GB. It
+# writes only every five minutes, and what came last would be missing.
+mkdir -p /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/pctv.conf <<'X'
+[Journal]
+Storage=persistent
+SystemMaxUse=200M
+SyncIntervalSec=1min
+X
 # With the lid closed a USB mouse, keyboard or remote receiver has to wake the
 # box. The kernel leaves wake off for most of them, so it is turned on for each
 # USB device with a HID interface (class 3), and for no other. A device that
