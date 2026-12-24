@@ -326,3 +326,128 @@ impl Sound {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sound::outputs::{LAPTOP, OTHER, Sink};
+
+    /// The parts of a laptop as `Dump` has them: one card with the speakers
+    /// (sink 60) and HDMI (sink 61), of which only the profile in use has its
+    /// sink, and headphones over Bluetooth (sink 80).
+    fn laptop(tv: bool, on_tv: bool, headphones: bool, default: &str) -> Dump {
+        let sink = |id, name: &str, card| Sink {
+            id,
+            name: name.into(),
+            card: Some(card),
+            number: None,
+        };
+        let now = match on_tv {
+            true => sink(61, "hdmi", 50),
+            false => sink(60, "speakers", 50),
+        };
+        let output = |key: &str, kind, index, ready| Output {
+            key: key.into(),
+            kind,
+            name: key.into(),
+            profile: Some((50, index)),
+            ready,
+            sink: Some(now.clone()).filter(|_| ready),
+            rank: (kind == TV, ready, 0),
+        };
+        let blue = sink(80, "blue", 70);
+        let mut outputs = vec![output("laptop", LAPTOP, 1, !on_tv)];
+        outputs.extend(tv.then(|| output("tv", TV, 3, on_tv)));
+        outputs.extend(headphones.then(|| Output {
+            profile: None,
+            sink: Some(blue.clone()),
+            ..output("blue", OTHER, 0, true)
+        }));
+        Dump {
+            outputs,
+            sinks: [vec![now], if headphones { vec![blue] } else { vec![] }].concat(),
+            default: Some(default.into()),
+        }
+    }
+
+    fn chosen(key: &str, kind: i32) -> Sound {
+        let mut sound = Sound::default();
+        sound.saved.output = Some(Choice {
+            key: key.into(),
+            kind,
+            name: key.into(),
+        });
+        sound
+    }
+
+    /// As `look` does after `wpctl` has unmuted a sink.
+    fn unmuted(sound: &mut Sound, orders: &[Order]) {
+        for order in orders {
+            if let Order::Unmute(_, name) = order {
+                sound.saved.muted.remove(name);
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_tv_gets_the_sound_at_full_volume_and_then_keeps_its_own() {
+        let mut sound = Sound {
+            tv: Some(true),
+            ..Sound::default()
+        };
+        let plan = sound.plan(&laptop(true, false, true, "speakers"), false);
+        assert_eq!(plan, [Order::Profile(50, 3)]);
+        let plan = sound.plan(&laptop(true, true, true, "blue"), false);
+        let on = Order::Unmute(61, "hdmi".into());
+        assert_eq!(plan, [Order::Volume(61, 100), on, Order::Default(61)]);
+        assert_eq!(sound.plan(&laptop(true, true, true, "hdmi"), false), []);
+        sound.volume(35);
+        // The picture on the laptop and back on the TV.
+        sound.tv = Some(false);
+        let plan = sound.plan(&laptop(false, true, false, "hdmi"), false);
+        assert_eq!(plan, [Order::Profile(50, 1)]);
+        assert_eq!(
+            sound.plan(&laptop(false, false, false, "speakers"), false),
+            []
+        );
+        sound.tv = Some(true);
+        let plan = sound.plan(&laptop(true, true, false, "hdmi"), false);
+        assert_eq!(plan, [Order::Volume(61, 35)]);
+    }
+
+    #[test]
+    fn a_chosen_output_that_is_gone_is_silent_until_it_is_back() {
+        let mut sound = chosen("tv", TV);
+        assert_eq!(sound.plan(&laptop(true, true, false, "hdmi"), false), []);
+        // Unplugged, PipeWire goes on with the speakers. Those are muted once.
+        let speakers = laptop(false, false, false, "speakers");
+        assert_eq!(sound.plan(&speakers, false), [Order::Mute(60)]);
+        assert_eq!(sound.plan(&speakers, true), []);
+        let view = sound.view(&speakers);
+        assert_eq!((view.chosen, view.playing), (2, 2));
+        assert!(view.rows[2].gone && !view.rows[0].gone);
+        // Back on the TV the mute of the speakers waits, as they have no sink.
+        assert_eq!(sound.plan(&laptop(true, true, false, "hdmi"), false), []);
+        assert!(sound.saved.muted.contains("speakers"));
+        // Then the user chooses the speakers.
+        sound.saved.output = chosen("laptop", LAPTOP).saved.output;
+        let plan = sound.plan(&speakers, true);
+        assert_eq!(plan, [Order::Unmute(60, "speakers".into())]);
+        unmuted(&mut sound, &plan);
+        assert_eq!(sound.plan(&speakers, false), []);
+    }
+
+    #[test]
+    fn only_the_own_mute_is_undone() {
+        // The user had the speakers muted before the headphones went away.
+        let mut sound = chosen("blue", OTHER);
+        let away = laptop(false, false, false, "speakers");
+        assert_eq!(sound.plan(&away, true), []);
+        let back = laptop(false, false, true, "blue");
+        assert_eq!(sound.plan(&back, false), []);
+        // A mute of its own on a sink that is still there ends at once.
+        assert_eq!(sound.plan(&away, false), [Order::Mute(60)]);
+        let plan = sound.plan(&back, false);
+        assert_eq!(plan, [Order::Unmute(60, "speakers".into())]);
+    }
+}
