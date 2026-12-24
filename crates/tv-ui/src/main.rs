@@ -415,6 +415,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     });
     timezone::attach(&window);
     let asked = window.as_weak();
+    ui.on_update_shown(updates::notice::shown);
     ui.on_answer_update(move |choice| updates::notice::answer(&asked.unwrap(), choice));
     ui.on_key(move |key| {
         let window = weak.unwrap();

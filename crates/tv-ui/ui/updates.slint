@@ -5,6 +5,7 @@ import { Label, Meter, Spinner } from "widgets.slint";
 // ready for a restart, or it could not be installed.
 export component UpdateNotice inherits Rectangle {
     background: #060D10C7;
+    init => { Ui.update-shown(); }
     TouchArea { scroll-event(event) => { return accept; } }
     Rectangle {
         width: 1180px * Ui.s; height: content.preferred-height;

@@ -187,6 +187,7 @@ export global Ui {
     in-out property <string> update-changes;
     in-out property <int> update-choice;
     callback answer-update(int);
+    callback update-shown();
     // A question about an update waits. It is asked on the pages of the menu
     // alone: a video, also one in Chrome, is not covered, and text being typed
     // not interrupted.

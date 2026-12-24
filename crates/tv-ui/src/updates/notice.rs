@@ -5,10 +5,10 @@ use super::{installed, trial};
 use crate::{MenuWindow, Ui, t};
 use semver::Version;
 use slint::{ComponentHandle, platform::Key};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// One check at a time, however often the TV wakes.
 static CHECKING: AtomicBool = AtomicBool::new(false);
@@ -16,6 +16,20 @@ static CHECKING: AtomicBool = AtomicBool::new(false);
 thread_local! {
     /// The version answered with Later. It is offered again after a restart.
     static LATER: RefCell<String> = const { RefCell::new(String::new()) };
+    /// When the notice came up last.
+    static SHOWN: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Until then an arrow or a click was meant for the page below, such as Home
+/// right after Chrome. Neither may lead to the installation.
+const PAUSE: Duration = Duration::from_secs(1);
+
+pub fn shown() {
+    SHOWN.set(Some(Instant::now()));
+}
+
+fn seen() -> bool {
+    SHOWN.get().is_none_or(|at| at.elapsed() > PAUSE)
 }
 
 /// The seconds before each try. The network is often back only a while after
@@ -95,6 +109,9 @@ pub fn show(ui: &Ui) {
 
 /// The first button does what the one in Settings does, the second nothing.
 pub fn answer(window: &MenuWindow, choice: i32) {
+    if choice == 0 && !seen() {
+        return;
+    }
     let ui = window.global::<Ui>();
     ui.set_update_waiting(false);
     if choice == 0 {
@@ -119,7 +136,9 @@ pub fn key(window: &MenuWindow, text: &str) -> bool {
         keys.iter().any(|key| first == Some(char::from(*key)))
     };
     if is(&[Key::LeftArrow, Key::RightArrow, Key::Tab]) {
-        ui.set_update_choice(1 - ui.get_update_choice());
+        if seen() {
+            ui.set_update_choice(1 - ui.get_update_choice());
+        }
     } else if is(&[Key::Return]) || text == " " {
         answer(window, ui.get_update_choice());
     } else if is(&[Key::Escape, Key::Backspace, Key::Home]) {
@@ -229,6 +248,15 @@ fn notice_waits_for_the_menu_and_installs_nothing_by_itself() {
     assert!(ui.get_update_notice());
     press(Key::RightArrow);
     assert_eq!(ui.get_update_choice(), 0);
+    // Right after it comes up, arrows and clicks do not reach the installation.
+    answer(&menu, 1);
+    offer(&ui, "99.0.2", "");
+    ui.invoke_update_shown();
+    assert!(press(Key::LeftArrow) && ui.get_update_choice() == 1);
+    ui.invoke_answer_update(0);
+    assert!(ui.get_update_notice() && !ui.get_updating());
+    assert!(press(Key::Return) && !ui.get_update_notice());
+    ui.set_latest("99.0.1".into());
     // While it installs, every key is taken and nothing else is offered.
     ui.set_update_status("updates.installing".into());
     assert!(press(Key::Escape) && ui.get_updating());
