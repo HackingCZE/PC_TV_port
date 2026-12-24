@@ -722,6 +722,13 @@ impl Browser {
             if !web.get_ready() {
                 return web.invoke_close();
             }
+            // Woken up to close, it must not draw its fullscreen page over the
+            // menu. The browser page asks for that again.
+            if let Some(chrome) = state.0.borrow_mut().as_mut()
+                && std::mem::take(&mut chrome.direct)
+            {
+                let _ = chrome.tx.send(Event::Direct(None));
+            }
             state.send(Event::Pause);
             state.fullscreen(&window, false);
             web.set_area(WebArea::Page);
@@ -1026,4 +1033,11 @@ fn a_chrome_that_ends_or_asks_leaves_other_apps_alone() {
     assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
     assert_eq!((ui.get_page(), ui.get_chrome_paused()), (Page::Video, true));
     assert!(!menu.get_message().is_empty());
+    // Home during a fullscreen video. Closing wakes Chrome up later, and its
+    // picture must not come back over the menu.
+    let (rx, _output) = start(Page::Browser);
+    browser.0.borrow_mut().as_mut().unwrap().direct = true;
+    web.invoke_home();
+    assert!(matches!(rx.try_recv(), Ok(Event::Direct(None))));
+    assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
 }
