@@ -9,6 +9,7 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
     }
     if page != Page::Settings {
         crate::password::close(ui);
+        crate::signin::close(ui);
         ui.set_zone_view(false);
     }
     ui.set_page(page);
@@ -16,7 +17,11 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
 }
 
 fn focus(ui: &Ui, id: i32) {
-    ui.set_focus_id(id);
+    if ui.get_locked() {
+        crate::signin::keep_focus(id);
+    } else {
+        ui.set_focus_id(id);
+    }
     // Both tile pages show four rows of six and scroll by rows.
     if matches!(ui.get_page(), Page::Sites | Page::Apps) {
         let row = id / 6;
@@ -175,8 +180,12 @@ fn setting(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
     if id < 10 {
         crate::password::close(&ui);
+        crate::signin::close(&ui);
         settings(&ui, id);
         return;
+    }
+    if ui.get_sign_in_view() {
+        return crate::signin::choose(window, id);
     }
     if ui.get_password_view() {
         return crate::password::activate(window, id);
@@ -240,6 +249,7 @@ fn setting(window: &MenuWindow, id: i32) {
         (8, 3) => return crate::password::open(&ui),
         (8, 4) => ui.set_wrap(!ui.get_wrap()),
         (8, 5) => ui.set_intro_sound(!ui.get_intro_sound()),
+        (8, 6) => return crate::signin::open(window),
         (9, _) => return crate::display::activate(window, id),
         (DEVELOPER, _) if ui.get_developer() => return crate::developer::activate(window, option),
         _ => {
@@ -362,6 +372,9 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     if ui.get_password_view() {
         return crate::password::navigate(id, dx, dy);
     }
+    if ui.get_sign_in_view() {
+        return crate::signin::navigate(id, dx, dy);
+    }
     if id < 10 {
         if dx == 1 {
             if section == 9 {
@@ -415,7 +428,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         7 if ui.get_developer() => &[1, 2, 1],
         7 => &[1, 1, 1],
         // The power buttons, Password and the switches the preview has not.
-        8 if !ui.get_demo() => &[3, 1, 1, 1],
+        8 if !ui.get_demo() => &[3, 1, 1, 1, 1],
         8 => &[3, 1],
         9 => return crate::display::navigate(window, id, dx, dy),
         DEVELOPER => &[1, 1, 1],
@@ -601,15 +614,21 @@ pub fn key(window: &MenuWindow, text: &str) {
     if page == Page::Settings && ui.get_zone_view() {
         return crate::timezone::key(window, c);
     }
-    // Typing into the fields of the wizard or of Settings' Change password,
-    // Backspace included. Back closes the view.
-    let password = page == Page::Settings && ui.get_password_view();
+    // Typing into the fields of the wizard or of Settings' Change password and
+    // Sign in at start, Backspace included. Back closes the view.
+    let signin = page == Page::Settings && ui.get_sign_in_view();
+    let password = signin || page == Page::Settings && ui.get_password_view();
     if (page == Page::Setup || password) && crate::entry::typed(&ui, text) {
         return;
     }
     if password && c == char::from(Key::Escape) {
         crate::password::close(&ui);
-        return ui.set_focus_id(crate::password::ROW);
+        crate::signin::close(&ui);
+        return ui.set_focus_id(if signin {
+            crate::signin::ROW
+        } else {
+            crate::password::ROW
+        });
     }
     // The wizard is not left for Home: Back goes one step back.
     if page == Page::Setup

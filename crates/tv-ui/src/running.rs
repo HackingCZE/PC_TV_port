@@ -93,8 +93,9 @@ impl Running {
         let low = window.global::<Low>();
         let idle = self.idle(window, now);
         let dark = ui.get_asleep() || ui.get_countdown() > 0 || ui.get_intro();
-        // An update covers the warning too, and closes nothing on its own.
-        let seen = !dark && !ui.get_updating() && !covered(window);
+        // The sign-in screen and an update cover the warning too.
+        let hidden = ui.get_locked() || ui.get_updating() || covered(window);
+        let seen = !dark && !hidden;
         match self.guard.observe(memory.filter(|_| seen), &idle, now) {
             Step::Rest => low.set_left(0),
             Step::Warn(left) => {

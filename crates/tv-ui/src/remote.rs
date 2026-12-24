@@ -10,7 +10,7 @@ use std::{
     net::{Ipv4Addr, Shutdown, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
     os::fd::OwnedFd,
     process::{Child, Command, Stdio},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::Ordering},
     time::{Duration, Instant},
 };
 use tiny_http::{Header, Method, Request, Response};
@@ -448,8 +448,8 @@ impl Remote {
                     let clock = taps::clock().to_string();
                     response.add_header(Header::from_bytes("X-PC-TV-Clock", clock).unwrap());
                 }
-                if reply.asleep {
-                    response.add_header(Header::from_bytes("X-PC-TV", "asleep").unwrap());
+                if !reply.cover.is_empty() {
+                    response.add_header(Header::from_bytes("X-PC-TV", reply.cover).unwrap());
                 }
                 if let Some(cookie) = reply.cookie {
                     response.add_header(Header::from_bytes("Set-Cookie", cookie).unwrap());
@@ -474,7 +474,8 @@ struct Reply {
     body: String,
     cookie: Option<String>,
     allow_origin: Option<String>,
-    asleep: bool,
+    // What covers the menu, see `cover`.
+    cover: &'static str,
 }
 impl Default for Reply {
     fn default() -> Self {
@@ -483,7 +484,7 @@ impl Default for Reply {
             body: String::new(),
             cookie: None,
             allow_origin: None,
-            asleep: false,
+            cover: "",
         }
     }
 }
@@ -661,12 +662,16 @@ fn handle(
         return reply;
     }
     if matches!(req.url(), "/status" | "/popups/ask" | "/popups/block") {
-        if req.url() != "/status" {
+        // Not even this setting changes before someone has signed in.
+        if req.url() != "/status" && !crate::signin::LOCKED.load(Ordering::Relaxed) {
             access.popups.set_blocked(req.url() == "/popups/block");
         }
         reply.code = 200;
         reply.body = mode(&access).into();
-        reply.asleep = crate::sleep::ASLEEP.load(std::sync::atomic::Ordering::Relaxed);
+        reply.cover = cover(
+            crate::sleep::ASLEEP.load(Ordering::Relaxed),
+            crate::signin::LOCKED.load(Ordering::Relaxed),
+        );
         return reply;
     }
     drop(access);
@@ -695,8 +700,29 @@ fn handle(
     reply
 }
 
+/// What the phone's page shows in place of its buttons.
+fn cover(asleep: bool, locked: bool) -> &'static str {
+    match (asleep, locked) {
+        (true, _) => "asleep",
+        (_, true) => "locked",
+        _ => "",
+    }
+}
+
+/// Until someone has signed in on the TV, a phone can turn its screen on,
+/// which then shows the sign-in screen, and nothing else.
+fn turned_away(ui: &Ui) -> bool {
+    if ui.get_locked() && ui.get_asleep() {
+        ui.invoke_activity();
+    }
+    ui.get_locked()
+}
+
 pub(crate) fn input(menu: &MenuWindow, url: &str, text: &str) {
     let ui = menu.global::<Ui>();
+    if turned_away(&ui) {
+        return;
+    }
     let waking = ui.get_asleep() || ui.get_countdown() > 0;
     ui.invoke_activity();
     // The terminal covers the menu, which must not take keys unseen.
@@ -832,6 +858,13 @@ fn phone_page_answers_to_its_own_name_only() {
     assert!(state.authorized(&cookie, 80));
     state.bind(Some(Ipv4Addr::new(192, 168, 2, 8)));
     assert_eq!(state.count(), 0);
+}
+
+#[test]
+fn a_locked_box_can_only_be_turned_on_by_a_phone() {
+    assert_eq!(cover(false, false), "");
+    assert_eq!(cover(true, true), "asleep");
+    assert_eq!(cover(false, true), "locked");
 }
 
 #[test]

@@ -47,6 +47,7 @@ pctv restart
 - **Key** presses keys in the focused window: `up`, `down`, `left`, `right`, `ok`, `back`, `home` or single characters that the laptop's keyboard layout has. An unknown name presses none of them.
 - **Logs** prints the last 100 lines of the installed session’s `~/tv-ui.log`, which goes on after a crash of the menu.
 - **Updates** compares the installed package version with the latest release tag, including prereleases. It leaves installation to the user.
+- **Until someone has signed in** on the TV, when [sign-in](usage.md#sign-in) is on, the menu refuses every command except `logs` and `updates`, which do not need it.
 - **Restart** exits the menu. The installed system starts a fresh TV session through automatic console login. A standalone development session simply exits.
 
 | Setting | Accepted values |

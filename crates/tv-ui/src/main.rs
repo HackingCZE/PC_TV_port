@@ -19,6 +19,7 @@ mod preferences;
 mod remote;
 mod running;
 mod setup;
+mod signin;
 mod sites;
 mod sleep;
 mod sound;
@@ -289,6 +290,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     sound::attach(&window);
     sleep::attach(&window);
     intro::attach(&window);
+    signin::attach(&window);
     let browser = chrome::Browser::attach(&window);
     phone::attach(&window, browser.popup_policy());
     let launch_browser = browser.clone();
@@ -298,6 +300,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     let launcher = session.clone();
     let weak = window.as_weak();
     window.on_launch(move |index| match index {
+        _ if weak.unwrap().global::<Ui>().get_locked() => {}
         0 => launch_browser.open(&weak.unwrap(), None, false),
         1..=3 => launcher.borrow_mut().open(&weak.unwrap(), index),
         _ => {}
@@ -311,6 +314,9 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_hold(move |ok| {
         let window = holder.unwrap();
         let ui = window.global::<Ui>();
+        if ui.get_locked() {
+            return;
+        }
         let sites = held.borrow();
         let row = if ui.get_page() == Page::Sites {
             Some(ui.get_focus_id() as usize)
@@ -332,6 +338,9 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_activate(move |id| {
         let window = weak.unwrap();
         let ui = window.global::<Ui>();
+        if ui.get_locked() {
+            return signin::activate(&window, id);
+        }
         ui.set_pressed_id(id);
         // A site picked up with a held OK goes into the chosen place.
         if ui.get_moving() >= 0 {
@@ -449,10 +458,12 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_answer_update(move |choice| updates::notice::answer(&asked.unwrap(), choice));
     ui.on_key(move |key| {
         let window = weak.unwrap();
-        if updates::notice::key(&window, key.as_str()) {
+        // The sign-in screen first, then what covers the page, as in menu.slint.
+        if window.global::<Ui>().get_locked() {
+            signin::key(&window, key.as_str());
+        } else if updates::notice::key(&window, key.as_str()) {
             return;
-        }
-        if media::handles(&window.global::<Ui>()) {
+        } else if media::handles(&window.global::<Ui>()) {
             session.borrow_mut().key(&window, key.as_str());
         } else {
             let ui = window.global::<Ui>();
@@ -503,6 +514,7 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_recovery_mode(mode.into());
         navigation::go(&ui, Page::Recovery, 0);
     }
+    signin::start(&window);
     if !demo && std::env::var_os("PC_TV_INTRO").is_none_or(|v| v != "0") {
         window.global::<Ui>().invoke_intro_start();
     }

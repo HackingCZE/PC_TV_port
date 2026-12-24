@@ -8,6 +8,7 @@ import { Panel, Switcher, Favorite, Sites } from "panels.slint";
 import { Net, Connection } from "connectivity.slint";
 import { Settings, About } from "settings.slint";
 import { Setup } from "setup.slint";
+import { SignIn } from "signin.slint";
 import "fonts/Inter.ttf";
 import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp } from "state.slint";
 import { Label, OverlayClock, Logo } from "widgets.slint";
@@ -53,6 +54,7 @@ export component MenuWindow inherits Window {
             if Ui.intro { return accept; }
             if Ui.asleep || Ui.countdown > 0 { Ui.activity(); return accept; }
             Ui.activity();
+            if Ui.locked { Ui.key(event.text); return accept; }
             if Ui.updating { return accept; }
             if Low.left > 0 { if !event.repeat { Low.key(event.text); } return accept; }
             if Ui.page == Page.browser && !Ui.demo {
@@ -98,7 +100,7 @@ export component MenuWindow inherits Window {
         key-released(event) => {
             if Ui.held.length > 0 { Ui.physical-key(event.text, false); }
             // A key held since before one of these covered the page no longer acts on it.
-            if Ui.updating || Low.left > 0 { held = ""; fired = false; Web.back-held = false; return accept; }
+            if Ui.locked || Ui.updating || Low.left > 0 { held = ""; fired = false; Web.back-held = false; return accept; }
             if fired && (event.text == Key.Return || event.text == Key.Escape || event.text == Key.Backspace) {
                 fired = false;
                 return accept;
@@ -178,8 +180,17 @@ export component MenuWindow inherits Window {
         background: black;
         Label { x: 16px * Ui.s; text: Ui.fps; size: 24; color: #7CDAB3; horizontal-alignment: left; }
     }
+    // Covers every page and message, and lets no click or wheel through.
+    if Ui.locked: Rectangle {
+        width: root.width; height: root.height;
+        background: Ui.dark;
+        TouchArea { scroll-event(event) => { return accept; } }
+        SignIn { width: 1920px * Ui.s; height: 1080px * Ui.s; }
+    }
+    Timer { interval: 500ms; running: Ui.sign-in-wait > 0; triggered => { Ui.sign-in-tick(); } }
     // It also ticks while asleep, to bring the picture back after a wake without input.
-    Timer { interval: 500ms; running: !Ui.demo && (Ui.asleep || Ui.seconds > 0); triggered => { Ui.idle-tick(); } }
+    // With sign-in after waking it always ticks, to notice a sleep that PC TV did not start.
+    Timer { interval: 500ms; running: !Ui.demo && (Ui.asleep || Ui.seconds > 0 || Ui.sign-in == 2); triggered => { Ui.idle-tick(); } }
     if Ui.cursor-visible: Rectangle {
         x: root.width * Ui.cursor-x - self.width / 2; y: root.height * Ui.cursor-y - self.height / 2;
         width: 30px * Ui.s; height: self.width; border-radius: self.width / 2;

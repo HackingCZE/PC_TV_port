@@ -3,6 +3,7 @@ import { Connections, Net } from "connectivity.slint";
 import { Monitor } from "device.slint";
 import { Ui, Screen, ScreenOutput, ScreenSize, SoundOutput } from "state.slint";
 import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome, Outcome } from "widgets.slint";
+import { SignInChoice } from "signin.slint";
 
 component Subtitle inherits Label {
     x: Ui.flow(0px, 1272px * Ui.s - self.width); height: 44px * Ui.s; size: 32;
@@ -275,6 +276,8 @@ component Power inherits Rectangle {
     }
     if !Ui.demo: ToggleRow { y: 392px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 14; }
     if !Ui.demo: ToggleRow { y: 502px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 15; }
+    // Opens SignInChoice, see src/signin.rs.
+    if !Ui.demo: Row { y: 612px * Ui.s; caption: Ui.t("signin"); detail: Ui.t(["off", "signin.start", "signin.both"][Ui.sign-in]); target: 16; }
 }
 
 component Developer inherits Rectangle {
@@ -378,12 +381,13 @@ export component Settings inherits Rectangle {
         if Ui.section == 5: Network {}
         if Ui.section == 6: Monitor {}
         if Ui.section == 7: Updates {}
-        if Ui.section == 8 && !Ui.password-view: Power {}
+        if Ui.section == 8 && !Ui.password-view && !Ui.sign-in-view: Power {}
+        if Ui.section == 8 && Ui.sign-in-view: SignInChoice {}
         if Ui.section == 8 && Ui.password-view: ChangePassword {}
         if Ui.section == 9: Display {}
         if Ui.section == 10 && Ui.developer: Developer {}
     }
-    Hints { x: Ui.flow(552px * Ui.s, parent.width - self.width); items: Ui.password-view || Ui.zone-view
+    Hints { x: Ui.flow(552px * Ui.s, parent.width - self.width); items: Ui.password-view || Ui.sign-in-view || Ui.zone-view
         ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]
         : [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.rtl ? "▶" : "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
 }

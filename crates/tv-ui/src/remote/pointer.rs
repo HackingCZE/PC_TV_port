@@ -62,7 +62,7 @@ impl Event {
     pub(super) fn dispatch(self, menu: &MenuWindow) {
         let ui = menu.global::<Ui>();
         // As in `input`, which the stream does not pass.
-        if ui.get_terminal_open() {
+        if ui.get_terminal_open() || ui.get_locked() {
             return;
         }
         let window = menu.window();
@@ -173,8 +173,10 @@ pub(super) fn upgrade(
                 break;
             }
             let act = move |menu: &MenuWindow| {
-                if let Some(event) = event {
-                    let ui = menu.global::<Ui>();
+                let ui = menu.global::<Ui>();
+                if let Some(event) = event
+                    && !super::turned_away(&ui)
+                {
                     let waking = ui.get_asleep() || ui.get_countdown() > 0;
                     ui.invoke_activity();
                     if !waking && ui.get_page() != Page::Pairing {

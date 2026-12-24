@@ -12,6 +12,9 @@ pub(super) fn apply(
     if !ui.get_developer() {
         return Err("Unlock Developer settings first");
     }
+    if ui.get_locked() {
+        return Err("Sign in on the TV first");
+    }
     let args: Vec<String> = serde_json::from_str(input).map_err(|_| "Invalid arguments")?;
     match args
         .iter()

@@ -64,6 +64,7 @@ crates/
     locales/*.json           strings by ID and language names
     src/i18n.rs              load translations and select a language
     src/preferences.rs       load and save PC TV preferences
+    src/signin.rs            optional sign-in at start and after waking
     src/display.rs           screen modes from xrandr, kept only after Keep, per screen
     src/power.rs             battery and temperature during sleep, in the system's journal
     src/wallpaper.rs         the wallpapers scaled once per size
@@ -136,6 +137,12 @@ On WSL a fixed PowerShell script accepts JSON on standard input and reads Window
 ### Developer tools
 
 See [Developer mode](developer-mode.md) for the seven-press unlock, SSH, the terminal and the `pctv` command. The command sends menu changes over a separate per-user Unix socket. It does not expose a network listener.
+
+### Sign-in
+
+The optional [sign-in](usage.md#sign-in) lives in `signin.rs`. `Ui.locked` is the gate. While it is set, the handlers of `Ui.key` and `Ui.activate` pass everything to that module, and the phone, the `pctv` socket and the Chrome launcher turn requests away. menu.slint draws the screen over all pages instead of adding a page, so nothing that changes the page in the background can open the menu.
+
+PAM's helper `unix_chkpwd` checks the password. pam_unix itself runs it for programs without root, and it only answers for the user who calls it. The password goes over a pipe, never into arguments, the environment, logs or files, and the buffers are overwritten afterwards. Exit code 0 opens, 7 is a wrong password, anything else opens nothing. Other PAM modules that an owner adds are not consulted. The choice is the file `sign-in` in the configuration folder, apart from the preferences, so that damaged ones cannot switch it off. The number of wrong passwords in a row is in `sign-in-failures`.
 
 ### Device metrics
 

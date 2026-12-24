@@ -579,6 +579,9 @@ impl Browser {
 
     pub fn open(&self, window: &MenuWindow, address: Option<&str>, television: bool) {
         let ui = window.global::<Ui>();
+        if ui.get_locked() {
+            return;
+        }
         // Without Chrome the browser page asks whether to download it, or
         // waits for a download that already runs.
         let installing = INSTALLING.load(Ordering::Relaxed);
@@ -767,7 +770,7 @@ impl Browser {
         } else if asks {
             web.set_closing(false);
             let ui = window.global::<Ui>();
-            if matches!(ui.get_page(), Page::Home | Page::Switcher) {
+            if matches!(ui.get_page(), Page::Home | Page::Switcher) && !ui.get_locked() {
                 self.open(window, None, television);
             } else {
                 // Never over another app. The question waits in Chrome.

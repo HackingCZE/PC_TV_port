@@ -214,6 +214,27 @@ The first command shows when each start began and ended, the second PC TV's own 
 
 A sudden end can lose about the last minute. If the last line of sleep is `Sleep ends`, PC TV had woken up before it happened. Add the output to [#36](https://github.com/HackingCZE/PC_TV_port/issues/36) after removing what is private, such as names of networks.
 
+## Sign-in
+
+PC TV starts without asking for anything. To make it ask for the password first, set your own one in **Settings → Power → Password**, then open **Sign in at start** below it, type the current password and choose **At start** or **At start and after waking**. Turning it off asks for the password too. It is off by default, and refused while the password is still the one from the installation.
+
+Until someone has signed in, the TV shows only the password screen:
+
+- The phone can turn the screen on, but it cannot sign in, type or control anything. Keep a keyboard, a mouse or a TV remote that works as a keyboard at hand.
+- Chrome, favorites and My apps do not open, and `pctv` commands to the menu are refused.
+- From the third wrong password in a row on PC TV waits 5 seconds, then 10, 20, 40 and at most 60. Leaving the screen or restarting does not shorten that.
+
+With **after waking**, sleep also goes to the home screen: it pauses Chrome, stops a video and asks the terminal and My apps to end. Save your work in them first. A program that refuses to end, or was started in another way, can stay in front of the password screen.
+
+**This keeps other people in the room, and their phones, out of the menu. It does not protect the laptop itself.** The disk is not encrypted. The TV account still logs in by itself on the first console, and only then the menu asks. Someone with a keyboard who interrupts the start there, changes the boot entry, starts from a USB drive or takes the disk out gets around it. So does a version of PC TV from before this setting. Programs that already run as `tv`, and SSH logins, are not held back either: they can delete the file named below.
+
+**The way back.** The password is checked by a small program that belongs to Debian's PAM, `unix_chkpwd`. If that is missing or broken, nobody gets in, and the screen says so. Then, or if the menu does not take the right password:
+
+1. Press **Ctrl+Alt+F2** on a keyboard connected to the laptop and log in as `tv` with your password. This login does not need PC TV.
+2. Run `rm ~/.config/pc-tv-port/sign-in`, then `sudo reboot`.
+
+If you have forgotten the password, start the laptop from a Debian installer on a USB drive in its rescue mode, open a shell in the installed system and run `passwd tv`.
+
 ## Device
 
 **Settings → Device** refreshes the color-coded RAM breakdown, CPU and GPU load, disk usage and process list every second. Sort processes by memory or CPU usage. In WSL, RAM, processes, CPU and disk figures describe the Linux environment. GPU load may include Windows activity on the same graphics card. A dash means the reading is unavailable.
