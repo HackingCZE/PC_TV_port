@@ -43,8 +43,7 @@ pub fn open(ui: &Ui, fields: i32) {
     ui.set_editor_id(ui.get_editor_id() + 1);
     let old = ENTRY.replace(Entry {
         fields,
-        // Room for all that `type_text` takes, so that growing leaves no copies.
-        typed: std::array::from_fn(|_| String::with_capacity(64)),
+        typed: empty(),
         ..Default::default()
     });
     old.typed.into_iter().for_each(wipe);
@@ -58,17 +57,24 @@ pub fn is_open() -> bool {
     ENTRY.with_borrow(|entry| entry.fields > 0)
 }
 
-/// Overwrites a typed password that is no longer needed.
+/// Room for all that `type_text` takes, so that growing leaves no copies.
+fn empty() -> [String; 3] {
+    std::array::from_fn(|_| String::with_capacity(64))
+}
+
+/// Overwrites a typed password that is no longer needed, and what was deleted
+/// from its end.
 pub fn wipe(text: String) {
     let mut bytes = text.into_bytes();
-    bytes.fill(0);
+    bytes.clear();
+    bytes.resize(bytes.capacity(), 0);
     std::hint::black_box(&bytes);
 }
 
 /// Empties the fields and returns what they held.
 pub fn take(ui: &Ui) -> [String; 3] {
     show(ui, &Default::default());
-    ENTRY.with_borrow_mut(|entry| std::mem::take(&mut entry.typed))
+    ENTRY.with_borrow_mut(|entry| std::mem::replace(&mut entry.typed, empty()))
 }
 
 fn insertion(value: &str, tail: i32) -> usize {
