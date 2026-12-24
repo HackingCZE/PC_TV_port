@@ -60,7 +60,9 @@ Keep this order. If you delete the PC TV partitions first, the laptop may still 
 
 ## First start
 
-After the restart PC TV starts its setup: language, network, Google Chrome, password and favorite sites. Each step can be skipped. PC TV starts in the language chosen in the installer if it has it, English or Czech, and in English otherwise.
+After the restart PC TV starts its setup: language, time zone, network, Google Chrome, password and favorite sites. Each step can be skipped. PC TV starts in the language chosen in the installer if it has it, English or Czech, and in English otherwise.
+
+The time zone step shows the zone in use, which the installer set from the country. Continue keeps it. To change it, choose a region and a city, or search for the city by its English name. If your city is not found, use a larger one in the same zone.
 
 The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Power → Password**.
 

@@ -1,4 +1,5 @@
 //! Settings → Language → Time zone: a list of regions, then of their cities.
+//! The wizard's step (setup/zone.rs) shows the same list and can search it.
 //! The system keeps the choice. image/system.sh lets the TV user change it.
 use crate::{MenuWindow, Ui, i18n::t};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, platform::Key};
@@ -27,6 +28,29 @@ fn rows(table: &str, region: &str) -> Vec<String> {
     cities.map(|(_, city)| city.to_owned()).collect()
 }
 
+/// The zones with every word of `text` in their name. Only letters and digits
+/// count, so "new york" finds `America/New_York`. Without any nothing is found.
+fn matching(table: &str, text: &str) -> Vec<String> {
+    // The slash stays: "per" is not in `Europe/Rome`.
+    let plain = |name: &str| -> String {
+        let letters = name.chars().filter(|c| c.is_alphanumeric() || *c == '/');
+        letters.flat_map(char::to_lowercase).collect()
+    };
+    let words: Vec<String> = text.split_whitespace().map(plain).collect();
+    if !text.contains(char::is_alphanumeric) {
+        return Vec::new();
+    }
+    let found = zones(table).into_iter().filter(|zone| {
+        let zone = plain(zone);
+        words.iter().all(|word| zone.contains(word))
+    });
+    found.map(str::to_owned).collect()
+}
+
+fn table() -> String {
+    fs::read_to_string(Path::new(ZONES).join("zone.tab")).unwrap_or_default()
+}
+
 fn current() -> String {
     let link = fs::read_link("/etc/localtime").unwrap_or_default();
     let name = link.to_string_lossy();
@@ -42,20 +66,53 @@ pub fn attach(window: &MenuWindow) {
     }
 }
 
-/// Shows the regions, or the cities of one, with the one in use focused.
-fn show(ui: &Ui, region: &str) {
-    let table = fs::read_to_string(Path::new(ZONES).join("zone.tab")).unwrap_or_default();
-    let rows = rows(&table, region);
-    let zone = ui.get_zone();
-    let (now, city) = zone.split_once('/').unwrap_or_default();
-    let wanted = if region.is_empty() { now } else { city };
-    let at = rows.iter().position(|row| row == wanted);
-    let at = at.filter(|_| region.is_empty() || region == now);
+fn fill(ui: &Ui, region: &str, rows: &[String]) {
     let rows: Vec<SharedString> = rows.iter().map(|row| row.as_str().into()).collect();
     ui.set_zone_region(region.into());
     ui.set_zone_rows(ModelRc::from(rows.as_slice()));
+}
+
+/// Fills the list with the regions, or with the cities of one.
+pub fn list(ui: &Ui, region: &str) {
+    fill(ui, region, &rows(&table(), region));
+}
+
+/// Fills the list with the zones that `text` finds. Without any it stays as
+/// it is and this returns false.
+pub fn find(ui: &Ui, text: &str) -> bool {
+    let found = matching(&table(), text);
+    if !found.is_empty() {
+        fill(ui, "", &found);
+    }
+    !found.is_empty()
+}
+
+/// What `row` of the list stands for: a whole zone, or a region alone.
+pub fn name(ui: &Ui, row: i32) -> Option<String> {
+    let name = ui.get_zone_rows().row_data(row.try_into().ok()?)?;
+    let region = ui.get_zone_region();
+    Some(match region.is_empty() {
+        true => name.into(),
+        false => format!("{region}/{name}"),
+    })
+}
+
+/// The row of the zone in use or of its region, otherwise the first one.
+pub fn chosen(ui: &Ui) -> i32 {
+    let zone = ui.get_zone();
+    let region = zone.split_once('/').map(|(region, _)| region);
+    let used = |name: String| name == zone.as_str() || Some(name.as_str()) == region;
+    let count = ui.get_zone_rows().row_count() as i32;
+    let mut rows = 0..count;
+    rows.find(|&row| name(ui, row).is_some_and(used))
+        .unwrap_or(0)
+}
+
+/// Shows the regions, or the cities of one, with the one in use focused.
+fn show(ui: &Ui, region: &str) {
+    list(ui, region);
     ui.set_zone_view(true);
-    ui.set_focus_id(FIRST + at.unwrap_or(0) as i32);
+    ui.set_focus_id(FIRST + chosen(ui));
 }
 
 pub fn open(ui: &Ui) {
@@ -80,15 +137,20 @@ pub fn activate(window: &MenuWindow, id: i32) {
         ui.set_section(id);
         return ui.set_focus_id(id);
     }
-    let Some(name) = ui.get_zone_rows().row_data((id - FIRST) as usize) else {
+    let Some(name) = name(&ui, id - FIRST) else {
         return;
     };
-    let region = ui.get_zone_region();
-    if region.is_empty() {
+    if ui.get_zone_region().is_empty() {
         return show(&ui, &name);
     }
     close(&ui);
-    let zone = format!("{region}/{name}");
+    set(window, name);
+}
+
+/// Changes the system's zone on a thread. The clock follows, or a message
+/// says that it failed. The preview only shows the choice.
+pub fn set(window: &MenuWindow, zone: String) {
+    let ui = window.global::<Ui>();
     if ui.get_demo() || cfg!(test) {
         return ui.set_zone(zone.into());
     }
@@ -139,6 +201,25 @@ fn zones_are_listed_by_region_and_city() {
     assert_eq!(rows(table, ""), ["America", "Europe"]);
     assert_eq!(rows(table, "Europe"), ["London", "Prague"]);
     assert_eq!(rows(table, "America"), ["Indiana/Indianapolis"]);
+}
+
+#[test]
+fn a_search_ignores_case_and_what_joins_the_words() {
+    let table = "US\t+404251-0740023\tAmerica/New_York\tEastern\nCZ\t+5005+01426\tEurope/Prague\n\
+        GB\t+513030-0000731\tEurope/London\n";
+    assert_eq!(matching(table, "new york"), ["America/New_York"]);
+    assert_eq!(matching(table, " PRAG"), ["Europe/Prague"]);
+    // A region finds all its cities.
+    assert_eq!(
+        matching(table, "europe"),
+        ["Europe/London", "Europe/Prague"]
+    );
+    assert_eq!(matching(table, "America New-York"), ["America/New_York"]);
+    // Letters on both sides of the slash are not one word, and nothing typed
+    // or a sign alone does not find every zone.
+    for text in ["praha", "pep", "", " ", "-", "/"] {
+        assert!(matching(table, text).is_empty(), "{text}");
+    }
 }
 
 #[test]
