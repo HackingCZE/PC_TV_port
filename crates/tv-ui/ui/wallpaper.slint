@@ -12,7 +12,9 @@ export component Wallpaper inherits Rectangle {
         // Slint decodes these files each time this is evaluated, so it is kept
         // apart from what changes with the size.
         property <image> original: [@image-url("scenes/moonrise.png"), @image-url("scenes/afterglow.png"), @image-url("scenes/evergreen.png")][root.scene];
-        property <int> pixels: round(root.width / 1phx);
+        // Part of a pixel counts as one, or a line stays free at the right edge.
+        // The hundredth is for rounding errors of a scale factor.
+        property <int> pixels: ceil(root.width / 1phx - 0.01);
         // Whole pixels copy the scaled scene as it is. The original is
         // stretched for the moment until that is ready.
         property <bool> fits: self.source.width == self.pixels;
