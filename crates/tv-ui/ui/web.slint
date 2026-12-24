@@ -21,7 +21,7 @@ export global Web {
     // Fullscreen Chrome with nothing over it. The worker then draws its frames
     // straight onto the window, and has to stop as soon as something covers them.
     out property <bool> uncovered: fullscreen && area == WebArea.page && pending == 0 && !clock-visible
-        && !Ui.cursor-visible && !Ui.asleep && Ui.countdown == 0 && !Ui.updating && !Ui.locked && Low.left == 0;
+        && !Ui.cursor-visible && !Ui.asleep && !Ui.intro && Ui.countdown == 0 && !Ui.updating && !Ui.locked && Low.left == 0;
     changed uncovered => { tick(); }
     in-out property <WebArea> area;
     in-out property <bool> back-held;
