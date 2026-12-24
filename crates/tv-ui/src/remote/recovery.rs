@@ -24,6 +24,9 @@ pub(super) struct Phone {
     #[serde(default)]
     pub last_seen: std::cell::Cell<i64>,
     recovery: Option<Recovery>,
+    // Paired at `pctv.local`, see `follow_name`.
+    #[serde(default)]
+    named: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -59,6 +62,7 @@ impl Phone {
                 }),
                 None => None,
             },
+            named: false,
         })
     }
 
@@ -119,10 +123,24 @@ impl Access {
         }
     }
 
+    /// The phone uses the TV's name, which leads to its new address by itself.
+    /// So the phone needs nothing to find it with, and keeps its cookie.
+    pub(super) fn follow_name(&mut self, token: &str) {
+        if let Some(phone) = self.phones.iter_mut().find(|p| p.token == token) {
+            phone.named = true;
+            phone.recovery = None;
+        }
+    }
+
     pub fn bind(&mut self, next: Option<Ipv4Addr>) {
         self.cancel();
+        let old = self.endpoint;
         if self.endpoint != next || next.is_none() {
             self.phones.retain_mut(|phone| {
+                if phone.named {
+                    let network = |ip: Ipv4Addr| [ip.octets()[0], ip.octets()[1], ip.octets()[2]];
+                    return next.is_some() && old.map(network) == next.map(network);
+                }
                 let (Some(next), Some(r)) = (next, &mut phone.recovery) else {
                     return false;
                 };

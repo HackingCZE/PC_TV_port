@@ -116,6 +116,9 @@ impl Listener {
             ui.set_local_http(url.starts_with("http://"));
             ui.set_long_url(url.len() > 31);
             ui.set_qr(qr(&url));
+            // Beside the address and not in the QR code: older Android phones
+            // do not find such a name.
+            ui.set_phone_name(remote.named_url().unwrap_or_default().into());
             ui.set_phone_url(url.into());
         }
         refresh(&ui, remote);
@@ -154,6 +157,7 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
     if ui.get_demo() {
         let url = "http://192.168.1.42/";
         ui.set_phone_url(url.into());
+        ui.set_phone_name("http://pctv.local/".into());
         ui.set_qr(qr(url));
     }
     let cursor = slint::Timer::default();

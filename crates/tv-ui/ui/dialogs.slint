@@ -88,6 +88,7 @@ export component Pairing inherits Rectangle {
                 [Ui.t(Ui.local-http ? "pair.http" : "pair.network"), Ui.phone-url, Ui.validity > 0 ? Ui.phone-pin : Ui.t("pair.expired")][i];
             color: i == 0 ? Ui.muted : Ui.accent;
         }
+        if i == 1: Label { x: Ui.flow(92px * Ui.s, parent.width - self.width); y: 134px * Ui.s; size: 32; color: Ui.muted; text: Ui.phone-name; }
         if i == 2: Label { x: Ui.flow(92px * Ui.s, parent.width - self.width); y: 178px * Ui.s; size: 26; color: Ui.muted;
             text: Ui.t(!Ui.demo && Ui.pin-locked ? "pair.locked" : "pair.single"); }
     }

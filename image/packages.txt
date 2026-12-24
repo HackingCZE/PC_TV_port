@@ -25,6 +25,8 @@ ca-certificates
 git
 usb-modeswitch
 systemd-timesyncd
+# Phones find the remote's page at http://pctv.local.
+avahi-daemon
 # The developer terminal.
 python3-gi
 gir1.2-gtk-3.0
