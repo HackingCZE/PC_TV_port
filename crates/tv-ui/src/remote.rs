@@ -184,8 +184,26 @@ fn authority(host: &str, port: u16) -> String {
     }
 }
 
+/// The name that avahi answers to in the local network: `pctv.local`, as the
+/// installer names the machine `pctv`.
+fn local_name(hostname: &str) -> Option<String> {
+    let label = hostname.trim().split('.').next()?;
+    let plain = label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    // Browsers send it in lower case.
+    (plain && !label.is_empty()).then(|| label.to_ascii_lowercase() + ".local")
+}
+
+/// Whether the Host header is the address or, on the installed system, `name`.
+/// Any other name could belong to a website that points it at this address to
+/// get past the browser's origin checks (DNS rebinding). No website can own
+/// one that ends in `.local`.
+fn known(host: &str, addr: SocketAddrV4, name: Option<&str>) -> bool {
+    host == authority(&addr.ip().to_string(), addr.port()) || name == Some(host)
+}
+
 pub struct Remote {
     pub addr: SocketAddrV4,
+    name: Option<String>,
     pub access: Arc<Mutex<Access>>,
     bridge: Option<Bridge>,
     worker: Option<std::thread::JoinHandle<()>>,
@@ -263,6 +281,14 @@ impl Remote {
         }
     }
 
+    /// The address by name, shown beside `url` where avahi runs.
+    pub fn named_url(&self) -> Option<String> {
+        let name = self.name.as_ref()?;
+        std::path::Path::new("/run/avahi-daemon/socket")
+            .exists()
+            .then(|| format!("http://{name}/"))
+    }
+
     pub(super) fn listen(
         menu: slint::Weak<MenuWindow>,
         host: bool,
@@ -299,6 +325,12 @@ impl Remote {
         let listener = TcpListener::bind((ip, port))?;
         let internal = listener.local_addr()?;
         let mut addr = SocketAddrV4::new(ip, if installed { 80 } else { internal.port() });
+        // HTTPS has a certificate for the address alone, and avahi is only in the image.
+        let name = std::fs::read_to_string("/proc/sys/kernel/hostname")
+            .ok()
+            .filter(|_| installed)
+            .and_then(|hostname| local_name(&hostname));
+        let host_name = name.clone();
         let mut bridge = None;
         if wsl {
             let path =
@@ -371,11 +403,12 @@ impl Remote {
                             &state,
                             &menu,
                             addr,
+                            name.as_deref(),
                             http_scope.as_ref().map(|_| internal),
                         );
                         continue;
                     }
-                    reply = handle(&mut req, &state, &menu, addr, client);
+                    reply = handle(&mut req, &state, &menu, addr, name.as_deref(), client);
                 }
                 let mut response = Response::from_string(reply.body).with_status_code(reply.code);
                 if let Some(origin) = reply.allow_origin {
@@ -427,6 +460,7 @@ impl Remote {
         });
         Ok(Self {
             addr,
+            name: host_name,
             bridge,
             stop,
             worker: Some(worker),
@@ -492,6 +526,7 @@ fn handle(
     state: &Mutex<Access>,
     menu: &slint::Weak<MenuWindow>,
     addr: SocketAddrV4,
+    name: Option<&str>,
     client: Ipv4Addr,
 ) -> Reply {
     let mut reply = Reply::default();
@@ -504,7 +539,7 @@ fn handle(
         }
     };
     let host = header(req, "Host");
-    if host != authority(&addr.ip().to_string(), addr.port()) {
+    if !known(host, addr, name) {
         return reply;
     }
     let origin = header(req, "Origin");
@@ -541,6 +576,9 @@ fn handle(
         };
         match result {
             Ok(token) => {
+                if name == Some(host) {
+                    access.follow_name(&token);
+                }
                 access.save();
                 reply.code = 200;
                 reply.body = mode(&access).into();
@@ -718,6 +756,78 @@ fn the_page_and_the_tv_share_the_limit_for_taps() {
     let page = page();
     assert!(page.contains(&format!("tapLimit = {};", taps::LIMIT.as_millis())));
     assert!(!page.contains("is inserted here"));
+}
+
+#[test]
+fn phone_page_answers_to_its_own_name_only() {
+    assert_eq!(local_name("pctv\n").as_deref(), Some("pctv.local"));
+    assert_eq!(
+        local_name("Living-Room.lan").as_deref(),
+        Some("living-room.local")
+    );
+    assert_eq!(local_name(""), None);
+    assert_eq!(local_name("a b"), None);
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(true).unwrap();
+    let addr = SocketAddrV4::new(Ipv4Addr::new(192, 168, 1, 7), 80);
+    let state = Mutex::new(Access::default());
+    state.lock().unwrap().listen_at(addr, false, true);
+    let call = |name, method, path: &str, headers: &[(&str, &str)]| {
+        let request = tiny_http::TestRequest::new()
+            .with_method(method)
+            .with_path(path);
+        let mut request: Request = headers
+            .iter()
+            .fold(request, |request, (key, value)| {
+                request.with_header(Header::from_bytes(*key, *value).unwrap())
+            })
+            .into();
+        let client = Ipv4Addr::new(192, 168, 1, 9);
+        handle(&mut request, &state, &menu.as_weak(), addr, name, client)
+    };
+    let name = Some("pctv.local");
+    let get = |name, host| call(name, Method::Get, "/", &[("Host", host)]).code;
+    assert_eq!(
+        (get(name, "192.168.1.7"), get(name, "pctv.local")),
+        (200, 200)
+    );
+    assert_eq!(get(None, "pctv.local"), 403);
+    for host in [
+        "",
+        "pctv",
+        "local",
+        "example.org",
+        "x.pctv.local",
+        "pctv.local.example.org",
+        "pctv.local:8080",
+        "192.168.1.8",
+    ] {
+        assert_eq!(get(name, host), 403, "{host}");
+    }
+    // Only the page's own origin may pair, and the address is another one.
+    let pin = state.lock().unwrap().issue().unwrap();
+    let pair = |host, origin| {
+        let headers = [("Host", host), ("Origin", origin), ("X-PC-TV", &*pin)];
+        call(name, Method::Post, "/pair", &headers)
+    };
+    for origin in [
+        "http://example.org",
+        "http://192.168.1.7",
+        "https://pctv.local",
+        "null",
+    ] {
+        assert_eq!(pair("pctv.local", origin).code, 403, "{origin}");
+    }
+    assert_eq!(pair("192.168.1.7", "http://pctv.local").code, 403);
+    let cookie = pair("pctv.local", "http://pctv.local").cookie.unwrap();
+    // The browser keeps the cookie at the name, which leads to a new address
+    // in the same network too, so it stays valid there.
+    let mut state = state.lock().unwrap();
+    assert!(state.paired(&cookie, 80).unwrap().credentials().is_none());
+    state.bind(Some(Ipv4Addr::new(192, 168, 1, 8)));
+    assert!(state.authorized(&cookie, 80));
+    state.bind(Some(Ipv4Addr::new(192, 168, 2, 8)));
+    assert_eq!(state.count(), 0);
 }
 
 #[test]

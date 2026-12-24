@@ -104,6 +104,7 @@ pub(super) fn upgrade(
     state: &Arc<Mutex<Access>>,
     menu: &slint::Weak<MenuWindow>,
     addr: SocketAddrV4,
+    name: Option<&str>,
     relay: Option<SocketAddr>,
 ) {
     let host = header(&req, "Host");
@@ -116,7 +117,7 @@ pub(super) fn upgrade(
         let source = if let Some(internal) = relay {
             host == internal.to_string() && origin == format!("http://{ip}")
         } else {
-            host == ip && origin == format!("{scheme}://{ip}")
+            super::known(host, addr, name) && origin == format!("{scheme}://{host}")
         };
         source && access.authorized(&cookie, addr.port())
     };
