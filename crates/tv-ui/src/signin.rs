@@ -255,7 +255,7 @@ pub fn slept(window: &MenuWindow) {
         if ui.get_sign_in() != BOTH {
             return;
         }
-        crate::developer::close_programs();
+        crate::developer::close_programs(window);
         match ui.get_page() {
             Page::Browser => window.global::<Web>().invoke_home(),
             Page::Connection => {

@@ -92,7 +92,10 @@ pub fn activate(window: &MenuWindow) {
         "updates.new" | "updates.failed" => install(window),
         "updates.system" | "updates.system.failed" => system(window),
         // The question of the Restart button says that this would stop a copy.
-        "updates.ready" if !window.global::<Media>().get_task().is_empty() => {
+        "updates.ready"
+            if !window.global::<Media>().get_task().is_empty()
+                || window.global::<crate::Apps>().get_working() =>
+        {
             navigation::go(&window.global::<Ui>(), Page::Power, 2);
         }
         "updates.ready" => crate::sleep::request(window, "reboot", "power.failed"),

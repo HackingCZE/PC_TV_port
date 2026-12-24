@@ -27,6 +27,11 @@ fn focus(ui: &Ui, id: i32) {
         let row = id / 6;
         ui.set_offset(ui.get_offset().clamp((row - 3).max(0), row));
     }
+    // Running apps shows four side by side and scrolls by one.
+    if ui.get_page() == Page::Switcher {
+        let column = id % ui.get_active().row_count().max(1) as i32;
+        ui.set_offset(ui.get_offset().clamp((column - 3).max(0), column));
+    }
 }
 
 fn settings(ui: &Ui, section: i32) {
@@ -327,7 +332,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Pairing if ui.get_demo() => settings(&ui, 4),
         Page::Pairing => crate::phone::action(&ui, id),
         Page::About => crate::developer::tap(window, id),
-        Page::Apps => crate::developer::launch(window, id),
+        Page::Apps => crate::apps::activate(window, id),
+        Page::Store => crate::apps::store::activate(window, id),
         Page::Setup => crate::setup::activate(window, id),
         Page::Mobile => ui.set_mobile(id.clamp(0, 4)),
         _ => go(&ui, Page::Home, 3),
@@ -615,6 +621,13 @@ pub fn key(window: &MenuWindow, text: &str) {
     if page == Page::Settings && ui.get_zone_view() {
         return crate::timezone::key(window, c);
     }
+    if page == Page::Store
+        && [Key::Escape, Key::Backspace]
+            .iter()
+            .any(|k| c == char::from(*k))
+    {
+        return crate::apps::store::back(window);
+    }
     // Typing into the fields of the wizard or of Settings' Change password and
     // Sign in at start, Backspace included. Back closes the view.
     let signin = page == Page::Settings && ui.get_sign_in_view();
@@ -657,6 +670,9 @@ pub fn key(window: &MenuWindow, text: &str) {
     if ui.get_demo() {
         if c == char::from(Key::F5) {
             return crate::running::preview(window);
+        }
+        if c == char::from(Key::F10) {
+            return crate::apps::preview(window);
         }
         for (i, p) in [Page::Sleep, Page::Power, Page::Mobile, Page::Pairing]
             .into_iter()
@@ -726,6 +742,12 @@ pub fn key(window: &MenuWindow, text: &str) {
             };
             let rows: Vec<i32> = (0..count).step_by(6).map(|row| (count - row).min(6)).collect();
             ring(id, &rows, dx, dy, wrap)
+        }
+        Page::Store => {
+            // The tiles, or the buttons of the question over them.
+            let buttons = crate::apps::store::BUTTONS;
+            let first = if id < buttons { 0 } else { buttons };
+            first + ring(id - first, &crate::apps::store::rows(window), dx, dy, wrap)
         }
         Page::Panel if id < 3 => {
             if dx != 0 {

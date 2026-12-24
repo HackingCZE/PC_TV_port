@@ -86,8 +86,10 @@ pub(crate) fn blocked(menu: &MenuWindow) -> bool {
     if menu.global::<Media>().get_busy() {
         return true;
     }
-    if ui.get_terminal_open() || ui.get_extra_running() > 0 || ui.get_ssh_busy() || ui.get_updating()
-    {
+    if ui.get_terminal_open() || ui.get_app_front() || ui.get_ssh_busy() || ui.get_updating() {
+        return true;
+    }
+    if menu.global::<crate::Apps>().get_working() {
         return true;
     }
     match ui.get_page() {
@@ -137,6 +139,9 @@ pub fn attach(menu: &MenuWindow) {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
         use slint::winit_030::winit::event::{ElementState, TouchPhase};
+        if let WindowEvent::Focused(focused) = event {
+            crate::apps::focused(&menu, *focused);
+        }
         if matches!(event, WindowEvent::CursorMoved { .. }) {
             crate::phone::mouse_moved(&menu);
         }
