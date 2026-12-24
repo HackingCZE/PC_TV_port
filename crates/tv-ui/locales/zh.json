@@ -508,6 +508,7 @@
     "signin.start": "启动时",
     "signin.both": "启动时和唤醒后",
     "signin.hint": "请用当前密码确认。无法通过手机登录，请准备好键盘、鼠标或电视遥控器。",
+    "signin.closes": "如果还选择唤醒后登录，睡眠时会关闭终端和“我的应用”，其中未保存的工作将丢失。",
     "signin.title": "登录",
     "signin.text": "输入此设备的密码。登录后手机才能重新使用。",
     "signin.wait": "密码错误。请在 {seconds} 秒后重试。",
