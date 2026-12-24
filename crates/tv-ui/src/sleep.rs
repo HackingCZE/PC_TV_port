@@ -197,6 +197,7 @@ pub fn attach(menu: &MenuWindow) {
         let now = (uptime(), Instant::now());
         let sleeps = !cfg!(test) && !menu.global::<Net>().get_host();
         if resumed(tick.replace(now), now) && sleeps {
+            crate::power_button::woke();
             ui.invoke_activity();
             return;
         }

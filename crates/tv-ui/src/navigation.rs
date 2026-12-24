@@ -11,6 +11,9 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
         crate::password::close(ui);
         ui.set_zone_view(false);
     }
+    if page != Page::Power {
+        ui.set_power_return(-1);
+    }
     ui.set_page(page);
     focus(ui, id);
 }
@@ -150,10 +153,7 @@ fn power(window: &MenuWindow, index: i32) {
         0 if ui.get_demo() => go(&ui, Page::Sleep, 0),
         0 => crate::sleep::start(window),
         // Restart and Power off ask first, on Restart or on Sleep instead.
-        _ => {
-            ui.set_power_return(-1);
-            go(&ui, Page::Power, if index == 1 { 2 } else { 0 })
-        }
+        _ => go(&ui, Page::Power, if index == 1 { 2 } else { 0 }),
     }
 }
 
@@ -182,7 +182,6 @@ pub fn power_question(window: &MenuWindow) {
 /// From the Power question to Home, or back to the wizard it was opened over.
 fn leave_power(ui: &Ui) {
     let id = ui.get_power_return();
-    ui.set_power_return(-1);
     if id >= 0 {
         go(ui, Page::Setup, id)
     } else {
