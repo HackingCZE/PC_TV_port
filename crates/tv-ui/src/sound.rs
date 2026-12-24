@@ -1,9 +1,13 @@
-//! Sends the sound where the picture goes: to the TV over HDMI, or to the
-//! laptop's own outputs. PipeWire tells which outputs a computer has and which
-//! of them are plugged in, so nothing here depends on the model.
+//! Sends the sound where the picture goes, to the TV over HDMI or to the
+//! laptop's own outputs, or always to the output chosen in Settings → Sound.
+//! PipeWire tells which outputs a computer has and which of them are plugged
+//! in, so nothing here depends on the model.
 use crate::indicators::{Change, send};
 use outputs::{Output, TV};
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicI8, Ordering};
+use std::{thread, time::Duration};
 
 mod engine;
 mod outputs;
@@ -53,6 +57,40 @@ static PICTURE: AtomicI8 = AtomicI8::new(0);
 pub fn follow(tv: bool) {
     PICTURE.store(1 + i8::from(tv), Ordering::Relaxed);
     send(Change::Look);
+}
+
+/// Has a look taken as soon as PipeWire changes a card or the sink in use, so
+/// that the sound of a TV just unplugged is not heard from the laptop.
+pub fn listen() {
+    send(Change::Look);
+    thread::spawn(|| {
+        loop {
+            // Into a pipe pw-dump would write only once much has gathered.
+            let child = Command::new("stdbuf")
+                .args(["-oL", "pw-dump", "--monitor"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn();
+            if let Ok(mut child) = child {
+                let lines = child.stdout.take().map(|out| BufReader::new(out).lines());
+                for line in lines.into_iter().flatten().map_while(Result::ok) {
+                    // The own calls of wpctl show up as clients and do not count.
+                    if ["Interface:Device", "Interface:Metadata"]
+                        .iter()
+                        .any(|kind| line.contains(kind))
+                    {
+                        send(Change::Look);
+                        thread::sleep(Duration::from_millis(200));
+                    }
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            // PipeWire does not run yet, or not any more.
+            thread::sleep(Duration::from_secs(2));
+        }
+    });
 }
 
 #[test]

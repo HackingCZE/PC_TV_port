@@ -1,7 +1,7 @@
 //! The state behind the icons beside the clock and the quick panel: the volume
 //! as PipeWire has it, and the network. `sound` looks after the outputs on the
 //! same thread.
-use crate::sound::{Choice, Sound};
+use crate::sound::{self, Choice, Sound};
 use crate::{MenuWindow, Ui, i18n::t};
 use slint::ComponentHandle;
 use std::process::Command;
@@ -92,6 +92,7 @@ pub fn watch(window: &MenuWindow) {
     if CHANGES.set(send).is_err() {
         return;
     }
+    sound::listen();
     let weak = window.as_weak();
     thread::spawn(move || {
         let (mut sound, mut shown) = (Sound::load(), None);
