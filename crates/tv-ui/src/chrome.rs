@@ -1185,3 +1185,39 @@ fn only_a_question_forces_a_chrome_that_did_not_close() {
     close();
     assert_eq!(ui.get_page(), Page::Switcher);
 }
+
+#[test]
+fn a_forced_close_ends_a_stopped_chrome_with_its_processes_only() {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    use std::io::{BufRead, BufReader};
+    let mut other = Command::new("sleep").arg("60").spawn().unwrap();
+    // Both ignore SIGTERM and are stopped, as a Chrome that hangs.
+    let mut child = Command::new("sh")
+        .args(["-c", "trap '' TERM; sleep 60 & echo $!; wait"])
+        .process_group(0)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut helper = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut helper)
+        .unwrap();
+    let group = Pid::from_raw(child.id() as i32).unwrap();
+    kill_process_group(group, Signal::STOP).unwrap();
+    let mut chrome = Process(child);
+    chrome.kill();
+    assert!(!chrome.0.wait().unwrap().success());
+    // Its new parent may take a moment to collect it.
+    let stat = format!("/proc/{}/stat", helper.trim());
+    let runs = || std::fs::read_to_string(&stat).is_ok_and(|s| !s.contains(") Z "));
+    for _ in 0..100 {
+        if !runs() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!runs());
+    assert!(matches!(other.try_wait(), Ok(None)));
+    other.kill().unwrap();
+    other.wait().unwrap();
+}
