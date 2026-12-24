@@ -368,7 +368,8 @@ fn language_switch_updates_existing_ui_and_navigation() {
     press(&menu, Key::Return);
     assert_eq!(ui.get_language(), 1);
     assert_eq!(ui.get_apps().row_data(2).unwrap(), "Photos");
-    assert_eq!(ui.get_sections().row_data(3).unwrap().title, "Language");
+    let shown = ui.get_sections().row_data(ui.get_section_index() as usize);
+    assert_eq!(shown.unwrap().title, "Language");
     assert_eq!(t("no"), "No");
     assert!(MemoryView::from_sample(None).details.starts_with("Waiting"));
     for _ in 0..ui.get_languages().row_count().div_ceil(3) {
@@ -792,7 +793,7 @@ fn display_question_after_quick_restarts() {
     for key in [Key::Return, Key::Escape] {
         navigation::go(&ui, Page::Recovery, 0);
         press(&menu, key);
-        assert_eq!(place(), (Page::Home, Section::Sound, 3));
+        assert_eq!(place(), (Page::Home, Section::Network, 3));
     }
     // No opens Settings → Display on the first screen, where Down moves on.
     navigation::go(&ui, Page::Recovery, 0);
@@ -864,7 +865,7 @@ fn quick_panel_opens_what_its_rows_show() {
         let tab = menu.global::<Net>().get_tab();
         (ui.get_section(), ui.get_focus_id(), tab)
     };
-    assert_eq!(opened(6), (Section::Network, 11, 1));
+    assert_eq!(opened(6), (Section::Bluetooth, 13, 1));
     assert_eq!(opened(4), (Section::Network, 10, 0));
     assert_eq!(opened(5).0, Section::Phones);
     assert_eq!(opened(7).0, Section::Sleep);
@@ -1683,6 +1684,7 @@ fn render_design() {
             (Section::Language, 10, "language"),
             (Section::Phones, 10, "phones"),
             (Section::Network, 10, "network"),
+            (Section::Bluetooth, 13, "bluetooth"),
             (Section::Device, 10, "memory"),
             (Section::Updates, 10, "updates"),
             (Section::Power, 10, "power"),
@@ -2434,8 +2436,8 @@ fn network_navigation_and_password_cleanup() {
     ));
     assert_eq!(connectivity::navigate(&menu, 10, 0, -1), 15);
     assert_eq!(connectivity::navigate(&menu, 15, 0, 1), 10);
-    assert_eq!(connectivity::navigate(&menu, 10, 1, 0), 11);
-    assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 14);
+    assert_eq!(connectivity::navigate(&menu, 10, 1, 0), 12);
+    assert_eq!(connectivity::navigate(&menu, 12, 0, 1), 14);
     assert_eq!(connectivity::navigate(&menu, 13, 0, 1), 16);
     ui.set_section(Section::Network);
     connectivity::activate(&menu, 16);
@@ -2475,7 +2477,7 @@ fn network_navigation_and_password_cleanup() {
     assert_eq!(net.get_passphrase(), "");
     assert!(!net.get_reveal());
     net.set_host(true);
-    assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 13);
+    assert_eq!(connectivity::navigate(&menu, 12, 0, 1), 13);
     net.set_host(false);
     assert_eq!(net.get_mask(), "");
     net.set_tab(1);
@@ -2574,9 +2576,11 @@ fn network_wsl_adapters() {
                 &menu,
                 ["network-wifi", "network-bluetooth", "network-lan"][tab],
             );
-            if tab < 2 {
-                press(&menu, Key::RightArrow);
-                press(&menu, Key::Return);
+            if tab == 0 {
+                navigation::settings(&menu, Section::Bluetooth);
+            } else if tab == 1 {
+                navigation::settings(&menu, Section::Network);
+                menu.global::<Ui>().invoke_activate(12);
             } else {
                 done.set(true);
                 slint::quit_event_loop().unwrap();

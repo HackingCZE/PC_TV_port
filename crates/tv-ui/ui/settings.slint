@@ -195,6 +195,16 @@ component Network inherits Rectangle {
     }
 }
 
+component Bluetooth inherits Rectangle {
+    if !Ui.demo: Connections {}
+    if Ui.demo: Rectangle {
+        for name[i] in ["Soundbar", "Logitech K400"]: Row {
+            y: i * 108px * Ui.s; caption: name; target: 13 + i; checked: i == 0;
+            detail: i == 0 ? Ui.t("connected") : Ui.t("saved"); icon: @image-url("art/bluetooth.svg"); has-icon: true;
+        }
+    }
+}
+
 component Updates inherits Rectangle {
     if !Ui.demo: Rectangle {
         Rectangle {
@@ -384,6 +394,7 @@ export component Settings inherits Rectangle {
         if Ui.section == Section.language && Ui.zone-view: TimeZone {}
         if Ui.section == Section.phones: Phones {}
         if Ui.section == Section.network: Network {}
+        if Ui.section == Section.bluetooth: Bluetooth {}
         if Ui.section == Section.device: Monitor {}
         if Ui.section == Section.updates: Updates {}
         if Ui.section == Section.power && !Ui.password-view && !Ui.sign-in-view: Power {}

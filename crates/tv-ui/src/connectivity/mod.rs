@@ -8,7 +8,37 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::{sync::mpsc, thread};
 
 fn open(ui: &Ui) -> bool {
-    ui.get_page() == Page::Settings && ui.get_section() == Section::Network
+    ui.get_page() == Page::Settings
+        && matches!(ui.get_section(), Section::Network | Section::Bluetooth)
+}
+
+/// Settings goes to `section`: Bluetooth is `Net.tab` 1, Network the other two.
+pub fn enter(menu: &MenuWindow, section: Section) {
+    let net = menu.global::<Net>();
+    match section {
+        Section::Bluetooth => select(&net, 1),
+        Section::Network if net.get_tab() == 1 => select(&net, 0),
+        _ => {}
+    }
+}
+
+/// Shows Wi-Fi (0), Bluetooth (1) or Ethernet (2), empty until it has been read.
+fn select(net: &Net, tab: i32) {
+    if net.get_tab() != tab {
+        net.set_tab(tab);
+        net.set_adapter("".into());
+        net.set_detail("".into());
+        net.set_devices(ModelRc::default());
+        net.set_available(false);
+    }
+}
+
+/// The first control of what is shown: its tab, or Scan again in Bluetooth.
+pub fn first(menu: &MenuWindow) -> i32 {
+    match menu.global::<Net>().get_tab() {
+        1 => 13,
+        tab => 10 + tab,
+    }
 }
 
 pub fn attach(menu: &MenuWindow) {
@@ -240,24 +270,20 @@ fn request(menu: &MenuWindow, action: Action) {
 
 pub fn navigate(menu: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let net = menu.global::<Net>();
-    // Test network (15) is above the tabs, the devices are 16 on.
+    // Test network (15) is above the tabs Wi-Fi (10) and Ethernet (12), the
+    // devices are 16 on. Bluetooth starts at Scan again (13).
     let last = 15 + net.get_devices().row_count() as i32;
     let secondary = net.get_available() && !net.get_host();
     match (id, dx, dy) {
         (15.., -1, _) => id,
         (15, _, 1) => 10 + net.get_tab(),
         (10..=12, _, -1) => 15,
-        (10..=12, _, 1) => {
-            if secondary && id > 10 {
-                14
-            } else {
-                13
-            }
-        }
-        (10..=12, _, _) => (id + dx).clamp(10, 12),
+        (12, _, 1) if secondary => 14,
+        (10..=12, _, 1) => 13,
+        (10..=12, _, _) => (id + 2 * dx).clamp(10, 12),
         (13, 1, _) if secondary => 14,
         (14, -1, _) => 13,
-        (13 | 14, _, -1) => 10 + net.get_tab(),
+        (13 | 14, _, -1) if net.get_tab() != 1 => 10 + net.get_tab(),
         (13 | 14, _, 1) if last >= 16 => 16,
         (16, _, -1) => 13,
         (16.., _, _) => (id + dy).clamp(16, last.max(16)),
@@ -270,14 +296,8 @@ pub fn activate(menu: &MenuWindow, id: i32) {
     let ui = menu.global::<Ui>();
     match id {
         15 => speed_test(menu),
-        10..=12 => {
-            if net.get_tab() != id - 10 {
-                net.set_tab(id - 10);
-                net.set_adapter("".into());
-                net.set_detail("".into());
-                net.set_devices(ModelRc::default());
-                net.set_available(false);
-            }
+        10 | 12 => {
+            select(&net, id - 10);
             net.invoke_refresh();
         }
         13 => request(menu, Action::Refresh(true)),
@@ -387,7 +407,7 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
     }
     if id == 0 {
         set_password(&net, String::new());
-        navigation::go(&ui, Page::Settings, 10 + net.get_tab());
+        navigation::go(&ui, Page::Settings, first(menu));
         return;
     }
     if net.get_busy() || net.get_finished() {

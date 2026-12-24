@@ -48,11 +48,18 @@ fn section_at(ui: &Ui, row: i32) -> Section {
 
 /// Shows a section and returns the focus id of its first control.
 fn enter(window: &MenuWindow, section: Section) -> i32 {
-    window.global::<Ui>().set_section(section);
-    if section == Section::Display {
-        crate::display::select(window, 10);
+    show(window, section);
+    match section {
+        Section::Display => crate::display::select(window, 10),
+        Section::Network | Section::Bluetooth => return crate::connectivity::first(window),
+        _ => {}
     }
     10
+}
+
+fn show(window: &MenuWindow, section: Section) {
+    crate::connectivity::enter(window, section);
+    window.global::<Ui>().set_section(section);
 }
 
 pub fn settings(window: &MenuWindow, section: Section) {
@@ -297,7 +304,7 @@ fn setting(window: &MenuWindow, id: i32) {
         (Section::Language, _) => ui.set_format(option - languages - layouts),
         (Section::Phones, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
         (Section::Phones, 0..) if !ui.get_demo() => return ui.invoke_manage_phone(option),
-        (Section::Network, _) if !ui.get_demo() => {
+        (Section::Network | Section::Bluetooth, _) if !ui.get_demo() => {
             return crate::connectivity::activate(window, id);
         }
         (Section::Device, _) => {
@@ -375,13 +382,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Favorite => favorite(&ui, id),
         Page::Panel => match id {
             0..=2 => sound(window, id),
-            // Network and Bluetooth each open their own tab of one section.
-            4 | 6 => {
-                settings(window, Section::Network);
-                let tab = if id == 4 { 10 } else { 11 };
-                crate::connectivity::activate(window, tab);
-                focus(&ui, tab);
-            }
+            4 => settings(window, Section::Network),
+            6 => settings(window, Section::Bluetooth),
             3 | 8 => settings(window, Section::Sound),
             5 => settings(window, Section::Phones),
             7 => settings(window, Section::Sleep),
@@ -469,7 +471,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         }
         let first = ui.get_section_list();
         let next = (id + dy).clamp(first, first + ui.get_section_count() - 1);
-        ui.set_section(section_at(&ui, next));
+        show(window, section_at(&ui, next));
         return next;
     }
     let next = content_move(window, id, dx, dy);
@@ -506,8 +508,11 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         Section::Phones => {
             return (id + dy).clamp(10, 10 + ui.get_phones().row_count() as i32);
         }
-        Section::Network if ui.get_demo() => &[1, 1, 1, 1, 1],
-        Section::Network => return crate::connectivity::navigate(window, id, dx, dy),
+        Section::Network if ui.get_demo() => &[1, 1, 1, 1],
+        Section::Bluetooth if ui.get_demo() => return (id + dy).clamp(13, 14),
+        Section::Network | Section::Bluetooth => {
+            return crate::connectivity::navigate(window, id, dx, dy);
+        }
         Section::Device => return crate::device::navigate(window, id, dx, dy),
         Section::Updates if ui.get_demo() => &[2, 1],
         // Check for updates (10) above About this device (11), unlocked,

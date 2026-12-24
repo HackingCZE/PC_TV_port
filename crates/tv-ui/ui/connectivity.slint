@@ -1,5 +1,5 @@
 import { Ui, RadioItem } from "state.slint";
-import { Label, Button, KeyButton, Row, FocusList, Heading, Hints } from "widgets.slint";
+import { Label, Button, KeyButton, Row, FocusList, Heading, Hints, Outcome } from "widgets.slint";
 
 export global Net {
     in-out property <bool> host;
@@ -29,50 +29,57 @@ export global Net {
     callback refresh();
 }
 
+// Settings → Network, and Settings → Bluetooth while `Net.tab` is 1: the
+// adapter and its devices alone, without the traffic, the test and the tabs.
 export component Connections inherits Rectangle {
+    property <bool> bluetooth: Net.tab == 1;
+    // What the devices move up by without what is above them.
+    property <length> up: bluetooth ? 314px * Ui.s : 0px;
     init => { Net.results = []; Net.sample(true); Net.refresh(); }
-    Timer { interval: 1s; running: true; triggered => { Net.sample(false); } }
+    Timer { interval: 1s; running: !root.bluetooth; triggered => { Net.sample(false); } }
     Timer { interval: 12s; running: !Net.host || Net.devices.length == 0 || Net.tab == 2; triggered => { Net.refresh(); } }
-    for title[i] in [Ui.t("net.down"),Ui.t("net.up"),Ui.t("net.ping")]: Rectangle {
-        x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 0; width: 412px * Ui.s; height: 136px * Ui.s;
-        background: Ui.card; border-radius: Ui.r * (26px * Ui.s);
-        Label { x: Ui.flow(26px * Ui.s, parent.width - self.width); y: 16px * Ui.s; text: title; size: 26; color: Ui.muted; }
-        Label { x: Ui.flow(26px * Ui.s, parent.width - self.width); y: 59px * Ui.s; text: Net.results.length == 3 ? Net.results[i] : Net.values[i]; size: 38; weight: 700;
-            color: [#81BFFF,#7CDAB3,#FFDC73][i]; }
+    if !root.bluetooth: Rectangle {
+        for title[i] in [Ui.t("net.down"),Ui.t("net.up"),Ui.t("net.ping")]: Rectangle {
+            x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 0; width: 412px * Ui.s; height: 136px * Ui.s;
+            background: Ui.card; border-radius: Ui.r * (26px * Ui.s);
+            Label { x: Ui.flow(26px * Ui.s, parent.width - self.width); y: 16px * Ui.s; text: title; size: 26; color: Ui.muted; }
+            Label { x: Ui.flow(26px * Ui.s, parent.width - self.width); y: 59px * Ui.s; text: Net.results.length == 3 ? Net.results[i] : Net.values[i]; size: 38; weight: 700;
+                color: [#81BFFF,#7CDAB3,#FFDC73][i]; }
+        }
+        Label { x: Ui.flow(0px, parent.width - self.width); y: 145px * Ui.s; width: 850px * Ui.s; height: 40px * Ui.s; size: 25;
+            text: Net.values[3] + (Net.results.length == 3 ? "   ↓ " + Net.values[0] + "   ↑ " + Net.values[1] : ""); }
+        Label { x: Ui.flow(0px, parent.width - self.width); y: 185px * Ui.s; height: 34px * Ui.s; size: 22; color: Ui.muted;
+            text: Net.results.length == 3 ? Ui.t("net.last") : (Net.host ? Ui.t("net.wsl") : Ui.t("net.traffic")) + "  ·  " + Ui.t("net.cost"); }
+        Button { x: Ui.flow(862px * Ui.s, parent.width - self.width); y: 148px * Ui.s; width: 410px * Ui.s; height: 74px * Ui.s; target: 15;
+            caption: Net.testing ? Ui.t("net.testing") : Ui.t("net.test"); fill: #0E5B50; }
+        for title[i] in ["Wi-Fi", "Ethernet"]: Button {
+            x: Ui.flow(i * 646px * Ui.s, parent.width - self.width); y: 240px * Ui.s; width: 626px * Ui.s; height: 66px * Ui.s;
+            caption: title; target: i * 2 + 10; has-icon: Net.tab == i * 2; icon: @image-url("art/check.svg");
+            fill: Net.tab == i * 2 ? Ui.raised : Ui.card;
+        }
     }
-    Label { x: Ui.flow(0px, parent.width - self.width); y: 145px * Ui.s; width: 850px * Ui.s; height: 40px * Ui.s; size: 25;
-        text: Net.values[3] + (Net.results.length == 3 ? "   ↓ " + Net.values[0] + "   ↑ " + Net.values[1] : ""); }
-    Label { x: Ui.flow(0px, parent.width - self.width); y: 185px * Ui.s; height: 34px * Ui.s; size: 22; color: Ui.muted;
-        text: Net.results.length == 3 ? Ui.t("net.last") : (Net.host ? Ui.t("net.wsl") : Ui.t("net.traffic")) + "  ·  " + Ui.t("net.cost"); }
-    Button { x: Ui.flow(862px * Ui.s, parent.width - self.width); y: 148px * Ui.s; width: 410px * Ui.s; height: 74px * Ui.s; target: 15;
-        caption: Net.testing ? Ui.t("net.testing") : Ui.t("net.test"); fill: #0E5B50; }
-    for title[i] in ["Wi-Fi","Bluetooth","Ethernet"]: Button {
-        x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 240px * Ui.s; width: 412px * Ui.s; height: 66px * Ui.s;
-        caption: title; target: i + 10; has-icon: Net.tab == i; icon: @image-url("art/check.svg");
-        fill: Net.tab == i ? Ui.raised : Ui.card;
-    }
-    Label { x: Ui.flow(0px, parent.width - self.width); y: 314px * Ui.s; width: parent.width; height: 46px * Ui.s; size: 31;
+    Label { x: Ui.flow(0px, parent.width - self.width); y: 314px * Ui.s - root.up; width: parent.width; height: 46px * Ui.s; size: 31;
         overflow: elide; text: Net.adapter == "" ? Ui.t("loading") : Net.adapter; }
-    Label { x: Ui.flow(0px, parent.width - self.width); y: 364px * Ui.s; width: parent.width; height: 42px * Ui.s; size: 26;
+    Label { x: Ui.flow(0px, parent.width - self.width); y: 364px * Ui.s - root.up; width: parent.width; height: 42px * Ui.s; size: 26;
         overflow: elide; color: Ui.muted; text: Net.detail; }
-    Button { x: Ui.flow(0px, parent.width - self.width); y: 426px * Ui.s; width: (!Net.host && Net.available ? 626px : 1272px) * Ui.s; target: 13;
+    Button { x: Ui.flow(0px, parent.width - self.width); y: 426px * Ui.s - root.up; width: (!Net.host && Net.available ? 626px : 1272px) * Ui.s; target: 13;
         caption: Net.busy ? Ui.t("loading") : Net.tab == 2 ? Ui.t("net.refresh") : Ui.t("net.scan"); }
     if !Net.host && Net.available: Button {
-        x: Ui.flow(646px * Ui.s, parent.width - self.width); y: 426px * Ui.s; width: 626px * Ui.s; target: 14;
+        x: Ui.flow(646px * Ui.s, parent.width - self.width); y: 426px * Ui.s - root.up; width: 626px * Ui.s; target: 14;
         caption: Net.powered ? Ui.t("net.off") : Ui.t("net.on");
     }
     results := FocusList {
-        x: Ui.flow(0px, parent.width - self.width); y: 528px * Ui.s; height: 236px * Ui.s; width: parent.width;
-        first: 16; count: Net.devices.length; capacity: 3;
+        x: Ui.flow(0px, parent.width - self.width); y: 528px * Ui.s - root.up; height: (root.bluetooth ? 482px : 236px) * Ui.s; width: parent.width;
+        first: 16; count: Net.devices.length; capacity: root.bluetooth ? 6 : 3;
         for i in results.rows: Row {
             property <RadioItem> device: Net.devices[results.start + i];
             y: i * 82px * Ui.s; height: 72px * Ui.s; target: 16 + results.start + i;
             caption: device.name; detail: device.detail; checked: device.connected;
         }
     }
-    if Net.devices.length == 0: Label {
-        x: Ui.flow(0px, parent.width - self.width); y: 554px * Ui.s; width: parent.width; color: Ui.muted; size: 26; wrap: word-wrap;
-        text: Net.busy ? Ui.t("loading") : Net.adapter == [Ui.t("net.no_wifi"), Ui.t("net.no_bt"), Ui.t("net.no_lan")][Net.tab] ? Ui.t("net.plug") : Net.tab == 2 ? Ui.t("net.lan_hint") : Net.tab == 1 ? Ui.t("net.bt_hint") : Ui.t("net.wifi_hint");
+    if Net.devices.length == 0: Outcome {
+        x: 0; y: 554px * Ui.s - root.up; width: parent.width; height: 160px * Ui.s; busy: Net.busy;
+        text: Net.busy ? "" : Net.adapter == [Ui.t("net.no_wifi"), Ui.t("net.no_bt"), Ui.t("net.no_lan")][Net.tab] ? Ui.t("net.plug") : Net.tab == 2 ? Ui.t("net.lan_hint") : Net.tab == 1 ? Ui.t("net.bt_hint") : Ui.t("net.wifi_hint");
     }
 }
 
