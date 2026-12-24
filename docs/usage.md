@@ -275,4 +275,12 @@ When there is a newer version, the same button downloads and installs it, then r
 
 The versions are kept in `~/.local/share/pc-tv-port/releases`, the one in use and the one before. If a new version ends or hangs within half a minute three times in a row, the next start goes back to the one before, and Settings says so. A version that has run longer stays, even if it crashes later. The files of the one before stay until then. An update from 0.2.4 or older has no such way back yet. To go back to the image's own, delete the `current` link next to that folder and restart the session.
 
-An update also carries the part of the system under PC TV: its scripts, the packages and firmware it needs and system settings. Missing packages are downloaded from Debian, which can take a few minutes. On a system installed before 0.2.2, **Check for updates** offers this part once PC TV itself is current. If you changed the password, the page shows a command for a keyboard instead. Other Debian packages are updated separately.
+An update also carries the part of the system under PC TV: its scripts, the packages and firmware it needs and system settings. Missing packages are downloaded from Debian, which can take a few minutes. On a system installed before 0.2.2, **Check for updates** offers this part once PC TV itself is current. If you changed the password, the page shows a command for a keyboard instead.
+
+### System updates
+
+**System updates** updates everything else: Debian's packages, such as security fixes and new kernels, and Google Chrome. PC TV never looks for these by itself. The button looks for them, says how many packages there are and how much it downloads, and installs only after you confirm. Meanwhile the screen with the progress covers the menu, and the computer does not go to sleep. In the end PC TV asks for a restart. With **Later** the button stays **Restart the computer**.
+
+Everything is downloaded before anything is installed, so a lost network installs nothing. If the computer loses power during the installation, press the button again once it runs. It finishes the interrupted part first. When there is too little space on the disk or in `/boot`, it says so and does not start. Settings that you changed in the system's files stay. No package is removed except kernels that Debian no longer needs, never the one in use, and Debian is not upgraded to its next release.
+
+The button runs [update-debian.sh](../image/update-debian.sh), whose log is `/var/log/pctv-debian.log`. The packages come from Debian's servers and its security archive in `/etc/apt/sources.list`, and Chrome from Google's, which its package sets up. An update of PC TV adds Debian's servers where the installer left them out.
