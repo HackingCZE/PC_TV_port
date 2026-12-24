@@ -332,7 +332,19 @@ fn part(id: u32) -> String {
     format!(".pctv-{id}.part")
 }
 
-/// Deletes what a copy left in the folder when the power went out.
+/// Deletes an unfinished copy. Its folders can have the permissions of the
+/// source already, which may forbid it.
+fn discard(copy: &Path) -> io::Result<()> {
+    for node in &scan(copy)?.nodes {
+        if node.kind == Kind::Folder {
+            let _ = fs::set_permissions(node.of(copy), Permissions::from_mode(0o700));
+        }
+    }
+    remove(copy)
+}
+
+/// Deletes what a copy left in the folder when the power went out. What cannot
+/// be deleted stays and is no reason not to copy.
 fn sweep(target: &Path) -> io::Result<()> {
     for entry in fs::read_dir(target)? {
         let entry = entry?;
@@ -345,7 +357,7 @@ fn sweep(target: &Path) -> io::Result<()> {
             && name.as_os_str() == OsStr::new(&part(id))
             && (id == std::process::id() || !Path::new(&format!("/proc/{id}")).exists())
         {
-            remove(&entry.path())?;
+            let _ = discard(&entry.path());
         }
     }
     Ok(())
@@ -500,7 +512,7 @@ impl Run<'_> {
         });
         let left = copied.map_err(|error| {
             // Of no use, and gone already if the drive is.
-            let _ = remove(&temporary);
+            let _ = discard(&temporary);
             fault(&error, &name)
         })?;
         if moves && (left > 0 || !delete_copied(item, tree, to)) {

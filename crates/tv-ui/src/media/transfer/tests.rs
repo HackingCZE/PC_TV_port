@@ -462,6 +462,19 @@ fn only_leftovers_of_a_copy_are_swept() {
 }
 
 #[test]
+fn a_leftover_that_forbids_writing_does_not_stop_the_next_copy() {
+    let place = place();
+    let song = write(&place.from.join("song.mp3"), "song");
+    let old = place.to.join(part(u32::MAX));
+    write(&old.join("Disc/half.mkv"), "half");
+    for folder in [old.join("Disc"), old.clone()] {
+        fs::set_permissions(folder, Permissions::from_mode(0o500)).unwrap();
+    }
+    assert_eq!(copy(&[song], &place.to), done(1, 0));
+    assert_eq!(names(&place.to), ["song.mp3"]);
+}
+
+#[test]
 fn a_rename_never_replaces() {
     let place = place();
     let a = write(&place.from.join("a"), "a");
