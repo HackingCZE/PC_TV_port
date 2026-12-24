@@ -20,6 +20,7 @@
     "sleep.cancel": "Press any key or move the mouse to stay awake.",
     "power.hint": "You may need the button under the lid to turn it back on. A mouse click can wake it from sleep.",
     "power.apps": "Open apps will close.",
+    "power.transfer": "Files are still being copied, moved or deleted. This stops it, and open apps will close.",
     "power.failed": "Could not shut down or restart. Check system permissions.",
     "power.sleep": "Sleep instead",
     "power.off": "Shut down",

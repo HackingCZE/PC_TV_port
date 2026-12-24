@@ -20,6 +20,7 @@
     "sleep.cancel": "Appuyez sur n'importe quelle touche ou déplacez la souris pour rester éveillé.",
     "power.hint": "Vous aurez peut-être besoin du bouton sous le couvercle pour le rallumer. Un clic de souris peut le sortir de veille.",
     "power.apps": "Les applications ouvertes se fermeront.",
+    "power.transfer": "Des fichiers sont encore en cours de copie, de déplacement ou de suppression. Cela s’arrêtera et les applications ouvertes se fermeront.",
     "power.sleep": "Mettre en veille",
     "power.off": "Arrêter",
     "power.restart": "Redémarrer",

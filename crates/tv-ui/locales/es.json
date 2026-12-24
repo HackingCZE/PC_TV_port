@@ -20,6 +20,7 @@
     "sleep.cancel": "Pulsa cualquier tecla o mueve el ratón para permanecer despierto.",
     "power.hint": "Es posible que necesites el botón debajo de la tapa para volver a encenderlo. Un clic del mouse puede despertarlo del modo de suspensión.",
     "power.apps": "Las aplicaciones abiertas se cerrarán.",
+    "power.transfer": "Todavía se están copiando, moviendo o eliminando archivos. Eso se detendrá y las aplicaciones abiertas se cerrarán.",
     "power.sleep": "Suspender",
     "power.off": "Apagar",
     "power.restart": "Reiniciar",
