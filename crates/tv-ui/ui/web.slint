@@ -10,6 +10,9 @@ export global Web {
     in-out property <bool> controls-hidden;
     // This Chrome says it is a television, for youtube.com/tv.
     in-out property <bool> television;
+    // How much larger than at 100 % this Chrome was started, 1 to 1.75. What
+    // lies over its tabs and address bar grows with them.
+    in-out property <float> growth: 1;
     in-out property <bool> playing;
     out property <bool> clock-visible: Ui.chrome-clock && ready && fullscreen && !controls-hidden && pending == 0 && area == WebArea.page;
     in-out property <WebArea> area;
@@ -33,7 +36,7 @@ export global Web {
 }
 
 component TvBar inherits Rectangle {
-    x: 24px * Ui.s; y: 162px * Ui.s;
+    x: 24px * Ui.s; y: 162px * Ui.s * Web.growth;
     width: 1872px * Ui.s; height: 224px * Ui.s;
     background: Ui.panel; border-radius: Ui.r * (30px * Ui.s);
     border-color: Ui.raised; border-width: 2px * Ui.s;
@@ -110,10 +113,10 @@ export component WebPage inherits Rectangle {
     background: Ui.panel;
     if Web.ready: Image { source: Web.frame; width: parent.width; height: parent.height; image-fit: fill; }
     if Web.ready && Web.area == WebArea.tabs: Rectangle {
-        y: 0; width: parent.width; height: 68px * Ui.s;
+        y: 0; width: parent.width; height: 68px * Ui.s * Web.growth;
         border-width: 5px * Ui.s; border-color: Ui.accent; border-radius: Ui.r * (12px * Ui.s);
         Rectangle {
-            y: 164px * Ui.s; width: hint.preferred-width + 68px * Ui.s; height: 74px * Ui.s;
+            y: 164px * Ui.s * Web.growth; width: hint.preferred-width + 68px * Ui.s; height: 74px * Ui.s;
             background: Ui.panel; border-radius: Ui.r * (24px * Ui.s);
             hint := Hints {
                 x: 34px * Ui.s; y: 9px * Ui.s;
@@ -145,10 +148,11 @@ export component WebPage inherits Rectangle {
         scroll-event(event) => { Web.after-escape = false; Web.pointer(self.px,self.py,0,-event.delta-y / 1px); return accept; }
     }
     if Web.ready && !Web.fullscreen: Rectangle {
-        x: parent.width - 64px * Ui.s; y: 6px * Ui.s;
-        width: 54px * Ui.s; height: self.width; border-radius: Ui.r * (17px * Ui.s);
+        property <length> u: 1px * Ui.s * Web.growth;
+        x: parent.width - 64 * self.u; y: 6 * self.u;
+        width: 54 * self.u; height: self.width; border-radius: Ui.r * (17 * self.u);
         background: toggle.has-hover || Web.area != WebArea.page ? Ui.accent : Ui.raised;
-        Image { width: 32px * Ui.s; height: self.width; source: @image-url("art/monitor.svg"); colorize: toggle.has-hover || Web.area != WebArea.page ? Ui.dark : white; }
+        Image { width: 32 * parent.u; height: self.width; source: @image-url("art/monitor.svg"); colorize: toggle.has-hover || Web.area != WebArea.page ? Ui.dark : white; }
         toggle := TouchArea { mouse-cursor: pointer; clicked => { Web.area = Web.area == WebArea.toolbar ? WebArea.page : WebArea.toolbar; } }
     }
     if Web.ready && !Web.fullscreen && Web.television: Rectangle {

@@ -125,6 +125,38 @@ pub(crate) fn install(window: &MenuWindow) {
     });
 }
 
+/// Chrome's device scale at 100 %, for reading from the sofa.
+const SCALE: f64 = 1.125;
+
+/// How much larger than at 100 % Chrome gets at a step of "Size of Chrome".
+/// YouTube's television page is drawn for the sofa already and keeps its size.
+fn growth(step: i32, television: bool) -> f64 {
+    if television {
+        1.
+    } else {
+        1. + 0.25 * f64::from(step.clamp(0, 3))
+    }
+}
+
+/// What this Chrome is started with beyond the switches every Chrome gets.
+/// It reads its scale only here, so a new size waits for the next start.
+fn switches(size: Size, growth: f64, television: bool) -> Vec<String> {
+    let scale = SCALE * growth;
+    let mut list = vec![
+        format!("--force-device-scale-factor={scale}"),
+        // In Chrome's own units, not in pixels.
+        format!(
+            "--window-size={:.0},{:.0}",
+            f64::from(size.width) / scale,
+            f64::from(size.height) / scale
+        ),
+    ];
+    if television {
+        list.push(format!("--user-agent={TV_AGENT}"));
+    }
+    list
+}
+
 const TV_PAGE: &str = "https://www.youtube.com/tv";
 // A PlayStation 4. YouTube sends a Samsung television back to the desktop
 // site. Cobalt 26 in this name was reported to stop every video after 45 seconds.
@@ -180,7 +212,7 @@ impl Drop for Process {
 fn run(
     profile: &Path,
     url: &str,
-    television: bool,
+    switches: Vec<String>,
     mut size: Size,
     rx: mpsc::Receiver<Event>,
     output: &Mutex<Output>,
@@ -205,19 +237,13 @@ fn run(
                 "--disable-background-mode",
                 "--force-dark-mode",
                 "--enable-spatial-navigation",
-                "--force-device-scale-factor=1.125",
                 // The DevTools pipe makes Chrome tell pages that a program
                 // drives it. YouTube then stops every video within a minute.
                 // A person drives this browser, so it says so.
                 "--disable-blink-features=AutomationControlled",
                 "--window-position=0,0",
             ])
-            .arg(format!(
-                "--window-size={:.0},{:.0}",
-                f64::from(size.width) / 1.125,
-                f64::from(size.height) / 1.125
-            ))
-            .args(television.then(|| format!("--user-agent={TV_AGENT}")))
+            .args(switches)
             // Extra switches for tuning on a given machine, such as --disable-gpu.
             .args(
                 std::env::var("PC_TV_CHROME_FLAGS")
@@ -543,6 +569,8 @@ impl Browser {
         web.set_fullscreen(false);
         web.set_controls_hidden(false);
         web.set_television(television);
+        let growth = growth(window.global::<Ui>().get_chrome_size(), television);
+        web.set_growth(growth as f32);
         web.set_playing(false);
         web.set_status(t("chrome.start").into());
         web.set_ready(false);
@@ -556,10 +584,11 @@ impl Browser {
         let url = address.to_owned();
         let language = crate::i18n::current();
         let size = Size::of(window);
+        let switches = switches(size, growth, television);
         let popups = self.popup_policy();
         let worker = thread::spawn(move || {
             crate::i18n::use_language(language);
-            if let Err(e) = run(&profile, &url, television, size, rx, &target, popups) {
+            if let Err(e) = run(&profile, &url, switches, size, rx, &target, popups) {
                 eprintln!("Chrome: {e}");
                 target.lock().unwrap().error = Some(format!("{} · {e}", t("chrome.error")));
             }
@@ -847,4 +876,28 @@ fn chrome_download_is_offered_only_with_the_installer_and_without_chrome() {
     assert!(offers_install(&absent, present));
     assert!(!offers_install(present, present));
     assert!(!offers_install(&absent, &absent));
+}
+
+#[test]
+fn size_of_chrome_scales_the_window_but_not_the_television_page() {
+    let size = Size {
+        width: 1366,
+        height: 768,
+    };
+    // 100 % is what Chrome had before the setting.
+    assert_eq!(
+        switches(size, growth(0, false), false),
+        ["--force-device-scale-factor=1.125", "--window-size=1214,683"]
+    );
+    assert_eq!(
+        switches(size, growth(3, false), false),
+        ["--force-device-scale-factor=1.96875", "--window-size=694,390"]
+    );
+    assert_eq!(
+        [1, 2, 9, -1].map(|step| growth(step, false)),
+        [1.25, 1.5, 1.75, 1.]
+    );
+    let television = switches(size, growth(3, true), true);
+    assert_eq!(television[0], "--force-device-scale-factor=1.125");
+    assert!(television[2].starts_with("--user-agent="));
 }
