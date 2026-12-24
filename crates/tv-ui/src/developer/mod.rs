@@ -140,7 +140,7 @@ pub fn close_programs() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Spec;
+    use crate::{Section, Spec};
     use slint::ModelRc;
 
     #[test]
@@ -179,7 +179,7 @@ mod tests {
         menu.show().unwrap();
         let ui = menu.global::<Ui>();
         let phone = |url: &str, text: &str| crate::remote::input(&menu, url, text);
-        ui.set_section(0);
+        ui.set_section(Section::Sound);
         navigation::go(&ui, Page::Settings, 0);
         phone("/key/down", "");
         phone("/pointer/move?x=9&y=0", "");

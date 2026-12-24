@@ -123,7 +123,7 @@ pub fn changed(window: &MenuWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Page, dashboard, navigation, time_text};
+    use crate::{Page, Section, dashboard, navigation, time_text};
     use chrono::NaiveTime;
     use slint::Model;
 
@@ -162,7 +162,7 @@ mod tests {
         ui.invoke_activate(19);
         assert_eq!(ui.get_seconds(), 1);
         assert_eq!(ui.get_sleep_index(), -1);
-        ui.set_section(7);
+        ui.set_section(Section::Updates);
         navigation::go(&ui, Page::Settings, 12);
         ui.invoke_activate(12);
         assert!(!ui.get_auto_update());
@@ -203,7 +203,7 @@ mod tests {
             ui.get_clicks()
         };
         // OK on the row goes from normal over loud and off to quiet.
-        ui.set_section(0);
+        ui.set_section(Section::Sound);
         navigation::go(&ui, Page::Settings, crate::sound::CLICKS);
         let levels = [(); 4].map(|()| {
             ui.invoke_activate(crate::sound::CLICKS);

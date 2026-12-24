@@ -42,6 +42,26 @@ use view_model::MemoryView;
 
 slint::include_modules!();
 
+/// The sections of Settings by name.
+struct Section;
+
+#[allow(non_upper_case_globals)]
+impl Section {
+    const Sound: i32 = 0;
+    const Sleep: i32 = 1;
+    const Appearance: i32 = 2;
+    const Language: i32 = 3;
+    const Phones: i32 = 4;
+    const Network: i32 = 5;
+    const Device: i32 = 6;
+    const Updates: i32 = 7;
+    const Power: i32 = 8;
+    const Display: i32 = 9;
+    /// No row of its own in the sidebar, where ids 0 to 9 are taken. A button
+    /// in Updates opens it and Left goes back to it.
+    const Developer: i32 = 10;
+}
+
 fn config_dir() -> Option<PathBuf> {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -505,7 +525,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     if !demo && std::env::args().any(|a| a == "--pair-phone") {
         let ui = window.global::<Ui>();
-        ui.set_section(4);
+        ui.set_section(Section::Phones);
         navigation::go(&ui, Page::Settings, 10);
         ui.invoke_activate(10);
     } else if setup::pending(&window.global::<Ui>()) {
