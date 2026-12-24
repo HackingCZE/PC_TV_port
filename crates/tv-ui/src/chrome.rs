@@ -873,6 +873,51 @@ impl Browser {
 }
 
 #[test]
+fn chrome_news_wakes_the_page_once_and_waits_for_it() {
+    i_slint_backend_testing::init_no_event_loop();
+    let (menu, browser) = crate::build_dashboard(false).unwrap();
+    let (ui, web) = (menu.global::<Ui>(), menu.global::<Web>());
+    let output = Arc::new(Mutex::new(Output::default()));
+    let (tx, rx) = mpsc::channel();
+    browser.0.replace(Some(Chrome {
+        tx,
+        output: output.clone(),
+        worker: None,
+        size: Size::of(&menu),
+        last_resize: Instant::now(),
+        direct: false,
+        restore_maximized: None,
+        television: false,
+    }));
+    let outbox = Outbox {
+        output,
+        woken: Arc::default(),
+        window: menu.as_weak(),
+    };
+    assert!(!outbox.behind());
+    outbox.put(|out| out.frame = Some(Pixels::new(4, 2)));
+    outbox.put(|out| out.playing = Some(true));
+    assert!(outbox.woken.load(Ordering::Relaxed) && outbox.behind());
+    // Another page leaves everything for the browser page.
+    ui.set_page(Page::Home);
+    web.invoke_tick();
+    assert!(outbox.behind() && !web.get_ready());
+    ui.set_page(Page::Browser);
+    web.invoke_tick();
+    assert!(!outbox.behind() && web.get_ready() && web.get_playing());
+    assert_eq!(web.get_frame().size().width, 4);
+    assert!(rx.try_recv().is_err());
+    // The worker hears when its frames may go around Slint, and when not.
+    let direct = || browser.0.borrow().as_ref().unwrap().direct;
+    web.set_fullscreen(true);
+    web.invoke_tick();
+    assert!(direct() && matches!(rx.try_recv(), Ok(Event::Direct(_))));
+    ui.set_cursor_visible(true);
+    web.invoke_tick();
+    assert!(!direct() && matches!(rx.try_recv(), Ok(Event::Direct(None))));
+}
+
+#[test]
 fn chrome_download_is_offered_only_with_the_installer_and_without_chrome() {
     let dir = tempfile::tempdir().unwrap();
     let (present, absent) = (dir.path(), dir.path().join("absent"));
