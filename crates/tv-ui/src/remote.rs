@@ -19,6 +19,7 @@ mod pointer;
 mod live;
 mod recovery;
 mod sessions;
+mod taps;
 use recovery::Phone;
 
 pub const LIFETIME: u64 = 120;
@@ -409,6 +410,11 @@ impl Remote {
                 ] {
                     response.add_header(Header::from_bytes(key, value).unwrap());
                 }
+                // Every accepted request comes from a paired phone here.
+                if req.method() == &Method::Post && reply.code == 200 {
+                    let clock = taps::clock().to_string();
+                    response.add_header(Header::from_bytes("X-PC-TV-Clock", clock).unwrap());
+                }
                 if reply.asleep {
                     response.add_header(Header::from_bytes("X-PC-TV", "asleep").unwrap());
                 }
@@ -477,6 +483,8 @@ fn page() -> String {
     }
     html.push_str(rest);
     html.replace("// Live editing is inserted here by remote::page.", include_str!("remote/live.js"))
+        .replace("// Tap timing is inserted here by remote::page.", include_str!("remote/taps.js"))
+        .replace("TAP_LIMIT", &taps::LIMIT.as_millis().to_string())
 }
 
 fn handle(
@@ -624,7 +632,8 @@ fn handle(
         return reply;
     }
     drop(access);
-    let url = req.url().to_owned();
+    let (url, tap) = taps::split(req.url());
+    let url = url.to_owned();
     let mut text = String::new();
     if url == "/text"
         && (req.as_reader().take(513).read_to_string(&mut text).is_err()
@@ -635,10 +644,14 @@ fn handle(
     {
         return reply;
     }
-    if menu
-        .upgrade_in_event_loop(move |menu| input(&menu, &url, &text))
-        .is_ok()
-    {
+    // Answered once the menu has handled the tap, so the phone sees that it is stuck.
+    let sent = if let Some(tap) = tap {
+        taps::carry_out(menu, tap, move |menu| input(menu, &url, ""))
+    } else {
+        menu.upgrade_in_event_loop(move |menu| input(&menu, &url, &text))
+            .is_ok()
+    };
+    if sent {
         reply.code = 200;
     }
     reply
@@ -698,6 +711,13 @@ fn phone_port_is_free_while_another_thread_still_accepts() {
     release(listener);
     assert!(thread.join().unwrap());
     assert!(TcpListener::bind(address).is_ok());
+}
+
+#[test]
+fn the_page_and_the_tv_share_the_limit_for_taps() {
+    let page = page();
+    assert!(page.contains(&format!("tapLimit = {};", taps::LIMIT.as_millis())));
+    assert!(!page.contains("is inserted here"));
 }
 
 #[test]

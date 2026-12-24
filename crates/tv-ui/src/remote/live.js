@@ -88,7 +88,7 @@ typing.onbeforeinput = event => {
   } else if (event.inputType === "insertLineBreak" || event.inputType === "insertParagraph") {
     event.preventDefault();
     resetLive();
-    command("/key/ok");
+    command("/key/ok", undefined, newTap());
   }
 };
 typing.oninput = event => {

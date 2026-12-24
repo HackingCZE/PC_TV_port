@@ -37,7 +37,7 @@ function Send-PhoneRequest($context) {
         $null = [PadBridge]::Connect($context, $env:PCTV_TARGET, $origin, $cookie)
         return $true
     }
-    if ($path -cnotmatch '^/([a-z0-9/-]*)(\?[xy0-9=&-]+)?$' -or
+    if ($path -cnotmatch '^/([a-z0-9/-]*)(\?[atxy0-9=&-]+)?$' -or
         $request.HttpMethod -notin @('GET','POST') -or
         $request.ContentLength64 -gt 512 -or $request.Headers['Transfer-Encoding']) { return }
     $url = 'http://' + $env:PCTV_TARGET + $path
@@ -57,7 +57,7 @@ function Send-PhoneRequest($context) {
         try {
             $response.StatusCode = [int]$reply.StatusCode
             $response.ContentType = [string]$reply.Content.Headers.ContentType
-            foreach ($field in 'Set-Cookie','Cache-Control','X-Frame-Options','Content-Security-Policy','Referrer-Policy','Access-Control-Allow-Origin') {
+            foreach ($field in 'Set-Cookie','Cache-Control','X-Frame-Options','Content-Security-Policy','Referrer-Policy','Access-Control-Allow-Origin','X-PC-TV-Clock') {
                 if ($reply.Headers.Contains($field)) {
                     foreach ($value in $reply.Headers.GetValues($field)) { $response.AppendHeader($field, $value) }
                 }
