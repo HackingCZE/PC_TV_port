@@ -422,3 +422,101 @@ fn a_target_that_goes_away_is_an_unplugged_drive() {
     let result = copy(&gone, &place.from);
     assert_eq!(result, Err(Fault::Gone("missing.mkv".into())));
 }
+
+#[test]
+fn special_files_are_left_and_keep_the_source_of_a_move() {
+    let place = two_drives();
+    let (album, _) = album(&place);
+    let _socket = std::os::unix::net::UnixListener::bind(album.join("socket")).unwrap();
+    let items = std::slice::from_ref(&album);
+    let copied = Done {
+        items: 1,
+        skipped: 0,
+        left: 1,
+    };
+    assert_eq!(copy(items, &place.to), Ok(copied));
+    assert_album(&place.to.join("Album"));
+    remove(&place.to.join("Album")).unwrap();
+    let result = transfer(items, &place.to, true, None);
+    assert_eq!(result, Err(Fault::Kept("Album".into())));
+    fs::remove_file(album.join("socket")).unwrap();
+    assert_album(&album);
+    assert_album(&place.to.join("Album"));
+}
+
+#[test]
+fn only_leftovers_of_a_copy_are_swept() {
+    let place = place();
+    let song = write(&place.from.join("song.mp3"), "song");
+    // The process with the highest number there can be is not there.
+    let old = part(u32::MAX);
+    write(&place.to.join(&old).join("half.mkv"), "half");
+    let keep = [part(1), ".pctv-1x.part".into(), ".pctv-01.part".into()];
+    for name in &keep {
+        write(&place.to.join(name), "keep");
+    }
+    assert_eq!(copy(&[song], &place.to), done(1, 0));
+    let left = names(&place.to);
+    assert!(!left.contains(&old));
+    assert!(keep.iter().all(|name| left.contains(name)));
+}
+
+#[test]
+fn a_rename_never_replaces() {
+    let place = place();
+    let a = write(&place.from.join("a"), "a");
+    let b = write(&place.from.join("b"), "b");
+    let error = rename_new(&a, &b).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::AlreadyExists);
+    assert_eq!((text(&a), text(&b)), ("a".into(), "b".into()));
+}
+
+#[test]
+fn deleting_stops_at_links_and_fixed_folders() {
+    let place = place();
+    let (album, outside) = album(&place);
+    let photo = write(&place.from.join("photo.jpg"), "photo");
+    let link = place.from.join("link");
+    symlink(&outside, &link).unwrap();
+    // A folder with one that has to stay in it stops all before the first goes.
+    let fixed = [album.join("Summer")];
+    let mut step = |_: &Progress| Ok(());
+    let result = delete(&[photo.clone(), album.clone()], &fixed, &mut step);
+    assert_eq!(result, Err(Fault::Fixed("Album".into())));
+    assert_eq!(text(&photo), "photo");
+    assert_album(&album);
+
+    let mut step = |_: &Progress| Err(ErrorKind::Interrupted.into());
+    let result = delete(std::slice::from_ref(&photo), &[], &mut step);
+    assert_eq!(result, Err(Fault::Cancelled));
+    assert!(photo.exists());
+
+    let mut step = |_: &Progress| Ok(());
+    assert_eq!(delete(&[photo, album, link], &[], &mut step), Ok(3));
+    assert_eq!(names(&place.from), ["outside"]);
+    assert_eq!(text(outside.join("keep.txt")), "keep");
+}
+
+#[test]
+fn a_mounted_drive_is_neither_moved_nor_deleted() {
+    // Only looked at, as the test must not depend on what is in it.
+    if let Ok(tree) = scan(Path::new("/dev/shm")) {
+        assert!(tree.drive);
+    }
+    let place = place();
+    assert!(!scan(&place.from).unwrap().drive);
+}
+
+#[test]
+#[ignore = "Needs PC_TV_TEST_SMALL, a folder on a drive with 1 to 20 MB free"]
+fn a_full_drive_ends_a_move() {
+    let place = place();
+    let to = PathBuf::from(std::env::var_os("PC_TV_TEST_SMALL").unwrap());
+    let before = names(&to);
+    let film = write(&place.from.join("film.mkv"), &"x".repeat(30 * PART));
+    let items = std::slice::from_ref(&film);
+    let result = transfer(items, &to, true, Some(Choice::Replace));
+    assert_eq!(result, Err(Fault::Full("film.mkv".into())));
+    assert_eq!(text(&film).len(), 30 * PART);
+    assert_eq!(names(&to), before);
+}

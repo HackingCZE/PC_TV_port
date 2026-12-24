@@ -419,3 +419,123 @@ impl Run<'_> {
         }
         Ok(state)
     }
+
+    /// Copies an item to `to`, which must be free, and returns how many links
+    /// and special files in it could not be.
+    fn tree(&mut self, item: &Path, tree: &mut Tree, to: &Path) -> io::Result<usize> {
+        let mut left = 0;
+        for index in 0..tree.nodes.len() {
+            let node = &mut tree.nodes[index];
+            let (from, to) = (node.of(item), node.of(to));
+            match node.kind {
+                Kind::Folder => DirBuilder::new().mode(0o700).create(&to)?,
+                Kind::File => node.stamp = self.file(&from, &to)?,
+                Kind::Link => {
+                    let link = fs::read_link(&from)?;
+                    match std::os::unix::fs::symlink(link, &to) {
+                        Ok(()) => {}
+                        // FAT has no links.
+                        Err(error)
+                            if index > 0
+                                && matches!(
+                                    error.kind(),
+                                    ErrorKind::PermissionDenied | ErrorKind::Unsupported
+                                ) =>
+                        {
+                            left += 1;
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
+                Kind::Special if index > 0 => left += 1,
+                Kind::Special => return Err(ErrorKind::Unsupported.into()),
+            }
+            self.advance(0)?;
+        }
+        // A folder gets its permissions after what it holds, as they can forbid
+        // to write in it.
+        for node in tree
+            .nodes
+            .iter()
+            .rev()
+            .filter(|node| node.kind == Kind::Folder)
+        {
+            let (from, to) = (fs::symlink_metadata(node.of(item))?, node.of(to));
+            let _ = fs::set_permissions(&to, Permissions::from_mode(from.mode() & 0o777));
+            if from.mode() & 0o400 != 0 {
+                sync_folder(&to)?;
+            }
+        }
+        Ok(left)
+    }
+
+    /// Takes an item to `to`, which becomes the name it got, by a rename where a move stays on one drive.
+    fn item(
+        &mut self,
+        item: &Path,
+        tree: &mut Tree,
+        to: &mut PathBuf,
+        choice: Option<Choice>,
+        moves: bool,
+    ) -> Result<usize, Fault> {
+        let name = self.name.clone();
+        let target = to.parent().unwrap_or(to).to_owned();
+        if moves {
+            match settle(item, to, choice) {
+                Err(error) if error.kind() == ErrorKind::CrossesDevices => {}
+                result => {
+                    result.map_err(|error| fault(&error, &name))?;
+                    let _ = sync_folder(&target);
+                    // Too late to cancel this one, so only the next step can.
+                    self.done += tree.size();
+                    return Ok(0);
+                }
+            }
+        }
+        let temporary = target.join(part(std::process::id()));
+        let copied = self.tree(item, tree, &temporary).and_then(|left| {
+            settle(&temporary, to, choice)?;
+            sync_folder(&target)?;
+            Ok(left)
+        });
+        let left = copied.map_err(|error| {
+            // Of no use, and gone already if the drive is.
+            let _ = remove(&temporary);
+            fault(&error, &name)
+        })?;
+        if moves && (left > 0 || !delete_copied(item, tree, to)) {
+            return Err(Fault::Kept(name));
+        }
+        Ok(left)
+    }
+}
+
+impl Tree {
+    fn size(&self) -> u64 {
+        let files = self.nodes.iter().filter(|node| node.kind == Kind::File);
+        files.map(|node| node.stamp.len).sum()
+    }
+}
+
+/// Deletes the source of a move. First the whole copy is compared by size. Then
+/// only what is still as it was copied goes, and a folder only once it is empty.
+fn delete_copied(item: &Path, tree: &Tree, copy: &Path) -> bool {
+    let complete = tree.nodes.iter().all(|node| {
+        fs::symlink_metadata(node.of(copy)).is_ok_and(|meta| match node.kind {
+            Kind::File => meta.is_file() && meta.len() == node.stamp.len,
+            Kind::Folder => meta.is_dir(),
+            Kind::Link => meta.is_symlink(),
+            Kind::Special => false,
+        })
+    });
+    let mut gone = complete;
+    for node in tree.nodes.iter().rev().filter(|_| complete) {
+        let path = node.of(item);
+        let kept = || fs::symlink_metadata(&path).is_ok_and(|meta| stamp(&meta) == node.stamp);
+        gone &= match node.kind {
+            Kind::Folder => fs::remove_dir(&path).is_ok(),
+            _ => kept() && fs::remove_file(&path).is_ok(),
+        };
+    }
+    gone
+}
