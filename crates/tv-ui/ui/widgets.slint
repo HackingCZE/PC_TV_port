@@ -137,17 +137,19 @@ export component Spinner inherits Rectangle {
 }
 
 export component Row inherits Rectangle {
+    // -1 for a row that only says something.
     in property <int> target;
     in property <string> caption;
     in property <string> detail;
+    in property <float> size: 32;
     in property <image> icon;
     in property <bool> has-icon;
     in property <bool> checked;
     in property <bool> selected;
     // A Spinner beside the detail while it is awaited.
     in property <bool> busy;
-    property <bool> active: target >= 0 && Ui.focus-id == target;
-    background: target >= 0 && Ui.pressed-id == target ? Ui.accent : active ? white : selected ? Ui.raised : Ui.card;
+    property <bool> active: target != -1 && Ui.focus-id == target;
+    background: target != -1 && Ui.pressed-id == target ? Ui.accent : active ? white : selected ? Ui.raised : Ui.card;
     border-radius: Ui.r * (28px * Ui.s);
     height: 96px * Ui.s;
     HorizontalLayout {
@@ -156,13 +158,13 @@ export component Row inherits Rectangle {
         if Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
         if Ui.rtl: Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
         if root.has-icon && !Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
-        Label { text: root.caption; size: 32; color: root.active ? Ui.dark : white; horizontal-stretch: 1; }
+        Label { text: root.caption; size: root.size; color: root.active ? Ui.dark : white; horizontal-stretch: 1; }
         if root.has-icon && Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
         if !Ui.rtl: Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
         if !Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
         if !Ui.rtl && root.checked: Rectangle { width: 38px * Ui.s; Image { width: parent.width; height: self.width; source: @image-url("art/check.svg"); colorize: root.active ? Ui.dark : Ui.accent; } }
     }
-    if target >= 0: Hit { target: root.target; }
+    if target != -1: Hit { target: root.target; }
 }
 
 // Only materialize the visible rows. Moving focus past either edge scrolls by one row.

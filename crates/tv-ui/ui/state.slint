@@ -1,7 +1,6 @@
 export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, sleep, power, mobile, recovery, apps, force }
 
-// The sections of Settings, and a row of the sidebar. Developer has no row, a
-// button in Updates opens it.
+// The sections of Settings, and a row of the list of them in the sidebar.
 export enum Section { sound, sleep, appearance, language, phones, network, device, updates, power, display, developer }
 export struct SectionItem { section: Section, title: string, icon: image }
 
@@ -322,6 +321,11 @@ export global Ui {
     out property <[color]> colors: [#A32A2A, #1E5FA8, #9A3412, #0F6A7A, #5B6B1C];
     out property <[color]> tiles: [#1F4FA8, #8C2E1F, #8A5A12, #0E5B50];
     out property <[image]> art: [@image-url("art/globe.svg"), @image-url("art/movie.svg"), @image-url("art/photo.svg"), @image-url("art/folder.svg")];
+    // The list of sections. Its rows have the focus ids from `section-list` on,
+    // below zero, so that however many there are, the content of each starts at
+    // 10. Developer, the last one, is there once it is unlocked.
+    out property <int> section-list: -100;
+    out property <int> section-count: developer ? sections.length : sections.length - 1;
     out property <[SectionItem]> sections: [
         {section: Section.sound, title: Ui.t("sound"), icon: @image-url("art/volume.svg")},
         {section: Section.sleep, title: Ui.t("sleep"), icon: @image-url("art/moon.svg")},
@@ -333,8 +337,9 @@ export global Ui {
         {section: Section.updates, title: Ui.t("updates"), icon: @image-url("art/updates.svg")},
         {section: Section.power, title: Ui.t("power"), icon: @image-url("art/power.svg")},
         {section: Section.display, title: Ui.t("display"), icon: @image-url("art/display.svg")},
+        {section: Section.developer, title: Ui.t("dev.title"), icon: @image-url("art/settings.svg")},
     ];
-    // Where the section shown is in the list above.
+    // Where the one shown is in the list.
     out property <int> section-index: section == Section.sound ? 0 : section == Section.sleep ? 1
         : section == Section.appearance ? 2 : section == Section.language ? 3 : section == Section.phones ? 4
         : section == Section.network ? 5 : section == Section.device ? 6 : section == Section.updates ? 7

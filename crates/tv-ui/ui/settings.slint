@@ -1,7 +1,7 @@
 import { Wallpaper } from "wallpaper.slint";
 import { Connections, Net } from "connectivity.slint";
 import { Monitor } from "device.slint";
-import { Ui, Section, Screen, ScreenOutput, ScreenSize, SoundOutput } from "state.slint";
+import { Ui, Section, SectionItem, Screen, ScreenOutput, ScreenSize, SoundOutput } from "state.slint";
 import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome, Outcome } from "widgets.slint";
 import { SignInChoice } from "signin.slint";
 
@@ -361,14 +361,19 @@ export component Settings inherits Rectangle {
     Rectangle {
         x: Ui.flow(0px, parent.width - self.width); width: 480px * Ui.s; background: Ui.panel;
         Heading { x: Ui.flow(96px * Ui.s, parent.width - self.width); size: 48; text: Ui.t("settings"); }
-        for item[i] in Ui.sections: Row {
-            x: Ui.flow(72px * Ui.s, parent.width - self.width); y: 186px * Ui.s + 84px * Ui.s * i; width: 376px * Ui.s; height: 76px * Ui.s;
-            icon: item.icon; has-icon: true; caption: item.title;
-            target: i; selected: Ui.section == item.section;
-            background: Ui.focus-id == i ? white : Ui.section == item.section ? Ui.raised : transparent;
+        list := FocusList {
+            x: Ui.flow(60px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 412px * Ui.s; height: 832px * Ui.s;
+            first: Ui.section-list; count: Ui.section-count; capacity: 10; chosen: Ui.section-index;
+            for i in list.rows: Row {
+                property <SectionItem> item: Ui.sections[list.start + i];
+                y: i * 84px * Ui.s; height: 76px * Ui.s; size: 28;
+                icon: item.icon; has-icon: true; caption: item.title;
+                target: list.first + list.start + i; selected: Ui.section == item.section;
+                background: Ui.focus-id == self.target ? white : self.selected ? Ui.raised : transparent;
+            }
         }
     }
-    Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.section == Section.developer ? Ui.t("dev.title") : Ui.sections[Ui.section-index].title; }
+    Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.sections[Ui.section-index].title; }
     Clock {}
     Rectangle {
         x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;

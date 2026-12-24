@@ -180,12 +180,13 @@ mod tests {
         let ui = menu.global::<Ui>();
         let phone = |url: &str, text: &str| crate::remote::input(&menu, url, text);
         ui.set_section(Section::Sound);
-        navigation::go(&ui, Page::Settings, 0);
+        let row = navigation::row(&ui, Section::Sound);
+        navigation::go(&ui, Page::Settings, row);
         phone("/key/down", "");
         phone("/pointer/move?x=9&y=0", "");
         let state = || (ui.get_page(), ui.get_focus_id(), ui.get_cursor_x());
         let before = state();
-        assert!(before.1 == 1 && before.2 > 0.5);
+        assert!(before.1 == row + 1 && before.2 > 0.5);
 
         let mut sleep = Command::new("sleep");
         sleep.arg("60");

@@ -76,7 +76,8 @@ pub fn choose(ui: &Ui, id: i32) {
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let last = OUTPUTS + ui.get_sounds().row_count() as i32 - 1;
     match dy {
-        _ if dx < 0 => id,
+        _ if dx != 0 => id,
+        1 if id < OUTPUTS => OUTPUTS,
         -1 if id == OUTPUTS => 10,
         -1 if id == CLICKS => last,
         1 if id >= last => CLICKS,

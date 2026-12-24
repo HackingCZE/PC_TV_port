@@ -363,7 +363,7 @@ fn language_switch_updates_existing_ui_and_navigation() {
     let ui = menu.global::<Ui>();
     assert_eq!(ui.get_apps().row_data(2).unwrap(), "Fotky");
     ui.invoke_activate(1);
-    ui.invoke_activate(3);
+    ui.invoke_activate(navigation::row(&ui, Section::Language));
     press(&menu, Key::RightArrow);
     press(&menu, Key::Return);
     assert_eq!(ui.get_language(), 1);
@@ -714,10 +714,11 @@ fn display_section_moves_through_the_sample_lists() {
         let text = format!("{} {} {}", output.name, size.caption, rates.join(" "));
         (ui.get_focus_id(), text, size.slow, size.current)
     };
-    // Display is the last section. The preview lists the sample: the TV
-    // first, at its largest resolution, then the laptop panel in use.
-    navigation::go(&ui, Page::Settings, 8);
-    keys(&[Key::DownArrow, Key::DownArrow, Key::RightArrow]);
+    // The preview lists the sample: the TV first, at its largest resolution,
+    // then the laptop panel in use.
+    let row = navigation::row(&ui, Section::Display);
+    navigation::go(&ui, Page::Settings, row - 1);
+    keys(&[Key::DownArrow, Key::RightArrow]);
     let tv = "HDMI-1 3840x2160 60.00 50.00 30.00 25.00 24.00";
     assert_eq!(shown(), (10, tv.into(), true, -1));
     press(&menu, Key::DownArrow);
@@ -734,7 +735,10 @@ fn display_section_moves_through_the_sample_lists() {
     assert_eq!(shown(), (33, small.into(), false, -1));
     keys(&[Key::RightArrow, Key::LeftArrow, Key::LeftArrow]);
     press(&menu, Key::LeftArrow);
-    assert_eq!((ui.get_section(), ui.get_focus_id()), (Section::Display, 9));
+    assert_eq!(
+        (ui.get_section(), ui.get_focus_id()),
+        (Section::Display, row)
+    );
 }
 
 #[test]
@@ -809,14 +813,22 @@ fn dashboard_sections_and_shared_volume() {
     press(&menu, Key::RightArrow);
     press(&menu, Key::Return);
     assert_eq!(ui.get_page(), Page::Settings);
-    press(&menu, Key::RightArrow);
-    assert_eq!(ui.get_volume(), 65);
+    ui.invoke_activate(navigation::row(&ui, Section::Sound));
+    // Right of the volume are − and +. OK on one changes it.
+    for key in [Key::RightArrow, Key::RightArrow, Key::Return] {
+        press(&menu, key);
+    }
+    assert_eq!((ui.get_volume(), ui.get_focus_id()), (65, 12));
     press(&menu, Key::UpArrow);
-    press(&menu, Key::DownArrow);
-    press(&menu, Key::DownArrow);
-    press(&menu, Key::RightArrow);
-    press(&menu, Key::RightArrow);
-    press(&menu, Key::Return);
+    assert_eq!(ui.get_focus_id(), navigation::row(&ui, Section::Sound));
+    navigation::go(
+        &ui,
+        Page::Settings,
+        navigation::row(&ui, Section::Appearance),
+    );
+    for key in [Key::RightArrow, Key::RightArrow, Key::Return] {
+        press(&menu, key);
+    }
     assert_eq!(ui.get_wallpaper(), 1);
     for _ in 0..5 {
         press(&menu, Key::DownArrow);
@@ -944,7 +956,10 @@ fn sound_section_moves_through_the_outputs() {
     assert_eq!(state(), (10, 2, 2));
     press(&menu, Key::DownArrow);
     press(&menu, Key::LeftArrow);
-    assert_eq!((ui.get_section(), ui.get_focus_id()), (Section::Sound, 0));
+    assert_eq!(
+        (ui.get_section(), ui.get_focus_id()),
+        (Section::Sound, navigation::row(&ui, Section::Sound))
+    );
 }
 
 #[test]
@@ -2374,11 +2389,11 @@ fn render_preferences() {
         let ui = menu.global::<Ui>();
         navigation::go(&ui, Page::Home, 3);
         ui.invoke_activate(1);
-        ui.invoke_activate(3);
+        ui.invoke_activate(navigation::row(&ui, Section::Language));
         ui.invoke_activate(11);
         ui.invoke_activate(13);
         ui.invoke_activate(15);
-        ui.invoke_activate(2);
+        ui.invoke_activate(navigation::row(&ui, Section::Appearance));
         for id in [11, 15, 20, 21, 22] {
             ui.invoke_activate(id);
         }
@@ -2667,7 +2682,7 @@ fn keyboard_highlights_follow_input_without_moving_focus() {
     assert_eq!(ui.get_held().row_data(13), Some(false));
     // The entry of Change password and of the wizard has the same keys
     // eleven focus ids on, up to Space at its end.
-    navigation::go(&ui, Page::Settings, 0);
+    navigation::go(&ui, Page::Settings, 10);
     crate::password::open(&ui);
     down("q");
     down(" ");

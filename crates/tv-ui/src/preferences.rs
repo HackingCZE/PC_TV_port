@@ -133,8 +133,9 @@ mod tests {
         let menu = dashboard(true).unwrap();
         let ui = menu.global::<Ui>();
         assert_eq!(Preferences::from_ui(&ui), Preferences::default());
+        let open = |section| ui.invoke_activate(navigation::row(&ui, section));
         ui.invoke_activate(1);
-        ui.invoke_activate(2);
+        open(Section::Appearance);
         ui.invoke_activate(18);
         assert!(ui.get_text_scale() < 1.);
         ui.invoke_activate(19);
@@ -151,12 +152,12 @@ mod tests {
         assert!(ui.get_chrome_clock() && !ui.get_media_clock());
         ui.invoke_activate(26);
         assert_eq!(ui.get_chrome_size(), 3);
-        ui.invoke_activate(3);
+        open(Section::Language);
         let first = 10 + ui.get_languages().row_count() as i32;
         ui.invoke_activate(first + 1);
         ui.invoke_activate(first + 3);
         assert_eq!(ui.get_time(), "7:42 PM");
-        ui.invoke_activate(1);
+        open(Section::Sleep);
         ui.invoke_activate(14);
         assert_eq!(ui.get_seconds(), 0);
         ui.invoke_activate(19);

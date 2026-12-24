@@ -32,24 +32,32 @@ fn focus(ui: &Ui, id: i32) {
     }
 }
 
-/// The row of a section in the sidebar.
+/// The row of a section in the list of them, whose focus ids are below zero.
 pub fn row(ui: &Ui, section: Section) -> i32 {
-    let position = ui
-        .get_sections()
-        .iter()
-        .position(|item| item.section == section);
-    position.unwrap_or(0) as i32
+    let sections = ui.get_sections();
+    let position = sections.iter().position(|item| item.section == section);
+    ui.get_section_list() + position.unwrap_or(0) as i32
 }
 
-/// The section behind a row of the sidebar.
+/// The section behind a row of the list.
 fn section_at(ui: &Ui, row: i32) -> Section {
-    let item = ui.get_sections().row_data(row as usize);
+    let position = row - ui.get_section_list();
+    let item = ui.get_sections().row_data(position as usize);
     item.unwrap_or_default().section
 }
 
-fn settings(ui: &Ui, section: Section) {
-    ui.set_section(section);
-    go(ui, Page::Settings, 10);
+/// Shows a section and returns the focus id of its first control.
+fn enter(window: &MenuWindow, section: Section) -> i32 {
+    window.global::<Ui>().set_section(section);
+    if section == Section::Display {
+        crate::display::select(window, 10);
+    }
+    10
+}
+
+pub fn settings(window: &MenuWindow, section: Section) {
+    let first = enter(window, section);
+    go(&window.global::<Ui>(), Page::Settings, first);
 }
 
 /// Leave the site form for where it was opened: the home tile, or the given
@@ -234,11 +242,11 @@ fn app(window: &MenuWindow, index: i32) {
 
 fn setting(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
-    if id < 10 {
+    if id < 0 {
         crate::password::close(&ui);
         crate::signin::close(&ui);
         ui.set_zone_view(false);
-        settings(&ui, section_at(&ui, id));
+        settings(window, section_at(&ui, id));
         return;
     }
     if ui.get_sign_in_view() {
@@ -342,7 +350,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
     match ui.get_page() {
         Page::Home => match id {
             0 => go(&ui, Page::Switcher, 0),
-            1 => settings(&ui, ui.get_section()),
+            1 => settings(window, ui.get_section()),
             2 => go(&ui, Page::Panel, 0),
             3..=6 => app(window, id - 3),
             13 if ui.get_extra_apps().row_count() > 0 => go(&ui, Page::Apps, 0),
@@ -369,14 +377,14 @@ pub fn activate(window: &MenuWindow, id: i32) {
             0..=2 => sound(window, id),
             // Network and Bluetooth each open their own tab of one section.
             4 | 6 => {
-                settings(&ui, Section::Network);
+                settings(window, Section::Network);
                 let tab = if id == 4 { 10 } else { 11 };
                 crate::connectivity::activate(window, tab);
                 focus(&ui, tab);
             }
-            3 | 8 => settings(&ui, Section::Sound),
-            5 => settings(&ui, Section::Phones),
-            7 => settings(&ui, Section::Sleep),
+            3 | 8 => settings(window, Section::Sound),
+            5 => settings(window, Section::Phones),
+            7 => settings(window, Section::Sleep),
             9..=11 => power(window, id - 9),
             _ => {}
         },
@@ -394,7 +402,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
             }
         }
         // Yes (0) goes Home like the rest, No to Settings → Display.
-        Page::Recovery if id == 1 => settings(&ui, Section::Display),
+        Page::Recovery if id == 1 => settings(window, Section::Display),
         Page::Files | Page::List if id == 0 => go(&ui, Page::Files, 0),
         Page::Files | Page::List if id == 1 => go(&ui, Page::List, 1),
         Page::Files | Page::List if id == 2 => go(&ui, Page::Video, 0),
@@ -404,7 +412,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
             ui.set_photo((ui.get_photo() + if id == 1 { 2 } else { 1 }) % 3)
         }
         Page::Photos if id == 4 || id == 5 => crate::media::slides(window, id),
-        Page::Pairing if ui.get_demo() => settings(&ui, Section::Phones),
+        Page::Pairing if ui.get_demo() => settings(window, Section::Phones),
         Page::Pairing => crate::phone::action(&ui, id),
         Page::About => crate::developer::tap(window, id),
         Page::Apps => crate::developer::launch(window, id),
@@ -455,24 +463,19 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     if ui.get_sign_in_view() {
         return crate::signin::navigate(id, dx, dy);
     }
-    if id < 10 {
+    if id < 0 {
         if dx == 1 {
-            if ui.get_section() == Section::Display {
-                crate::display::select(window, 10);
-            }
-            return 10;
+            return enter(window, section_at(&ui, id));
         }
-        let next = (id + dy).clamp(0, 9);
+        let first = ui.get_section_list();
+        let next = (id + dy).clamp(first, first + ui.get_section_count() - 1);
         ui.set_section(section_at(&ui, next));
         return next;
     }
     let next = content_move(window, id, dx, dy);
-    // Left of the first column is the sidebar.
-    if dx < 0 && next == id {
-        if ui.get_section() == Section::Developer {
-            ui.set_section(Section::Updates);
-            return 12;
-        }
+    // The list of sections is left of the first column and above the first row,
+    // on whatever page.
+    if (dx < 0 || dy < 0) && next == id {
         return row(&ui, ui.get_section());
     }
     next
@@ -483,20 +486,11 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
 fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let ui = window.global::<Ui>();
     let section = ui.get_section();
-    if section == Section::Sound && id <= 12 {
-        if dy < 0 {
-            return row(&ui, section);
-        }
-        if dx != 0 {
-            volume(window, if ui.get_rtl() { -dx } else { dx })
-        }
-        return if dy == 1 { 13 } else { 10 };
-    }
-    if section == Section::Sound {
-        return crate::sound::navigate(&ui, id, dx, dy);
-    }
     let language_rows: Vec<_>;
     let rows: &[i32] = match section {
+        // The volume with its − and +, above the outputs.
+        Section::Sound if id <= 12 && dy <= 0 => &[3],
+        Section::Sound => return crate::sound::navigate(&ui, id, dx, dy),
         Section::Sleep => &[5, 6],
         Section::Appearance => &[4, 4, 3, 1, 1, 4],
         Section::Language => {
@@ -742,7 +736,7 @@ pub fn key(window: &MenuWindow, text: &str) {
     }
     if c == char::from(Key::Escape) || c == char::from(Key::Home) {
         if c == char::from(Key::Escape) && page == Page::Pairing {
-            settings(&ui, Section::Phones)
+            settings(window, Section::Phones)
         } else if c == char::from(Key::Escape) && page == Page::About {
             go(&ui, Page::Settings, 11)
         } else if c == char::from(Key::Escape) && page == Page::Apps {
