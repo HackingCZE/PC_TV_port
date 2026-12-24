@@ -138,3 +138,91 @@ fn hottest(sys: &Path) -> String {
             format!("{} C ({})", value / 1000, name.unwrap_or_default())
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A /sys with these files, under class.
+    fn sys(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let sys = tempfile::tempdir().unwrap();
+        for (path, text) in files {
+            let path = sys.path().join("class").join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, format!("{text}\n")).unwrap();
+        }
+        sys
+    }
+
+    #[test]
+    fn battery_charger_and_highest_temperature_are_read() {
+        let sys = sys(&[
+            ("power_supply/AC/type", "Mains"),
+            ("power_supply/AC/online", "0"),
+            ("power_supply/BAT0/type", "Battery"),
+            ("power_supply/BAT0/capacity", "7"),
+            ("power_supply/BAT0/status", "Discharging"),
+            ("power_supply/hidpp_battery_0/type", "Battery"),
+            ("power_supply/hidpp_battery_0/scope", "Device"),
+            ("power_supply/hidpp_battery_0/capacity", "90"),
+            ("thermal/cooling_device0/type", "Processor"),
+            ("thermal/thermal_zone0/type", "acpitz"),
+            ("thermal/thermal_zone0/temp", "48000"),
+            ("hwmon/hwmon0/name", "k10temp"),
+            ("hwmon/hwmon0/temp1_input", "91625"),
+            ("hwmon/hwmon0/temp1_crit", "100000"),
+        ]);
+        assert_eq!(
+            state(sys.path()),
+            "battery 7 % Discharging, charger not connected, hottest 91 C (k10temp)"
+        );
+    }
+
+    #[test]
+    fn a_charger_on_usb_and_two_batteries_are_read() {
+        let sys = sys(&[
+            ("power_supply/AC/type", "Mains"),
+            ("power_supply/AC/online", "0"),
+            ("power_supply/BAT0/type", "Battery"),
+            ("power_supply/BAT0/capacity", "80"),
+            ("power_supply/BAT0/status", "Not charging"),
+            ("power_supply/BAT1/type", "Battery"),
+            ("power_supply/ucsi-source-psy-1/type", "USB"),
+            ("power_supply/ucsi-source-psy-1/online", "1"),
+        ]);
+        assert_eq!(
+            state(sys.path()),
+            "battery 80 % Not charging and unknown unknown, charger connected, hottest unknown"
+        );
+    }
+
+    #[test]
+    fn missing_readings_and_nonsense_are_no_temperature() {
+        let empty = "battery none, charger unknown, hottest unknown";
+        assert_eq!(state(sys(&[]).path()), empty);
+        let sys = sys(&[
+            ("thermal/thermal_zone0/type", "acpitz"),
+            ("thermal/thermal_zone0/temp", "-273200"),
+            ("thermal/thermal_zone1/type", "iwlwifi_1"),
+            ("thermal/thermal_zone1/temp", "255000"),
+            // A graphics chip is not asked.
+            ("hwmon/hwmon0/name", "amdgpu"),
+            ("hwmon/hwmon0/temp1_input", "60000"),
+        ]);
+        assert_eq!(state(sys.path()), empty);
+    }
+
+    #[test]
+    fn a_line_reaches_the_journal_under_the_name_pctv() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("socket");
+        let journal = UnixDatagram::bind(&path).unwrap();
+        send(&path, "Sleep starts: standby").unwrap();
+        let mut buffer = [0; 200];
+        let length = journal.recv(&mut buffer).unwrap();
+        assert_eq!(
+            &buffer[..length],
+            b"MESSAGE=Sleep starts: standby\nSYSLOG_IDENTIFIER=pctv\nPRIORITY=6\n"
+        );
+    }
+}
