@@ -966,3 +966,64 @@ fn chrome_download_is_offered_only_with_the_installer_and_without_chrome() {
     assert!(!offers_install(present, present));
     assert!(!offers_install(&absent, &absent));
 }
+
+#[test]
+fn a_chrome_that_ends_or_asks_leaves_other_apps_alone() {
+    i_slint_backend_testing::init_no_event_loop();
+    let (menu, browser) = crate::build_dashboard(false).unwrap();
+    let (ui, web) = (menu.global::<Ui>(), menu.global::<Web>());
+    let start = |page: Page| {
+        let (tx, rx) = mpsc::channel();
+        let output = Arc::new(Mutex::new(Output::default()));
+        browser.0.replace(Some(Chrome {
+            tx,
+            output: output.clone(),
+            worker: None,
+            size: Size::of(&menu),
+            last_resize: Instant::now(),
+            direct: false,
+            restore_maximized: None,
+            television: false,
+        }));
+        web.set_ready(true);
+        menu.set_message("".into());
+        ui.set_chrome_paused(page != Page::Browser);
+        crate::status(&ui, [1; 4]);
+        navigation::go(&ui, page, 0);
+        (rx, output)
+    };
+    // A crash on the screen returns to the menu, one in the background only
+    // takes Chrome off the list.
+    for (page, after) in [(Page::Browser, Page::Home), (Page::Video, Page::Video)] {
+        let (_rx, output) = start(page);
+        output.lock().unwrap().error = Some("signal: 11".into());
+        if page == Page::Browser {
+            web.invoke_tick();
+        } else {
+            web.invoke_aside();
+        }
+        assert_eq!(ui.get_page(), after);
+        assert!(browser.0.borrow().is_none() && !ui.get_chrome_paused());
+        assert!(menu.get_message().contains("Google Chrome"));
+    }
+    // One closed by its user says nothing.
+    let (_rx, output) = start(Page::Switcher);
+    output.lock().unwrap().closed = true;
+    web.invoke_aside();
+    assert_eq!((ui.get_page(), ui.get_chrome_paused()), (Page::Switcher, false));
+    assert!(menu.get_message().is_empty());
+    // A question comes to the front in the menu, and waits behind a video.
+    let (rx, output) = start(Page::Switcher);
+    browser.quit(&menu);
+    assert!(matches!(rx.try_recv(), Ok(Event::Quit)) && web.get_closing());
+    output.lock().unwrap().asks = true;
+    web.invoke_aside();
+    assert!(matches!(rx.try_recv(), Ok(Event::Resume(None))));
+    assert_eq!((ui.get_page(), web.get_closing()), (Page::Browser, false));
+    let (rx, output) = start(Page::Video);
+    output.lock().unwrap().asks = true;
+    web.invoke_aside();
+    assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
+    assert_eq!((ui.get_page(), ui.get_chrome_paused()), (Page::Video, true));
+    assert!(!menu.get_message().is_empty());
+}

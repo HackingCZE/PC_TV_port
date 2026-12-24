@@ -356,4 +356,28 @@ mod tests {
         running.observe(&menu, short, t + secs(600));
         assert_eq!(low.get_left(), 0);
     }
+
+    #[test]
+    fn the_warning_has_its_own_keys_over_any_page() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(true).unwrap();
+        menu.show().unwrap();
+        let ui = menu.global::<Ui>();
+        let low = menu.global::<Low>();
+        navigation::go(&ui, Page::Settings, 10);
+        press(&menu, Key::F5);
+        assert_eq!((low.get_left(), low.get_focus()), (24, 0));
+        press(&menu, Key::RightArrow);
+        assert_eq!((low.get_focus(), ui.get_focus_id()), (1, 10));
+        press(&menu, Key::Escape);
+        assert_eq!((low.get_left(), ui.get_page()), (0, Page::Settings));
+        assert_eq!(active(&menu), [0, 1, 3]);
+        press(&menu, Key::F5);
+        press(&menu, Key::RightArrow);
+        press(&menu, Key::RightArrow);
+        press(&menu, Key::Return);
+        assert_eq!((low.get_left(), ui.get_page()), (0, Page::Home));
+        assert!(active(&menu).is_empty());
+        menu.hide().unwrap();
+    }
 }
