@@ -17,7 +17,11 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
 }
 
 fn focus(ui: &Ui, id: i32) {
-    ui.set_focus_id(id);
+    if ui.get_locked() {
+        crate::signin::keep_focus(id);
+    } else {
+        ui.set_focus_id(id);
+    }
     // Both tile pages show four rows of six and scroll by rows.
     if matches!(ui.get_page(), Page::Sites | Page::Apps) {
         let row = id / 6;

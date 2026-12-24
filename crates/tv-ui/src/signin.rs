@@ -262,6 +262,8 @@ pub fn slept(window: &MenuWindow) {
                 window.global::<Net>().set_choosing(false);
                 crate::connectivity::password_action(window, 0);
             }
+            // A Wi-Fi connection still running would take the fields away.
+            Page::Setup => ui.set_setup_view(crate::setup::wifi::OVERVIEW),
             _ if crate::media::handles(&ui) => ui.invoke_key(Key::Home.into()),
             _ => {}
         }
@@ -283,6 +285,12 @@ fn lock(window: &MenuWindow) {
     ui.set_moving(-1);
     ui.set_held(ModelRc::default());
     ask_for(window);
+}
+
+/// The focus of a page opened under the sign-in screen, such as Home once the
+/// terminal has ended. It waits there until someone has signed in.
+pub fn keep_focus(id: i32) {
+    TRIES.with_borrow_mut(|tries| tries.focus = id);
 }
 
 fn unlock(window: &MenuWindow) {
@@ -532,6 +540,24 @@ mod tests {
             fs::write(&path, text).unwrap();
             assert_eq!(failures(&path), 3);
         }
+    }
+
+    #[test]
+    fn a_page_opened_underneath_leaves_the_screen_its_focus() {
+        let menu = menu(START);
+        let ui = menu.global::<Ui>();
+        start(&menu);
+        // As when the terminal ends that covered the menu.
+        navigation::go(&ui, Page::Home, 4);
+        assert_eq!(ui.get_focus_id(), FIELD);
+        press(&menu, "a");
+        assert_eq!(ui.get_masks().row_data(0).unwrap(), "•");
+        // The longest count does not start again at none.
+        TRIES.with_borrow_mut(|tries| tries.failed = u32::MAX);
+        answer(&menu, Purpose::Enter, Verdict::Wrong);
+        assert_eq!(ui.get_sign_in_wait(), 60);
+        answer(&menu, Purpose::Enter, Verdict::Right);
+        assert_eq!((ui.get_locked(), ui.get_focus_id()), (false, 4));
     }
 
     /// A menu with sign-in as chosen, and what the helper would have said.
