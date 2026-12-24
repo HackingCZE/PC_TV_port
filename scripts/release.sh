@@ -20,6 +20,11 @@ fi
 tag="v$version"
 notes="docs/releases/$version.md"
 branch=$(git symbolic-ref --quiet --short HEAD) || fail 'Check out a branch first.'
+head=$(git rev-parse HEAD)
+case $branch in
+main | release/*) ;;
+*) fail "Releases come from main or release/*, not from $branch." ;;
+esac
 other=$(git status --porcelain --untracked-files=all -- . ":!Cargo.toml" ":!Cargo.lock" ":!$notes")
 [[ -z "$other" ]] || fail "Commit or put away these files first:"$'\n'"$other"
 # Without an answer from GitHub this stops, and does not take the tag for free.
@@ -42,6 +47,9 @@ if order(new) < order(old[1]):
 toml.write_text(text[: old.start(1)] + new + text[old.end(1) :])
 lock.write_text(re.sub(r'(name = "tv-\w+"\nversion = ")[^"]+', rf"\g<1>{new}", lock.read_text()))
 X
+
+extra=$(git diff --no-color HEAD -- Cargo.toml Cargo.lock | grep '^[-+]' | grep -vE '^(---|\+\+\+) |^[-+]version = "' || true)
+[[ -z "$extra" ]] || fail "Commit or put away the other changes in Cargo.toml and Cargo.lock first:"$'\n'"$extra"
 
 if [[ ! -f "$notes" ]]; then
     last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
@@ -76,8 +84,16 @@ X
 [[ -t 0 ]] || fail 'Nothing was committed or sent. Run this in a terminal to confirm.'
 read -rp "Type $tag to publish it, or anything else to stop: " answer
 [[ "$answer" == "$tag" ]] || fail 'Nothing was committed or sent.'
-git add Cargo.toml Cargo.lock "$notes"
-git diff --cached --quiet || git commit -m "Release $version"
+# The question may have waited for hours while the image was tried.
+[[ "$(git symbolic-ref --quiet --short HEAD)" == "$branch" && "$(git rev-parse HEAD)" == "$head" ]] ||
+    fail "$branch is not what was built any more. Nothing was committed or sent."
+files=(Cargo.toml Cargo.lock "$notes")
+git add "${files[@]}"
+git diff --cached --quiet -- "${files[@]}" || git commit -m "Release $version" -- "${files[@]}"
 git tag -a "$tag" -m "Release $version"
-git push --atomic origin "$branch" "refs/tags/$tag"
+git push --atomic origin "$branch" "refs/tags/$tag" || {
+    # Left here, the tag would stop the next run.
+    git tag -d "$tag" >/dev/null
+    fail "GitHub did not take it, and $tag is removed here again. Bring $branch up to date and run this again."
+}
 echo "Pushed. Follow it at https://github.com/HackingCZE/PC_TV_port/actions"
