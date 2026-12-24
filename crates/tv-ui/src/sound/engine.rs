@@ -107,3 +107,101 @@ pub struct Sound {
     sink: Option<String>,
     busy: bool,
 }
+
+impl Sound {
+    fn target<'a>(&self, outputs: &'a [Output]) -> Target<'a> {
+        let found = match (&self.saved.output, self.tv) {
+            (Some(choice), _) => outputs
+                .iter()
+                .find(|o| o.key == choice.key)
+                // The cable may be in another HDMI port now.
+                .or_else(|| beside_picture(outputs, true).filter(|_| choice.kind == TV)),
+            (None, Some(tv)) => beside_picture(outputs, tv),
+            (None, None) => return Target::Any,
+        };
+        match found {
+            Some(output) => Target::Output(output),
+            None if self.saved.output.is_some() || self.seen => Target::Gone,
+            None => Target::Any,
+        }
+    }
+
+    /// What to change now, from what PipeWire has. `silent` is whether the sink
+    /// in use is muted.
+    fn plan(&mut self, dump: &Dump, silent: bool) -> Vec<Order> {
+        let mut orders = Vec::new();
+        let default = dump.default.as_deref();
+        let plays = |o: &&Output| o.sink.as_ref().is_some_and(|s| Some(&*s.name) == default);
+        self.playing = dump.outputs.iter().find(plays).map(|o| o.key.clone());
+        self.sink = dump.default.clone();
+        let target = self.target(&dump.outputs);
+        self.gone = matches!(target, Target::Gone);
+        let Target::Output(output) = target else {
+            self.aim = None;
+            if !self.gone {
+                self.unmute(dump, &mut orders);
+            } else if !silent
+                && !self.allowed
+                && let Some(sink) = dump.sinks.iter().find(|s| Some(&*s.name) == default)
+                && sink.card.is_some()
+            {
+                self.saved.muted.insert(sink.name.clone());
+                orders.push(Order::Mute(sink.id));
+            }
+            return orders;
+        };
+        self.allowed = false;
+        if self.aim.as_ref() != Some(&output.key) {
+            self.aim = Some(output.key.clone());
+            (self.arrived, self.tries) = (false, 0);
+        }
+        match step(output, default) {
+            Some(Step::Done) => {
+                self.tries = 0;
+                self.seen |= self.tv == Some(true) && output.kind == TV;
+                self.arrive(output, false, &mut orders);
+                self.unmute(dump, &mut orders);
+            }
+            Some(_) if self.tries >= TRIES => {}
+            Some(step) => {
+                self.tries += 1;
+                match step {
+                    Step::Profile { card, index } => orders.push(Order::Profile(card, index)),
+                    Step::Sink(id) => {
+                        self.arrive(output, true, &mut orders);
+                        orders.push(Order::Default(id));
+                    }
+                    Step::Done => {}
+                }
+            }
+            None => {}
+        }
+        orders
+    }
+
+    /// Sets the volume remembered for the output, once. The first time on a TV
+    /// it is full, as the TV has its own and PipeWire starts at 40 %.
+    fn arrive(&mut self, output: &Output, moved: bool, orders: &mut Vec<Order>) {
+        let Some(sink) = output.sink.as_ref().filter(|_| !self.arrived) else {
+            return;
+        };
+        self.arrived = true;
+        if let Some(percent) = self.saved.volumes.get(&output.key) {
+            orders.push(Order::Volume(sink.id, *percent));
+        } else if moved && output.kind == TV {
+            self.saved.volumes.insert(output.key.clone(), 100);
+            self.unsaved = true;
+            orders.push(Order::Volume(sink.id, 100));
+            orders.push(Order::Unmute(sink.id, sink.name.clone()));
+        }
+    }
+
+    /// Undoes the mutes PC TV has set, and no others. One of a sink that is not
+    /// there now waits until the sink is back.
+    fn unmute(&self, dump: &Dump, orders: &mut Vec<Order>) {
+        let ours = dump
+            .sinks
+            .iter()
+            .filter(|s| self.saved.muted.contains(&s.name));
+        orders.extend(ours.map(|s| Order::Unmute(s.id, s.name.clone())));
+    }
