@@ -18,15 +18,19 @@ fn base() -> Option<PathBuf> {
 /// Called when the window is shown. The timer needs the event loop, so a menu
 /// that hangs stays on trial.
 pub fn start() {
-    slint::Timer::single_shot(TRIAL, || {
-        let exe = std::env::current_exe().ok();
-        let release = exe
-            .as_deref()
-            .and_then(|exe| exe.parent()?.file_name()?.to_str());
-        if let (Some(base), Some(release)) = (base(), release) {
-            passed(&base, release);
-        }
-    });
+    slint::Timer::single_shot(TRIAL, end);
+}
+
+/// Also called when the user restarts or powers off from the menu, which then
+/// works. Three quick restarts would otherwise count as failed starts.
+pub fn end() {
+    let exe = std::env::current_exe().ok();
+    let release = exe
+        .as_deref()
+        .and_then(|exe| exe.parent()?.file_name()?.to_str());
+    if let (Some(base), Some(release)) = (base(), release) {
+        passed(&base, release);
+    }
 }
 
 /// Ends the trial of `release`, the folder this program runs from. A version
@@ -118,6 +122,29 @@ fn version_that_does_not_start_gives_way_to_the_one_before_once() {
     assert!(!session.base().join("trial").exists());
     // The files of both are still there.
     assert!(session.base().join("releases/new/tv-ui").exists());
+}
+
+/// A full disk takes no new file and no new link. The folder refuses both here,
+/// or, where the test runs as root, a folder in the way refuses the link.
+#[test]
+fn version_before_runs_even_if_the_disk_takes_no_new_link() {
+    use std::os::unix::fs::PermissionsExt;
+    let session = Session::new("new 0 old");
+    std::fs::create_dir_all(session.base().join("current.new/full")).unwrap();
+    let mode = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(session.base(), mode).unwrap();
+    };
+    mode(0o555);
+    let ran: Vec<_> = (0..6).map(|_| session.start()).collect();
+    mode(0o755);
+    assert_eq!(ran, ["new", "new", "new", "old", "old", "old"]);
+    // Once there is room, the next start finishes it.
+    std::fs::remove_dir_all(session.base().join("current.new")).unwrap();
+    assert_eq!(session.start(), "old");
+    assert!(!session.base().join("trial").exists());
+    let current = std::fs::read_link(session.base().join("current"));
+    assert!(current.unwrap().ends_with("releases/old"));
 }
 
 #[test]

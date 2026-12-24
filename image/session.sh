@@ -27,22 +27,26 @@ current=$(readlink -f "$base/current")
 # the file after half a minute, see crates/tv-ui/src/updates.rs, so only starts
 # that ended or hung before that count. After three of them the version before
 # comes back, and as it is not on trial, this happens once.
+# The count is written over the old one, which works on a full disk, and reaches
+# the disk before a version that freezes the computer starts.
 if [ -f "$base/trial" ] && read -r release starts previous < "$base/trial" && [ "$release" = "${current##*/}" ]; then
     case $starts in
-    [0-2]) echo "$release $((starts + 1)) $previous" > "$base/trial.new" && mv -f "$base/trial.new" "$base/trial" ;;
+    [0-2]) echo "$release $((starts + 1)) $previous" 1<> "$base/trial" && sync "$base/trial" ;;
     3)
         # The menu says so and does not offer this version by itself again.
         echo "$release" > "$base/failed"
         if [ -n "$previous" ] && [ -x "$base/releases/$previous/tv-ui" ]; then
-            ln -sfn "$base/releases/$previous" "$base/current.new" && mv -Tf "$base/current.new" "$base/current"
+            # It runs now even if the disk takes no new link. The trial stays
+            # then, and the next start tries again.
+            current="$base/releases/$previous"
+            ln -sfn "$current" "$base/current.new" && mv -Tf "$base/current.new" "$base/current" && rm -f "$base/trial"
         elif [ -x "$bin/tv-ui" ]; then
             # The version of the installation, which has no link.
-            rm -f "$base/current"
+            current=
+            rm -f "$base/current" && rm -f "$base/trial"
         else
-            rm -f "$base/failed"
+            rm -f "$base/failed" "$base/trial"
         fi
-        rm -f "$base/trial"
-        current=$(readlink -f "$base/current")
         ;;
     esac
 fi

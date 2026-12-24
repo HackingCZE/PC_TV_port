@@ -287,6 +287,9 @@ pub fn request(menu: &MenuWindow, verb: &'static str, failed: &'static str) {
     if cfg!(test) || menu.global::<Ui>().get_demo() || menu.global::<Net>().get_host() {
         return;
     }
+    if matches!(verb, "reboot" | "poweroff") {
+        crate::updates::trial::end();
+    }
     let weak = menu.as_weak();
     std::thread::spawn(move || {
         let ok = Command::new("systemctl")
