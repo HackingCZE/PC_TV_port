@@ -138,3 +138,139 @@ fn a_copy_has_everything_and_leaves_the_source() {
         fs::set_permissions(folder, Permissions::from_mode(0o700)).unwrap();
     }
 }
+
+#[test]
+fn a_move_leaves_nothing_behind_and_does_not_follow_links() {
+    for place in [place(), two_drives()] {
+        let (album, outside) = album(&place);
+        let result = transfer(std::slice::from_ref(&album), &place.to, true, None);
+        assert_eq!(result, done(1, 0));
+        assert_album(&place.to.join("Album"));
+        assert_eq!(names(&place.to), ["Album"]);
+        assert_eq!(names(&place.from), ["outside"]);
+        assert_eq!(text(outside.join("keep.txt")), "keep");
+    }
+}
+
+#[test]
+fn a_copy_cut_short_changes_nothing() {
+    let error = |kind: ErrorKind| move || io::Error::from(kind);
+    let name = || "film.mkv".to_owned();
+    let unplugged = || io::Error::from_raw_os_error(libc::EIO);
+    type Make = Box<dyn Fn() -> io::Error>;
+    let cases: [(Make, Fault); 5] = [
+        (Box::new(error(ErrorKind::StorageFull)), Fault::Full(name())),
+        (Box::new(unplugged), Fault::Gone(name())),
+        (Box::new(error(ErrorKind::Interrupted)), Fault::Cancelled),
+        (
+            Box::new(error(ErrorKind::FileTooLarge)),
+            Fault::TooLarge(name()),
+        ),
+        (
+            Box::new(error(ErrorKind::PermissionDenied)),
+            Fault::Failed(name()),
+        ),
+    ];
+    for (error, fault) in cases {
+        for moves in [false, true] {
+            let place = two_drives();
+            let new = "new".repeat(PART);
+            let film = write(&place.from.join("film.mkv"), &new);
+            let old = write(&place.to.join("film.mkv"), "old");
+            let mut step = |progress: &Progress| {
+                // The old file is there whole while the new one is written.
+                assert_eq!(text(&old), "old");
+                assert!(film.exists());
+                if progress.done > PART as u64 {
+                    return Err(error());
+                }
+                Ok(())
+            };
+            let mut ask = |_: &Clash| Some((Choice::Replace, false));
+            let items = std::slice::from_ref(&film);
+            let result = run(items, &place.to, moves, &[], &mut ask, &mut step);
+            assert_eq!(result.as_ref(), Err(&fault));
+            assert_eq!(text(&film), new);
+            assert_eq!(text(&old), "old");
+            assert_eq!(names(&place.to), ["film.mkv"]);
+        }
+    }
+}
+
+#[test]
+fn a_folder_does_not_go_into_itself() {
+    let place = place();
+    let (album, _) = album(&place);
+    symlink(album.join("Summer"), place.to.join("way back")).unwrap();
+    for target in [
+        album.clone(),
+        album.join("Summer"),
+        place.to.join("way back"),
+    ] {
+        for moves in [false, true] {
+            let items = std::slice::from_ref(&album);
+            assert_eq!(transfer(items, &target, moves, None), Err(Fault::Itself));
+        }
+    }
+    assert_album(&album);
+}
+
+#[test]
+fn a_clash_is_skipped_renamed_or_replaced() {
+    for moves in [false, true] {
+        for place in [place(), two_drives()] {
+            let photo = write(&place.from.join("photo.jpg"), "new");
+            let there = write(&place.to.join("photo.jpg"), "old");
+            let items = std::slice::from_ref(&photo);
+            let go = |choice| transfer(items, &place.to, moves, choice);
+
+            assert_eq!(go(None), Err(Fault::Cancelled));
+            assert_eq!(go(Some(Choice::Skip)), done(0, 1));
+            assert_eq!((text(&photo), text(&there)), ("new".into(), "old".into()));
+
+            assert_eq!(go(Some(Choice::Rename)), done(1, 0));
+            assert_eq!(photo.exists(), !moves);
+            assert_eq!(text(place.to.join("photo (2).jpg")), "new");
+            write(&photo, "newest");
+            assert_eq!(go(Some(Choice::Rename)), done(1, 0));
+            assert_eq!(text(place.to.join("photo (3).jpg")), "newest");
+            assert_eq!(text(&there), "old");
+
+            write(&photo, "replaced");
+            assert_eq!(go(Some(Choice::Replace)), done(1, 0));
+            assert_eq!(photo.exists(), !moves);
+            assert_eq!(text(&there), "replaced");
+            assert_eq!(
+                names(&place.to),
+                ["photo (2).jpg", "photo (3).jpg", "photo.jpg"]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_replaced_folder_or_link_goes_as_a_whole() {
+    for moves in [false, true] {
+        for place in [place(), two_drives()] {
+            let (album, outside) = album(&place);
+            write(&place.to.join("Album/old.jpg"), "old");
+            symlink(&outside, place.to.join("Album/way out")).unwrap();
+            let items = std::slice::from_ref(&album);
+            let result = transfer(items, &place.to, moves, Some(Choice::Replace));
+            assert_eq!(result, done(1, 0));
+            assert_eq!(names(&place.to), ["Album"]);
+            assert_album(&place.to.join("Album"));
+            assert_eq!(album.exists(), !moves);
+
+            // The link is replaced, not the file that it leads to.
+            let song = write(&place.from.join("song.mp3"), "song");
+            symlink(outside.join("keep.txt"), place.to.join("song.mp3")).unwrap();
+            let items = std::slice::from_ref(&song);
+            let result = transfer(items, &place.to, moves, Some(Choice::Replace));
+            assert_eq!(result, done(1, 0));
+            assert!(!place.to.join("song.mp3").is_symlink());
+            assert_eq!(text(place.to.join("song.mp3")), "song");
+            assert_eq!(text(outside.join("keep.txt")), "keep");
+        }
+    }
+}

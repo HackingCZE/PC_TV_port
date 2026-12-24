@@ -136,3 +136,152 @@ struct Tree {
     /// Another drive is mounted in it.
     drive: bool,
 }
+
+fn scan(item: &Path) -> io::Result<Tree> {
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut waiting = vec![PathBuf::new()];
+    let mut drive = false;
+    let device = fs::symlink_metadata(item)?.dev();
+    while let Some(path) = waiting.pop() {
+        let mut node = Node {
+            path,
+            kind: Kind::Special,
+            stamp: Stamp {
+                len: 0,
+                modified: (0, 0),
+            },
+        };
+        let whole = node.of(item);
+        let meta = fs::symlink_metadata(&whole)?;
+        node.stamp = stamp(&meta);
+        if meta.is_dir() {
+            node.kind = Kind::Folder;
+            for entry in fs::read_dir(&whole)? {
+                waiting.push(node.path.join(entry?.file_name()));
+            }
+        } else if meta.is_symlink() {
+            node.kind = Kind::Link;
+        } else if meta.is_file() {
+            node.kind = Kind::File;
+        }
+        // The item itself is one when its parent is on another drive.
+        if meta.is_dir() {
+            let root = nodes.is_empty();
+            let around = if root {
+                fs::metadata(item.join(".."))?.dev()
+            } else {
+                device
+            };
+            drive |= meta.dev() != around;
+        }
+        nodes.push(node);
+    }
+    Ok(Tree { nodes, drive })
+}
+
+/// Whether two paths lead to the same file, link or folder.
+fn same(a: &Path, b: &Path) -> bool {
+    let id = |path: &Path| {
+        let meta = fs::symlink_metadata(path).ok()?;
+        Some((meta.dev(), meta.ino()))
+    };
+    a == b || id(a).is_some_and(|a| id(b) == Some(a))
+}
+
+/// Whether `path` is `folder` or anywhere in it, whatever links or mounts lead
+/// there. A path that cannot be read counts, as the answer keeps files safe.
+fn inside(path: &Path, folder: &Path) -> bool {
+    match (path.canonicalize(), folder.canonicalize()) {
+        (Ok(path), Ok(folder)) => path.ancestors().any(|above| same(above, &folder)),
+        _ => true,
+    }
+}
+
+/// Whether one of the folders that have to stay is `item` or in it.
+fn holds_fixed(item: &Path, fixed: &[PathBuf]) -> bool {
+    fixed.iter().any(|path| path.exists() && inside(path, item))
+}
+
+fn exists(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// The first of "name (2)", "name (3)" and so on that is free.
+fn free(path: &Path) -> io::Result<PathBuf> {
+    // The dots in the name of a folder are not an extension.
+    let folder = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+    let whole = path.file_name().unwrap_or_default();
+    let (stem, extension) = match path.extension() {
+        Some(extension) if !folder => (path.file_stem().unwrap_or_default(), Some(extension)),
+        _ => (whole, None),
+    };
+    let mut number = 2;
+    loop {
+        let mut name = OsString::from(stem);
+        name.push(format!(" ({number})"));
+        if let Some(extension) = extension {
+            name.push(".");
+            name.push(extension);
+        }
+        let next = path.with_file_name(name);
+        if !exists(&next)? {
+            return Ok(next);
+        }
+        number += 1;
+    }
+}
+
+/// Renames without ever replacing what has the name `to`.
+fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    let result = renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE);
+    match result.map_err(io::Error::from) {
+        // A file system without that flag. PC TV is the only one writing here,
+        // so looking first is enough.
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::InvalidInput | ErrorKind::Unsupported
+            ) =>
+        {
+            if exists(to)? {
+                return Err(ErrorKind::AlreadyExists.into());
+            }
+            fs::rename(from, to)
+        }
+        result => result,
+    }
+}
+
+/// Writes the names in a folder to the drive. Some file systems cannot, which
+/// is no reason to fail.
+fn sync_folder(folder: &Path) -> io::Result<()> {
+    match File::open(folder)?.sync_all() {
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::InvalidInput | ErrorKind::Unsupported
+            ) =>
+        {
+            Ok(())
+        }
+        result => result,
+    }
+}
+
+fn remove(path: &Path) -> io::Result<()> {
+    // `remove_dir_all` deletes the links in a folder and not what they lead to.
+    let result = if fs::symlink_metadata(path)?.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    match result {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
