@@ -241,3 +241,116 @@ fn start(work: Work, items: Vec<PathBuf>, target: PathBuf, fixed: Vec<PathBuf>) 
 fn listing(ui: &Ui) -> bool {
     matches!(ui.get_page(), Page::Files | Page::List)
 }
+
+impl Session {
+    fn view(&self) -> Option<View> {
+        let label = |answer, id: &str| (answer, t(id).to_owned());
+        let view = |title: &str, text: String, answers| View {
+            title: t(title).into(),
+            text,
+            answers,
+            marked: None,
+            portion: None,
+        };
+        Some(match self.question.as_ref()? {
+            Question::Delete => {
+                let items = self.picked_paths();
+                let what = match items.as_slice() {
+                    [item] => item
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into(),
+                    _ => format!("{}{}", t("files.picked"), items.len()),
+                };
+                let answers = vec![
+                    label(Answer::Close, "cancel"),
+                    label(Answer::Delete, "delete"),
+                ];
+                view(
+                    "delete.title",
+                    format!("{what}\n{}", t("delete.hint")),
+                    answers,
+                )
+            }
+            Question::Working => {
+                let job = self.job.as_ref()?;
+                View {
+                    title: job.work.title().into(),
+                    text: job.name.clone(),
+                    answers: vec![
+                        label(Answer::Close, "transfer.hide"),
+                        label(Answer::Stop, "cancel"),
+                    ],
+                    marked: None,
+                    portion: Some(job.portion),
+                }
+            }
+            Question::Clash => self.job.as_ref()?.clash.as_ref()?.view(),
+            Question::Resume(_, from) => {
+                let resume = t("video.resume").replace("{time}", &timestamp(*from));
+                let answers = vec![
+                    (Answer::Play(*from), resume),
+                    label(Answer::Play(0.), "video.restart"),
+                ];
+                let entry = self.entries.get(self.location.index);
+                let name = entry.map_or_else(String::new, |entry| entry.name.clone());
+                view("video.resume.title", name, answers)
+            }
+            Question::Subtitles(tracks) => {
+                let mut answers = vec![label(Answer::Track(None), "subtitles.off")];
+                answers.extend(tracks.iter().enumerate().map(|(index, track)| {
+                    (Answer::Track(Some(track.id)), track_name(track, index + 1))
+                }));
+                let shown = tracks.iter().position(|track| track.shown);
+                View {
+                    marked: Some(shown.map_or(0, |index| index + 1)),
+                    ..view("subtitles", String::new(), answers)
+                }
+            }
+        })
+    }
+
+    /// Shows the question with the focus on one of its answers, or none.
+    fn show_question(&self, window: &MenuWindow, answer: usize) {
+        let media = window.global::<Media>();
+        let Some(view) = self.view() else {
+            return media.set_ask("".into());
+        };
+        let answers: Vec<SharedString> = view.answers.iter().map(|(_, text)| text.into()).collect();
+        media.set_ask(view.title.into());
+        media.set_ask_text(view.text.into());
+        media.set_answers(ModelRc::from(answers.as_slice()));
+        media.set_marked(view.marked.map_or(-1, |index| index as i32));
+        media.set_portion(view.portion.unwrap_or(-1.));
+        let last = answers.len().saturating_sub(1);
+        window
+            .global::<Ui>()
+            .set_focus_id(FIRST_ANSWER + answer.min(last) as i32);
+    }
+
+    pub(super) fn ask(&mut self, window: &MenuWindow, question: Question) {
+        if self.question.is_none() {
+            self.asked_at = window.global::<Ui>().get_focus_id();
+        }
+        self.question = Some(question);
+        let marked = self.view().and_then(|view| view.marked);
+        self.show_question(window, marked.unwrap_or(0));
+    }
+
+    pub(super) fn close_question(&mut self, window: &MenuWindow) {
+        if self.question.take().is_some() {
+            window.global::<Media>().set_ask("".into());
+            window.global::<Ui>().set_focus_id(self.asked_at);
+        }
+    }
+}
+
+impl Session {
+    pub(super) fn answer(&mut self, window: &MenuWindow, id: i32) {
+        let index = (id - FIRST_ANSWER).max(0) as usize;
+        let answers = self.view().map(|view| view.answers).unwrap_or_default();
+        if let Some(&(answer, _)) = answers.get(index).filter(|_| id >= FIRST_ANSWER) {
+            self.act(window, answer, index);
+        }
+    }

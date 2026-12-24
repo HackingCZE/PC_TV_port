@@ -249,3 +249,144 @@ fn deleting_asks_first_and_keeps_the_places() {
     );
     assert_eq!(tv.names("a/Trip"), ["3.jpg"]);
 }
+
+#[test]
+fn picking_works_with_the_arrows_alone() {
+    let tv = Tv::new();
+    let focus = || tv.ui().get_focus_id();
+    let press = |key| {
+        tv.press(key);
+        focus()
+    };
+    assert_eq!(focus(), FIRST_FILE);
+    assert_eq!(press(Key::UpArrow), 10);
+    assert_eq!(press(Key::RightArrow), 11);
+    assert_eq!(press(Key::RightArrow), 16);
+    // Nothing to paste, so the next ones are the two views.
+    assert_eq!(press(Key::RightArrow), 12);
+    assert_eq!(press(Key::LeftArrow), 16);
+    assert_eq!(press(Key::Return), FIRST_FILE);
+    tv.press(Key::Return);
+    assert_eq!(tv.media().get_picked(), 1);
+    // OK again takes it back, and it opens nothing.
+    tv.press(Key::Return);
+    assert_eq!(
+        (tv.media().get_picked(), tv.ui().get_page()),
+        (0, Page::Files)
+    );
+    // Copy is the first to the left, Select all above it.
+    assert_eq!(press(Key::LeftArrow), COPY);
+    tv.press(Key::Return);
+    assert_eq!(tv.window.get_message(), t("files.none"));
+    assert_eq!(press(Key::UpArrow), 0);
+    tv.press(Key::Return);
+    assert_eq!(tv.media().get_picked(), 3);
+    assert!(tv.media().get_files().iter().all(|file| file.picked));
+    for id in [1, 2, 3, 4, 8] {
+        assert_eq!(press(Key::DownArrow), id);
+    }
+    // Back ends it without leaving the folder.
+    tv.press(Key::Escape);
+    assert!(!tv.media().get_selecting());
+    assert_eq!((tv.media().get_picked(), focus()), (0, FIRST_FILE));
+    assert!(tv.media().get_files().iter().all(|file| !file.picked));
+
+    tv.pick(&[1], COPY);
+    assert_eq!(press(Key::LeftArrow), 16);
+    assert_eq!(press(Key::UpArrow), 16);
+    tv.media().set_ejectable(true);
+    assert_eq!(press(Key::UpArrow), 18);
+    assert_eq!(press(Key::DownArrow), 10);
+}
+
+#[test]
+fn a_question_takes_the_arrows_and_back() {
+    let tv = Tv::new();
+    let mut session = tv.session.borrow_mut();
+    session.ask(&tv.window, Question::Resume(1, 754.));
+    drop(session);
+    let resume = t("video.resume").replace("{time}", "12:34");
+    assert_eq!(
+        tv.media().get_answers().row_data(0).unwrap(),
+        resume.as_str()
+    );
+    for (key, id) in [
+        (Key::DownArrow, 101),
+        (Key::DownArrow, 101),
+        (Key::UpArrow, 100),
+    ] {
+        tv.press(key);
+        assert_eq!(tv.ui().get_focus_id(), id);
+    }
+    // Another click than on an answer does nothing.
+    tv.session.borrow_mut().activate(&tv.window, FIRST_FILE);
+    assert!(!tv.media().get_ask().is_empty());
+    tv.press(Key::Escape);
+    assert!(tv.media().get_ask().is_empty());
+    assert_eq!(
+        (tv.ui().get_page(), tv.ui().get_focus_id()),
+        (Page::Files, FIRST_FILE)
+    );
+}
+
+#[test]
+fn a_subtitle_track_is_chosen_from_a_list() {
+    let tv = Tv::new();
+    let (_frames, frames) = mpsc::sync_channel(1);
+    let (send, updates) = mpsc::channel();
+    let (commands, sent) = mpsc::channel();
+    tv.session.borrow_mut().playback = Some(Playback {
+        frames,
+        updates,
+        commands,
+    });
+    go(&tv.ui(), Page::Video, 3);
+    tv.press(Key::Return);
+    assert!(matches!(sent.try_recv(), Ok(Control::Subtitles)));
+    send.send(Update::Subtitles(Vec::new())).unwrap();
+    tv.wait("no tracks", || {
+        tv.window.get_message() == t("subtitles.none")
+    });
+    let track = |id, title: &str, language: &str, shown| video::Track {
+        id,
+        title: title.into(),
+        language: language.into(),
+        shown,
+    };
+    let tracks = vec![track(1, "", "", false), track(4, "Forced", "cze", true)];
+    send.send(Update::Subtitles(tracks)).unwrap();
+    tv.wait("the list", || !tv.media().get_ask().is_empty());
+    let answers: Vec<_> = tv.media().get_answers().iter().collect();
+    let first = t("subtitles.track").replace("{number}", "1");
+    assert_eq!(
+        answers,
+        [t("subtitles.off"), first.as_str(), "Forced · cze"]
+    );
+    // The focus is on the one in use.
+    assert_eq!((tv.media().get_marked(), tv.ui().get_focus_id()), (2, 102));
+    tv.press(Key::UpArrow);
+    tv.press(Key::Return);
+    assert!(matches!(sent.try_recv(), Ok(Control::Subtitle(Some(1)))));
+    assert_eq!(
+        (tv.ui().get_page(), tv.ui().get_focus_id()),
+        (Page::Video, 3)
+    );
+}
+
+#[test]
+fn a_shuffled_slideshow_shows_every_photo_once() {
+    let mut seed = 7u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        seed >> 16
+    };
+    let photos: Vec<usize> = (3..40).collect();
+    let order = shuffle(photos.clone(), 11, &mut random);
+    assert_eq!(order[0], 11);
+    assert_ne!(order, photos);
+    let mut sorted = order.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, photos);
+    assert_ne!(shuffle(photos, 11, &mut random), order);
+    assert_eq!(shuffle(vec![5], 5, random), [5]);
+}
