@@ -1,4 +1,5 @@
 mod files;
+mod positions;
 pub(crate) mod video;
 
 use crate::i18n::t;
@@ -41,6 +42,10 @@ pub struct Session {
     last_photo: Instant,
     /// The photos in the order of a shuffled slideshow.
     order: Vec<usize>,
+    /// The video in the player with its size, and the position and length
+    /// last heard of.
+    playing: Option<(PathBuf, u64)>,
+    position: Option<(f64, f64)>,
 }
 
 pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
@@ -70,6 +75,8 @@ pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
         last_input: Instant::now(),
         last_photo: Instant::now(),
         order: Vec::new(),
+        playing: None,
+        position: None,
     }));
     let weak = window.as_weak();
     let state = session.clone();
@@ -190,6 +197,7 @@ impl Session {
     }
 
     fn stop(&mut self, window: &MenuWindow) {
+        self.remember();
         // Disconnecting the command channel stops and releases libmpv.
         self.playback = None;
         self.pending = None;
@@ -197,6 +205,17 @@ impl Session {
         media.set_frame(Image::default());
         media.set_ready(false);
         window.global::<Ui>().set_playing(false);
+    }
+
+    /// Keeps where the video is left.
+    fn remember(&mut self) {
+        if let Some((path, size)) = self.playing.take()
+            && let Some((position, length)) = self.position.take()
+            && let Some(dir) = crate::config_dir()
+            && let Err(error) = positions::remember(&dir, &path, size, position, length)
+        {
+            eprintln!("positions: {error}");
+        }
     }
 
     fn wake(&mut self, window: &MenuWindow) {
@@ -373,6 +392,9 @@ impl Session {
             }
             return;
         }
+        if kind == Kind::Video {
+            return self.play(window, index, 0.);
+        }
         let media = window.global::<Media>();
         let ui = window.global::<Ui>();
         let slideshow = ui.get_page() == Page::Photos && ui.get_playing();
@@ -384,32 +406,47 @@ impl Session {
             self.stop(window);
             self.wake(window);
         }
-        if kind == Kind::Photo {
-            let photos = |e: &&Entry| e.kind == Kind::Photo;
-            let number = self.entries[..=index].iter().filter(photos).count();
-            let count = self.entries.iter().filter(photos).count();
-            media.set_detail(
-                t("photo.count")
-                    .replace("{number}", &number.to_string())
-                    .replace("{count}", &count.to_string())
-                    .into(),
-            );
-            ui.set_playing(slideshow);
-            go(&ui, Page::Photos, 0);
-            let (tx, rx) = mpsc::channel();
-            self.pending = Some(rx);
-            thread::spawn(move || {
-                let frame = files::photo(&path, 1920, 1080).map_err(|e| e.to_string());
-                let _ = tx.send(Load::Photo(frame));
-            });
-        } else {
-            set_time(&media, 0., 0.);
-            media.set_dragging(false);
-            ui.set_playing(true);
-            go(&ui, Page::Video, 0);
-            let width = (window.window().size().width.clamp(640, 1920) / 32) * 32;
-            self.playback = Some(video::start(path, (width, width * 9 / 16), 100));
-        }
+        let photos = |e: &&Entry| e.kind == Kind::Photo;
+        let number = self.entries[..=index].iter().filter(photos).count();
+        let count = self.entries.iter().filter(photos).count();
+        media.set_detail(
+            t("photo.count")
+                .replace("{number}", &number.to_string())
+                .replace("{count}", &count.to_string())
+                .into(),
+        );
+        ui.set_playing(slideshow);
+        // The focus can be on the settings while the slideshow goes on.
+        let focus = if slideshow { ui.get_focus_id() } else { 0 };
+        go(&ui, Page::Photos, focus);
+        let (tx, rx) = mpsc::channel();
+        self.pending = Some(rx);
+        thread::spawn(move || {
+            let frame = files::photo(&path, 1920, 1080).map_err(|e| e.to_string());
+            let _ = tx.send(Load::Photo(frame));
+        });
+    }
+
+    /// Plays a video `from` seconds after its beginning.
+    fn play(&mut self, window: &MenuWindow, index: usize, from: f64) {
+        let Some(entry) = self.entries.get(index) else {
+            return;
+        };
+        let (path, size) = (entry.path.clone(), entry.size);
+        let media = window.global::<Media>();
+        let ui = window.global::<Ui>();
+        media.set_title(entry.name.as_str().into());
+        self.stop(window);
+        self.wake(window);
+        set_time(&media, 0., 0.);
+        media.set_dragging(false);
+        ui.set_playing(true);
+        go(&ui, Page::Video, 0);
+        let width = (window.window().size().width.clamp(640, 1920) / 32) * 32;
+        self.position = None;
+        self.playing = Some((path.clone(), size));
+        let picture = (width, width * 9 / 16);
+        self.playback = Some(video::start_at(path, picture, 100, from));
     }
 
     fn next_photo(&mut self, window: &MenuWindow, step: i32) {
@@ -503,6 +540,7 @@ impl Session {
                 }
             }
         }
+        let mut subtitles = None;
         if let Some(player) = &self.playback {
             if let Ok(frame) = player.frames.try_recv() {
                 media.set_frame(Image::from_rgb8(frame));
@@ -516,8 +554,20 @@ impl Session {
                     Update::Stats(rate, _, dropped, _) => {
                         *video::STATS.lock().unwrap() = (rate, dropped);
                     }
-                    Update::Time(pos, len) => set_time(&media, pos, len),
+                    Update::Time(pos, len) => {
+                        set_time(&media, pos, len);
+                        // Both are 0 until the video has loaded.
+                        if pos > 0. && len > 0. {
+                            self.position = Some((pos, len));
+                        }
+                    }
+                    Update::Subtitles(tracks) => subtitles = Some(tracks),
                     Update::End | Update::Error(_) => {
+                        if matches!(update, Update::End)
+                            && let Some((position, length)) = &mut self.position
+                        {
+                            *position = *length;
+                        }
                         if let Update::Error(reason) = update {
                             eprintln!("libmpv: {reason}");
                             window.set_message(t("video.error").into());
@@ -528,6 +578,7 @@ impl Session {
                 }
             }
         }
+        let _: Option<Vec<video::Track>> = subtitles;
         if matches!(ui.get_page(), Page::Photos | Page::Video) {
             if self.last_input.elapsed() > Duration::from_secs(3)
                 && !media.get_dragging()
@@ -572,7 +623,7 @@ impl Session {
                 (Page::Video, id) if id == media.get_timeline_id() => {
                     ui.set_focus_id(media.get_last_button())
                 }
-                (Page::Video, 3) => self.send(Control::Subtitle),
+                (Page::Video, 3) => self.send(Control::Subtitles),
                 (Page::Video, 4 | 5) => {
                     crate::navigation::volume(window, if id == 4 { -1 } else { 1 })
                 }
