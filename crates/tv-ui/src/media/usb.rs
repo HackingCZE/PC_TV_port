@@ -96,15 +96,29 @@ fn volumes(json: &str) -> Vec<Volume> {
     found
 }
 
-fn read() -> Vec<Volume> {
+/// Whether anything on the drive is mounted, also what is not in `volumes`. It
+/// counts as mounted if that cannot be told.
+fn in_use(json: &str, disk: &str) -> bool {
+    let Ok(devices) = serde_json::from_str::<Devices>(json) else {
+        return true;
+    };
+    let mut disks = devices.blockdevices.iter();
+    disks.any(|device| device.path == disk && !device.mounts().is_empty())
+}
+
+fn lsblk() -> String {
     let columns = "PATH,LABEL,FSTYPE,TRAN,PARTTYPE,MOUNTPOINTS";
     let output = Command::new("lsblk")
         .args(["--json", "-o", columns])
         .output();
     output.map_or_else(
-        |_| Vec::new(),
-        |output| volumes(&String::from_utf8_lossy(&output.stdout)),
+        |_| String::new(),
+        |output| String::from_utf8_lossy(&output.stdout).into_owned(),
     )
+}
+
+fn read() -> Vec<Volume> {
+    volumes(&lsblk())
 }
 
 fn publish(volumes: Vec<Volume>) {
@@ -233,17 +247,16 @@ pub fn eject(window: &MenuWindow, folder: &Path) {
         let mut parts = volumes
             .iter()
             .filter(|volume| volume.disk == disk && volume.mount.is_some());
-        let free = parts.all(|volume| {
+        let unmounted = parts.all(|volume| {
             // A preview may still be reading from it.
             (0..6).any(|turn| {
                 thread::sleep(Duration::from_millis(500 * turn.min(1)));
                 udisks("unmount", &volume.device)
             })
         });
-        if free {
-            // Some drives cannot be turned off. Unmounted it is safe anyway.
-            udisks("power-off", &disk);
-        }
+        // Some drives cannot be turned off. Unmounted it is safe anyway, but it
+        // also stays on if a part that was not known of is still mounted.
+        let free = unmounted && (udisks("power-off", &disk) || !in_use(&lsblk(), &disk));
         publish(read());
         let id = if free { "usb.ejected" } else { "usb.busy" };
         tell(&weak, id, String::new());
@@ -289,6 +302,10 @@ mod tests {
         let films = volume("/dev/sdb2", "/dev/sdb", "Filmy", Some("/media/tv/Filmy"));
         assert_eq!(found, [films, volume("/dev/sdc", "/dev/sdc", "", None)]);
         assert_eq!(volumes("lsblk: failed"), []);
+        // The last one is mounted, though only through its encryption.
+        let used = ["/dev/sdb", "/dev/sdc", "/dev/sdd"].map(|disk| in_use(json, disk));
+        assert_eq!(used, [true, false, true]);
+        assert!(in_use("lsblk: failed", "/dev/sdc"));
 
         let at = |folder: &str| holder(&found, Path::new(folder)).map(|volume| &*volume.device);
         assert_eq!(at("/media/tv/Filmy/2024"), Some("/dev/sdb2"));
