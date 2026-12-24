@@ -5,6 +5,8 @@ use slint::{
 };
 use std::cell::Cell;
 
+mod settings;
+
 fn press(menu: &MenuWindow, key: Key) {
     menu.window()
         .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
