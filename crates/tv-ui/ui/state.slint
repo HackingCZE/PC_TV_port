@@ -122,7 +122,9 @@ export global Ui {
     // The system's own, see src/indicators.rs.
     in-out property <int> volume: 60;
     in-out property <bool> silent;
-    out property <image> volume-icon: silent || volume == 0 ? @image-url("art/volume-off.svg") : volume < 50 ? @image-url("art/volume-low.svg") : @image-url("art/volume.svg");
+    // Muted, low, medium or high, in thirds of the volume.
+    out property <int> loudness: silent || volume == 0 ? 0 : volume < 34 ? 1 : volume < 67 ? 2 : 3;
+    out property <image> volume-icon: [@image-url("art/volume-off.svg"), @image-url("art/volume-low.svg"), @image-url("art/volume-medium.svg"), @image-url("art/volume-high.svg")][loudness];
     // Empty without a connection.
     in-out property <string> network: "—";
     in-out property <bool> cable;

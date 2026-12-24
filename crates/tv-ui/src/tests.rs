@@ -826,6 +826,20 @@ fn dashboard_sections_and_shared_volume() {
 }
 
 #[test]
+fn volume_icon_has_four_steps() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    let ui = menu.global::<Ui>();
+    let steps = [0, 5, 33, 34, 66, 67, 100].map(|volume| {
+        ui.set_volume(volume);
+        ui.get_loudness()
+    });
+    assert_eq!(steps, [0, 1, 1, 2, 2, 3, 3]);
+    ui.set_silent(true);
+    assert_eq!(ui.get_loudness(), 0);
+}
+
+#[test]
 fn removing_the_last_phone_clears_the_count() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(false).unwrap();
