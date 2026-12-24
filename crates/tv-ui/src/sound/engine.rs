@@ -450,4 +450,82 @@ mod tests {
         let plan = sound.plan(&back, false);
         assert_eq!(plan, [Order::Unmute(60, "speakers".into())]);
     }
+
+    #[test]
+    fn a_mute_outlives_a_restart_and_still_ends() {
+        let mut sound = chosen("tv", TV);
+        sound.plan(&laptop(false, false, false, "speakers"), false);
+        let dir = tempfile::tempdir().unwrap();
+        sound.saved.store(dir.path()).unwrap();
+        let mut sound = Sound {
+            saved: Saved::load(dir.path()),
+            ..Sound::default()
+        };
+        assert_eq!(sound.saved.output, chosen("tv", TV).saved.output);
+        let away = laptop(false, false, false, "speakers");
+        assert_eq!(sound.plan(&away, true), []);
+        // Follow the picture again, which is on the laptop.
+        (sound.saved.output, sound.tv) = (None, Some(false));
+        let plan = sound.plan(&away, true);
+        assert_eq!(plan, [Order::Unmute(60, "speakers".into())]);
+        // A missing or broken file chooses nothing.
+        fs::write(dir.path().join("sound.json"), "{").unwrap();
+        assert_eq!(Saved::load(dir.path()), Saved::default());
+    }
+
+    #[test]
+    fn the_user_can_turn_the_sound_on_while_the_output_is_gone() {
+        let mut sound = chosen("tv", TV);
+        let away = laptop(false, false, false, "speakers");
+        assert_eq!(sound.plan(&away, false), [Order::Mute(60)]);
+        // What `mute` does, without writing the file.
+        sound.saved.muted.clear();
+        sound.allowed = sound.gone;
+        assert_eq!(sound.plan(&away, false), []);
+        assert_eq!(sound.view(&away).playing, 1);
+        // The next time it is muted again.
+        sound.plan(&laptop(true, true, false, "hdmi"), false);
+        assert_eq!(sound.plan(&away, false), [Order::Mute(60)]);
+    }
+
+    #[test]
+    fn following_the_picture_mutes_only_after_a_tv_with_sound() {
+        // A monitor without speakers leaves the sound where it is.
+        let mut sound = Sound {
+            tv: Some(true),
+            ..Sound::default()
+        };
+        let speakers = laptop(false, false, false, "speakers");
+        assert_eq!(sound.plan(&speakers, false), []);
+        // A TV whose sound goes away while the picture stays there.
+        sound.plan(&laptop(true, true, false, "hdmi"), false);
+        assert_eq!(sound.plan(&speakers, false), [Order::Mute(60)]);
+        assert!(sound.view(&speakers).rows[0].gone);
+        // The stand-in for no output at all is left alone.
+        let mut none = Dump::default();
+        none.default = Some("auto_null".into());
+        assert_eq!(sound.plan(&none, false), []);
+    }
+
+    #[test]
+    fn a_card_that_refuses_is_not_asked_for_ever() {
+        let mut sound = chosen("tv", TV);
+        let refused = laptop(true, false, false, "speakers");
+        let asked = (0..100).filter(|_| !sound.plan(&refused, false).is_empty());
+        assert_eq!(asked.count(), TRIES as usize);
+        // A TV in another port than the one chosen is still the TV.
+        let mut moved = chosen("tv in the first port", TV);
+        let plan = moved.plan(&refused, false);
+        assert_eq!(plan, [Order::Profile(50, 3)]);
+    }
+
+    #[test]
+    fn orders_for_wpctl() {
+        let args = |order: Order| order.args().join(" ");
+        assert_eq!(args(Order::Profile(50, 3)), "set-profile 50 3");
+        assert_eq!(args(Order::Default(61)), "set-default 61");
+        assert_eq!(args(Order::Volume(61, 35)), "set-volume 61 35%");
+        assert_eq!(args(Order::Mute(60)), "set-mute 60 1");
+        assert_eq!(args(Order::Unmute(60, "speakers".into())), "set-mute 60 0");
+    }
 }
