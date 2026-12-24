@@ -648,7 +648,7 @@
     "debian.title": "系统更新",
     "debian.checking": "正在查找系统更新…",
     "debian.current": "Debian 和 Google Chrome 已是最新版本。",
-    "debian.new": "Debian 和 Google Chrome 有可用更新，例如安全修复。软件包：{count} 个。下载大小：{size} MB。安装期间无法使用电脑。",
+    "debian.new": "Debian 或 Google Chrome 有可用更新，例如安全修复。软件包：{count} 个。下载大小：{size} MB。安装期间无法使用电脑。",
     "debian.percent": "正在安装系统更新… {percent}%",
     "debian.ready": "系统更新已安装。重启电脑后完全生效。",
     "debian.busy": "另一个程序正在安装软件。请过几分钟再试。",
