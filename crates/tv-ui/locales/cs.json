@@ -21,6 +21,7 @@
     "power.hint": "Zapnout ho pak možná půjde jen tlačítkem pod víkem. Ze spánku ho probudí kliknutí myši.",
     "power.apps": "Spuštěné aplikace se zavřou.",
     "power.transfer": "Soubory se ještě kopírují, přesouvají nebo mažou. To se přeruší a spuštěné aplikace se zavřou.",
+    "power.locked": "Spuštěné aplikace se zavřou. Pokud se kopírují, přesouvají nebo mažou soubory, přeruší se to.",
     "power.failed": "Notebook se nepodařilo vypnout ani restartovat. Zkontrolujte oprávnění.",
     "power.sleep": "Raději uspat",
     "power.off": "Vypnout",

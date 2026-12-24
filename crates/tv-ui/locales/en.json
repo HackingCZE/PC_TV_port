@@ -21,6 +21,7 @@
     "power.hint": "You may need the button under the lid to turn it back on. A mouse click can wake it from sleep.",
     "power.apps": "Open apps will close.",
     "power.transfer": "Files are still being copied, moved or deleted. This stops it, and open apps will close.",
+    "power.locked": "Open apps will close. If files are being copied, moved or deleted, that stops.",
     "power.failed": "Could not shut down or restart. Check system permissions.",
     "power.sleep": "Sleep instead",
     "power.off": "Shut down",
