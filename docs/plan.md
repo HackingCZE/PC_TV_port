@@ -18,7 +18,7 @@ The [VirtualBox measurements](handoff.md#what-was-measured) cover rendering and 
 | Apps and recovery | Finish [app switching, RAM management and crash recovery](https://github.com/HackingCZE/PC_TV_port/issues/14) and [file operations, slideshows and video resume](https://github.com/HackingCZE/PC_TV_port/issues/15). The memory warning is currently a design preview. |
 | Phones | Verify [live edits and pairing recovery](https://github.com/HackingCZE/PC_TV_port/issues/16) with two phones. Restart the laptop and check that no phone has to pair again. |
 | Settings | Track the [Settings layout](https://github.com/HackingCZE/PC_TV_port/issues/4), the [time zone](https://github.com/HackingCZE/PC_TV_port/issues/6), which only the installer sets now, [optional sign-in](https://github.com/HackingCZE/PC_TV_port/issues/7), [settings lost in a power cut](https://github.com/HackingCZE/PC_TV_port/issues/23) and [small UI issues](https://github.com/HackingCZE/PC_TV_port/issues/24). Review the [new translations](languages.md) with native speakers and verify right-to-left navigation on the TV. |
-| Distribution | Add the [automatic check](https://github.com/HackingCZE/PC_TV_port/issues/3) for updates. Settings checks and installs only when asked. Verify the [developer tools](developer-mode.md) on an installed image. Track [third-party apps](https://github.com/HackingCZE/PC_TV_port/issues/9) separately. |
+| Distribution | Try the [notice about updates and the way back](https://github.com/HackingCZE/PC_TV_port/issues/3) from a version that does not start on an installed image. Verify the [developer tools](developer-mode.md) on an installed image. Track [third-party apps](https://github.com/HackingCZE/PC_TV_port/issues/9) separately. |
 
 ## Why start with the TV?
 
