@@ -580,6 +580,8 @@
     "updates.ready": "A nova versão está pronta. Ela será iniciada quando o computador reiniciar.",
     "updates.restart": "Reiniciar o computador",
     "updates.failed": "Não foi possível baixar ou verificar a atualização. A versão em uso não mudou.",
+    "updates.wait": "Atualizando, não desligue",
+    "updates.undone": "A última atualização não iniciou aqui. O PC TV voltou à versão anterior.",
     "chrome.install.percent": "Baixando o Google Chrome… {percent}%",
     "chrome.install.finish": "Google Chrome baixado, instalando…",
     "display": "Tela",

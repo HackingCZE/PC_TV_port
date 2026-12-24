@@ -580,6 +580,8 @@
     "updates.ready": "নতুন সংস্করণ প্রস্তুত। কম্পিউটার রিস্টার্ট হলে এটি চালু হবে।",
     "updates.restart": "কম্পিউটার রিস্টার্ট করুন",
     "updates.failed": "আপডেটটি ডাউনলোড বা যাচাই করা যায়নি। ব্যবহৃত সংস্করণ বদলায়নি।",
+    "updates.wait": "আপডেট হচ্ছে, বন্ধ করবেন না",
+    "updates.undone": "শেষ আপডেটটি এখানে চালু হয়নি। PC TV আগের সংস্করণে ফিরে গেছে।",
     "chrome.install.percent": "Google Chrome ডাউনলোড হচ্ছে… {percent}%",
     "chrome.install.finish": "Google Chrome ডাউনলোড হয়েছে, ইনস্টল করা হচ্ছে…",
     "display": "ডিসপ্লে",

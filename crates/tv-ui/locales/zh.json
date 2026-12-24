@@ -580,6 +580,8 @@
     "updates.ready": "新版本已准备就绪。重启电脑后即可使用。",
     "updates.restart": "重启电脑",
     "updates.failed": "无法下载或验证更新。当前使用的版本没有变化。",
+    "updates.wait": "正在更新，请勿关机",
+    "updates.undone": "上次更新无法在此启动。PC TV 已恢复到之前的版本。",
     "chrome.install.percent": "正在下载 Google Chrome… {percent}%",
     "chrome.install.finish": "Google Chrome 已下载，正在安装…",
     "display": "显示",

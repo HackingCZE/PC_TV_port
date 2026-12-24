@@ -197,7 +197,29 @@ export global Ui {
     in-out property <string> update-status: "updates.source";
     // The line with the percentage while an update downloads, otherwise empty.
     in-out property <string> update-progress;
+    in-out property <int> update-percent;
+    out property <bool> updating: update-status == "updates.installing";
+    // What the button for updates does next, in Settings and in the notice.
+    out property <string> update-action: update-status == "updates.checking" || updating ? update-status
+        : update-status == "updates.new" || update-status == "updates.failed"
+            || update-status == "updates.system" || update-status == "updates.system.failed" ? "updates.install"
+        : update-status == "updates.ready" ? "updates.restart" : "updates.check";
+    // Checks at start and after waking, see src/updates/notice.rs.
     in-out property <bool> auto-update: true;
+    // The changes in the new version, one on each line, and the button of the
+    // notice that is selected.
+    in-out property <string> update-changes;
+    in-out property <int> update-choice;
+    callback answer-update(int);
+    callback update-shown();
+    // A question about an update waits. It is asked on the pages of the menu
+    // alone: a video, also one in Chrome, is not covered, and text being typed
+    // not interrupted.
+    in-out property <bool> update-waiting;
+    out property <bool> update-notice: update-waiting && !updating && !asleep && countdown == 0 && !intro
+        && !terminal-open && extra-running == 0 && Screen.left == 0 && !password-view
+        && (page == Page.home || page == Page.panel || page == Page.switcher || page == Page.settings
+            || page == Page.sites || page == Page.apps || page == Page.about || page == Page.files || page == Page.list);
     out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];
     in-out property <int> wallpaper;
     // The scene (image, its index) at a width in pixels, see src/wallpaper.rs.

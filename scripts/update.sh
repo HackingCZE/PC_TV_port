@@ -33,8 +33,22 @@ fi
 rm "$file" "$file.sha256"
 ln -s "$work" "$work/current"
 old=$(readlink -f "$base/current" || true)
+# image/session.sh counts the starts of the new version in this file until it has
+# run for a while, and goes back to the version named last if it does not. A
+# version still on trial itself is no way back, the one before it is.
+back=${old##*/}
+[[ -x "$old/tv-ui" ]] || back=
+if [[ -f "$base/trial" ]] && read -r trial _ before < "$base/trial" && [[ "$trial" == "$back" ]]; then
+    back=$before
+fi
+# The link can reach the disk before the files it names. A power cut in between
+# would leave empty programs in use, and an empty trial to undo them.
+sync -f "$work"
+echo "${work##*/} 0 $back" > "$base/trial"
+sync "$base/trial"
+rm -f "$base/failed"
 mv -Tf "$work/current" "$base/current"
 trap - EXIT
-# The version in use until now stays too, the ones before it go.
-find "$base/releases" -mindepth 1 -maxdepth 1 ! -path "$work" ! -path "$old" -exec rm -rf {} +
+# The version in use until now and the one to go back to stay, the others go.
+find "$base/releases" -mindepth 1 -maxdepth 1 ! -path "$work" ! -path "$old" ! -path "$base/releases/$back" -exec rm -rf {} +
 echo "$tag is ready. Restart the TV session to use it." >&2

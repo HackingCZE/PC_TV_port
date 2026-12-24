@@ -342,6 +342,8 @@
     "updates.ready": "The new version is ready. It starts when the computer restarts.",
     "updates.restart": "Restart the computer",
     "updates.failed": "The update could not be downloaded or verified. The version in use has not changed.",
+    "updates.wait": "Updating, do not turn off",
+    "updates.undone": "The last update did not start here. PC TV went back to the version before it.",
     "about.title": "About this device",
     "about.software": "Software",
     "about.packages": "Packages",

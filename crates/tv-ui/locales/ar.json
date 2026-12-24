@@ -580,6 +580,8 @@
     "updates.ready": "الإصدار الجديد جاهز. سيبدأ عند إعادة تشغيل الحاسوب.",
     "updates.restart": "إعادة تشغيل الحاسوب",
     "updates.failed": "تعذّر تنزيل التحديث أو التحقق منه. لم يتغير الإصدار المستخدم.",
+    "updates.wait": "جارٍ التحديث، لا توقف التشغيل",
+    "updates.undone": "لم يبدأ التحديث الأخير على هذا الجهاز. عاد PC TV إلى الإصدار السابق.",
     "chrome.install.percent": "جارٍ تنزيل Google Chrome… {percent}%",
     "chrome.install.finish": "تم تنزيل Google Chrome، جارٍ تثبيته…",
     "display": "العرض",

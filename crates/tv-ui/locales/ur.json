@@ -580,6 +580,8 @@
     "updates.ready": "نیا ورژن تیار ہے۔ یہ کمپیوٹر دوبارہ شروع ہونے پر چلے گا۔",
     "updates.restart": "کمپیوٹر دوبارہ شروع کریں",
     "updates.failed": "اپ ڈیٹ ڈاؤن لوڈ نہیں ہو سکی یا اس کی تصدیق نہیں ہو سکی۔ زیرِ استعمال ورژن تبدیل نہیں ہوا۔",
+    "updates.wait": "اپ ڈیٹ ہو رہا ہے، بند نہ کریں",
+    "updates.undone": "آخری اپ ڈیٹ یہاں شروع نہیں ہوئی۔ PC TV پچھلے ورژن پر واپس آ گیا ہے۔",
     "chrome.install.percent": "Google Chrome ڈاؤن لوڈ ہو رہا ہے… {percent}%",
     "chrome.install.finish": "Google Chrome ڈاؤن لوڈ ہو گیا، انسٹال ہو رہا ہے…",
     "display": "ڈسپلے",

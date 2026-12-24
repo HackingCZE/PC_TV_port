@@ -1,5 +1,9 @@
-//! Explicit checks only, and a release is installed only when asked. Git handles
+//! Checks GitHub for releases when asked and, unless switched off, by itself, see
+//! updates/notice.rs. A release is installed only when asked. Git handles
 //! private repositories through its credential helper.
+pub mod notice;
+pub mod trial;
+
 use crate::i18n::t;
 use crate::{MenuWindow, Ui};
 use semver::Version;
@@ -102,6 +106,7 @@ fn install(window: &MenuWindow) {
                 .replace("{version}", version)
                 .replace("{percent}", &percent.to_string()),
         };
+        ui.set_update_percent(percent.into());
         ui.set_update_progress(text.into());
     };
     ui.set_update_status("updates.installing".into());
@@ -135,6 +140,8 @@ fn install(window: &MenuWindow) {
                 }
                 .into(),
             );
+            // Asks for the restart, or whether to try again.
+            notice::show(&ui);
         });
     });
 }
@@ -142,9 +149,10 @@ fn install(window: &MenuWindow) {
 /// Works with the password of the installation only. Otherwise the page shows
 /// the command for `system_by_hand`.
 fn system(window: &MenuWindow) {
-    window
-        .global::<Ui>()
-        .set_update_status("updates.installing".into());
+    let ui = window.global::<Ui>();
+    // Its download has no percentage.
+    ui.set_update_percent(100);
+    ui.set_update_status("updates.installing".into());
     let weak = window.as_weak();
     std::thread::spawn(move || {
         let done = Command::new("sudo")
@@ -171,6 +179,10 @@ fn system(window: &MenuWindow) {
     });
 }
 
+fn installed() -> Version {
+    Version::parse(VERSION).unwrap()
+}
+
 /// The newest version published, None when GitHub could not be asked.
 pub fn available() -> Option<Option<Version>> {
     let refs = fetch("git")
@@ -192,7 +204,7 @@ fn check(window: &MenuWindow) {
                 Some(None) => "updates.none",
                 Some(Some(version)) => {
                     ui.set_latest(version.to_string().into());
-                    if version > Version::parse(VERSION).unwrap() {
+                    if version > installed() {
                         "updates.new"
                     } else if system_missing() {
                         "updates.system"
@@ -275,6 +287,18 @@ fn update_script_keeps_the_version_in_use_unless_the_new_one_works() {
     // The one before stays, and nothing of the refused ones.
     let kept = std::fs::read_dir(data.join("pc-tv-port/releases")).unwrap();
     assert_eq!(kept.count(), 2);
+    // 1.0.0 never proved itself, so 4.0.0 has no way back to it. Once 4.0.0
+    // has, it is the way back and stays through two updates that have not.
+    let file = |name: &str| data.join("pc-tv-port").join(name);
+    let trial = || std::fs::read_to_string(file("trial")).unwrap();
+    assert!(trial().starts_with("v4.0.0.") && trial().ends_with(" 0 \n"));
+    std::fs::remove_file(file("trial")).unwrap();
+    for _ in 0..2 {
+        assert!(update("v1.0.0").status.success());
+        let back = trial().split_whitespace().nth(2).unwrap().to_owned();
+        assert!(back.starts_with("v4.0.0."));
+        assert!(file("releases").join(back).join("tv-ui").exists());
+    }
 }
 
 /// Anyone in the session may run this script as root, so nothing but a version

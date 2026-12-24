@@ -342,6 +342,8 @@
     "updates.ready": "Nová verze je připravená. Spustí se po restartu počítače.",
     "updates.restart": "Restartovat počítač",
     "updates.failed": "Aktualizaci se nepodařilo stáhnout nebo ověřit. Dosavadní verze zůstala beze změny.",
+    "updates.wait": "Aktualizuji, nevypínejte",
+    "updates.undone": "Poslední aktualizace se tu nespustila. PC TV se vrátilo k předchozí verzi.",
     "about.title": "O zařízení",
     "about.software": "Software",
     "about.packages": "Balíčky",
