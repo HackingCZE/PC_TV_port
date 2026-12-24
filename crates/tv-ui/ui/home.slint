@@ -143,10 +143,12 @@ export component ExtraApps inherits Rectangle {
     Wallpaper { scene: Ui.performance ? 3 : Ui.wallpaper; }
     Heading { text: Ui.t("dev.apps"); }
     Clock {}
-    for title[i] in Ui.extra-apps: SiteTile {
+    for app[i] in Ui.extra-apps: SiteTile {
         property <int> line: floor(i / 6) - Ui.offset;
         visible: line >= 0 && line < 4;
-        target: i; label: title; glyph: @image-url("art/apps.svg"); add: true;
+        target: i; label: app.add ? Ui.t("app.store") : app.name; add: app.icon.width == 0;
+        glyph: app.add ? @image-url("art/plus.svg") : @image-url("art/apps.svg");
+        site: {name: app.name, initials: "", tint: Ui.card, icon: app.icon};
         x: Ui.flow((96px + mod(i, 6) * 292px) * Ui.s, parent.width - self.width); y: (186px + line * 200px) * Ui.s;
     }
     Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("home")}]; }

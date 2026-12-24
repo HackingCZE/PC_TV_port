@@ -104,10 +104,12 @@ pub fn activate(window: &MenuWindow) {
 }
 
 fn restart(window: &MenuWindow) {
-    if window.global::<Media>().get_task().is_empty() {
+    let copying = !window.global::<Media>().get_task().is_empty();
+    if !copying && !window.global::<crate::Apps>().get_working() {
         return crate::sleep::request(window, "reboot", "power.failed");
     }
-    // The question of the Restart button says that this would stop a copy.
+    // The question of the Restart button says that this would stop a copy or
+    // the installation of an app.
     let ui = window.global::<Ui>();
     // The notice can come over Files, whose own question about the copy must
     // not stay open behind this one.

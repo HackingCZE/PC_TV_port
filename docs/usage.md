@@ -132,6 +132,23 @@ An orange outline marks the selected element on web pages. It also highlights th
 
 Choose **All sites** to see every saved site and add another. On a keyboard, hold Enter on a saved site, move to one of the five Home positions and press Enter to place it. Hold Esc to edit it.
 
+## My apps
+
+**My apps** on Home has the Linux apps installed from [Flathub](https://flathub.org) and the programs added with [`pctv app add`](developer-mode.md#control-the-menu-with-pctv). OK starts one in full screen. The first start can take a while.
+
+**These apps are made by others. PC TV does not test them.** Some are made for a mouse, or for the touchpad of the phone. Flatpak runs them without administrator rights and apart from the system, but several of them, such as VLC, may read and change your files.
+
+- **Home** on the keyboard, the remote or the phone goes back to the menu and leaves the app open. A game that takes the whole keyboard for itself can keep the key. The phone's Home works there too.
+- The phone's arrows, text, touchpad and scrolling control the app in front. Text is limited to the characters of the laptop's keyboard layout, and **Live** editing does not work in apps.
+- **Running apps** lists the open ones. **Close** asks an app to close, so it can save or ask something. If it is still open, choose **Close** again to end it, which loses unsaved work.
+- When memory runs low, PC TV never closes these apps by itself. It says so, and you choose what to close.
+- The TV does not go to sleep by itself while such an app is in front. Behind the menu it does not hold sleep back.
+- An app from Flathub ends when the menu restarts or crashes.
+
+**Add or remove apps**, the last tile, offers VLC, Kodi, Jellyfin, Shortwave, RetroArch, Moonlight, SuperTuxKart and GCompris. OK shows what an app is and the size of its download, and **Install** starts it. It goes on while you use the rest of PC TV, and **Stop** ends it. Only one runs at a time. The first app also brings shared parts, about 1 to 2 GB on the disk, which later apps can use. **Update** brings the newest version. PC TV does not update apps by itself. **Remove** keeps the settings and saved data of the app in `~/.var/app`.
+
+Everything is installed for the TV user alone, in `~/.local/share/flatpak`. PC TV gives Flatpak the address of Flathub only when you install the first app. Other apps can be installed over SSH with `flatpak install --user flathub <ID>`. They appear here after the next start of the menu.
+
 ## Local media
 
 **Video** and **Photos** open their respective folders. **Files** starts in your home directory. In WSL, folders under `/mnt/c/Users/$USER` are also available if your usernames match. Set `PC_TV_MEDIA_ROOT` to an absolute path to override the starting directory. You can browse folders and read files on local and already mounted drives.
@@ -244,7 +261,7 @@ Until someone has signed in, the TV shows only the password screen:
 - Chrome, favorites and My apps do not open, and `pctv` commands to the menu are refused.
 - From the third wrong password in a row on PC TV waits 5 seconds, then 10, 20, 40 and at most 60. Leaving the screen or restarting does not shorten that.
 
-With **after waking**, sleep also goes to the home screen: it pauses Chrome or a video and asks the terminal and My apps to end. Save your work in them first. A program that refuses to end, or was started in another way, can stay in front of the password screen.
+With **after waking**, sleep also goes to the home screen: it pauses Chrome or a video and asks the terminal and My apps to end. Apps get three seconds for that. Save your work in them first. A program that refuses to end, or was started in another way, can stay in front of the password screen.
 
 **This keeps other people in the room, and their phones, out of the menu. It does not protect the laptop itself.** The disk is not encrypted. The TV account still logs in by itself on the first console, and only then the menu asks. Someone with a keyboard who interrupts the start there, changes the boot entry, starts from a USB drive or takes the disk out gets around it. So does a version of PC TV from before this setting. Programs that already run as `tv`, and SSH logins, are not held back either: they can delete the file named below.
 

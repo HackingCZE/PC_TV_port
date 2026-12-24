@@ -260,7 +260,7 @@ pub fn slept(window: &MenuWindow) {
         if ui.get_sign_in() != BOTH {
             return;
         }
-        crate::developer::close_programs();
+        crate::developer::close_programs(window);
         if ui.get_page() == Page::Setup {
             // A Wi-Fi connection still running would take the fields away.
             ui.set_setup_view(crate::setup::wifi::OVERVIEW);

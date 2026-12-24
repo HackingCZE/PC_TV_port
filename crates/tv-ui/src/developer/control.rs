@@ -10,7 +10,7 @@ const HELP: &str = "pctv favorite add NAME URL | favorite remove NAME
 pctv app add NAME /absolute/path | app remove NAME
 pctv set wallpaper|accent|text-size|sleep|fps NUMBER
 pctv screenshot > FILE.png
-pctv key up|down|left|right|ok|back|home|CHARACTER ...
+pctv key up|down|left|right|ok|back|home|delete|CHARACTER ...
 pctv restart | logs | updates";
 
 fn address() -> io::Result<SocketAddr> {

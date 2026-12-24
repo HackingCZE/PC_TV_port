@@ -65,6 +65,13 @@ impl Event {
         if ui.get_terminal_open() || ui.get_locked() {
             return;
         }
+        if ui.get_app_front() {
+            return match self {
+                Self::Move(x, y) => crate::apps::pointer(Some((x, y))),
+                Self::Click => crate::apps::pointer(None),
+                Self::Scroll(y) => crate::apps::scroll(y),
+            };
+        }
         let window = menu.window();
         let size = window.size().to_logical(window.scale_factor());
         if size.width < 1. || size.height < 1. {
