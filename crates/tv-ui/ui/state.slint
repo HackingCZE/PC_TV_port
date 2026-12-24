@@ -1,7 +1,10 @@
-export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, sleep, power, mobile, recovery, apps }
+export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, sleep, power, mobile, recovery, apps, store }
 
 // One line of "About this device": the group it belongs to, what it is and its value.
 export struct Spec { group: string, caption: string, detail: string }
+
+// A tile of My apps, and an app from there that runs. `add` leads to the store.
+export struct ExtraApp { name: string, icon: image, add: bool }
 
 export struct Site { name: string, initials: string, tint: color, icon: image }
 
@@ -152,6 +155,8 @@ export global Ui {
     in-out property <[bool]> running;
     in-out property <[bool]> missing;
     in-out property <[int]> active;
+    // The name of an app in `active`. From 4 on they are those in `opened`.
+    public pure function app-name(app: int) -> string { return app < 4 ? Ui.apps[app] : Ui.opened[app - 4].name; }
     // Which of Video, Photos and Files were left open with Home.
     in-out property <[bool]> kept;
     // What an open app does. Chrome and Video stop on the way Home.
@@ -221,9 +226,12 @@ export global Ui {
     in-out property <string> ssh-message;
     in-out property <string> ssh-address;
     in-out property <bool> terminal-open;
-    in-out property <[string]> extra-apps;
-    // Programs started from My apps that have not ended yet.
+    in-out property <[ExtraApp]> extra-apps;
+    // Programs started from My apps that have not ended yet, and how many.
+    in-out property <[ExtraApp]> opened;
     in-out property <int> extra-running;
+    // One of them covers the menu, see src/apps/mod.rs.
+    in-out property <bool> app-front;
     callback control(string) -> string;
     callback check-ssh();
     in-out property <string> latest;
