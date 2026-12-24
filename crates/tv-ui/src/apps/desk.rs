@@ -217,3 +217,116 @@ impl Desk {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::process::{Child, Command, Stdio};
+    use x11rb::wrapper::ConnectionExt as _;
+
+    #[test]
+    fn what_a_program_starts_belongs_to_it() {
+        let me = std::process::id() as i32;
+        let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+        let pid = child.id() as i32;
+        assert!(descends(pid, pid) && descends(pid, me));
+        assert!(!descends(me, pid) && !descends(1, me) && !descends(i32::MAX, me));
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+
+    struct Server(Child);
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// Against a real X server, without a window manager, whose list of windows
+    /// is made here.
+    #[test]
+    fn home_comes_back_and_windows_are_told_apart() {
+        let spawned = Command::new("Xvfb")
+            .args([
+                "-displayfd",
+                "1",
+                "-screen",
+                "0",
+                "640x480x24",
+                "-nolisten",
+                "tcp",
+                "-ac",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        let Ok(mut server) = spawned.map(Server) else {
+            return eprintln!("Xvfb is not installed, nothing was tested");
+        };
+        let mut number = String::new();
+        BufReader::new(server.0.stdout.take().unwrap())
+            .read_line(&mut number)
+            .unwrap();
+        let display = format!(":{}", number.trim());
+        let desk = Desk::open(Some(&display)).unwrap();
+
+        let (app, screen) = RustConnection::connect(Some(&display)).unwrap();
+        let root = app.setup().roots[screen].root;
+        let window = app.generate_id().unwrap();
+        let aux = CreateWindowAux::new();
+        app.create_window(
+            0,
+            window,
+            root,
+            0,
+            0,
+            9,
+            9,
+            0,
+            WindowClass::INPUT_OUTPUT,
+            0,
+            &aux,
+        )
+        .unwrap()
+        .check()
+        .unwrap();
+        let change = |to, property, kind, values: &[u32]| {
+            let done = app.change_property32(PropMode::REPLACE, to, property, kind, values);
+            done.unwrap().check().unwrap();
+        };
+        change(root, desk.clients, AtomEnum::WINDOW, &[window]);
+        assert!(desk.windows_changed(&desk.c.wait_for_event().unwrap()));
+        let me = std::process::id() as i32;
+        assert_eq!(desk.windows(me), [window]);
+        assert!(desk.windows(i32::MAX).is_empty());
+
+        // A window without a close button, and then with one.
+        assert!(!desk.close(window));
+        change(window, desk.protocols, AtomEnum::ATOM, &[desk.delete]);
+        assert!(desk.close(window));
+        let Event::ClientMessage(message) = app.wait_for_event().unwrap() else {
+            panic!("no message to close");
+        };
+        assert_eq!(message.data.as_data32()[0], desk.delete);
+
+        // Home comes here while it is grabbed, other keys never do.
+        let pressed = |on: bool| {
+            desk.grab(on).unwrap();
+            for name in ["down", "home"] {
+                crate::developer::screen::press_on(&app, &[name]).unwrap();
+            }
+            desk.c.get_input_focus().unwrap().reply().unwrap();
+            let events = std::iter::from_fn(|| desk.c.poll_for_event().unwrap());
+            events.filter(|event| desk.home_pressed(event)).count()
+        };
+        assert_eq!([pressed(true), pressed(false)], [1, 0]);
+
+        let place = || app.query_pointer(root).unwrap().reply().unwrap().root_x;
+        let before = place();
+        desk.motion(30, 0).unwrap();
+        desk.click(1).unwrap();
+        desk.c.get_input_focus().unwrap().reply().unwrap();
+        assert!(place() > before);
+    }
+}
