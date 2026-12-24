@@ -1125,6 +1125,16 @@ fn a_mouse_button_held_while_something_comes_up_leaves_that_alone() {
     assert!(ui.get_update_notice());
     assert_eq!(state(), (Page::Home, 7, -1));
     ui.set_update_waiting(false);
+    ui.set_demo(true);
+
+    // The low memory warning can lead away from a site being placed.
+    let names = || -> Vec<String> { ui.get_home().iter().map(|s| s.name.into()).collect() };
+    let before = names();
+    ui.set_moving(1);
+    crate::navigation::go(&ui, Page::Switcher, 0);
+    ui.invoke_activate(0);
+    assert_eq!((names(), ui.get_moving()), (before, -1));
+    assert_ne!(ui.get_page(), Page::Switcher);
     menu.hide().unwrap();
 }
 

@@ -350,15 +350,17 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
             return signin::activate(&window, id);
         }
         ui.set_pressed_id(id);
-        // A site picked up with a held OK goes into the chosen place.
-        if ui.get_moving() >= 0 {
-            let row = ui.get_moving() as usize;
-            ui.set_moving(-1);
+        // A site picked up with a held OK goes into the chosen place. The low
+        // memory warning can have led to another page, whose buttons do their own.
+        let row = ui.get_moving();
+        ui.set_moving(-1);
+        if row >= 0 && ui.get_page() == Page::Home {
             if !writable {
                 return window.set_message(t("sites.error").into());
             }
             let slot = (id - 7).clamp(0, sites::SLOTS as i32 - 1) as usize;
-            if let Err(message) = sites::place(&ui, &mut bookmarks.borrow_mut(), row, slot) {
+            let mut sites = bookmarks.borrow_mut();
+            if let Err(message) = sites::place(&ui, &mut sites, row as usize, slot) {
                 window.set_message(message.into());
             }
             return;
