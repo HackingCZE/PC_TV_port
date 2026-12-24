@@ -1,5 +1,5 @@
 use crate::{MenuWindow, Page, Ui, config_dir, navigation, t};
-use rustix::process::{Pid, Signal, kill_process_group};
+use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::os::unix::process::CommandExt;
 use std::{
@@ -100,10 +100,16 @@ thread_local! {
 
 /// Asks the running programs to end, each with what it has started itself.
 pub fn close() {
-    RUNNING.with_borrow(|running| {
-        for pid in running {
-            let _ = kill_process_group(*pid, Signal::TERM);
-        }
+    RUNNING.with_borrow_mut(|running| {
+        running.retain(|pid| kill_process_group(*pid, Signal::TERM).is_ok());
+    });
+}
+
+/// A program has ended. What it left running, as a script that starts an app
+/// in the background does, is still closed by `close`.
+fn ended(pid: Pid) {
+    RUNNING.with_borrow_mut(|running| {
+        running.retain(|p| *p != pid || test_kill_process_group(pid).is_ok());
     });
 }
 
@@ -123,7 +129,7 @@ fn run(menu: &MenuWindow, mut command: Command) -> bool {
     std::thread::spawn(move || {
         let _ = child.wait();
         let _ = weak.upgrade_in_event_loop(move |menu| {
-            RUNNING.with_borrow_mut(|running| running.retain(|p| *p != pid));
+            ended(pid);
             let ui = menu.global::<Ui>();
             ui.set_extra_running(ui.get_extra_running() - 1);
         });
@@ -139,4 +145,29 @@ fn a_running_app_keeps_the_laptop_awake() {
     assert!(!crate::sleep::blocked(&menu));
     assert!(run(&menu, Command::new("true")));
     assert!(crate::sleep::blocked(&menu));
+}
+
+#[test]
+fn an_app_that_a_script_left_running_is_closed_too() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let gone = |pid: Pid| {
+        (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            !std::path::Path::new(&format!("/proc/{}", pid.as_raw_nonzero())).exists()
+        })
+    };
+    let mut script = Command::new("sh");
+    script.args(["-c", "sleep 60 &"]);
+    assert!(run(&menu, script));
+    let pid = RUNNING.with_borrow(|running| running[0]);
+    assert!(gone(pid));
+    ended(pid);
+    assert_eq!(RUNNING.with_borrow(|running| running.len()), 1);
+    close();
+    assert!((0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        ended(pid);
+        RUNNING.with_borrow(|running| running.is_empty())
+    }));
 }
