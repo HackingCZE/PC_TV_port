@@ -570,6 +570,8 @@
     "updates.ready": "La nueva versión está lista. Se iniciará cuando se reinicie el equipo.",
     "updates.restart": "Reiniciar el equipo",
     "updates.failed": "No se pudo descargar o verificar la actualización. La versión en uso no ha cambiado.",
+    "updates.wait": "Actualizando, no apagues el equipo",
+    "updates.undone": "La última actualización no arrancó aquí. PC TV ha vuelto a la versión anterior.",
     "chrome.install.percent": "Descargando Google Chrome… {percent} %",
     "chrome.install.finish": "Google Chrome se ha descargado, instalando…",
     "display": "Pantalla",
