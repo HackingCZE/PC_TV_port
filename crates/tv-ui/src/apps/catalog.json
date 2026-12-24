@@ -1,0 +1,10 @@
+[
+  {"id": "org.videolan.VLC", "name": "VLC", "about": "about.vlc", "download": 58, "installed": 150, "runtime": "org.kde.Platform/x86_64/5.15-25.08", "shared": 986},
+  {"id": "tv.kodi.Kodi", "name": "Kodi", "about": "about.kodi", "download": 298, "installed": 577, "runtime": "org.freedesktop.Platform/x86_64/24.08", "shared": 691},
+  {"id": "org.jellyfin.JellyfinDesktop", "name": "Jellyfin", "about": "about.jellyfin", "download": 137, "installed": 316, "runtime": "org.kde.Platform/x86_64/6.10", "shared": 1050},
+  {"id": "de.haeckerfelix.Shortwave", "name": "Shortwave", "about": "about.shortwave", "download": 7, "installed": 15, "runtime": "org.gnome.Platform/x86_64/51", "shared": 1119},
+  {"id": "org.libretro.RetroArch", "name": "RetroArch", "about": "about.retroarch", "download": 416, "installed": 785, "runtime": "org.kde.Platform/x86_64/6.11", "shared": 1092},
+  {"id": "com.moonlight_stream.Moonlight", "name": "Moonlight", "about": "about.moonlight", "download": 8, "installed": 19, "runtime": "org.kde.Platform/x86_64/6.11", "shared": 1092},
+  {"id": "net.supertuxkart.SuperTuxKart", "name": "SuperTuxKart", "about": "about.supertuxkart", "download": 740, "installed": 830, "runtime": "org.freedesktop.Platform/x86_64/25.08", "shared": 671},
+  {"id": "org.kde.gcompris", "name": "GCompris", "about": "about.gcompris", "download": 61, "installed": 96, "runtime": "org.kde.Platform/x86_64/6.11", "shared": 1092}
+]
