@@ -5,7 +5,7 @@ use crate::chrome::Browser;
 use crate::i18n::t;
 use crate::media::Session;
 use crate::{Low, LowApp, MenuWindow, Page, Ui, Web, navigation};
-use slint::{ComponentHandle, Model, ModelRc, platform::Key};
+use slint::{ComponentHandle, Model, ModelRc, platform::Key, winit_030::WinitWindowAccessor};
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
 use tv_core::memory::{Idle, Memory, MemoryGuard, Step, closable};
@@ -54,6 +54,17 @@ pub fn attach(window: &MenuWindow, browser: Browser, media: Rc<RefCell<Session>>
     low.on_key(move |text| key(&weak.unwrap(), &text));
 }
 
+/// Whether another program's window covers the menu, so that nobody could see
+/// the warning.
+fn covered(window: &MenuWindow) -> bool {
+    let ui = window.global::<Ui>();
+    (ui.get_terminal_open() || ui.get_extra_running() > 0)
+        && window
+            .window()
+            .with_winit_window(|window| !window.has_focus())
+            .unwrap_or(false)
+}
+
 impl Running {
     /// The apps in the background. The one on the screen is not among them.
     fn idle(&mut self, window: &MenuWindow, now: Instant) -> Vec<Idle> {
@@ -80,7 +91,8 @@ impl Running {
         let ui = window.global::<Ui>();
         let low = window.global::<Low>();
         let idle = self.idle(window, now);
-        let seen = !ui.get_asleep() && ui.get_countdown() == 0 && !ui.get_intro();
+        let dark = ui.get_asleep() || ui.get_countdown() > 0 || ui.get_intro();
+        let seen = !dark && !covered(window);
         match self.guard.observe(memory.filter(|_| seen), &idle, now) {
             Step::Rest => low.set_left(0),
             Step::Warn(left) => {
@@ -146,6 +158,7 @@ impl Running {
         window.global::<Low>().set_left(0);
         match button {
             1 => {
+                // The app on the screen can be chosen as well.
                 if live && crate::media::handles(&ui) {
                     self.media.borrow_mut().home(window);
                 } else if live && ui.get_page() == Page::Browser {
@@ -165,6 +178,7 @@ impl Running {
 }
 
 fn show(low: &Low, apps: &[LowApp], left: Duration) {
+    // Enter meant for the page beneath keeps the apps open.
     if low.get_left() == 0 {
         low.set_focus(0);
     }
@@ -186,6 +200,7 @@ fn key(window: &MenuWindow, text: &str) {
     }
 }
 
+/// F5 in the design preview.
 pub fn preview(window: &MenuWindow) {
     let app = |app: App, detail| LowApp {
         app: app as i32 - 1,
