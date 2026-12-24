@@ -33,7 +33,7 @@ use slint::{Model, ModelRc};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc, thread};
-use tv_core::protocol;
+use tv_core::{memory::Memory, protocol};
 use view_model::MemoryView;
 
 slint::include_modules!();
@@ -517,6 +517,12 @@ fn main() -> Result<(), slint::PlatformError> {
                         ui.set_percentage(view.percentage.into());
                         ui.set_usage(view.usage);
                         ui.set_details(view.details.into());
+                        let kib = |part: fn(Memory) -> u64| -> i32 {
+                            sample.map_or(0, |memory| part(memory).try_into().unwrap_or(0))
+                        };
+                        window
+                            .global::<Low>()
+                            .invoke_reading(kib(Memory::total_kib), kib(Memory::available_kib));
                     })
                     .is_err()
                 {

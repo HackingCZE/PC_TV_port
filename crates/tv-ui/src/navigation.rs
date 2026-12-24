@@ -1,6 +1,6 @@
 use crate::i18n::t;
 use crate::indicators::Change;
-use crate::{MenuWindow, Page, Ui, status};
+use crate::{MenuWindow, Page, Ui};
 use slint::{ComponentHandle, Model, ModelRc, platform::Key};
 
 pub fn go(ui: &Ui, page: Page, id: i32) {
@@ -167,28 +167,6 @@ fn app(window: &MenuWindow, index: i32) {
     }
 }
 
-fn active_app(window: &MenuWindow, index: i32, close: bool) {
-    let ui = window.global::<Ui>();
-    if !close || !ui.get_demo() {
-        if let Some(i) = ui.get_active().row_data(index as usize) {
-            app(window, i)
-        }
-        return;
-    }
-    let mut states = [1; 4];
-    for (row, i) in ui.get_active().iter().enumerate() {
-        if index >= 0 && row != index as usize {
-            states[i as usize] = 2
-        }
-    }
-    status(&ui, states);
-    ui.set_focus_id(if ui.get_page() == Page::Settings {
-        6
-    } else {
-        0
-    });
-}
-
 /// Developer settings have no row of their own in the sidebar, where ids 0 to 9
 /// are taken. A button in Updates opens them and Left goes back to it.
 pub const DEVELOPER: i32 = 10;
@@ -307,11 +285,6 @@ pub fn activate(window: &MenuWindow, id: i32) {
         },
         Page::Settings => setting(window, id),
         Page::Connection => crate::connectivity::password_action(window, id),
-        Page::Ram if id == 1 => settings(&ui, 6),
-        Page::Ram if id == 2 => {
-            active_app(window, -1, true);
-            go(&ui, Page::Home, 3)
-        }
         Page::Power if id == 0 && ui.get_demo() => go(&ui, Page::Sleep, 0),
         // Sleep instead, Shut down and Restart. Cancel goes Home below.
         Page::Power if id < 3 => {
@@ -655,17 +628,14 @@ pub fn key(window: &MenuWindow, text: &str) {
         return;
     }
     if ui.get_demo() {
-        for (i, p) in [
-            Page::Ram,
-            Page::Sleep,
-            Page::Power,
-            Page::Mobile,
-            Page::Pairing,
-        ]
-        .into_iter()
-        .enumerate()
+        if c == char::from(Key::F5) {
+            return crate::running::preview(window);
+        }
+        for (i, p) in [Page::Sleep, Page::Power, Page::Mobile, Page::Pairing]
+            .into_iter()
+            .enumerate()
         {
-            if c == char::from([Key::F5, Key::F6, Key::F7, Key::F8, Key::F9][i]) {
+            if c == char::from([Key::F6, Key::F7, Key::F8, Key::F9][i]) {
                 go(&ui, p, 0);
                 return;
             }
@@ -745,7 +715,6 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::About => (id + dy).clamp(0, (ui.get_about().row_count() as i32 - 1).max(0)),
         Page::Favorite => favorite_move(id, dx, dy, ui.get_editing() >= 0),
         Page::Switcher if ui.get_active().row_count() > 0 => ring(id, &[n, n, 1], dx, dy, wrap),
-        Page::Ram => ring(id, &[3], dx, dy, wrap),
         Page::Power | Page::Photos => ring(id, &[4], dx, dy, wrap),
         Page::Files | Page::List => ring(id, &[2, 5], dx, dy, wrap),
         Page::Video | Page::Recovery => ring(id, &[2], dx, dy, wrap),

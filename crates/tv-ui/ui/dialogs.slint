@@ -1,4 +1,4 @@
-import { Ui, Page } from "state.slint";
+import { Ui, Page, Low } from "state.slint";
 import { Label, Clock, Button, Row, Meter, Heading, Hints } from "widgets.slint";
 import { Wallpaper } from "wallpaper.slint";
 import { Scrim } from "panels.slint";
@@ -9,9 +9,10 @@ component Dialog inherits Rectangle {
 
 component Countdown inherits Rectangle {
     in property <bool> sleep;
+    in property <int> left: 18;
     width: sleep ? 380px * Ui.s : 190px * Ui.s; height: self.width;
     Image { source: root.sleep ? @image-url("art/sleep-ring.svg") : @image-url("art/ram-ring.svg"); width: parent.width; height: parent.height; }
-    Label { size: root.sleep ? 128 : 72; text: root.sleep ? "18" : "24"; weight: 700; }
+    Label { size: root.sleep ? 128 : 72; text: root.left; weight: 700; }
 }
 
 export component Alert inherits Rectangle {
@@ -45,26 +46,40 @@ export component Alert inherits Rectangle {
             fill: Ui.raised; target: i; caption: item;
         }
     }
-    if Ui.page == Page.ram: Dialog {
-        height: 766px * Ui.s;
+    Clock {}
+}
+
+// Over any page while the time runs, with keys and focus of its own.
+export component LowMemory inherits Rectangle {
+    background: #060D10C7;
+    TouchArea { scroll-event(event) => { return accept; } }
+    Dialog {
+        height: (542px + Low.apps.length * 112px) * Ui.s;
         Heading { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 36px * Ui.s; text: Ui.t("memory.low"); }
         Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 148px * Ui.s; width: 810px * Ui.s; text: Ui.t("memory.warning"); size: 32; weight: 400; wrap: word-wrap; }
-        Countdown { x: Ui.flow(934px * Ui.s, parent.width - self.width); y: 52px * Ui.s; }
-        Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 266px * Ui.s; text: Ui.t("memory.used"); }
-        Meter { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 326px * Ui.s; width: 1068px * Ui.s; height: 22px * Ui.s; fraction: 0.81;
+        Countdown { x: Ui.flow(934px * Ui.s, parent.width - self.width); y: 52px * Ui.s; left: Low.left; }
+        Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 266px * Ui.s; text: Ui.demo ? Ui.t("memory.used") : Ui.t("memory.label") + Ui.percentage; }
+        Meter { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 326px * Ui.s; width: 1068px * Ui.s; height: 22px * Ui.s; fraction: Ui.demo ? 0.81 : Ui.usage;
             Rectangle { x: Ui.flow(parent.width * 0.75, parent.width - self.width); width: 4px * Ui.s; height: 38px * Ui.s; background: white; }
         }
-        for item[i] in [Ui.t("files"), Ui.t("video")]: Row {
+        for item[i] in Low.apps: Row {
             x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 378px * Ui.s + 112px * Ui.s * i; width: 1068px * Ui.s; target: -1;
-            caption: item; icon: i == 0 ? @image-url("art/directory.svg") : @image-url("art/videos.svg"); has-icon: true;
-            detail: i == 0 ? Ui.t("files.inactive") : Ui.t("video.paused");
+            caption: Ui.apps[item.app]; has-icon: true; detail: item.detail;
+            icon: [@image-url("art/language.svg"), @image-url("art/videos.svg"), @image-url("art/photos.svg"), @image-url("art/directory.svg")][item.app];
         }
-        for item[i] in [Ui.t("keep.all"), Ui.t("choose.manual"), Ui.t("close.all")]: Button {
-            x: Ui.flow(56px * Ui.s + i * 362px * Ui.s, parent.width - self.width); y: 618px * Ui.s; width: 344px * Ui.s; height: 92px * Ui.s; radius: 20px * Ui.s;
-            fill: Ui.raised; target: i; caption: item;
+        for item[i] in [Ui.t("keep.all"), Ui.t("choose.manual"), Ui.t("close.all")]: Rectangle {
+            property <bool> active: Low.focus == i;
+            x: Ui.flow(56px * Ui.s + i * 362px * Ui.s, parent.width - self.width); y: (394px + Low.apps.length * 112px) * Ui.s;
+            width: 344px * Ui.s; height: 92px * Ui.s; border-radius: Ui.r * (20px * Ui.s);
+            background: active ? white : Ui.raised;
+            Label { text: item; color: parent.active ? Ui.dark : white; }
+            TouchArea {
+                mouse-cursor: pointer;
+                pointer-event(event) => { if event.kind == PointerEventKind.move { Low.focus = i; } }
+                clicked => { Low.choose(i); }
+            }
         }
     }
-    Clock {}
 }
 
 export component Pairing inherits Rectangle {

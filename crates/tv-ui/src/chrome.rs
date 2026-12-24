@@ -853,6 +853,7 @@ impl Browser {
             let direct = !ui.get_cursor_visible()
                 && !ui.get_asleep()
                 && ui.get_countdown() == 0
+                && window.global::<crate::Low>().get_left() == 0
                 && web.get_fullscreen()
                 && web.get_area() == WebArea::Page
                 && web.get_pending() == 0
