@@ -194,10 +194,10 @@ async function post(path, body, pin) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), recovery && path === "/status" ? 1800 : 4500);
   try {
-    const sent = performance.now();
+    const sent = performance.now(), day = started();
     const response = await fetch("." + path, {method:"POST", headers, body, signal:controller.signal, redirect:"error"});
     if (response.ok) {
-      syncClock(Number(response.headers.get("X-PC-TV-Clock")), sent);
+      syncClock(Number(response.headers.get("X-PC-TV-Clock")), sent, day);
       if (path === "/pair" || path === "/resume" || path === "/status" || path.startsWith("/popups/")) {
         const mode = await response.text();
         if (mode !== "block" && mode !== "ask") throw Error("Unexpected remote");
