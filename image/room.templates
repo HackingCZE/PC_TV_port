@@ -10,7 +10,7 @@ Choices-fr.UTF-8: Continuer vers le partitionnement, Redémarrer l'ordinateur
 Choices-hi.UTF-8: पार्टीशन बनाने की ओर बढ़ें, कंप्यूटर पुनः प्रारंभ करें
 Choices-pt_BR.UTF-8: Continuar para o particionamento, Reiniciar o computador
 Choices-ru.UTF-8: Перейти к разметке дисков, Перезагрузить компьютер
-Choices-ur.UTF-8: پارٹیشننگ جاری رکھیں, کمپیوٹر دوبارہ شروع کریں
+Choices-ur.UTF-8: پارٹیشننگ کی طرف بڑھیں, کمپیوٹر دوبارہ شروع کریں
 Choices-zh_CN.UTF-8: 继续进行分区, 重新启动计算机
 Default: continue
 Description: Not enough free space for PC TV
