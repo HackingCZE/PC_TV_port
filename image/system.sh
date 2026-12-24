@@ -14,8 +14,13 @@ chown root:root /opt/pctv
 chmod 755 /opt/pctv
 for file in system.sh update-system.sh install-chrome.sh session.sh ssh.sh pctv terminal.py packages.txt firmware.txt; do
     # A new system has them there already. A script that is running is replaced
-    # by another file and not written over.
-    [ "$PWD" = /opt/pctv ] || install "$file" "/opt/pctv/$file"
+    # by another file and not written over. That one is on the disk first, as a
+    # power cut must not leave an empty session.sh.
+    if [ "$PWD" != /opt/pctv ]; then
+        install "$file" "/opt/pctv/$file.new"
+        sync "/opt/pctv/$file.new"
+        mv "/opt/pctv/$file.new" "/opt/pctv/$file"
+    fi
     chown root:root "/opt/pctv/$file"
     chmod 755 "/opt/pctv/$file"
 done

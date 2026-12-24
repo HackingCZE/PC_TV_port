@@ -41,7 +41,11 @@ back=${old##*/}
 if [[ -f "$base/trial" ]] && read -r trial _ before < "$base/trial" && [[ "$trial" == "$back" ]]; then
     back=$before
 fi
+# The link can reach the disk before the files it names. A power cut in between
+# would leave empty programs in use, and an empty trial to undo them.
+sync -f "$work"
 echo "${work##*/} 0 $back" > "$base/trial"
+sync "$base/trial"
 rm -f "$base/failed"
 mv -Tf "$work/current" "$base/current"
 trap - EXIT
