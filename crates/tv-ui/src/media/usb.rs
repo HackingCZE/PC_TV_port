@@ -132,3 +132,120 @@ pub fn mounted() -> Vec<(String, PathBuf)> {
     });
     mounted.collect()
 }
+
+fn udisks(verb: &str, device: &str) -> bool {
+    let output = Command::new("udisksctl")
+        .args([verb, "--no-user-interaction", "-b", device])
+        .output();
+    match output {
+        Ok(output) if output.status.success() => true,
+        Ok(output) => {
+            eprint!("udisksctl: {}", String::from_utf8_lossy(&output.stderr));
+            false
+        }
+        Err(error) => {
+            eprintln!("udisksctl: {error}");
+            false
+        }
+    }
+}
+
+/// Shows a message, unless it would cover a page or a film.
+fn tell(window: &slint::Weak<MenuWindow>, id: &'static str, name: String) -> bool {
+    let shown = window.upgrade_in_event_loop(move |window| {
+        let page = window.global::<Ui>().get_page();
+        if !matches!(page, Page::Browser | Page::Video | Page::Photos) {
+            let name = if name.is_empty() { t("usb") } else { &name };
+            window.set_message(t(id).replace("{name}", name).into());
+        }
+    });
+    shown.is_ok()
+}
+
+/// Mounts what is plugged in. Every two seconds it only lists a folder of the
+/// kernel, and asks for more once that list has changed.
+pub fn watch(window: &MenuWindow) {
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        let mut blocks: Option<BTreeSet<String>> = None;
+        // What cannot be mounted, or was ejected, is not tried again until it
+        // is plugged in anew.
+        let mut tried = BTreeSet::new();
+        let mut looks = 0;
+        loop {
+            let entries = std::fs::read_dir("/sys/class/block").into_iter();
+            let now: BTreeSet<_> = entries
+                .flatten()
+                .flatten()
+                .map(|entry| format!("/dev/{}", entry.file_name().to_string_lossy()))
+                .collect();
+            let first = blocks.is_none();
+            if blocks.as_ref() != Some(&now) {
+                tried.retain(|device| now.contains(device));
+                blocks = Some(now);
+                // udev reads the label and the kind a moment after the drive
+                // shows up.
+                looks = 5;
+            }
+            if looks > 0 {
+                looks -= 1;
+                for volume in read() {
+                    if !tried.insert(volume.device.clone()) || volume.mount.is_some() {
+                        continue;
+                    }
+                    let mounted = udisks("mount", &volume.device);
+                    let id = if mounted { "usb.ready" } else { "usb.failed" };
+                    // Nothing is new about a drive that was there at the start.
+                    if !(first && mounted) && !tell(&weak, id, volume.name) {
+                        return;
+                    }
+                }
+                publish(read());
+            }
+            thread::sleep(Duration::from_secs(2));
+        }
+    });
+}
+
+/// The drive that a folder is on, by its place in `volumes`.
+fn holder<'a>(volumes: &'a [Volume], folder: &Path) -> Option<&'a Volume> {
+    volumes.iter().find(|volume| {
+        let mount = volume.mount.as_deref();
+        mount.is_some_and(|mount| folder.starts_with(mount))
+    })
+}
+
+/// The folder where the drive that holds `folder` is mounted.
+pub fn root(folder: &Path) -> Option<PathBuf> {
+    holder(&VOLUMES.lock().unwrap(), folder)?.mount.clone()
+}
+
+/// Unmounts everything on the drive that holds `folder` and turns it off. An
+/// unmount ends only after all of it is written.
+pub fn eject(window: &MenuWindow, folder: &Path) {
+    let volumes = VOLUMES.lock().unwrap().clone();
+    let Some(disk) = holder(&volumes, folder).map(|volume| volume.disk.clone()) else {
+        return;
+    };
+    window.set_message(t("usb.ejecting").into());
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        let mut parts = volumes
+            .iter()
+            .filter(|volume| volume.disk == disk && volume.mount.is_some());
+        let free = parts.all(|volume| {
+            // A preview may still be reading from it.
+            (0..6).any(|turn| {
+                thread::sleep(Duration::from_millis(500 * turn.min(1)));
+                udisks("unmount", &volume.device)
+            })
+        });
+        if free {
+            // Some drives cannot be turned off. Unmounted it is safe anyway.
+            udisks("power-off", &disk);
+        }
+        publish(read());
+        let id = if free { "usb.ejected" } else { "usb.busy" };
+        tell(&weak, id, String::new());
+    });
+}
