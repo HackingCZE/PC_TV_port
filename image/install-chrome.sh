@@ -20,4 +20,6 @@ wget --progress=dot:mega --tries=2 --timeout=30 -O "$work/chrome.deb" https://dl
     sed -un 's/.* \([0-9]\{1,3\}\)%.*/\1/p'
 # Months after installation the package lists no longer match the mirror.
 apt-get update -qq || true
+# apt refuses to install anything while an interrupted run is unfinished.
+DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a > /dev/null || true
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -o DPkg::Lock::Timeout=60 "$work/chrome.deb"

@@ -33,12 +33,15 @@ install -m 755 pctv /usr/local/bin/pctv
 # entry for its own medium goes, as apt fails without the stick.
 sources=/etc/apt/sources.list
 touch "$sources"
-sed -i 's/^deb cdrom:/# &/' "$sources"
+# The last line may lack its end, and the next one must not continue it.
+sed -i -e 's/^deb cdrom:/# &/' -e '$a\' "$sources"
 # shellcheck source=/dev/null
 suite=$(. /etc/os-release && echo "${VERSION_CODENAME:-trixie}")
 archive() {
-    # In the one-line format and in the one of the .sources files.
-    grep -Ehqs "^(deb .*(https?|ftp)://[^ ]+|Suites:.*) $2( |\$)" "$sources" /etc/apt/sources.list.d/* ||
+    # In the one-line format and in the one of the .sources files, where the
+    # suites may go on in indented lines. apt reads no other files there.
+    grep -Ehqs "^(deb[[:space:]].*(https?|ftp)://[^[:space:]]+|Suites:.*|([[:space:]][^#]*)?)[[:space:]]+$2([[:space:]]|\$)" \
+        "$sources" /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources ||
         echo "deb $1 $2 main non-free-firmware" >> "$sources"
 }
 archive http://deb.debian.org/debian "$suite"
@@ -52,6 +55,8 @@ archive http://deb.debian.org/debian "$suite-updates"
 packages=$(grep -hv '^#' packages.txt firmware.txt)
 # shellcheck disable=SC2086 # one argument per package
 if dpkg-query -W -f '${db:Status-Status}\n' $packages 2>&1 | grep -qvx installed; then
+    # apt refuses to install anything while an interrupted run is unfinished.
+    DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a || true
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=120 $packages
 fi
