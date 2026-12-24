@@ -1646,7 +1646,6 @@ fn render_design() {
             (Page::Favorite, 0, 0, "favorite"),
             (Page::Switcher, 0, 0, "apps"),
             (Page::Video, 0, 0, "video"),
-            (Page::Ram, 0, 0, "ram"),
             (Page::Files, 0, 0, "files"),
             (Page::Browser, 0, 0, "browser"),
             (Page::Settings, 11, 1, "sleep"),
@@ -2315,7 +2314,7 @@ fn chrome_home_resumes() {
             }
             if step == 14
                 && !ui.get_chrome_paused()
-                && ui.get_page() == Page::Home
+                && ui.get_page() == Page::Switcher
                 && web.get_frame().size().width == 0
             {
                 done.set(true);

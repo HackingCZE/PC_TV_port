@@ -260,6 +260,7 @@ impl Player {
         self.control(Control::Volume(volume))?;
         self.command(&[c"loadfile", &file, c"replace"])?;
         let mut sample = Instant::now();
+        let mut shown = (-1., -1.);
         #[cfg(test)]
         let mut rendering = Duration::ZERO;
         loop {
@@ -302,10 +303,12 @@ impl Player {
                     self.number(c"decoder-frame-drop-count") + self.number(c"frame-drop-count"),
                     rendering,
                 ));
-                let _ = updates.send(Update::Time(
-                    self.number(c"time-pos"),
-                    self.number(c"duration"),
-                ));
+                // Nobody reads the times of a video paused in the background.
+                let time = (self.number(c"time-pos"), self.number(c"duration"));
+                if time != shown {
+                    shown = time;
+                    let _ = updates.send(Update::Time(time.0, time.1));
+                }
                 sample = Instant::now();
             }
         }

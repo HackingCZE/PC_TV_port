@@ -1,4 +1,4 @@
-import { Ui } from "state.slint";
+import { Ui, Low } from "state.slint";
 import { Label, Hints } from "widgets.slint";
 
 export enum WebArea { page, toolbar, tabs }
@@ -14,11 +14,14 @@ export global Web {
     // lies over its tabs and address bar grows with them.
     in-out property <float> growth: 1;
     in-out property <bool> playing;
+    in-out property <bool> downloading;
+    // Asked to close, which its pages may delay, see src/chrome.rs.
+    in-out property <bool> closing;
     out property <bool> clock-visible: Ui.chrome-clock && ready && fullscreen && !controls-hidden && pending == 0 && area == WebArea.page;
     // Fullscreen Chrome with nothing over it. The worker then draws its frames
     // straight onto the window, and has to stop as soon as something covers them.
     out property <bool> uncovered: fullscreen && area == WebArea.page && pending == 0 && !clock-visible
-        && !Ui.cursor-visible && !Ui.asleep && Ui.countdown == 0 && !Ui.updating;
+        && !Ui.cursor-visible && !Ui.asleep && Ui.countdown == 0 && !Ui.updating && Low.left == 0;
     changed uncovered => { tick(); }
     in-out property <WebArea> area;
     in-out property <bool> back-held;
@@ -38,6 +41,8 @@ export global Web {
     callback home();
     callback close();
     callback tick();
+    // In place of tick while Chrome is not on the screen.
+    callback aside();
 }
 
 component TvBar inherits Rectangle {

@@ -12,7 +12,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 mkdir -p /opt/pctv
 chown root:root /opt/pctv
 chmod 755 /opt/pctv
-for file in system.sh update-system.sh install-chrome.sh session.sh ssh.sh pctv terminal.py packages.txt firmware.txt; do
+for file in system.sh update-system.sh install-chrome.sh session.sh ssh.sh pctv terminal.py stopped.py packages.txt firmware.txt; do
     # A new system has them there already. A script that is running is replaced
     # by another file and not written over. That one is on the disk first, as a
     # power cut must not leave an empty session.sh.

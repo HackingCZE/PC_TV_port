@@ -54,6 +54,9 @@ pub static RING_OFF: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// How long a player's overlay stays after the last key or pointer move.
 /// Chosen by eye, adjust if the clock leaves too early or too late.
 const OVERLAY: Duration = Duration::from_secs(5);
+/// Chrome that has not closed after this long waits for an answer, such as
+/// whether to leave a page with unsaved text.
+const ASKS: Duration = Duration::from_secs(4);
 
 /// Whether Chrome is playing media. Chrome tells the desktop so for the media
 /// keys (MPRIS). Unlike the page script this also holds for a player in a
@@ -170,6 +173,8 @@ enum Event {
     Answer(u32, bool),
     Pause,
     Resume(Option<String>),
+    /// Close as a window's own button does, so that pages can object.
+    Quit,
     Resize(Size),
     Direct(Option<u32>),
     Stop,
@@ -183,6 +188,8 @@ struct Output {
     fullscreen: Option<bool>,
     controls_hidden: Option<bool>,
     playing: Option<bool>,
+    downloading: Option<bool>,
+    asks: bool,
 }
 
 /// The worker's end of `Output`. What it puts in wakes the UI thread, once until
@@ -310,6 +317,8 @@ fn run(
         }
     });
     let mut page_playing = false;
+    let mut downloading = false;
+    let mut quit: Option<Instant> = None;
     let mut windows = display::Windows::default();
     // Since when, how many and how long: frames presented without Slint.
     let mut meter = (Instant::now(), 0u32, Duration::ZERO);
@@ -359,6 +368,15 @@ fn run(
         if now_playing != page_playing {
             page_playing = now_playing;
             output.put(|out| out.playing = Some(page_playing));
+        }
+        if pages.downloading() != downloading {
+            downloading = !downloading;
+            output.put(|out| out.downloading = Some(downloading));
+        }
+        // Without a window it is only busy ending.
+        if quit.is_some_and(|since| since.elapsed() >= ASKS) && !windows.open.is_empty() {
+            quit = None;
+            output.put(|out| out.asks = true);
         }
         // Where the page script reads the player, its report decides. Elsewhere
         // the overlay is taken to leave a few seconds after the last input
@@ -455,21 +473,39 @@ fn run(
                     let group = Pid::from_raw(chrome.0.id() as i32).ok_or("Chrome PID")?;
                     kill_process_group(group, Signal::STOP)?;
                     let action = loop {
-                        match rx.recv() {
-                            Ok(Event::Resume(url)) => break Some(url),
-                            Ok(Event::Stop) | Err(_) => break None,
+                        match rx.recv_timeout(Duration::from_secs(1)) {
+                            Ok(event @ (Event::Resume(_) | Event::Quit)) => break event,
+                            // The kernel can end it here when memory runs out.
+                            Err(mpsc::RecvTimeoutError::Timeout)
+                                if chrome.0.try_wait()?.is_some() =>
+                            {
+                                break Event::Resume(None);
+                            }
+                            Ok(Event::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                                break Event::Stop;
+                            }
                             _ => {}
                         }
                     };
                     kill_process_group(group, Signal::CONT)?;
                     match action {
-                        Some(Some(url)) => pages.open(&url)?,
-                        Some(None) => {}
-                        None => return Ok(()),
+                        Event::Resume(Some(url)) => pages.open(&url)?,
+                        Event::Quit => {
+                            windows.close(&display.connection)?;
+                            quit = Some(Instant::now());
+                        }
+                        Event::Stop => return Ok(()),
+                        _ => {}
                     }
                     dirty = true;
                     break;
                 }
+                Ok(Event::Quit) => {
+                    windows.close(&display.connection)?;
+                    quit = Some(Instant::now());
+                }
+                // Opened again while it was closing.
+                Ok(Event::Resume(Some(url))) => pages.open(&url)?,
                 Ok(Event::Resize(next)) if size != next => {
                     display.resize(next, &windows.open)?;
                     size = next;
@@ -605,6 +641,8 @@ impl Browser {
         let growth = growth(window.global::<Ui>().get_chrome_size(), television);
         web.set_growth(growth as f32);
         web.set_playing(false);
+        web.set_downloading(false);
+        web.set_closing(false);
         web.set_status(t("chrome.start").into());
         web.set_ready(false);
         web.set_area(WebArea::Page);
@@ -670,6 +708,75 @@ impl Browser {
         }
     }
 
+    /// Asks Chrome to close. One left open in the background wakes up for it.
+    /// It is never forced: the pages may ask first, see `aside`.
+    pub fn quit(&self, window: &MenuWindow) {
+        let web = window.global::<Web>();
+        // Before its first picture there is nothing to lose or to ask about.
+        if !web.get_ready() {
+            return web.invoke_close();
+        }
+        web.set_closing(true);
+        self.send(Event::Quit);
+    }
+
+    /// Chrome has ended, or is ended here.
+    fn gone(&self, window: &MenuWindow) {
+        self.fullscreen(window, false);
+        self.0.take();
+        let web = window.global::<Web>();
+        web.set_closing(false);
+        web.set_downloading(false);
+        web.set_playing(false);
+        web.set_ready(false);
+        web.set_frame(Image::default());
+        let ui = window.global::<Ui>();
+        ui.set_chrome_paused(false);
+        crate::status(&ui, [1; 4]);
+    }
+
+    fn crashed(&self, window: &MenuWindow) {
+        self.gone(window);
+        window.set_message(t("app.crashed").replace("{app}", "Google Chrome").into());
+    }
+
+    /// Looks after Chrome while another page is shown.
+    fn aside(&self, window: &MenuWindow) {
+        let web = window.global::<Web>();
+        let Some((ended, failed, asks, downloading, television)) =
+            self.0.borrow().as_ref().map(|chrome| {
+                let mut out = chrome.output.lock().unwrap();
+                (
+                    out.closed,
+                    out.error.is_some(),
+                    std::mem::take(&mut out.asks),
+                    out.downloading.take(),
+                    chrome.television,
+                )
+            })
+        else {
+            return;
+        };
+        if let Some(downloading) = downloading {
+            web.set_downloading(downloading);
+        }
+        if ended {
+            self.gone(window);
+        } else if failed {
+            self.crashed(window);
+        } else if asks {
+            web.set_closing(false);
+            let ui = window.global::<Ui>();
+            if matches!(ui.get_page(), Page::Home | Page::Switcher) {
+                self.open(window, None, television);
+            } else {
+                // Never over another app. The question waits in Chrome.
+                self.send(Event::Pause);
+                window.set_message(t("app.asks").replace("{app}", "Google Chrome").into());
+            }
+        }
+    }
+
     pub fn attach(window: &MenuWindow) -> Self {
         let browser = Self::default();
         let web = window.global::<Web>();
@@ -680,6 +787,13 @@ impl Browser {
             let web = window.global::<Web>();
             if !web.get_ready() {
                 return web.invoke_close();
+            }
+            // Woken up to close, it must not draw its fullscreen page over the
+            // menu. The browser page asks for that again.
+            if let Some(chrome) = state.0.borrow_mut().as_mut()
+                && std::mem::take(&mut chrome.direct)
+            {
+                let _ = chrome.tx.send(Event::Direct(None));
             }
             state.send(Event::Pause);
             state.fullscreen(&window, false);
@@ -695,14 +809,12 @@ impl Browser {
         let weak = window.as_weak();
         web.on_close(move || {
             let window = weak.unwrap();
-            state.fullscreen(&window, false);
-            state.0.take();
-            let ui = window.global::<Ui>();
-            ui.set_chrome_paused(false);
-            crate::status(&ui, [1; 4]);
-            window.global::<Web>().set_frame(Image::default());
+            state.gone(&window);
             navigation::go(&window.global::<Ui>(), Page::Home, 3);
         });
+        let state = browser.clone();
+        let weak = window.as_weak();
+        web.on_aside(move || state.aside(&weak.unwrap()));
         let state = browser.clone();
         let weak = window.as_weak();
         web.on_answer(move |allow| {
@@ -771,6 +883,18 @@ impl Browser {
             if out.closed {
                 web.invoke_close();
                 return;
+            }
+            if out.asks {
+                web.set_closing(false);
+            }
+            if let Some(downloading) = out.downloading {
+                web.set_downloading(downloading);
+            }
+            // Chrome that was in use crashed: back to the menu.
+            if out.error.is_some() && web.get_ready() {
+                eprintln!("Chrome ended while it was in use");
+                state.crashed(&window);
+                return navigation::go(&window.global::<Ui>(), Page::Home, 3);
             }
             if let Some(frame) = out.frame.take() {
                 web.set_frame(Image::from_rgb8(frame));
@@ -1009,4 +1133,72 @@ fn size_of_chrome_scales_the_window_but_not_the_television_page() {
     let television = switches(size, growth(3, true), true);
     assert_eq!(television[0], "--force-device-scale-factor=1.125");
     assert!(television[2].starts_with("--user-agent="));
+}
+
+#[test]
+fn a_chrome_that_ends_or_asks_leaves_other_apps_alone() {
+    i_slint_backend_testing::init_no_event_loop();
+    let (menu, browser) = crate::build_dashboard(false).unwrap();
+    let (ui, web) = (menu.global::<Ui>(), menu.global::<Web>());
+    let start = |page: Page| {
+        let (tx, rx) = mpsc::channel();
+        let output = Arc::new(Mutex::new(Output::default()));
+        browser.0.replace(Some(Chrome {
+            tx,
+            output: output.clone(),
+            worker: None,
+            size: Size::of(&menu),
+            last_resize: Instant::now(),
+            direct: false,
+            restore_maximized: None,
+            television: false,
+        }));
+        web.set_ready(true);
+        menu.set_message("".into());
+        ui.set_chrome_paused(page != Page::Browser);
+        crate::status(&ui, [1; 4]);
+        navigation::go(&ui, page, 0);
+        (rx, output)
+    };
+    // A crash on the screen returns to the menu, one in the background only
+    // takes Chrome off the list.
+    for (page, after) in [(Page::Browser, Page::Home), (Page::Video, Page::Video)] {
+        let (_rx, output) = start(page);
+        output.lock().unwrap().error = Some("signal: 11".into());
+        if page == Page::Browser {
+            web.invoke_tick();
+        } else {
+            web.invoke_aside();
+        }
+        assert_eq!(ui.get_page(), after);
+        assert!(browser.0.borrow().is_none() && !ui.get_chrome_paused());
+        assert!(menu.get_message().contains("Google Chrome"));
+    }
+    // One closed by its user says nothing.
+    let (_rx, output) = start(Page::Switcher);
+    output.lock().unwrap().closed = true;
+    web.invoke_aside();
+    assert_eq!((ui.get_page(), ui.get_chrome_paused()), (Page::Switcher, false));
+    assert!(menu.get_message().is_empty());
+    // A question comes to the front in the menu, and waits behind a video.
+    let (rx, output) = start(Page::Switcher);
+    browser.quit(&menu);
+    assert!(matches!(rx.try_recv(), Ok(Event::Quit)) && web.get_closing());
+    output.lock().unwrap().asks = true;
+    web.invoke_aside();
+    assert!(matches!(rx.try_recv(), Ok(Event::Resume(None))));
+    assert_eq!((ui.get_page(), web.get_closing()), (Page::Browser, false));
+    let (rx, output) = start(Page::Video);
+    output.lock().unwrap().asks = true;
+    web.invoke_aside();
+    assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
+    assert_eq!((ui.get_page(), ui.get_chrome_paused()), (Page::Video, true));
+    assert!(!menu.get_message().is_empty());
+    // Home during a fullscreen video. Closing wakes Chrome up later, and its
+    // picture must not come back over the menu.
+    let (rx, _output) = start(Page::Browser);
+    browser.0.borrow_mut().as_mut().unwrap().direct = true;
+    web.invoke_home();
+    assert!(matches!(rx.try_recv(), Ok(Event::Direct(None))));
+    assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
 }

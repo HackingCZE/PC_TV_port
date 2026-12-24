@@ -56,13 +56,13 @@ export component Switcher inherits Rectangle {
                 }
                 Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 326px * Ui.s; size: 36; text: Ui.apps[app]; }
                 Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 384px * Ui.s; size: 26; color: Ui.muted; weight: 400;
-                    text: Ui.demo ? [Ui.t("demo.active"), Ui.t("demo.paused"), "", Ui.t("demo.idle")][app] : Ui.chrome-paused && app == 0 ? Ui.t("paused") : Ui.t("running"); }
+                    text: Ui.demo ? [Ui.t("demo.active"), Ui.t("demo.paused"), "", Ui.t("demo.idle")][app] : Ui.app-state(app); }
             }
         }
-        if Ui.demo || (Ui.chrome-paused && app == 0): Button { y: 476px * Ui.s; target: Ui.active.length + i; width: parent.width; caption: Ui.t("close"); icon: @image-url("art/close.svg"); has-icon: true; }
+        Button { y: 476px * Ui.s; target: Ui.active.length + i; width: parent.width; caption: Ui.t("close"); icon: @image-url("art/close.svg"); has-icon: true; }
     }
-    if Ui.demo: Button { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 838px * Ui.s; width: 360px * Ui.s; target: Ui.active.length * 2; caption: Ui.t("close.all"); }
-    Label { x: Ui.flow(Ui.demo ? 500px * Ui.s : 96px * Ui.s, parent.width - self.width); y: 838px * Ui.s; height: 80px * Ui.s; text: Ui.t("memory.label") + Ui.percentage + (Ui.demo ? Ui.t("video.auto") : Ui.t("switch.hint")); size: 28; }
+    if Ui.active.length > 0: Button { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 838px * Ui.s; width: 360px * Ui.s; target: Ui.active.length * 2; caption: Ui.t("close.all"); }
+    Label { x: Ui.flow(Ui.active.length > 0 ? 500px * Ui.s : 96px * Ui.s, parent.width - self.width); y: 838px * Ui.s; height: 80px * Ui.s; text: Ui.t("memory.label") + Ui.percentage + (Ui.demo ? Ui.t("video.auto") : Ui.t("switch.hint")); size: 28; }
     Hints { items: [{key: "OK", caption: Ui.demo ? Ui.t("switch") : Ui.t("open")}, {key: Ui.t("home"), caption: Ui.t("home.screen")}]; }
 }
 

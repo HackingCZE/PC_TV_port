@@ -70,6 +70,7 @@ crates/
     src/sound.rs             follow the picture with the sound and notice changes in PipeWire
     src/sound/               the outputs, the one to use, its volume and mute, and their list
     src/chrome.rs            Chrome process, display capture and input
+    src/running.rs           apps left open with Home and the low memory warning
     src/device.rs            resource usage and process list
     src/connectivity/        live network traffic, Wi-Fi and Bluetooth
     src/media/               files, photos and video playback
@@ -120,7 +121,7 @@ The `chrome` module runs standard Chrome with a dedicated profile on a private X
 
 The active Chrome window's `_NET_WM_STATE_FULLSCREEN` messages control the visibility of the PC TV icon. Xvfb accepts local connections through an abstract Unix socket with a temporary authorization file. TCP is disabled. XTEST forwards input. When XDamage reports a change, the worker presents unobstructed fullscreen frames through a shared MIT-SHM segment on supported X11 hosts. Xvfb writes the frame and the host server reads it into a child of PC TV with an empty input region. Slint continues to handle input. This avoids the Rust channel swap and Slint upload during fullscreen playback, but still involves a server-side copy. Overlays, Wayland and unsupported X servers use the Slint frame path. There the worker wakes the UI thread for each frame and copies the next one only once the last was taken. Chrome fullscreen requests also switch the outer window to fullscreen.
 
-The isolated [player script](../crates/tv-ui/src/chrome/player.js) reports only the visibility of fullscreen controls through the private DevTools pipe. A short timeout clears stale reports when a player frame is removed. Home pauses Chrome's dedicated process group with SIGSTOP and the worker stops capturing frames. Resuming or quitting first wakes the group with SIGCONT. Frame transfer adds overhead, especially during video playback.
+The isolated [player script](../crates/tv-ui/src/chrome/player.js) reports only the visibility of fullscreen controls through the private DevTools pipe. A short timeout clears stale reports when a player frame is removed. Home pauses Chrome's dedicated process group with SIGSTOP and the worker stops capturing frames. Resuming or quitting first wakes the group with SIGCONT. Closing asks each Chrome window as its own close button would, so a page with unsaved text or a running download can object. Chrome then comes to the front in the menu, or waits behind another app until it is opened. Frame transfer adds overhead, especially during video playback.
 
 On the private display, PC TV intercepts `MapRequest` for Chrome windows with the role `browser` or `pop-up`. The first main window appears immediately. Each subsequent window waits for a decision in Slint. PC TV rejects simultaneous requests. Chrome DevTools pauses new pages. PC TV uses the `Browser.getWindowForTarget` response to distinguish a separate window from a tab. After the first page, automatic approval applies only to blank Chrome tabs with no opener in a known window. This check covers all sites without scanning DOM links. On denial, PC TV stops navigation, releases the original page and closes the specific tab by `targetId` or window by X11 ID. The prompt does not filter network traffic.
 
@@ -140,14 +141,18 @@ See [Developer mode](developer-mode.md) for the seven-press unlock, SSH, the ter
 
 The Device panel requests samples only while visible. A worker reads `/proc`, disk usage for `/` and, when available, NVIDIA NVML, DRM's `gpu_busy_percent` or the time an Intel card has slept (RC6). CPU usage comes from the difference between samples relative to the total time across all cores. The RAM chart estimates app memory from `AnonPages` and kernel memory from the sum of `SUnreclaim`, `KernelStack` and `PageTables`. It groups the remaining used memory under Other and reads available memory from `MemAvailable`. Per-process RSS can count shared pages more than once.
 
+### Session and crash recovery
+
+`image/session.sh` starts one `tv-service` for the session and keeps it when the menu crashes. A menu that ends with an error starts again in the same X session after a short wait. After five crashes, each within ten minutes of its start, `image/stopped.py` offers another try, a restart and a terminal instead. This count is separate from the three quick boots after which `display.rs` gives up a remembered screen mode, because menu restarts within a boot are not boots. A menu that ends well, as with `pctv restart`, ends the session, and automatic login starts a new one.
+
 ### Example of how the RAM policy divides responsibilities
 
 | Example | Responsibility |
 |---|---|
-| Linux reports 81% usage and app activity times | The service reads the data and passes it to the rules. |
-| Usage above 75%, candidate selection and a 30-second deadline | The library decides based on the supplied data and time. The service tracks the deadline across menu restarts. |
-| “Chrome will close in 12 seconds,” the app list and available actions | The view model prepares the screen data. |
-| Size, color and highlighting of the Cancel button | Slint displays state and forwards the press. The service handles cancellation. |
+| Linux reports 81% usage and app activity times | The service reads memory. The menu knows its apps and passes both to the rules. |
+| Usage above 75%, candidate selection and a 30-second deadline | The library decides based on the supplied data and time. The menu starts the apps, so none is left to close after it restarts and the deadline goes with it. |
+| “Chrome will close in 12 seconds,” the app list and available actions | `running.rs` prepares the screen data. |
+| Size, color and highlighting of the Cancel button | Slint displays state and forwards the press. `running.rs` handles cancellation. |
 
 ## Cost of changing technologies
 

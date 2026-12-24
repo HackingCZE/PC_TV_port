@@ -28,6 +28,16 @@ impl Windows {
             .is_some_and(|id| self.fullscreen.contains(id))
     }
 
+    /// Asks every window to close. Unlike a signal this lets a page ask about
+    /// unsaved text and Chrome about a download, and it can be repeated.
+    pub fn close(&self, c: &RustConnection) -> Result<()> {
+        for &window in self.open.iter().chain(&self.pending) {
+            Self::reject(c, window)?;
+        }
+        c.flush()?;
+        Ok(())
+    }
+
     fn reject(c: &RustConnection, window: Window) -> Result<()> {
         let atom = |name: &[u8]| -> Result<Atom> { Ok(c.intern_atom(false, name)?.reply()?.atom) };
         let message = ClientMessageEvent::new(

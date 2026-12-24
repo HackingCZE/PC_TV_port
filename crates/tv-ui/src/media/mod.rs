@@ -22,10 +22,29 @@ enum Load {
     Thumbnail(usize, Frame),
 }
 
+#[derive(Default)]
 struct Location {
     path: PathBuf,
     place: i32,
     index: usize,
+}
+
+/// A video paused where the user left it, with its last picture and times.
+struct Film {
+    playback: Playback,
+    frame: Image,
+    position: f32,
+    length: f32,
+}
+
+/// Video, Photos or Files left open with Home.
+struct Kept {
+    page: Page,
+    list: bool,
+    location: Location,
+    history: Vec<Location>,
+    entries: Vec<Entry>,
+    film: Option<Film>,
 }
 
 pub struct Session {
@@ -34,7 +53,9 @@ pub struct Session {
     history: Vec<Location>,
     entries: Vec<Entry>,
     list: bool,
-    origin: i32,
+    /// The app on the screen: Video 1, Photos 2 or Files 3.
+    app: usize,
+    kept: [Option<Kept>; 3],
     pending: Option<Receiver<Load>>,
     playback: Option<Playback>,
     last_input: Instant,
@@ -49,15 +70,12 @@ pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
     }
     let session = Rc::new(RefCell::new(Session {
         places: Vec::new(),
-        location: Location {
-            path: PathBuf::new(),
-            place: 0,
-            index: 0,
-        },
+        location: Location::default(),
         history: Vec::new(),
         entries: Vec::new(),
         list: false,
-        origin: 6,
+        app: 3,
+        kept: Default::default(),
         pending: None,
         playback: None,
         last_input: Instant::now(),
@@ -121,7 +139,11 @@ impl Session {
             .map(|(name, _)| name.as_str().into())
             .collect();
         media.set_places(ModelRc::from(labels.as_slice()));
-        self.origin = 3 + app;
+        self.app = app as usize;
+        if let Some(kept) = self.kept[self.app - 1].take() {
+            self.show_kept(window);
+            return self.resume(window, kept);
+        }
         self.history.clear();
         let place = match app {
             1 => 0,
@@ -139,12 +161,79 @@ impl Session {
         );
     }
 
-    fn home(&mut self, window: &MenuWindow) {
+    /// Home leaves the app open. A video or slideshow pauses, and only the
+    /// user starts it again.
+    pub fn home(&mut self, window: &MenuWindow) {
+        let ui = window.global::<Ui>();
+        let media = window.global::<Media>();
+        let page = ui.get_page();
+        if matches!(page, Page::Files | Page::List) && ui.get_focus_id() >= FIRST_FILE {
+            let row = media.get_offset() + ui.get_focus_id() - FIRST_FILE;
+            self.location.index = row as usize;
+        }
+        self.send(Control::Pause(true));
+        let film = self.playback.take().map(|playback| Film {
+            playback,
+            frame: media.get_frame(),
+            position: media.get_progress() * media.get_seconds(),
+            length: media.get_seconds(),
+        });
+        self.kept[self.app - 1] = Some(Kept {
+            page,
+            list: self.list,
+            location: std::mem::take(&mut self.location),
+            history: std::mem::take(&mut self.history),
+            entries: std::mem::take(&mut self.entries),
+            film,
+        });
+        self.show_kept(window);
+        self.quit(window);
+    }
+
+    fn resume(&mut self, window: &MenuWindow, kept: Kept) {
+        (self.list, self.history) = (kept.list, kept.history);
+        if matches!(kept.page, Page::Files | Page::List) {
+            // The folder is read again, as a USB drive may be gone by now.
+            return self.browse(window, kept.location, false);
+        }
+        (self.location, self.entries) = (kept.location, kept.entries);
+        self.show_location(window);
+        let Some(film) = kept.film else {
+            return self.select(window, self.location.index);
+        };
+        let media = window.global::<Media>();
+        if let Some(entry) = self.entries.get(self.location.index) {
+            media.set_title(entry.name.as_str().into());
+        }
+        media.set_ready(film.frame.size().width > 0);
+        media.set_frame(film.frame);
+        media.set_dragging(false);
+        set_time(&media, film.position.into(), film.length.into());
+        self.playback = Some(film.playback);
+        self.wake(window);
+        go(&window.global::<Ui>(), Page::Video, 0);
+    }
+
+    fn show_kept(&self, window: &MenuWindow) {
+        crate::show_kept(
+            &window.global::<Ui>(),
+            self.kept.each_ref().map(Option::is_some),
+        );
+    }
+
+    /// Closes an app left open: Video 1, Photos 2 or Files 3.
+    pub fn close(&mut self, window: &MenuWindow, app: usize) {
+        self.kept[app - 1] = None;
+        self.show_kept(window);
+    }
+
+    /// Closes the app on the screen.
+    pub fn quit(&mut self, window: &MenuWindow) {
         self.stop(window);
         self.entries.clear();
         self.history.clear();
         window.global::<Media>().set_files(ModelRc::default());
-        go(&window.global::<Ui>(), Page::Home, self.origin);
+        go(&window.global::<Ui>(), Page::Home, 3 + self.app as i32);
     }
 
     fn stop(&mut self, window: &MenuWindow) {
@@ -180,6 +269,22 @@ impl Session {
         }
         self.entries.clear();
         self.show_page(window, 0);
+        self.show_location(window);
+        window
+            .global::<Media>()
+            .set_empty(t("folder.loading").into());
+        let path = self.location.path.clone();
+        let (tx, rx) = mpsc::channel();
+        self.pending = Some(rx);
+        let language = crate::i18n::current();
+        thread::spawn(move || {
+            crate::i18n::use_language(language);
+            let _ = tx.send(Load::Directory(files::read(&path)));
+        });
+    }
+
+    /// The names of the folder and its place in the sidebar.
+    fn show_location(&self, window: &MenuWindow) {
         let media = window.global::<Media>();
         let location = self.location.path.to_string_lossy();
         let folder = self
@@ -214,15 +319,6 @@ impl Session {
             tail.into()
         });
         media.set_place(self.location.place);
-        media.set_empty(t("folder.loading").into());
-        let path = self.location.path.clone();
-        let (tx, rx) = mpsc::channel();
-        self.pending = Some(rx);
-        let language = crate::i18n::current();
-        thread::spawn(move || {
-            crate::i18n::use_language(language);
-            let _ = tx.send(Load::Directory(files::read(&path)));
-        });
     }
 
     fn back(&mut self, window: &MenuWindow) {
@@ -232,7 +328,8 @@ impl Session {
         } else if let Some(location) = self.history.pop() {
             self.browse(window, location, false)
         } else {
-            self.home(window)
+            // Back from where the app starts leaves nothing to come back to.
+            self.quit(window)
         }
     }
 

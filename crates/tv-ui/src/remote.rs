@@ -715,6 +715,10 @@ pub(crate) fn input(menu: &MenuWindow, url: &str, text: &str) {
         window.dispatch_event(WindowEvent::KeyReleased { text: s });
     };
     if url == "/text" {
+        // Text is for a field. A space would answer what covers it.
+        if menu.global::<crate::Low>().get_left() > 0 || ui.get_update_notice() {
+            return;
+        }
         for c in text.chars() {
             key(c.to_string().into());
         }

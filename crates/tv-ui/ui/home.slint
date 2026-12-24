@@ -29,7 +29,7 @@ export component AppTile inherits Rectangle {
             }
             badge := Label {
                 x: Ui.flow((Ui.missing[root.index] ? 18px : 44px) * root.scale, parent.width - self.width);
-                text: Ui.missing[root.index] ? Ui.t("missing") : Ui.chrome-paused && root.index == 0 ? Ui.t("paused") : Ui.t("running");
+                text: Ui.missing[root.index] ? Ui.t("missing") : Ui.app-state(root.index);
                 size: 24 * root.zoom; color: Ui.accent;
             }
         }
