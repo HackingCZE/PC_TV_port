@@ -270,11 +270,11 @@ fn notice_waits_for_the_menu_and_installs_nothing_by_itself() {
 
 #[test]
 fn switch_is_the_last_row_with_and_without_developer() {
-    use crate::{Page, navigation};
+    use crate::{Page, Section, navigation};
     i_slint_backend_testing::init_no_event_loop();
     let menu = crate::dashboard(false).unwrap();
     let ui = menu.global::<Ui>();
-    ui.set_section(7);
+    ui.set_section(Section::Updates);
     let down: slint::SharedString = Key::DownArrow.into();
     for (developer, row) in [(false, 12), (true, 13)] {
         ui.set_developer(developer);

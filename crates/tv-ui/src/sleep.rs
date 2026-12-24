@@ -407,7 +407,7 @@ fn sleep_overlay_preserves_page_and_blocks_during_playback() {
     menu.global::<Web>().set_playing(true);
     assert!(blocked(&menu));
     ui.set_page(Page::Settings);
-    ui.set_section(8);
+    ui.set_section(crate::Section::Power);
     ui.invoke_activate(10);
     assert!(ui.get_asleep());
     ui.invoke_activity();
@@ -421,7 +421,7 @@ fn power_off_and_restart_ask_first() {
     let menu = crate::dashboard(false).unwrap();
     let ui = menu.global::<Ui>();
     ui.set_page(Page::Settings);
-    ui.set_section(8);
+    ui.set_section(crate::Section::Power);
     // Power off opens on Sleep instead, Restart on Restart. Cancel goes Home.
     ui.invoke_activate(12);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 0));

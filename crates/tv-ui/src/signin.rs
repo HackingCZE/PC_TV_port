@@ -499,7 +499,7 @@ fn finish(window: &MenuWindow, purpose: Purpose, own: bool, round: u32, verdict:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::remote::input;
+    use crate::{Section, remote::input};
     use slint::platform::{PointerEventButton, WindowEvent};
     use slint::{LogicalPosition, LogicalSize, Model};
 
@@ -705,7 +705,7 @@ mod tests {
     fn the_delay_outlasts_the_screen_that_caused_it() {
         let menu = menu(BOTH);
         let ui = menu.global::<Ui>();
-        ui.set_section(8);
+        ui.set_section(Section::Power);
         navigation::go(&ui, Page::Settings, ROW);
         ui.invoke_activate(ROW);
         assert!(ui.get_sign_in_view());

@@ -2,7 +2,7 @@
 use super::Choice;
 use super::outputs::{LAPTOP, OTHER, TV};
 use crate::indicators::{Change, send};
-use crate::{MenuWindow, Page, SoundOutput, Ui};
+use crate::{MenuWindow, Page, Section, SoundOutput, Ui};
 use slint::{ComponentHandle, Model, ModelRc};
 
 /// What Settings → Sound and the quick panel show.
@@ -28,7 +28,7 @@ impl View {
         ui.set_output(self.chosen);
         ui.set_sound_now(self.playing);
         // The row in focus may have gone.
-        let here = ui.get_page() == Page::Settings && ui.get_section() == 0;
+        let here = ui.get_page() == Page::Settings && ui.get_section() == Section::Sound;
         if here && (last + 1..CLICKS).contains(&ui.get_focus_id()) {
             ui.set_focus_id(last);
         }
@@ -76,7 +76,7 @@ pub fn choose(ui: &Ui, id: i32) {
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let last = OUTPUTS + ui.get_sounds().row_count() as i32 - 1;
     match dy {
-        _ if dx < 0 => 0,
+        _ if dx < 0 => Section::Sound,
         -1 if id == OUTPUTS => 10,
         -1 if id == CLICKS => last,
         1 if id >= last => CLICKS,
