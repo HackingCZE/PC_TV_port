@@ -62,7 +62,7 @@ export component Question inherits Rectangle {
     Rectangle {
         width: 1180px * Ui.s; height: root.head + answers.height + 48px * Ui.s;
         background: Ui.panel; border-radius: Ui.r * (48px * Ui.s);
-        Heading { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 34px * Ui.s; width: 1068px * Ui.s; text: Media.ask; overflow: elide; size: 48; }
+        Heading { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 34px * Ui.s; width: 1068px * Ui.s; text: Media.ask; overflow: elide; size: 40; }
         Label {
             x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 134px * Ui.s; width: 1068px * Ui.s; height: 112px * Ui.s;
             text: Media.ask-text; size: 30; weight: 400; wrap: word-wrap; overflow: elide; vertical-alignment: top;

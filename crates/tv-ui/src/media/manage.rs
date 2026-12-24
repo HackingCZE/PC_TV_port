@@ -107,6 +107,18 @@ struct View {
     portion: Option<f32>,
 }
 
+/// A long name without its middle, so that the text around it fits. The end
+/// tells files such as those of a camera apart.
+fn short(name: &str) -> String {
+    let letters: Vec<char> = name.chars().collect();
+    if letters.len() <= 28 {
+        return name.to_owned();
+    }
+    let end: String = letters[letters.len() - 11..].iter().collect();
+    let start: String = letters[..16].iter().collect();
+    format!("{start}…{end}")
+}
+
 /// What happened, for the message at the bottom of the screen.
 fn outcome(work: Work, result: &Result<Done, Fault>) -> String {
     let (id, name) = match result {
@@ -124,7 +136,7 @@ fn outcome(work: Work, result: &Result<Done, Fault>) -> String {
         Err(Fault::Failed(name)) if work == Work::Delete => ("fault.delete", name.as_str()),
         Err(Fault::Failed(name)) => ("fault.failed", name.as_str()),
     };
-    t(id).replace("{name}", name)
+    t(id).replace("{name}", &short(name))
 }
 
 fn track_name(track: &Track, number: usize) -> String {
@@ -146,7 +158,7 @@ impl Clash {
                 (false, false) => "replace.file",
             });
             return View {
-                title: t("replace.title").replace("{name}", &self.name),
+                title: t("replace.title").replace("{name}", &short(&self.name)),
                 text: text.into(),
                 answers: vec![
                     label(Answer::Return, "back"),
@@ -169,7 +181,7 @@ impl Clash {
         }
         answers.push(label(Answer::CancelAll, "cancel"));
         View {
-            title: t("clash.title").replace("{name}", &self.name),
+            title: t("clash.title").replace("{name}", &short(&self.name)),
             text: t("clash.hint").into(),
             answers,
             marked: self.all.then_some(all),
@@ -515,6 +527,11 @@ impl Session {
             self.ask(window, Question::Working);
         } else if !items.is_empty() {
             let work = if moves { Work::Move } else { Work::Copy };
+            // What was cut goes with the work, so that it is not pasted twice.
+            if moves {
+                self.clipboard.0.clear();
+                self.show_clipboard(window);
+            }
             self.work(window, work, items);
         }
     }
@@ -583,7 +600,8 @@ impl Session {
             if matches!(self.question, Some(Question::Working | Question::Clash)) {
                 self.close_question(window);
             }
-            if job.work == Work::Move {
+            // Unless something else was copied or cut meanwhile.
+            if job.work == Work::Move && self.clipboard.0.is_empty() {
                 self.clipboard = (left, true);
                 self.show_clipboard(window);
             }
@@ -598,7 +616,11 @@ impl Session {
         let browsing = listing(&ui) || ui.get_page() == Page::Photos;
         if browsing && self.drives != usb::changes() {
             self.show_places(window);
-            if !self.location.path.exists() {
+            // The folder of an unplugged drive can stay for a while.
+            let before = media.get_ejectable();
+            let now = ejectable(&self.location.path);
+            media.set_ejectable(now);
+            if before && !now || !self.location.path.exists() {
                 self.leave_drive(window);
             }
         }
@@ -653,4 +675,11 @@ impl Session {
 /// Whether Eject belongs beside the name of this folder.
 pub(super) fn ejectable(path: &Path) -> bool {
     usb::root(path).is_some()
+}
+
+#[test]
+fn a_long_name_keeps_its_start_and_end() {
+    assert_eq!(short("Dovolená 2024.jpg"), "Dovolená 2024.jpg");
+    let long = "Dovolená na horách, celý film 2024-02.mkv";
+    assert_eq!(short(long), "Dovolená na horá…2024-02.mkv");
 }

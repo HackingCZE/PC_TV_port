@@ -2,7 +2,6 @@
 use super::manage::FIRST_ANSWER;
 use super::*;
 use std::fs;
-use std::path::Path;
 
 struct Tv {
     window: MenuWindow,
@@ -217,6 +216,28 @@ fn a_clash_waits_while_the_user_is_elsewhere() {
         (vec!["1.jpg".into()], "old".into())
     );
     assert_eq!(tv.names("a").len(), 3);
+}
+
+#[test]
+fn what_was_cut_can_be_pasted_again_only_if_it_is_still_there() {
+    let tv = Tv::new();
+    fs::write(tv.path("b/2.jpg"), "old").unwrap();
+    tv.pick(&[1, 2], CUT);
+    tv.go(1);
+    tv.ok(PASTE);
+    tv.wait("the question", || tv.media().get_answers().row_count() == 4);
+    assert_eq!(tv.media().get_clipboard(), 0);
+    tv.choose("cancel");
+    tv.loaded();
+    // 1.jpg was moved before the question about 2.jpg.
+    assert_eq!((tv.names("a").len(), tv.text("b/2.jpg")), (2, "old".into()));
+    assert_eq!(tv.media().get_clipboard(), 1);
+    tv.ok(PASTE);
+    tv.wait("the question", || tv.media().get_answers().row_count() == 4);
+    tv.choose("clash.rename");
+    tv.loaded();
+    assert_eq!(tv.names("b"), ["1.jpg", "2 (2).jpg", "2.jpg"]);
+    assert_eq!((tv.names("a").len(), tv.media().get_clipboard()), (1, 0));
 }
 
 #[test]
