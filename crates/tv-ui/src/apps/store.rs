@@ -241,3 +241,89 @@ pub fn activate(menu: &MenuWindow, id: i32) {
 fn real(menu: &MenuWindow) -> bool {
     !cfg!(test) && !menu.global::<Ui>().get_demo()
 }
+
+fn start(menu: &MenuWindow, index: usize, task: Task) {
+    let stop = Arc::new(Stop::default());
+    let id = STORE.with_borrow_mut(|store| {
+        store.removing = false;
+        store.note = None;
+        let offer = &store.offers[index];
+        if let Some(needed) = (real(menu) && task == Task::Install)
+            .then(|| flathub::lacking(offer))
+            .flatten()
+        {
+            store.note = Some((index, full(offer, needed)));
+            return None;
+        }
+        let id = offer.id.clone();
+        store.job = Some(Job {
+            index,
+            task,
+            percent: 0,
+            stop: stop.clone(),
+        });
+        Some(id)
+    });
+    menu.global::<Ui>().set_focus_id(BUTTONS);
+    let Some(id) = id.filter(|_| real(menu)) else {
+        return;
+    };
+    let weak = menu.as_weak();
+    std::thread::spawn(move || {
+        let mut last = 0;
+        let done = flathub::work(
+            Path::new(flathub::FLATPAK),
+            task,
+            &id,
+            &stop,
+            &mut |percent| {
+                if percent > last {
+                    last = percent;
+                    let _ = weak.upgrade_in_event_loop(move |menu| step(&menu, percent));
+                }
+            },
+        );
+        let _ = weak.upgrade_in_event_loop(move |menu| finish(&menu, done));
+    });
+}
+
+fn step(menu: &MenuWindow, percent: u8) {
+    STORE.with_borrow_mut(|store| {
+        if let Some(job) = &mut store.job {
+            job.percent = percent;
+        }
+    });
+    draw(menu);
+}
+
+fn full(offer: &Offer, needed: u64) -> String {
+    let text = t("app.full").replace("{app}", &offer.name);
+    text.replace("{size}", &flathub::size(needed))
+}
+
+fn finish(menu: &MenuWindow, done: Result<(), Fault>) {
+    let message = STORE.with_borrow_mut(|store| {
+        let job = store.job.take()?;
+        let offer = &store.offers[job.index];
+        let text = match done {
+            Ok(()) if job.task == Task::Remove => t("app.removed").replace("{app}", &offer.name),
+            Ok(()) => t("app.ready").replace("{app}", &offer.name),
+            Err(Fault::Offline) => t("app.offline").into(),
+            Err(Fault::Full) => full(offer, offer.download + offer.installed + offer.shared),
+            Err(Fault::Stopped) => t("app.stopped").into(),
+            Err(Fault::Other) => t("app.failed").replace("{app}", &offer.name),
+        };
+        store.note = Some((job.index, text.clone()));
+        Some(text)
+    });
+    // The open question says it already.
+    let apps = menu.global::<Apps>();
+    let read = menu.global::<Ui>().get_page() == Page::Store && apps.get_chosen() >= 0;
+    if let Some(message) = message.filter(|_| !read) {
+        menu.set_message(message.into());
+    }
+    draw(menu);
+    if real(menu) {
+        super::refresh(menu);
+    }
+}
