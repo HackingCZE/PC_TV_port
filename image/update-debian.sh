@@ -129,11 +129,11 @@ fi
 # does with the packages it needs.
 run dpkg --force-confdef --force-confold --configure -a
 # Kernels that apt itself needs no longer, never the one that runs. They would
-# fill /boot in time.
-if run "${apt[@]}" --simulate autoremove; then
+# fill /boot in time. Without this file apt spares none, not even the newest.
+if [[ -s /etc/apt/apt.conf.d/01autoremove ]] && run "${apt[@]}" --simulate autoremove; then
     kernels=$(said | awk '$1 == "Remv" && $2 ~ /^linux-image-[0-9]/ { print $2 }')
     # shellcheck disable=SC2086 # one argument per package
-    [[ -z $kernels ]] || run "${apt[@]}" remove $kernels
+    [[ -z $kernels || $kernels == *"linux-image-$(uname -r)"* ]] || run "${apt[@]}" remove $kernels
 fi
 plan
 enough_room || fail 5

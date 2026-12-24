@@ -265,6 +265,8 @@ mod tests {
         const FAKES: &str = r#"
             mkdir boot
             head -c 1000000 /dev/zero > boot/initrd.img-6.12.1
+            [ "$BROKEN" = unprotected ] || echo 'APT {}' > 01autoremove
+            printf '#!/bin/sh\n[ "$BROKEN" = running ] && echo 6.12.0-amd64 || echo 6.12.1-amd64\n' > uname
             cat > apt-get <<'X'
 #!/bin/bash
 args=" $* "
@@ -301,12 +303,13 @@ case "$BROKEN $2" in "disk /usr" | "boot $DIR/boot") free=62000 ;; esac
 printf 'Filesystem 1024-blocks Used Available\nx 0 0 %s\n' "$free"
 X
             printf '#!/bin/sh\n' > sleep
-            chmod +x apt-get dpkg dpkg-query df sleep"#;
+            chmod +x apt-get dpkg dpkg-query df sleep uname"#;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().to_str().unwrap();
         let script = include_str!("../../../../image/update-debian.sh")
             .replace("PATH=/usr/sbin:", &format!("PATH={path}:/usr/sbin:"))
             .replace("/var/log/pctv-debian.log", &format!("{path}/log"))
+            .replace("/etc/apt/apt.conf.d", path)
             .replace("boot=/boot", &format!("boot={path}/boot"));
         std::fs::write(dir.path().join("helper"), script).unwrap();
         let run = |args: &[&str]| {
@@ -368,6 +371,12 @@ X
         // Only a kernel that apt itself gives up is removed.
         assert!(calls.contains("apt-get -y remove linux-image-6.12.0-amd64\n"));
         assert_eq!(calls.matches(" remove ").count(), 1);
+        // Never the one that runs, and none where apt does not spare any.
+        for broken in ["running", "unprotected"] {
+            let (code, _, calls) = script("install", broken);
+            assert_eq!(code, Some(0), "{broken}");
+            assert!(!calls.contains(" remove "), "{calls}");
+        }
         assert!(calls.ends_with(
             "apt-get -y -o APT::Status-Fd=3 --download-only --fix-broken --with-new-pkgs --no-remove upgrade\n\
             apt-get -y -o APT::Status-Fd=3 --no-download --fix-broken --with-new-pkgs --no-remove upgrade\n\
