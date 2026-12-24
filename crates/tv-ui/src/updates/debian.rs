@@ -107,3 +107,51 @@ fn ask(ui: &Ui) {
     notice::show(ui);
     ui.set_debian_asks(true);
 }
+
+fn progress(ui: &Ui, percent: u8) {
+    let text = t("debian.percent").replace("{percent}", &percent.to_string());
+    ui.set_update_percent(percent.into());
+    ui.set_update_progress(text.into());
+}
+
+fn install(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    progress(&ui, 0);
+    ui.set_debian_status("debian.installing".into());
+    // Tests press the button, too, and never install anything.
+    if cfg!(test) {
+        return;
+    }
+    let weak = window.as_weak();
+    std::thread::spawn(move || {
+        let result = helper("install").and_then(|mut script| {
+            percentages(&mut script, |percent| {
+                let _ = weak.upgrade_in_event_loop(move |window| {
+                    progress(&window.global::<Ui>(), percent);
+                });
+            });
+            script.wait()
+        });
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            let done = match result {
+                Ok(status) if status.success() => Ok(()),
+                Ok(status) => Err(status.code()),
+                Err(_) => Err(None),
+            };
+            installed(&window.global::<Ui>(), done);
+        });
+    });
+}
+
+/// Asks for the restart, as a new kernel, driver or library is only in use
+/// after it. A failure is said in Settings, where the installation began.
+fn installed(ui: &Ui, done: Result<(), Option<i32>>) {
+    ui.set_update_progress("".into());
+    match done {
+        Err(code) => ui.set_debian_status(refused(code).into()),
+        Ok(()) => {
+            ui.set_debian_status("debian.ready".into());
+            ask(ui);
+        }
+    }
+}
