@@ -1197,6 +1197,14 @@ fn a_chrome_that_ends_or_asks_leaves_other_apps_alone() {
     assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
     assert_eq!((ui.get_page(), ui.get_chrome_paused()), (Page::Video, true));
     assert!(!menu.get_message().is_empty());
+    // Behind the sign-in screen it waits as well.
+    let (rx, output) = start(Page::Home);
+    ui.set_locked(true);
+    output.lock().unwrap().asks = true;
+    web.invoke_aside();
+    assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
+    assert_eq!(ui.get_page(), Page::Home);
+    ui.set_locked(false);
     // Home during a fullscreen video. Closing wakes Chrome up later, and its
     // picture must not come back over the menu.
     let (rx, _output) = start(Page::Browser);

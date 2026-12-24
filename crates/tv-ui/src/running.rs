@@ -376,6 +376,36 @@ mod tests {
     }
 
     #[test]
+    fn files_with_a_copy_and_a_menu_behind_an_update_are_left_alone() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(false).unwrap();
+        let (ui, low) = (menu.global::<Ui>(), menu.global::<Low>());
+        let copy = |text: &str| menu.global::<Media>().set_task(text.into());
+        let short = || {
+            low.invoke_reading(1000, 200);
+            low.get_apps().iter().map(|row| row.app).collect::<Vec<_>>()
+        };
+        menu.invoke_launch(3);
+        ui.invoke_key(char::from(Key::Home).to_string().into());
+        copy("Copying 10 %");
+        assert!(short().is_empty() && low.get_left() == 0);
+        // Another app in the background still counts.
+        ui.set_chrome_paused(true);
+        assert_eq!((short(), low.get_left()), (vec![0], 30));
+        copy("");
+        assert_eq!(short().len(), 2);
+        // Nobody sees the warning behind an update, and an offered one waits.
+        ui.set_update_status("updates.installing".into());
+        short();
+        assert_eq!(low.get_left(), 0);
+        ui.set_update_status("updates.new".into());
+        ui.set_update_waiting(true);
+        assert!(ui.get_update_notice());
+        short();
+        assert!(low.get_left() > 0 && !ui.get_update_notice());
+    }
+
+    #[test]
     fn the_warning_has_its_own_keys_over_any_page() {
         i_slint_backend_testing::init_no_event_loop();
         let menu = crate::dashboard(true).unwrap();
