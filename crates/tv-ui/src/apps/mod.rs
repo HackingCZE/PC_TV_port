@@ -376,3 +376,126 @@ fn run(menu: &MenuWindow, mut command: Command, name: &str, icon: Image) -> bool
     });
     true
 }
+
+/// Shows what runs on Home and in Running apps.
+fn count(menu: &MenuWindow) {
+    let apps: Vec<_> = RUNNING.with_borrow(|running| {
+        let alive = running.iter().filter(|app| app.alive);
+        alive
+            .map(|app| ExtraApp {
+                name: app.name.clone(),
+                icon: app.icon.clone(),
+                add: false,
+            })
+            .collect()
+    });
+    let ui = menu.global::<Ui>();
+    ui.set_extra_running(apps.len() as i32);
+    ui.set_opened(ModelRc::from(apps.as_slice()));
+    crate::show_running(&ui);
+    if apps.is_empty() {
+        front(menu, false);
+    }
+}
+
+struct Ended {
+    since: Instant,
+    asked: bool,
+}
+
+/// A program has ended. What it left running, as a script that starts an app
+/// in the background does, is still closed by `end`.
+fn ended(pid: Pid) -> Option<Ended> {
+    RUNNING.with_borrow_mut(|running| {
+        let app = running.iter_mut().find(|app| app.pid == pid)?;
+        app.alive = false;
+        let ended = Ended {
+            since: app.since,
+            asked: app.asked,
+        };
+        running.retain(|app| app.pid != pid || test_kill_process_group(pid).is_ok());
+        Some(ended)
+    })
+}
+
+/// Closes the windows of a program as their own buttons do, so that it can save
+/// or ask. False if it has none that can.
+fn ask(pid: Pid) -> bool {
+    let Some(desk) = desk::get() else {
+        return false;
+    };
+    // All of them, not only the first that can.
+    windows(pid)
+        .into_iter()
+        .filter(|window| desk.close(*window))
+        .count()
+        > 0
+}
+
+/// Close in Running apps. The second time it ends the app without asking.
+pub fn close(menu: &MenuWindow, index: usize) {
+    let Some((pid, name)) = opened(index) else {
+        return;
+    };
+    let again = RUNNING.with_borrow_mut(|running| {
+        let app = running.iter_mut().find(|app| app.pid == pid);
+        app.is_some_and(|app| std::mem::replace(&mut app.asked, true))
+    });
+    if again || !ask(pid) {
+        let _ = kill_process_group(pid, Signal::TERM);
+    }
+    let weak = menu.as_weak();
+    Timer::single_shot(Duration::from_secs(6), move || {
+        let still =
+            RUNNING.with_borrow(|running| running.iter().any(|app| app.pid == pid && app.alive));
+        if let Some(menu) = weak.upgrade().filter(|_| still) {
+            menu.set_message(t("app.still").replace("{app}", &name).into());
+        }
+    });
+}
+
+/// Close all, which the user has pressed.
+pub fn close_all(menu: &MenuWindow) {
+    let count = menu.global::<Ui>().get_extra_running() as usize;
+    (0..count).for_each(|index| close(menu, index));
+}
+
+/// Ends all programs, each with what it has started itself, before the sign-in
+/// screen shows. An app with windows gets a moment to save.
+pub fn end(menu: &MenuWindow) {
+    if menu.global::<Ui>().get_app_front() {
+        front(menu, false);
+        raise_menu(menu);
+    }
+    RUNNING.with_borrow_mut(|running| {
+        running.retain_mut(|app| {
+            app.asked = true;
+            if !app.alive || !ask(app.pid) {
+                return kill_process_group(app.pid, Signal::TERM).is_ok();
+            }
+            let pid = app.pid;
+            Timer::single_shot(Duration::from_secs(3), move || {
+                if RUNNING.with_borrow(|running| running.iter().any(|app| app.pid == pid)) {
+                    let _ = kill_process_group(pid, Signal::TERM);
+                }
+            });
+            true
+        });
+    });
+}
+
+/// F10 in the design preview.
+pub fn preview(menu: &MenuWindow) {
+    let ui = menu.global::<Ui>();
+    let app = |name: &str, add| ExtraApp {
+        name: name.into(),
+        add,
+        ..Default::default()
+    };
+    ui.set_extra_apps(ModelRc::from([
+        app("Kodi", false),
+        app("VLC", false),
+        app("", true),
+    ]));
+    navigation::go(&ui, Page::Apps, 0);
+}
