@@ -24,6 +24,8 @@ curl
 ca-certificates
 git
 usb-modeswitch
+# Mounts USB drives for Files and ejects them.
+udisks2
 systemd-timesyncd
 # The developer terminal.
 python3-gi

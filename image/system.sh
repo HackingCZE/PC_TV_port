@@ -46,11 +46,19 @@ else
     rm -f /etc/sudoers.d/pctv.new
 fi
 
-# PC TV changes the time zone in its settings, without a password.
+# PC TV changes the time zone in its settings, without a password. It also
+# mounts and turns off USB drives. udisks2 has other names for these actions on
+# the computer's own disks and for drives that another user mounted, so those
+# stay closed.
 mkdir -p /etc/polkit-1/rules.d
 cat > /etc/polkit-1/rules.d/50-pctv.rules <<'X'
 polkit.addRule(function(action, subject) {
-    if (action.id == "org.freedesktop.timedate1.set-timezone" && subject.user == "tv") {
+    var allowed = [
+        "org.freedesktop.timedate1.set-timezone",
+        "org.freedesktop.udisks2.filesystem-mount",
+        "org.freedesktop.udisks2.power-off-drive"
+    ];
+    if (allowed.indexOf(action.id) >= 0 && subject.user == "tv") {
         return polkit.Result.YES;
     }
 });
