@@ -9,11 +9,14 @@ export component Wallpaper inherits Rectangle {
     background: Ui.dark;
     clip: true;
     if root.scene < 3: Image {
+        // Slint decodes these files each time this is evaluated, so it is kept
+        // apart from what changes with the size.
+        property <image> original: [@image-url("scenes/moonrise.png"), @image-url("scenes/afterglow.png"), @image-url("scenes/evergreen.png")][root.scene];
         property <int> pixels: round(root.width / 1phx);
         // Whole pixels copy the scaled scene as it is. The original is
         // stretched for the moment until that is ready.
         property <bool> fits: self.source.width == self.pixels;
-        source: Ui.scaled([@image-url("scenes/moonrise.png"), @image-url("scenes/afterglow.png"), @image-url("scenes/evergreen.png")][root.scene], root.scene, self.pixels, Ui.scaled-count);
+        source: Ui.scaled(self.original, root.scene, self.pixels, Ui.scaled-count);
         x: 0; y: 0; image-fit: cover;
         width: self.fits ? self.source.width * 1phx : parent.width;
         height: self.fits ? self.source.height * 1phx : self.width * 9 / 16;
