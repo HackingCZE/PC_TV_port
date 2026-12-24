@@ -82,7 +82,8 @@ fn resumed(before: (Option<f64>, Instant), now: (Option<f64>, Instant)) -> bool 
 pub(crate) fn blocked(menu: &MenuWindow) -> bool {
     let ui = menu.global::<Ui>();
     let net = menu.global::<Net>();
-    if ui.get_terminal_open() || ui.get_extra_running() > 0 || ui.get_ssh_busy() {
+    if ui.get_terminal_open() || ui.get_extra_running() > 0 || ui.get_ssh_busy() || ui.get_updating()
+    {
         return true;
     }
     match ui.get_page() {
@@ -122,6 +123,7 @@ pub fn attach(menu: &MenuWindow) {
             screen("on");
         }
         if woke {
+            crate::updates::notice::check(&menu);
             ui.invoke_intro_start();
         }
     });
@@ -360,6 +362,10 @@ fn sleep_overlay_preserves_page_and_blocks_during_playback() {
     ui.set_terminal_open(true);
     assert!(blocked(&menu));
     ui.set_terminal_open(false);
+    ui.set_update_status("updates.installing".into());
+    assert!(blocked(&menu));
+    ui.set_update_status("updates.ready".into());
+    assert!(!blocked(&menu));
     ui.set_page(Page::Browser);
     menu.global::<Web>().set_playing(true);
     assert!(blocked(&menu));

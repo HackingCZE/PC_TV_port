@@ -1,6 +1,145 @@
 //! The check that runs by itself at start and after waking, and the notice
 //! that asks over the menu. It only offers: installing and restarting both wait
 //! for an answer.
+use super::{installed, trial};
+use crate::{MenuWindow, Ui, t};
+use semver::Version;
+use slint::{ComponentHandle, platform::Key};
+use std::cell::RefCell;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+/// One check at a time, however often the TV wakes.
+static CHECKING: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    /// The version answered with Later. It is offered again after a restart.
+    static LATER: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// The seconds before each try. The network is often back only a while after
+/// waking. Without it nothing is said, as nobody asked.
+const TRIES: [u64; 3] = [10, 30, 120];
+
+/// At start and after waking, unless switched off in Settings.
+pub fn check(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    if cfg!(test) || ui.get_demo() || !wanted(&ui) || CHECKING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let weak = window.as_weak();
+    std::thread::spawn(move || {
+        let found = TRIES.iter().find_map(|wait| {
+            std::thread::sleep(Duration::from_secs(*wait));
+            super::available()
+        });
+        CHECKING.store(false, Ordering::Relaxed);
+        let Some(version) = found.flatten().filter(|v| *v > installed()) else {
+            return;
+        };
+        let Some(notes) = published(&version) else {
+            return;
+        };
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            offer(&window.global::<Ui>(), &version.to_string(), &notes);
+        });
+    });
+}
+
+/// Whether a check may change what Settings says: not while another one or an
+/// update runs, nor once one waits for the restart.
+fn wanted(ui: &Ui) -> bool {
+    ui.get_auto_update()
+        && !matches!(
+            ui.get_update_status().as_str(),
+            "updates.checking" | "updates.installing" | "updates.ready"
+        )
+}
+
+/// The notes of a release, None before it can be installed. Its tag is there
+/// first, and GitHub needs a while to build and publish the files.
+fn published(version: &Version) -> Option<String> {
+    let releases = "https://api.github.com/repos/HackingCZE/PC_TV_port/releases/tags";
+    let output = Command::new("wget")
+        .args(["-q", "-T", "15", "-t", "1", "-O", "-", "--"])
+        .arg(format!("{releases}/v{version}"))
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    let release: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
+    Some(release["body"].as_str().unwrap_or_default().to_owned())
+}
+
+fn offer(ui: &Ui, version: &str, notes: &str) {
+    // One that was undone is not offered again by itself. Settings still can.
+    if !wanted(ui) || trial::failed().as_deref() == Some(version) {
+        return;
+    }
+    ui.set_latest(version.into());
+    ui.set_update_status("updates.new".into());
+    ui.set_update_changes(changes(notes).into());
+    if LATER.with_borrow(|later| later != version) {
+        show(ui);
+    }
+}
+
+/// The notice waits until it covers nothing that plays, see `Ui.update-notice`.
+pub fn show(ui: &Ui) {
+    // Later is selected, for an OK meant for the page below.
+    ui.set_update_choice(1);
+    ui.set_update_waiting(true);
+}
+
+/// The first button does what the one in Settings does, the second nothing.
+pub fn answer(window: &MenuWindow, choice: i32) {
+    let ui = window.global::<Ui>();
+    ui.set_update_waiting(false);
+    if choice == 0 {
+        super::activate(window);
+    } else {
+        LATER.set(ui.get_latest().into());
+    }
+}
+
+/// Takes the keys while the notice or the progress of an update covers the
+/// page, which must not get them unseen.
+pub fn key(window: &MenuWindow, text: &str) -> bool {
+    let ui = window.global::<Ui>();
+    if ui.get_updating() {
+        return true;
+    }
+    if !ui.get_update_notice() {
+        return false;
+    }
+    let is = |keys: &[Key]| {
+        let first = text.chars().next();
+        keys.iter().any(|key| first == Some(char::from(*key)))
+    };
+    if is(&[Key::LeftArrow, Key::RightArrow, Key::Tab]) {
+        ui.set_update_choice(1 - ui.get_update_choice());
+    } else if is(&[Key::Return]) || text == " " {
+        answer(window, ui.get_update_choice());
+    } else if is(&[Key::Escape, Key::Backspace, Key::Home]) {
+        answer(window, 1);
+    }
+    true
+}
+
+/// After an update that did not start, session.sh is back at the version
+/// before it. Settings says so until the next update, a message at each start.
+pub fn undone(window: &MenuWindow) {
+    if trial::failed().is_some() {
+        let status = "updates.undone";
+        window.global::<Ui>().set_update_status(status.into());
+        if window.get_message().is_empty() {
+            window.set_message(t(status).into());
+        }
+    }
+}
+
 /// How much of the notes fits the notice.
 const ITEMS: usize = 6;
 const LENGTH: usize = 120;

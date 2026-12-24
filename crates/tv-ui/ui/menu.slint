@@ -12,6 +12,7 @@ import "fonts/Inter.ttf";
 import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize } from "state.slint";
 import { Label, OverlayClock, Logo } from "widgets.slint";
 import { Home, ExtraApps } from "home.slint";
+import { UpdateNotice, UpdateProgress } from "updates.slint";
 export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize }
 
 export component MenuWindow inherits Window {
@@ -113,7 +114,7 @@ export component MenuWindow inherits Window {
         }
         changed has-focus => { if !self.has-focus { Ui.held = []; Web.back-held = false; Web.after-escape = false; held = ""; fired = false; } }
         // Focus is on a saved site and no site is being placed.
-        property <bool> on-site: Ui.moving < 0 && !Ui.demo
+        property <bool> on-site: Ui.moving < 0 && !Ui.demo && !Ui.update-notice && !Ui.updating
             && ((Ui.page == Page.home && Ui.focus-id >= 7 && Ui.focus-id < 12 && Ui.home[Ui.focus-id - 7].name != "")
                 || (Ui.page == Page.sites && Ui.focus-id < Ui.sites.length));
         property <string> held;
@@ -149,6 +150,8 @@ export component MenuWindow inherits Window {
             msg := Label { text: root.message; size: 28; }
         }
     }
+    if Ui.update-notice: UpdateNotice { width: root.width; height: root.height; }
+    if Ui.updating: UpdateProgress { width: root.width; height: root.height; }
     Timer {
         interval: Ui.page == Page.video ? 16ms : 60ms;
         running: !Ui.demo && (Ui.page == Page.files || Ui.page == Page.list || Ui.page == Page.video || Ui.page == Page.photos);

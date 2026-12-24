@@ -1,4 +1,5 @@
-//! Explicit checks only, and a release is installed only when asked. Git handles
+//! Checks GitHub for releases when asked and, unless switched off, by itself, see
+//! updates/notice.rs. A release is installed only when asked. Git handles
 //! private repositories through its credential helper.
 pub mod notice;
 pub mod trial;
@@ -105,6 +106,7 @@ fn install(window: &MenuWindow) {
                 .replace("{version}", version)
                 .replace("{percent}", &percent.to_string()),
         };
+        ui.set_update_percent(percent.into());
         ui.set_update_progress(text.into());
     };
     ui.set_update_status("updates.installing".into());
@@ -138,6 +140,8 @@ fn install(window: &MenuWindow) {
                 }
                 .into(),
             );
+            // Asks for the restart, or whether to try again.
+            notice::show(&ui);
         });
     });
 }
@@ -145,9 +149,10 @@ fn install(window: &MenuWindow) {
 /// Works with the password of the installation only. Otherwise the page shows
 /// the command for `system_by_hand`.
 fn system(window: &MenuWindow) {
-    window
-        .global::<Ui>()
-        .set_update_status("updates.installing".into());
+    let ui = window.global::<Ui>();
+    // Its download has no percentage.
+    ui.set_update_percent(100);
+    ui.set_update_status("updates.installing".into());
     let weak = window.as_weak();
     std::thread::spawn(move || {
         let done = Command::new("sudo")
@@ -174,6 +179,10 @@ fn system(window: &MenuWindow) {
     });
 }
 
+fn installed() -> Version {
+    Version::parse(VERSION).unwrap()
+}
+
 /// The newest version published, None when GitHub could not be asked.
 pub fn available() -> Option<Option<Version>> {
     let refs = fetch("git")
@@ -195,7 +204,7 @@ fn check(window: &MenuWindow) {
                 Some(None) => "updates.none",
                 Some(Some(version)) => {
                     ui.set_latest(version.to_string().into());
-                    if version > Version::parse(VERSION).unwrap() {
+                    if version > installed() {
                         "updates.new"
                     } else if system_missing() {
                         "updates.system"

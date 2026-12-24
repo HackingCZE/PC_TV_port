@@ -1,0 +1,54 @@
+import { Ui } from "state.slint";
+import { Label, Meter, Spinner } from "widgets.slint";
+
+// Asks over the menu, see src/updates/notice.rs: a new version is out, it is
+// ready for a restart, or it could not be installed.
+export component UpdateNotice inherits Rectangle {
+    background: #060D10C7;
+    TouchArea { scroll-event(event) => { return accept; } }
+    Rectangle {
+        width: 1180px * Ui.s; height: content.preferred-height;
+        background: Ui.panel; border-radius: Ui.r * (48px * Ui.s);
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 56px * Ui.s; spacing: 30px * Ui.s;
+            Label { text: "PC TV " + Ui.latest; size: 56; weight: 700; }
+            Label { text: Ui.t(Ui.update-status); size: 34; wrap: word-wrap; }
+            if Ui.update-status == "updates.new" && Ui.update-changes != "": Label {
+                text: Ui.update-changes; size: 26; weight: 400; color: Ui.muted; wrap: word-wrap;
+            }
+            Rectangle {
+                height: 100px * Ui.s;
+                for item[i] in [Ui.t(Ui.update-action), Ui.t("later")]: Rectangle {
+                    property <bool> active: Ui.update-choice == i;
+                    x: Ui.flow(i * (parent.width + 24px * Ui.s) / 2, parent.width - self.width);
+                    width: (parent.width - 24px * Ui.s) / 2; height: parent.height;
+                    background: active ? white : Ui.raised; border-radius: Ui.r * (20px * Ui.s);
+                    Label { text: item; horizontal-alignment: center; color: parent.active ? Ui.dark : white; }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        pointer-event(event) => { if event.kind == PointerEventKind.move { Ui.update-choice = i; } }
+                        clicked => { Ui.answer-update(i); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Covers everything while a version downloads and installs.
+export component UpdateProgress inherits Rectangle {
+    background: Ui.dark;
+    TouchArea { scroll-event(event) => { return accept; } }
+    VerticalLayout {
+        alignment: center; spacing: 48px * Ui.s;
+        Label { horizontal-alignment: center; size: 60; weight: 700; text: Ui.t("updates.wait"); }
+        Rectangle {
+            height: 64px * Ui.s;
+            if Ui.update-percent < 100: Meter { width: 1180px * Ui.s; height: 22px * Ui.s; fraction: Ui.update-percent / 100; }
+            if Ui.update-percent >= 100: Spinner { size: 64px * Ui.s; }
+        }
+        Label { horizontal-alignment: center; size: 32; color: Ui.muted;
+            text: Ui.update-progress != "" ? Ui.update-progress : Ui.t("updates.installing"); }
+    }
+}

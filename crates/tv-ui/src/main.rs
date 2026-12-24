@@ -414,8 +414,13 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         navigation::physical_key(&keyboard_window.unwrap(), &text, pressed);
     });
     timezone::attach(&window);
+    let asked = window.as_weak();
+    ui.on_answer_update(move |choice| updates::notice::answer(&asked.unwrap(), choice));
     ui.on_key(move |key| {
         let window = weak.unwrap();
+        if updates::notice::key(&window, key.as_str()) {
+            return;
+        }
         if media::handles(&window.global::<Ui>()) {
             session.borrow_mut().key(&window, key.as_str());
         } else {
@@ -470,6 +475,8 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     if !demo {
         developer::listen(&window);
+        updates::notice::undone(&window);
+        updates::notice::check(&window);
         if !window.global::<Net>().get_host() {
             indicators::watch(&window);
         }
