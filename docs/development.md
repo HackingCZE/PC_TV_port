@@ -111,7 +111,7 @@ For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server
 
 With a connection the installation also downloads Google Chrome, and without one the setup offers Chrome later. The installed system has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in [preseed.cfg](../image/preseed.cfg), the steps after the installation in [install.sh](../image/install.sh) and the session in [session.sh](../image/session.sh).
 
-The time zone follows the country chosen in the installer. Changing it later in Settings is [planned](https://github.com/HackingCZE/PC_TV_port/issues/6) and not built yet.
+The time zone follows the country chosen in the installer. The setup and **Settings → Language** change it with `timedatectl`, which [system.sh](../image/system.sh) allows the TV user.
 
 To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The Debian installer hangs at 13% with two cores. Raise the count after the installation.
 

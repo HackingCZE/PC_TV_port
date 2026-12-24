@@ -85,3 +85,98 @@ pub fn rows(ui: &Ui) -> (i32, i32, i32) {
         _ => (0, 0, 0),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::setup::{self, NETWORK, ZONE};
+    use slint::{SharedString, platform::Key};
+
+    /// The preview on the Time zone step, one after Language.
+    fn step() -> MenuWindow {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(true).unwrap();
+        setup::start(&menu);
+        setup::activate(&menu, CONTINUE);
+        menu
+    }
+
+    fn press(ui: &Ui, keys: &[Key]) {
+        for key in keys {
+            ui.invoke_key(SharedString::from(char::from(*key)));
+        }
+    }
+
+    fn write(ui: &Ui, text: &str) {
+        for c in text.chars() {
+            ui.invoke_key(c.to_string().into());
+        }
+    }
+
+    fn focused(ui: &Ui) -> Option<String> {
+        timezone::name(ui, ui.get_focus_id() - ROWS)
+    }
+
+    #[test]
+    fn a_city_is_picked_from_its_region() {
+        let menu = step();
+        let ui = menu.global::<Ui>();
+        let place = || (ui.get_setup_step(), ui.get_setup_view(), ui.get_focus_id());
+        // Continue keeps the zone in use.
+        assert_eq!(place(), (ZONE, OVERVIEW, CONTINUE));
+        assert_eq!(ui.get_zone(), "Europe/Prague");
+        press(&ui, &[Key::UpArrow, Key::UpArrow, Key::Return]);
+        // Both lists start on the zone in use.
+        assert_eq!(focused(&ui).as_deref(), Some("Europe"));
+        press(&ui, &[Key::Return]);
+        assert_eq!(focused(&ui).as_deref(), Some("Europe/Prague"));
+        // Back leaves one level at a time, then the step.
+        press(&ui, &[Key::Escape]);
+        assert_eq!(focused(&ui).as_deref(), Some("Europe"));
+        press(&ui, &[Key::Escape]);
+        assert_eq!(place(), (ZONE, OVERVIEW, PICK));
+        // Moving changes nothing, OK does.
+        press(&ui, &[Key::Return, Key::Return, Key::UpArrow]);
+        let city = focused(&ui).unwrap();
+        assert!(city.starts_with("Europe/") && city != "Europe/Prague");
+        assert_eq!(ui.get_zone(), "Europe/Prague");
+        press(&ui, &[Key::Return]);
+        assert_eq!(ui.get_zone(), city.as_str());
+        assert_eq!(place(), (ZONE, OVERVIEW, CONTINUE));
+        press(&ui, &[Key::Escape]);
+        assert_eq!(ui.get_setup_step(), 0);
+    }
+
+    #[test]
+    fn a_city_is_found_by_its_name() {
+        let menu = step();
+        let ui = menu.global::<Ui>();
+        let text = || ui.get_masks().row_data(0).unwrap();
+        ui.invoke_activate(FIND);
+        // What finds nothing stays to be corrected, readable.
+        write(&ui, "praha");
+        press(&ui, &[Key::RightArrow, Key::Return]);
+        assert_eq!(ui.get_setup_note(), t("setup.zone.none"));
+        assert_eq!((ui.get_setup_view(), ui.get_focus_id()), (SEARCH, FIELD));
+        press(&ui, &[Key::Backspace]);
+        assert_eq!(text(), "prah");
+        // Back forgets it.
+        press(&ui, &[Key::Escape, Key::Return]);
+        assert_eq!((text(), ui.get_setup_note()), ("".into(), "".into()));
+        write(&ui, "new york");
+        press(&ui, &[Key::RightArrow, Key::Return]);
+        assert_eq!(ui.get_setup_view(), FOUND);
+        // Right leaves the list, however long, and Up returns to it.
+        press(&ui, &[Key::RightArrow]);
+        assert_eq!(ui.get_focus_id(), CONTINUE);
+        press(&ui, &[Key::UpArrow, Key::Return]);
+        assert_eq!(ui.get_zone(), "America/New_York");
+        // An own password's field shows bullets again.
+        entry::open(&ui, 1);
+        write(&ui, "a");
+        assert_eq!(text(), "•");
+        entry::open(&ui, 0);
+        press(&ui, &[Key::Return]);
+        assert_eq!(ui.get_setup_step(), NETWORK);
+    }
+}
