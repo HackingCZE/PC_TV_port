@@ -200,3 +200,58 @@ fn notes_become_a_short_list_of_changes() {
         assert_eq!(plain(odd), odd);
     }
 }
+
+#[test]
+fn notice_waits_for_the_menu_and_installs_nothing_by_itself() {
+    use crate::Page;
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    let press = |pressed: Key| {
+        let text: slint::SharedString = pressed.into();
+        key(&menu, &text)
+    };
+    // A video, Chrome and a form being filled in are not covered.
+    for page in [Page::Video, Page::Browser, Page::Favorite, Page::Setup] {
+        ui.set_page(page);
+        offer(&ui, "99.0.0", "- Faster.");
+        assert!(!ui.get_update_notice() && !press(Key::Return));
+    }
+    ui.set_page(Page::Home);
+    assert!(ui.get_update_notice());
+    assert_eq!(ui.get_update_changes(), "•  Faster.");
+    // OK meant for the page below answers Later, and that holds.
+    assert!(press(Key::Return));
+    assert!(!ui.get_update_notice() && !ui.get_updating());
+    offer(&ui, "99.0.0", "");
+    assert!(!ui.get_update_notice());
+    offer(&ui, "99.0.1", "");
+    assert!(ui.get_update_notice());
+    press(Key::RightArrow);
+    assert_eq!(ui.get_update_choice(), 0);
+    // While it installs, every key is taken and nothing else is offered.
+    ui.set_update_status("updates.installing".into());
+    assert!(press(Key::Escape) && ui.get_updating());
+    offer(&ui, "99.0.2", "");
+    assert_eq!(ui.get_latest(), "99.0.1");
+    ui.set_update_status("updates.new".into());
+    ui.set_auto_update(false);
+    offer(&ui, "99.0.2", "");
+    assert_eq!(ui.get_latest(), "99.0.1");
+}
+
+#[test]
+fn switch_is_the_last_row_with_and_without_developer() {
+    use crate::{Page, navigation};
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_section(7);
+    let down: slint::SharedString = Key::DownArrow.into();
+    for (developer, row) in [(false, 12), (true, 13)] {
+        ui.set_developer(developer);
+        navigation::go(&ui, Page::Settings, 11);
+        navigation::key(&menu, &down);
+        assert_eq!(ui.get_focus_id(), row);
+    }
+}
