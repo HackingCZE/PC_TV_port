@@ -285,3 +285,137 @@ fn remove(path: &Path) -> io::Result<()> {
         result => result,
     }
 }
+
+/// Gives `from` the name `to` and replaces what is there. The old file is there
+/// whole until the new one takes its place. An old folder steps aside under a
+/// name that can be seen, so that a power cut in between loses nothing.
+fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    let old = match fs::symlink_metadata(to) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return rename_new(from, to),
+        old => old?,
+    };
+    if !old.is_dir() && !fs::symlink_metadata(from)?.is_dir() {
+        return fs::rename(from, to);
+    }
+    let aside = free(to)?;
+    rename_new(to, &aside)?;
+    if let Err(error) = rename_new(from, to) {
+        rename_new(&aside, to)?;
+        return Err(error);
+    }
+    sync_folder(to.parent().unwrap_or(to))?;
+    // The new one is in place. What cannot be deleted of the old one stays.
+    let _ = remove(&aside);
+    Ok(())
+}
+
+/// Gives `from` its name in the target folder.
+fn settle(from: &Path, to: &mut PathBuf, choice: Option<Choice>) -> io::Result<()> {
+    if choice == Some(Choice::Replace) {
+        return replace(from, to);
+    }
+    let wanted = to.clone();
+    loop {
+        match rename_new(from, to) {
+            Err(error)
+                if error.kind() == ErrorKind::AlreadyExists && choice == Some(Choice::Rename) =>
+            {
+                *to = free(&wanted)?;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// The name of an unfinished copy. The dot hides it in Files.
+fn part(id: u32) -> String {
+    format!(".pctv-{id}.part")
+}
+
+/// Deletes what a copy left in the folder when the power went out.
+fn sweep(target: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(target)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let id = name.to_str().and_then(|name| {
+            let id = name.strip_prefix(".pctv-")?.strip_suffix(".part")?;
+            id.parse::<u32>().ok()
+        });
+        if let Some(id) = id
+            && name.as_os_str() == OsStr::new(&part(id))
+            && (id == std::process::id() || !Path::new(&format!("/proc/{id}")).exists())
+        {
+            remove(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+fn shown(path: &Path) -> String {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    name.to_string_lossy().into_owned()
+}
+
+struct Run<'a> {
+    step: Step<'a>,
+    done: u64,
+    total: u64,
+    name: String,
+    buffer: Vec<u8>,
+}
+
+impl Run<'_> {
+    fn advance(&mut self, bytes: u64) -> io::Result<()> {
+        self.done += bytes;
+        (self.step)(&Progress {
+            done: self.done,
+            total: self.total,
+            name: &self.name,
+        })
+    }
+
+    /// Copies one file onto the drive and returns the state it was copied in.
+    fn file(&mut self, from: &Path, to: &Path) -> io::Result<Stamp> {
+        // Neither a link nor a pipe that took the file's place is opened.
+        let mut input = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(from)?;
+        let before = input.metadata()?;
+        if !before.is_file() {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        let mut output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(to)?;
+        let (mut copied, mut waiting) = (0, 0);
+        loop {
+            let count = match input.read(&mut self.buffer) {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            };
+            output.write_all(&self.buffer[..count])?;
+            copied += count as u64;
+            waiting += count as u64;
+            if waiting >= FLUSH {
+                output.sync_data()?;
+                waiting = 0;
+            }
+            self.advance(count as u64)?;
+        }
+        // FAT has no permissions and may refuse them and the time.
+        let _ = output.set_permissions(Permissions::from_mode(before.mode() & 0o777));
+        let _ = before.modified().and_then(|time| output.set_modified(time));
+        output.sync_all()?;
+        let state = stamp(&before);
+        let whole = copied == before.len() && fs::symlink_metadata(to)?.len() == copied;
+        if !whole || stamp(&fs::symlink_metadata(from)?) != state {
+            // It was written to meanwhile, such as by a download.
+            return Err(ErrorKind::InvalidData.into());
+        }
+        Ok(state)
+    }

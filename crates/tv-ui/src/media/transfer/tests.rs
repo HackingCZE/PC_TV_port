@@ -274,3 +274,151 @@ fn a_replaced_folder_or_link_goes_as_a_whole() {
         }
     }
 }
+
+#[test]
+fn one_answer_can_serve_all_others() {
+    let place = place();
+    let items: Vec<_> = ["a", "b", "c"]
+        .map(|name| {
+            write(&place.to.join(name), "old");
+            write(&place.from.join(name), "new")
+        })
+        .into();
+    let mut asked = Vec::new();
+    let mut ask = |clash: &Clash| {
+        asked.push((clash.name.to_owned(), clash.more));
+        Some(match clash.name {
+            "a" => (Choice::Skip, false),
+            _ => (Choice::Replace, true),
+        })
+    };
+    let result = run(&items, &place.to, false, &[], &mut ask, &mut |_| Ok(()));
+    assert_eq!(result, done(2, 1));
+    assert_eq!(asked, [("a".into(), true), ("b".into(), true)]);
+    let now = ["a", "b", "c"].map(|name| text(place.to.join(name)));
+    assert_eq!(now, ["old", "new", "new"]);
+}
+
+#[test]
+fn what_was_just_brought_is_not_replaced() {
+    let place = place();
+    let items = ["a", "b"].map(|name| write(&place.from.join(name), name));
+    // As on a drive that takes both names for one: "b" is there as soon as "a".
+    let mut step = |progress: &Progress| {
+        if progress.name == "b" && progress.done == 1 {
+            fs::hard_link(place.to.join("a"), place.to.join("b"))?;
+        }
+        Ok(())
+    };
+    let mut ask = |clash: &Clash| {
+        assert!(!clash.replaceable);
+        Some((Choice::Rename, false))
+    };
+    let result = run(&items, &place.to, true, &[], &mut ask, &mut step);
+    assert_eq!(result, done(2, 0));
+    assert_eq!(text(place.to.join("a")), "a");
+    assert_eq!(text(place.to.join("b (2)")), "b");
+}
+
+#[test]
+fn in_its_own_folder_a_copy_gets_a_name_and_a_move_does_nothing() {
+    let place = place();
+    let (album, _) = album(&place);
+    let photo = write(&place.from.join("v1.2.tar"), "photo");
+    let items = [album.clone(), photo.clone()];
+    assert_eq!(copy(&items, &place.from), done(2, 0));
+    assert_album(&place.from.join("Album (2)"));
+    assert_eq!(text(place.from.join("v1.2 (2).tar")), "photo");
+    let before = names(&place.from);
+    assert_eq!(transfer(&items, &place.from, true, None), done(0, 2));
+    assert_eq!(names(&place.from), before);
+    assert_album(&album);
+    // The same through a link to the folder.
+    symlink(&place.from, place.to.join("link")).unwrap();
+    let result = transfer(&items, &place.to.join("link"), true, None);
+    assert_eq!(result, done(0, 2));
+    assert_album(&album);
+}
+
+#[test]
+fn a_folder_that_holds_the_item_or_has_to_stay_is_not_replaced() {
+    let place = place();
+    let inner = place.to.join("Trip/Trip");
+    write(&inner.join("a.jpg"), "photo");
+    let videos = place.to.join("Videos");
+    write(&videos.join("film.mkv"), "film");
+    let other = place.from.join("Videos");
+    write(&other.join("clip.mkv"), "clip");
+    for (item, there) in [(&inner, place.to.join("Trip")), (&other, videos.clone())] {
+        for moves in [false, true] {
+            // Even an answer that was not offered does not replace it.
+            let mut ask = |clash: &Clash| {
+                assert!(clash.folder && !clash.replaceable);
+                Some((Choice::Replace, true))
+            };
+            let items = std::slice::from_ref(item);
+            let fixed = [videos.join("film.mkv")];
+            let result = run(items, &place.to, moves, &fixed, &mut ask, &mut |_| Ok(()));
+            assert_eq!(result, Err(Fault::Cancelled));
+            assert!(there.exists() && item.exists());
+        }
+    }
+    assert_eq!(text(inner.join("a.jpg")), "photo");
+    assert_eq!(text(videos.join("film.mkv")), "film");
+}
+
+#[test]
+fn what_changes_during_a_move_stays() {
+    let place = two_drives();
+    let folder = place.from.join("Trip");
+    let film = write(&folder.join("film.mkv"), &"x".repeat(2 * PART));
+    write(&folder.join("a.jpg"), "photo");
+    // A file comes into the folder. It was not copied, so it is not deleted.
+    let late = folder.join("late.jpg");
+    let mut step = |_: &Progress| {
+        write(&late, "late");
+        Ok(())
+    };
+    // The list of what to copy is made before the first step.
+    let items = std::slice::from_ref(&folder);
+    let result = run(items, &place.to, true, &[], &mut |_| None, &mut step);
+    assert_eq!(result, Err(Fault::Kept("Trip".into())));
+    assert_eq!(names(&folder), ["late.jpg"]);
+    assert_eq!(text(&late), "late");
+    assert_eq!(names(&place.to.join("Trip")), ["a.jpg", "film.mkv"]);
+
+    // A file that grows meanwhile is not taken for a complete one.
+    write(&film, &"y".repeat(2 * PART));
+    let mut step = |progress: &Progress| {
+        if progress.done == PART as u64 {
+            let mut file = OpenOptions::new().append(true).open(&film)?;
+            file.write_all(b"more")?;
+        }
+        Ok(())
+    };
+    let items = std::slice::from_ref(&film);
+    let result = run(items, &place.to, true, &[], &mut |_| None, &mut step);
+    assert_eq!(result, Err(Fault::Failed("film.mkv".into())));
+    assert_eq!(text(&film).len(), 2 * PART + 4);
+    assert_eq!(names(&place.to), ["Trip"]);
+}
+
+#[test]
+fn a_target_that_goes_away_is_an_unplugged_drive() {
+    let place = two_drives();
+    let film = write(&place.from.join("film.mkv"), &"x".repeat(2 * PART));
+    let mut step = |progress: &Progress| {
+        if progress.done == PART as u64 {
+            fs::remove_dir_all(&place.to)?;
+        }
+        Ok(())
+    };
+    let items = std::slice::from_ref(&film);
+    let result = run(items, &place.to, true, &[], &mut |_| None, &mut step);
+    assert_eq!(result, Err(Fault::Gone("film.mkv".into())));
+    assert_eq!(text(&film).len(), 2 * PART);
+    // And the source's drive.
+    let gone = [place.from.join("missing.mkv")];
+    let result = copy(&gone, &place.from);
+    assert_eq!(result, Err(Fault::Gone("missing.mkv".into())));
+}
