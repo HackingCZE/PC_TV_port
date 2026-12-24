@@ -289,12 +289,14 @@ pub fn activate(window: &MenuWindow, id: i32) {
             13 if ui.get_extra_apps().row_count() > 0 => go(&ui, Page::Apps, 0),
             _ => {}
         },
-        Page::Switcher if id < n => active_app(window, id, false),
-        Page::Switcher if ui.get_chrome_paused() && id == n => {
-            window.global::<crate::Web>().invoke_close()
-        }
-        Page::Switcher if ui.get_demo() => {
-            active_app(window, if id == 2 * n { -1 } else { id - n }, true)
+        // The apps, a Close under each of them and Close all.
+        Page::Switcher if n > 0 && id >= 0 => {
+            let row = ui.get_active().row_data((id % n) as usize);
+            match (id / n, row) {
+                (0, Some(index)) => app(window, index),
+                (1, Some(index)) => window.invoke_close_app(index),
+                _ => window.invoke_close_app(-1),
+            }
         }
         Page::Favorite => favorite(&ui, id),
         Page::Panel => match id {
@@ -742,9 +744,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Setup => crate::setup::navigate(&ui, id, dx, dy),
         Page::About => (id + dy).clamp(0, (ui.get_about().row_count() as i32 - 1).max(0)),
         Page::Favorite => favorite_move(id, dx, dy, ui.get_editing() >= 0),
-        Page::Switcher if ui.get_demo() => ring(id, &[n, n, 1], dx, dy, wrap),
-        Page::Switcher if ui.get_chrome_paused() => ring(id, &[n, 1], dx, dy, wrap),
-        Page::Switcher => ring(id, &[n], dx, dy, wrap),
+        Page::Switcher if ui.get_active().row_count() > 0 => ring(id, &[n, n, 1], dx, dy, wrap),
         Page::Ram => ring(id, &[3], dx, dy, wrap),
         Page::Power | Page::Photos => ring(id, &[4], dx, dy, wrap),
         Page::Files | Page::List => ring(id, &[2, 5], dx, dy, wrap),

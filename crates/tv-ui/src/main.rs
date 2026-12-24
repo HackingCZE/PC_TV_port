@@ -16,6 +16,7 @@ mod password;
 mod phone;
 mod preferences;
 mod remote;
+mod running;
 mod setup;
 mod sites;
 mod sleep;
@@ -289,6 +290,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     let launch_browser = browser.clone();
     let pages = browser.clone();
     let session = media::attach(&window);
+    running::attach(&window, browser.clone(), session.clone());
     let launcher = session.clone();
     let weak = window.as_weak();
     window.on_launch(move |index| match index {

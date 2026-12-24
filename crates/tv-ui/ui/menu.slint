@@ -24,6 +24,8 @@ export component MenuWindow inherits Window {
     in-out property <bool> launching;
     in-out property <string> message;
     callback launch(int);
+    // An app of Ui.apps, or -1 for all.
+    callback close-app(int);
     private property <float> factor: min(self.width / 1920px, self.height / 1080px);
     init => { Ui.s = factor; }
     // Coalesce small resize events without delaying maximize or restore.

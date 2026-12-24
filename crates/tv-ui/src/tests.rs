@@ -2193,7 +2193,7 @@ fn chrome_home_resumes() {
             }
             if step == 14
                 && !ui.get_chrome_paused()
-                && ui.get_page() == Page::Home
+                && ui.get_page() == Page::Switcher
                 && web.get_frame().size().width == 0
             {
                 done.set(true);
