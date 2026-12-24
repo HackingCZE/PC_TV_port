@@ -826,6 +826,39 @@ fn dashboard_sections_and_shared_volume() {
 }
 
 #[test]
+fn sound_section_moves_through_the_outputs() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_section(0);
+    navigation::go(&ui, Page::Settings, 10);
+    // Where the picture is, the TV, the laptop and Bluetooth, then the switch.
+    assert_eq!(ui.get_sounds().row_count(), 4);
+    let state = || (ui.get_focus_id(), ui.get_output(), ui.get_sound_now());
+    assert_eq!(state(), (10, 0, 1));
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::Return);
+    assert_eq!(state(), (15, 2, 2));
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::Return);
+    assert_eq!(state(), (crate::sound::CLICKS, 2, 2));
+    assert!(!ui.get_clicks());
+    press(&menu, Key::UpArrow);
+    assert_eq!(state(), (16, 2, 2));
+    for _ in 0..4 {
+        press(&menu, Key::UpArrow);
+    }
+    assert_eq!(state(), (10, 2, 2));
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::LeftArrow);
+    assert_eq!((ui.get_section(), ui.get_focus_id()), (0, 0));
+}
+
+#[test]
 fn hold_places_edits_and_deletes_a_site() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();

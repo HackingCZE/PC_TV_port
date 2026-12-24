@@ -1,6 +1,8 @@
 //! The state behind the icons beside the clock and the quick panel: the volume
-//! and the output in use, as PipeWire has them, and the network.
-use crate::{MenuWindow, Ui};
+//! as PipeWire has it, and the network. `sound` looks after the outputs on the
+//! same thread.
+use crate::sound::{Choice, Sound};
+use crate::{MenuWindow, Ui, i18n::t};
 use slint::ComponentHandle;
 use std::process::Command;
 use std::sync::{
@@ -9,11 +11,15 @@ use std::sync::{
 };
 use std::{thread, time::Duration};
 
-const SINK: &str = "@DEFAULT_AUDIO_SINK@";
+pub const SINK: &str = "@DEFAULT_AUDIO_SINK@";
 
 pub enum Change {
     Volume(i32),
     Mute(bool),
+    /// The output chosen in Settings, None to follow the picture.
+    Output(Option<Choice>),
+    /// Something about the outputs is different.
+    Look,
 }
 
 static CHANGES: OnceLock<Sender<Change>> = OnceLock::new();
@@ -26,27 +32,17 @@ struct Network {
     internet: bool,
 }
 
-fn run(name: &str, args: &[&str]) -> Option<String> {
+pub fn run(name: &str, args: &[&str]) -> Option<String> {
     let output = Command::new(name).env("LC_ALL", "C").args(args).output();
     let output = output.ok().filter(|o| o.status.success())?;
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// `Volume: 0.45 [MUTED]` as percent. PipeWire can go over 100 %, PC TV does not.
-fn volume(text: &str) -> Option<(i32, bool)> {
+pub fn volume(text: &str) -> Option<(i32, bool)> {
     let value: f32 = text.split_whitespace().nth(1)?.parse().ok()?;
     let percent = (value * 100.).round() as i32;
     Some((percent.clamp(0, 100), text.contains("[MUTED]")))
-}
-
-/// Which of `Ui.outputs` plays: the TV, the laptop or Bluetooth.
-fn output(inspect: &str) -> i32 {
-    let name = inspect.lines().find(|l| l.contains("node.name"));
-    match name.unwrap_or_default() {
-        name if name.contains("hdmi") => 0,
-        name if name.contains("bluez") => 2,
-        _ => 1,
-    }
 }
 
 /// The connection in use from `nmcli`. A cable goes before Wi-Fi, as it does
@@ -98,38 +94,63 @@ pub fn watch(window: &MenuWindow) {
     }
     let weak = window.as_weak();
     thread::spawn(move || {
+        let (mut sound, mut shown) = (Sound::load(), None);
         for turn in 0.. {
+            let (mut look, mut saved) = (sound.busy(), true);
             let mut next = match changes.recv_timeout(Duration::from_secs(1)) {
                 Ok(change) => Some(change),
-                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Timeout) => {
+                    sound.save_volumes();
+                    None
+                }
                 Err(RecvTimeoutError::Disconnected) => return,
             };
             while let Some(change) = next {
-                let (verb, value) = match change {
-                    Change::Volume(percent) => ("set-volume", format!("{percent}%")),
-                    Change::Mute(muted) => ("set-mute", i32::from(muted).to_string()),
-                };
-                run("wpctl", &[verb, SINK, &value]);
+                match change {
+                    Change::Volume(percent) => {
+                        run("wpctl", &["set-volume", SINK, &format!("{percent}%")]);
+                        sound.volume(percent);
+                    }
+                    Change::Mute(muted) => {
+                        run("wpctl", &["set-mute", SINK, if muted { "1" } else { "0" }]);
+                        sound.mute(muted);
+                    }
+                    Change::Output(choice) => {
+                        saved = sound.choose(choice);
+                        (look, shown) = (true, None);
+                    }
+                    Change::Look => look = true,
+                }
                 next = changes.try_recv().ok();
             }
-            let sound = run("wpctl", &["get-volume", SINK]).and_then(|text| volume(&text));
             // Less often, as these change rarely and ask more programs.
-            let slow = (turn % 4 == 0).then(|| {
-                let inspect = run("wpctl", &["inspect", SINK]).unwrap_or_default();
+            let slow = turn % 4 == 0;
+            let view = if slow || look { sound.look() } else { None };
+            let view = view.filter(|view| shown.as_ref() != Some(view));
+            if view.is_some() {
+                shown = view.clone();
+            }
+            let level = run("wpctl", &["get-volume", SINK]).and_then(|text| volume(&text));
+            let slow = slow.then(|| {
                 let fields = ["-t", "-e", "no", "-f", "TYPE,STATE,CONNECTION", "device"];
                 let devices = run("nmcli", &fields).unwrap_or_default();
                 let reach = run("nmcli", &["networking", "connectivity"]).unwrap_or_default();
                 let wireless = std::fs::read_to_string("/proc/net/wireless").unwrap_or_default();
-                (output(&inspect), network(&devices, &reach), bars(&wireless))
+                (network(&devices, &reach), bars(&wireless))
             });
             let shown = weak.upgrade_in_event_loop(move |window| {
                 let ui = window.global::<Ui>();
-                if let Some((volume, muted)) = sound {
+                if let Some((volume, muted)) = level {
                     ui.set_volume(volume);
                     ui.set_silent(muted);
                 }
-                if let Some((output, network, bars)) = slow {
-                    ui.set_output(output);
+                if let Some(view) = view {
+                    view.show(&window);
+                }
+                if !saved {
+                    window.set_message(t("settings.save_error").into());
+                }
+                if let Some((network, bars)) = slow {
                     ui.set_network(network.name.into());
                     ui.set_cable(network.cable);
                     ui.set_internet(network.internet);
@@ -144,14 +165,10 @@ pub fn watch(window: &MenuWindow) {
 }
 
 #[test]
-fn volume_and_output_from_wpctl() {
+fn volume_from_wpctl() {
     assert_eq!(volume("Volume: 0.45\n"), Some((45, false)));
     assert_eq!(volume("Volume: 1.20 [MUTED]\n"), Some((100, true)));
     assert_eq!(volume(""), None);
-    let name = |name: &str| format!("id 73\n  * node.name = \"{name}\"\n");
-    assert_eq!(output(&name("alsa_output.pci-0000_00_03.0.hdmi-stereo")), 0);
-    assert_eq!(output(&name("alsa_output.pci.analog-stereo")), 1);
-    assert_eq!(output(&name("bluez_output.AA")), 2);
 }
 
 #[test]

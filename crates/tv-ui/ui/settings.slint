@@ -1,7 +1,7 @@
 import { Wallpaper } from "wallpaper.slint";
 import { Connections, Net } from "connectivity.slint";
 import { Monitor } from "device.slint";
-import { Ui, Screen, ScreenOutput, ScreenSize } from "state.slint";
+import { Ui, Screen, ScreenOutput, ScreenSize, SoundOutput } from "state.slint";
 import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome, Outcome } from "widgets.slint";
 
 component Subtitle inherits Label {
@@ -36,15 +36,21 @@ component ToggleRow inherits Row {
 
 component Sound inherits Rectangle {
     Volume { y: 0; target: 10; }
-    Subtitle { y: 198px * Ui.s; text: Ui.t("sound.output"); }
-    for output[i] in Ui.outputs: Row {
-        y: 250px * Ui.s + 110px * Ui.s * i; target: i + 13;
-        caption: output; has-icon: true;
-        icon: [@image-url("art/monitor.svg"), @image-url("art/laptop.svg"), @image-url("art/volume.svg")][i];
-        detail: Ui.demo ? [Ui.t("recommended"), Ui.t("lid.closed"), Ui.t("paired")][i] : "";
-        checked: Ui.output == i;
+    Subtitle { y: 182px * Ui.s; text: Ui.t("sound.output"); }
+    outputs := FocusList {
+        y: 238px * Ui.s; width: parent.width; height: 324px * Ui.s;
+        first: 13; count: Ui.sounds.length; capacity: 3; chosen: Ui.output;
+        for i in outputs.rows: Row {
+            property <SoundOutput> item: Ui.sounds[outputs.start + i];
+            y: i * 108px * Ui.s; target: 13 + outputs.start + i; caption: Ui.sound-name(item);
+            has-icon: true; icon: [@image-url("art/monitor.svg"), @image-url("art/laptop.svg"), @image-url("art/volume.svg"), @image-url("art/display.svg")][item.kind];
+            // Where the sound goes now, or which TV it is.
+            detail: item.gone ? Ui.t("sound.gone") : item.kind == 0 ? item.name
+                : item.kind == 3 && Ui.output == 0 && Ui.sound-now > 0 ? Ui.sound-name(Ui.sounds[Ui.sound-now]) : "";
+            checked: outputs.start + i == Ui.output;
+        }
     }
-    ToggleRow { y: 580px * Ui.s; caption: Ui.t("sound.clicks"); value: Ui.clicks; target: 16; }
+    ToggleRow { y: 580px * Ui.s; caption: Ui.t("sound.clicks"); value: Ui.clicks; target: 40; }
     Note { y: 694px * Ui.s; text: Ui.t("sound.hint"); }
 }
 
