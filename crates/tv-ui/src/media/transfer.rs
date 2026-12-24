@@ -641,6 +641,11 @@ pub fn run(
             continue;
         }
         done.left += run.item(item, tree, &mut to, choice, moves)?;
+        if moves {
+            // Or a drive pulled out now keeps the old name beside the new one.
+            // On FAT both lead to the same data, and deleting one breaks both.
+            let _ = sync_folder(item.parent().unwrap_or(item));
+        }
         placed.push(to);
         done.items += 1;
     }
