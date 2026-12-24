@@ -133,6 +133,8 @@ pub fn attach(menu: &MenuWindow) {
         }
     });
     let weak = menu.as_weak();
+    // The mouse button that is down as Back.
+    let back = Cell::new(None);
     menu.window().on_winit_window_event(move |_, event| {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
@@ -165,27 +167,28 @@ pub fn attach(menu: &MenuWindow) {
                 return slint::winit_030::EventResult::PreventDefault;
             }
         }
-        // With a mouse alone the right button, or one on its side, goes back.
-        // A page in Chrome gets its own clicks.
+        // With a mouse alone the right button, or one on its side, is Back, also
+        // held. A page in Chrome gets its own clicks.
         use slint::winit_030::winit::event::MouseButton;
         let in_chrome = ui.get_page() == Page::Browser && menu.global::<Web>().get_ready();
         if let WindowEvent::MouseInput {
-            state: ElementState::Pressed,
-            button: MouseButton::Right | MouseButton::Back,
+            state,
+            button: button @ (MouseButton::Right | MouseButton::Back),
             ..
         } = event
-            && !in_chrome
+            && match state {
+                ElementState::Pressed => !in_chrome,
+                // Only the end of a press that was Back, not of one that woke the TV.
+                ElementState::Released => back.get() == Some(*button),
+            }
         {
-            let weak = menu.as_weak();
-            // Not from within the event that is being handled.
-            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-                let Some(menu) = weak.upgrade() else { return };
-                let text: slint::SharedString = slint::platform::Key::Escape.into();
-                use slint::platform::WindowEvent::{KeyPressed, KeyReleased};
-                menu.window()
-                    .dispatch_event(KeyPressed { text: text.clone() });
-                menu.window().dispatch_event(KeyReleased { text });
-            });
+            let down = *state == ElementState::Pressed;
+            back.set(down.then_some(*button));
+            // Not from within the event that is being handled. The event loop
+            // keeps the order, which two timers due at once do not.
+            let _ = menu
+                .as_weak()
+                .upgrade_in_event_loop(move |menu| back_button(&menu, down));
             return slint::winit_030::EventResult::PreventDefault;
         }
         slint::winit_030::EventResult::Propagate
@@ -217,6 +220,21 @@ pub fn attach(menu: &MenuWindow) {
             Some(0) => start(&menu),
             n => ui.set_countdown(n.unwrap_or(0)),
         }
+    });
+}
+
+/// A mouse button pressed or let go as the Back key, so holding it does what
+/// holding the key does.
+pub fn back_button(menu: &MenuWindow, down: bool) {
+    use slint::platform::{
+        Key,
+        WindowEvent::{KeyPressed, KeyReleased},
+    };
+    let text = Key::Escape.into();
+    menu.window().dispatch_event(if down {
+        KeyPressed { text }
+    } else {
+        KeyReleased { text }
     });
 }
 
