@@ -1102,6 +1102,10 @@ fn a_mouse_button_held_while_something_comes_up_leaves_that_alone() {
     send(WindowEvent::PointerPressed { position, button });
     wait(300);
     crate::navigation::go(&ui, Page::Power, 0);
+    // The event loop takes note of the page long before the time is up. One
+    // jump of the test's clock would fire the timer first.
+    wait(10);
+    assert_eq!(state(), (Page::Power, 0, -1));
     wait(650);
     assert_eq!(state(), (Page::Power, 0, -1));
     send(WindowEvent::PointerReleased { position, button });
