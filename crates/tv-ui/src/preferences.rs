@@ -223,6 +223,35 @@ mod tests {
     }
 
     #[test]
+    fn preferences_from_before_the_new_sections_still_count() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = dashboard(true).unwrap();
+        let ui = menu.global::<Ui>();
+        // Everything that has moved to another section since, each different
+        // from what a file without it means.
+        let file = r#"{"media_clock":true,"chrome_clock":true,"chrome_size":2,
+            "stop_at_row_end":true,"intro_silent":true,"sleep_seconds":1800}"#;
+        let old: Preferences = serde_json::from_str(file).unwrap();
+        old.apply(&ui);
+        assert_eq!(Preferences::from_ui(&ui), old);
+        assert!(!ui.get_wrap() && !ui.get_intro_sound());
+        assert_eq!((ui.get_chrome_size(), ui.get_seconds()), (2, 1800));
+        // The controls in their new places change these same fields back.
+        for (section, id) in [
+            (Section::Apps, 10),
+            (Section::Apps, 11),
+            (Section::Apps, 12),
+            (Section::Appearance, 21),
+            (Section::Sound, crate::sound::INTRO),
+            (Section::Power, 11),
+        ] {
+            navigation::settings(&menu, section);
+            ui.invoke_activate(id);
+        }
+        assert_eq!(Preferences::from_ui(&ui), Preferences::default());
+    }
+
+    #[test]
     fn preferences_time_boundaries() {
         assert_eq!(time_text(NaiveTime::MIN, true), "12:00 AM");
         assert_eq!(time_text(NaiveTime::MIN, false), "00:00");

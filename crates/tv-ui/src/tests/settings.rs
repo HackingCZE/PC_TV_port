@@ -141,7 +141,7 @@ fn the_list_shows_every_section_and_scrolls() {
     press(&menu, Key::DownArrow);
     assert_eq!(ui.get_section(), Section::Developer);
     // Ten rows fit, so the row on top is now that of the fourth section.
-    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(50));
+    slint::platform::update_timers_and_animations();
     let position = LogicalPosition::new(200., 224.);
     let button = PointerEventButton::Left;
     menu.window()
@@ -167,7 +167,9 @@ fn what_moved_still_works_where_it_is_now() {
     // OK on the control `down` rows below the first one of a section.
     let choose = |section, down| {
         navigation::settings(&menu, section);
-        (0..down).for_each(|_| drop(key(&menu, Key::DownArrow)));
+        for _ in 0..down {
+            key(&menu, Key::DownArrow);
+        }
         ui.invoke_activate(ui.get_focus_id());
     };
     // Row wrap-around, from Power to Appearance.
@@ -192,8 +194,12 @@ fn what_moved_still_works_where_it_is_now() {
     assert_eq!(ui.get_page(), Page::Sleep);
     for (right, answer) in [(1, 2), (2, 0)] {
         navigation::settings(&menu, Section::Power);
-        (0..2).for_each(|_| drop(key(&menu, Key::DownArrow)));
-        (0..right).for_each(|_| drop(key(&menu, Key::RightArrow)));
+        for arrow in [Key::DownArrow, Key::DownArrow] {
+            key(&menu, arrow);
+        }
+        for _ in 0..right {
+            key(&menu, Key::RightArrow);
+        }
         ui.invoke_activate(ui.get_focus_id());
         assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, answer));
     }
@@ -205,4 +211,83 @@ fn what_moved_still_works_where_it_is_now() {
     // The preview has no networks to change and says so.
     choose(Section::Network, 0);
     assert_eq!(menu.get_message(), t("settings.demo"));
+}
+
+#[test]
+fn security_holds_the_password_sign_in_and_ssh() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let ui = menu.global::<Ui>();
+    navigation::settings(&menu, Section::Security);
+    ui.invoke_activate(ui.get_focus_id());
+    assert!(ui.get_password_view());
+    // Back returns to the row that opened the view.
+    assert_eq!(key(&menu, Key::Escape), crate::password::ROW);
+    assert!(!ui.get_password_view());
+    assert_eq!(key(&menu, Key::DownArrow), crate::signin::ROW);
+    ui.invoke_activate(ui.get_focus_id());
+    assert!(ui.get_sign_in_view());
+    // A click on another section leaves the view.
+    ui.invoke_activate(navigation::row(&ui, Section::Updates));
+    assert!(!ui.get_sign_in_view());
+    assert_eq!(ui.get_section(), Section::Updates);
+    // Without Developer there is no SSH, neither a row nor an answer to OK.
+    navigation::settings(&menu, Section::Security);
+    let last = (0..5).map(|_| key(&menu, Key::DownArrow)).last().unwrap();
+    assert_eq!(last, crate::signin::ROW);
+    ui.invoke_activate(last + 1);
+    assert_eq!(ui.get_ssh_message(), "");
+    ui.set_developer(true);
+    assert_eq!(key(&menu, Key::DownArrow), last + 1);
+    // The test machine has no helper to turn it on.
+    ui.invoke_activate(last + 1);
+    assert_eq!(ui.get_ssh_message(), "dev.unavailable");
+}
+
+#[test]
+fn bluetooth_is_apart_from_the_network() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(false, false);
+    let ui = menu.global::<Ui>();
+    let net = menu.global::<Net>();
+    net.on_refresh(|| {});
+    let found = |name: &str| {
+        let item = RadioItem {
+            name: name.into(),
+            ..Default::default()
+        };
+        net.set_devices(ModelRc::from([item].as_slice()));
+        net.set_adapter("Adapter".into());
+    };
+    navigation::settings(&menu, Section::Network);
+    ui.invoke_activate(12);
+    assert_eq!(net.get_tab(), 2);
+    found("Port");
+    // Down the list to Bluetooth, which shows nothing of the network.
+    assert_eq!(
+        key(&menu, Key::LeftArrow),
+        navigation::row(&ui, Section::Network)
+    );
+    key(&menu, Key::DownArrow);
+    assert_eq!((ui.get_section(), net.get_tab()), (Section::Bluetooth, 1));
+    assert_eq!(
+        (net.get_devices().row_count(), net.get_adapter()),
+        (0, "".into())
+    );
+    assert_eq!(key(&menu, Key::RightArrow), 13);
+    // A device opens on a page of its own, and Back returns to Bluetooth.
+    found("Headphones");
+    assert_eq!(key(&menu, Key::DownArrow), 16);
+    ui.invoke_activate(16);
+    assert_eq!(ui.get_page(), Page::Connection);
+    assert_eq!(key(&menu, Key::Escape), 13);
+    assert_eq!(
+        (ui.get_page(), ui.get_section()),
+        (Page::Settings, Section::Bluetooth)
+    );
+    // Up in the list Network starts with Wi-Fi, and is left the way it was.
+    key(&menu, Key::LeftArrow);
+    key(&menu, Key::UpArrow);
+    assert_eq!((ui.get_section(), net.get_tab()), (Section::Network, 0));
+    assert_eq!(key(&menu, Key::RightArrow), 10);
 }
