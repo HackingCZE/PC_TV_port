@@ -17,6 +17,9 @@ if [ -n "$RES" ] && ! xrandr --output "$output" --mode "$RES" 2>/dev/null; then
 fi
 xset s off -dpms
 openbox &
+# systemd starts the portal, which shows the file dialogs of apps from Flathub.
+# It has to know the screen.
+systemctl --user import-environment DISPLAY XAUTHORITY 2>/dev/null
 # Read Chrome from disk while the menu is idle. Its first start after boot
 # measured 17.8 s without this and 1.7 s with it.
 (nice ionice -c3 cat /opt/google/chrome/chrome /opt/google/chrome/*.pak /opt/google/chrome/*.so* /opt/google/chrome/*.dat /opt/google/chrome/*.bin > /dev/null 2>&1 &)
