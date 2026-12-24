@@ -20,6 +20,7 @@
     "sleep.cancel": "Pressione qualquer tecla ou mova o mouse para permanecer acordado.",
     "power.hint": "Você pode precisar do botão sob a tampa para ligá-lo novamente. Um clique do mouse pode acordá-lo.",
     "power.apps": "Os aplicativos abertos serão fechados.",
+    "power.transfer": "Arquivos ainda estão sendo copiados, movidos ou excluídos. Isso será interrompido e os aplicativos abertos serão fechados.",
     "power.sleep": "Suspender",
     "power.off": "Desligar",
     "power.restart": "Reiniciar",
