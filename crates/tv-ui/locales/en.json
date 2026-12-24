@@ -590,8 +590,8 @@
     "display.none": "The screen mode was not set: xrandr lists no connected screen.",
     "display.failed": "The screen mode was not set. {error}",
     "display.recovery": "Problem with the screen mode?",
-    "display.recovery.hint": "It looks like the picture had a problem with the resolution. It may be higher than the TV supports, or the cable may be too weak for it. Switch to Full HD for good?",
-    "display.recovery.yes": "Yes, Full HD",
+    "display.recovery.hint": "It looks like the picture had a problem with the resolution. It may be higher than the TV supports, or the cable may be too weak for it. Switch to {mode} for good?",
+    "display.recovery.yes": "Yes, {mode}",
     "display.recovery.no": "No, choose in Settings"
   }
 }

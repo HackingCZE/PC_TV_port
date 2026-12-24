@@ -320,7 +320,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
                 _ => crate::sleep::request(window, "reboot", "power.failed"),
             }
         }
-        // Yes, Full HD (0) goes Home like the rest, No to Settings → Display.
+        // Yes (0) goes Home like the rest, No to Settings → Display.
         Page::Recovery if id == 1 => settings(&ui, 9),
         Page::Files | Page::List if id == 0 => go(&ui, Page::Files, 0),
         Page::Files | Page::List if id == 1 => go(&ui, Page::List, 1),

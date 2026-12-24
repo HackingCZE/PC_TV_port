@@ -590,8 +590,8 @@
     "display.none": "Režim obrazovky se nenastavil: xrandr neuvádí žádnou připojenou obrazovku.",
     "display.failed": "Režim obrazovky se nepodařilo nastavit. {error}",
     "display.recovery": "Problém s režimem obrazovky?",
-    "display.recovery.hint": "Vypadá to, že obraz měl problém s rozlišením. Může být vyšší, než televize zvládne, nebo na něj nestačí kabel. Přepnout natrvalo na Full HD?",
-    "display.recovery.yes": "Ano, Full HD",
+    "display.recovery.hint": "Vypadá to, že obraz měl problém s rozlišením. Může být vyšší, než televize zvládne, nebo na něj nestačí kabel. Přepnout natrvalo na {mode}?",
+    "display.recovery.yes": "Ano, {mode}",
     "display.recovery.no": "Ne, vybrat v Nastavení"
   }
 }

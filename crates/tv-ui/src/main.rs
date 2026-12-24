@@ -462,8 +462,10 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.invoke_activate(10);
     } else if setup::pending(&window.global::<Ui>()) {
         setup::start(&window);
-    } else if recovered {
-        navigation::go(&window.global::<Ui>(), Page::Recovery, 0);
+    } else if let Some(mode) = recovered.then(display::in_use).flatten() {
+        let ui = window.global::<Ui>();
+        ui.set_recovery_mode(mode.into());
+        navigation::go(&ui, Page::Recovery, 0);
     }
     if !demo && std::env::var_os("PC_TV_INTRO").is_none_or(|v| v != "0") {
         window.global::<Ui>().invoke_intro_start();

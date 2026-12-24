@@ -109,6 +109,8 @@ export global Ui {
     in-out property <string> date;
     pure callback lookup(string, int) -> string;
     public pure function t(id: string) -> string { return Ui.lookup(id, Ui.language); }
+    // The text with a value in place of a placeholder such as {mode}.
+    pure callback fill(string, string, string) -> string;
     in-out property <[string]> languages;
     out property <[string]> apps: ["Google Chrome", Ui.t("video"), Ui.t("photos"), Ui.t("files")];
     in-out property <[bool]> running;
@@ -242,4 +244,6 @@ export global Ui {
     // The home tile the form was opened from, to go back to. -1 when it was
     // opened from "All sites".
     in-out property <int> form-return: -1;
+    // The mode set after quick restarts, which Page.recovery asks about.
+    in-out property <string> recovery-mode: "Full HD";
 }
