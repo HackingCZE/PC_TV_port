@@ -50,7 +50,7 @@ Test the button on an open page, a page reload and a fresh visit after prolonged
 
 Calculate usage as `100 × (1 − MemAvailable / MemTotal)` from [Linux /proc/meminfo](https://docs.kernel.org/filesystems/proc.html). This accounts for reclaimable cache. Compare the unrounded value. Exactly 75% does not start the countdown. **Close all** keeps the menu, phone service and system processes available.
 
-The warning appears when an app in the background can be closed. Without one it would announce nothing. It waits while the screen sleeps or another program covers the menu. Programs from **My apps** are not listed and never closed.
+The warning appears when an app in the background can be closed. Without one it would announce nothing. It waits while the screen sleeps or another program covers the menu. Programs from **My apps** are listed as staying open and never closed by themselves. If only such programs are open, a short message says that memory is low.
 
 The countdown applies to our app management policy. If memory runs out suddenly, the [Linux kernel may act sooner](https://docs.kernel.org/admin-guide/sysctl/vm.html#oom-kill-allocating-task). Distinguish automatic closure due to RAM use from a crash so recovery does not relaunch the app.
 

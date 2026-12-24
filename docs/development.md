@@ -52,7 +52,7 @@ In the running menu, open **Settings → Updates → About this device** and act
 
 ## Design preview
 
-In VS Code, choose **Tasks: Run Task → PC TV: náhled designu** (design preview) or run `cargo run --locked -p tv-ui -- --design`. The preview uses sample data and shows app mockups when you select tiles. It skips the service and external apps and does not save websites. Press F5 for the RAM warning, F6 for sleep, F7 for shutdown, F8 for five phone screens (use the arrow keys to switch) and F9 for pairing.
+In VS Code, choose **Tasks: Run Task → PC TV: náhled designu** (design preview) or run `cargo run --locked -p tv-ui -- --design`. The preview uses sample data and shows app mockups when you select tiles. It skips the service and external apps and does not save websites. Press F5 for the RAM warning, F6 for sleep, F7 for shutdown, F8 for five phone screens (use the arrow keys to switch), F9 for pairing and F10 for My apps.
 
 Appearance changes in preview last until you close the menu. System settings, the preview player, preview file operations, phone controls, the QR code, PIN and countdowns are visual prototypes. They leave the laptop's audio, network and power settings unchanged.
 
@@ -103,7 +103,7 @@ sudo apt install xorriso apt-utils wget   # once
 bash scripts/build-iso.sh
 ```
 
-Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies, about 330 MB, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
+Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies, about 330 MB before Flatpak was added, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
 
 The image starts with **Install PC TV**, which asks for the language, the country and the keyboard layout, and then how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. [room.sh](../image/room.sh) explains how to make room when no disk has 16 GB free.
 
