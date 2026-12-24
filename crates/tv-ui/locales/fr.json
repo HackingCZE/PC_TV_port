@@ -589,8 +589,8 @@
     "display.none": "Le mode d’affichage n’a pas été appliqué : xrandr ne liste aucun écran connecté.",
     "display.failed": "Le mode d’affichage n’a pas été appliqué. {error}",
     "display.recovery": "Problème d’affichage ?",
-    "display.recovery.hint": "La résolution semble avoir posé un problème d’image. Elle dépasse peut-être les capacités du téléviseur ou du câble. Passer définitivement en Full HD ?",
-    "display.recovery.yes": "Oui, Full HD",
+    "display.recovery.hint": "La résolution semble avoir posé un problème d’image. Elle dépasse peut-être les capacités du téléviseur ou du câble. Passer définitivement en {mode} ?",
+    "display.recovery.yes": "Oui, {mode}",
     "display.recovery.no": "Non, choisir dans Paramètres",
     "phone.wake": "Allumer"
   }

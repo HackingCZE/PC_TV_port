@@ -270,7 +270,12 @@ fn replugged(window: &MenuWindow, tv_back: bool) {
     thread::spawn(move || {
         crate::i18n::use_language(language);
         let result = apply();
+        let mode = in_use();
         let _ = weak.upgrade_in_event_loop(move |window| {
+            // The question after quick restarts may still be open.
+            if let Some(mode) = mode {
+                window.global::<Ui>().set_recovery_mode(mode.into());
+            }
             if let Err(message) = result {
                 window.set_message(message.into());
             }
@@ -351,6 +356,24 @@ pub fn recover() -> bool {
         }
     }
     true
+}
+
+/// The mode on the screen now, for the question after `recover`. It is not
+/// always Full HD, as `best` gives a smaller screen its own best mode. Without
+/// one there is nothing to ask about, and `apply` has said what went wrong.
+pub fn in_use() -> Option<String> {
+    called(&parse(&xrandr(&["--query"]).ok()?))
+}
+
+/// "Full HD", or the size as Settings lists it.
+fn called(outputs: &[Output]) -> Option<String> {
+    let mode = outputs.iter().flat_map(|o| &o.modes).find(|m| m.current)?;
+    let full_hd = (mode.width, mode.height) == LIMIT;
+    Some(if full_hd {
+        "Full HD".into()
+    } else {
+        mode.size()
+    })
 }
 
 /// `display.json` in `dir`. A missing or unreadable file chooses nothing.
@@ -816,6 +839,19 @@ DP-1 disconnected (normal left inverted right x axis y axis)
         assert_eq!(start("e", 500), 0);
         let kept = fs::read_to_string(dir.path().join("starts")).unwrap();
         assert_eq!(kept, "b 30\nc 40\nd 60\ne 500\n");
+    }
+
+    #[test]
+    fn display_question_names_the_mode_in_use() {
+        assert_eq!(called(&parse(LAPTOP)).as_deref(), Some("Full HD"));
+        let small = "Virtual-1 connected primary 1280x800+0+0 (normal)
+   1280x800      59.81*+
+   1024x768      60.00
+";
+        assert_eq!(called(&parse(small)).as_deref(), Some("1280x800"));
+        // The mode is one xrandr's list does not name by its size, or none.
+        assert_eq!(called(&parse(VIRTUALBOX)), None);
+        assert_eq!(called(&[]), None);
     }
 
     #[test]

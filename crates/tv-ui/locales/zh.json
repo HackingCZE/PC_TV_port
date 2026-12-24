@@ -589,8 +589,8 @@
     "display.none": "屏幕模式未设置：xrandr 未列出任何已连接的屏幕。",
     "display.failed": "屏幕模式未设置。{error}",
     "display.recovery": "屏幕模式有问题？",
-    "display.recovery.hint": "画面似乎因分辨率出现了问题。分辨率可能超出电视支持的范围，或者线缆无法承受。要永久切换到 Full HD 吗？",
-    "display.recovery.yes": "是，使用 Full HD",
+    "display.recovery.hint": "画面似乎因分辨率出现了问题。分辨率可能超出电视支持的范围，或者线缆无法承受。要永久切换到 {mode} 吗？",
+    "display.recovery.yes": "是，使用 {mode}",
     "display.recovery.no": "否，在设置中选择",
     "phone.wake": "开启"
   }

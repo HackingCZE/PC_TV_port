@@ -774,7 +774,13 @@ fn display_question_after_quick_restarts() {
     menu.show().unwrap();
     let ui = menu.global::<Ui>();
     let place = || (ui.get_page(), ui.get_section(), ui.get_focus_id());
-    // Yes, Full HD has the focus. It and Back go Home.
+    // It names the mode in use, in any language.
+    ui.set_recovery_mode("1280x800".into());
+    for id in ["display.recovery.hint", "display.recovery.yes"] {
+        let text = ui.invoke_fill(t(id).into(), "{mode}".into(), ui.get_recovery_mode());
+        assert!(text.contains("1280x800") && !text.contains(['{', '}']));
+    }
+    // Yes has the focus. It and Back go Home.
     for key in [Key::Return, Key::Escape] {
         navigation::go(&ui, Page::Recovery, 0);
         press(&menu, key);
