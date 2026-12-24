@@ -2,7 +2,7 @@
 
 Open **Settings → Updates → About this device**. Select **Linux kernel** and press OK seven times, or click the row seven times. A countdown shows how many presses remain. Activating a different row or reopening About resets the count.
 
-The seventh press adds a **Developer** button to **Settings → Updates**. The focus stays on the row, so one press too many changes nothing. Go Back to reach the button. The unlock survives restarts. It leaves SSH off on a normal installation. The Developer section also holds the frame rate switch. An explicit `PC_TV_FPS=1` still turns on the counter at startup.
+The seventh press adds **Developer** at the end of the list in Settings, a button for it in **Settings → Updates** and an SSH switch in **Settings → Security**. The focus stays on the row, so one press too many changes nothing. Go Back to reach the button. The unlock survives restarts. It leaves SSH off on a normal installation. The Developer section holds the terminal and the frame rate switch. An explicit `PC_TV_FPS=1` still turns on the counter at startup.
 
 ## Use the terminal
 
@@ -12,9 +12,9 @@ The installer includes GTK and VTE for the terminal. For a development checkout 
 
 ## Connect over SSH
 
-1. Set a personal password under **Settings → Power → Password**. While the TV account uses the default password, or the helper cannot verify that it has changed, the SSH switch does not turn SSH on. It opens this view instead.
-2. On the installed Debian system, enable **SSH access**. The first activation downloads OpenSSH Server if needed. Wait for the switch to show its actual state.
-3. On another computer, use the displayed command, for example `ssh tv@192.168.1.25`. Choose the address of the TV interface on your network. Reopen Developer after changing networks to refresh the addresses.
+1. Set a personal password under **Settings → Security → Password**. While the TV account uses the default password, or the helper cannot verify that it has changed, the SSH switch does not turn SSH on. It opens this view instead.
+2. On the installed Debian system, enable **SSH access** under the password. The first activation downloads OpenSSH Server if needed. Wait for the switch to show its actual state.
+3. On another computer, use the displayed command, for example `ssh tv@192.168.1.25`. Choose the address of the TV interface on your network. Reopen Security after changing networks to refresh the addresses.
 4. Turn **SSH access** off when finished. This stops and disables the SSH service and socket. It leaves the package installed.
 
 The server accepts only the user `tv`, and only from the private IPv4 networks 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. Turning the switch on writes these rules to `/etc/ssh/sshd_config.d/00-pctv.conf`, which Debian reads before its own settings. The addresses shown are the private IPv4 addresses of this device.

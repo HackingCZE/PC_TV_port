@@ -24,7 +24,7 @@ Seen in the VirtualBox machine on YouTube: after an exit from fullscreen the pic
 
 ### 3. Frame readout: switch in Settings
 
-- The readout is switched in Settings under [Developer](developer-mode.md) (`fps.show`, id 12 in section 10) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
+- The readout is switched in Settings under [Developer](developer-mode.md) (`fps.show`, id 11 in `Section::Developer`) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
 - Over fullscreen Chrome the page from before fullscreen showed around the text, because the hole left in the native surface was larger than the box. The box now fills the hole exactly (`menu.slint`, `chrome/surface.rs`). The surface is made again when the switch changes.
 - The user tried the switch, the readout over fullscreen Chrome and the rows going round, and reports that they work (2026-12-17).
 
@@ -42,7 +42,7 @@ In place since then, and confirmed by the user on that site: Chrome announces it
 
 ### 3d. Rows go round
 
-Left and right go round to the other end of a row on Home, "All sites", "My apps", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch under Settings, Power turns it off (`wrap`, saved as `stop_at_row_end`).
+Left and right go round to the other end of a row on Home, "All sites", "My apps", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch under Settings, Appearance turns it off (`wrap`, saved as `stop_at_row_end`).
 
 ### 3c. Key hints
 

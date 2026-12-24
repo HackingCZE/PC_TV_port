@@ -16,25 +16,26 @@ Both setup and Settings scroll through the language list. Setup shows English an
 
 ## Add a Settings section
 
-Settings has ten sections, 0 to 9. A section index selects the panel. A focus ID selects a control within the screen. IDs 0–9 are the rows of the sidebar, and the content of every section starts at 10.
+The sections are the enum `Section` in [state.slint](../crates/tv-ui/ui/state.slint), used by Slint and Rust alike, so a wrong one does not compile. A focus ID selects a control within the section shown. The content of every section starts at 10, except Bluetooth, which shares its IDs with Network. The rows of the list in the sidebar have IDs below zero, from `Ui.section-list` on. Use `navigation::row` for the row of a section and `navigation::settings` to open one.
 
-**For a single setting**, use an existing section. The switch **Go round at the end of a row** in **Power** shows every part:
+**For a single setting**, use an existing section. The switch **Go round at the end of a row** in **Appearance** shows every part:
 
-1. Its text has the ID `wrap` in both catalogs and its value is `Ui.wrap` in [state.slint](../crates/tv-ui/ui/state.slint).
-2. `Power` in [settings.slint](../crates/tv-ui/ui/settings.slint) draws it as a `ToggleRow` with target 15.
-3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), `setting` subtracts 10 from the target and handles it as `(8, 5)`. The row map in `settings_move` has one number for each row, which says how many controls are side by side. Power has `&[3, 1, 1, 1, 1]`.
-4. [Preferences](../crates/tv-ui/src/preferences.rs) maps the saved field in `from_ui` and `apply`. A file without the field has to keep the old behavior. That is why this one is stored the other way round, as `stop_at_row_end`. At its end, `setting` saves sections 1–3, 7 and 8 with `preferences::changed`. Keep system actions out of design preview.
+1. Its text has the ID `wrap` in every catalog and its value is `Ui.wrap` in state.slint.
+2. `Appearance` in [settings.slint](../crates/tv-ui/ui/settings.slint) draws it as a `ToggleRow` with target 21.
+3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), `setting` subtracts 10 from the target and handles it as `(Section::Appearance, 11)`. The row map in `content_move` has one number for each row, which says how many controls are side by side. Appearance has `&[4, 4, 3, 1]`.
+4. [Preferences](../crates/tv-ui/src/preferences.rs) maps the saved field in `from_ui` and `apply`. A file without the field has to keep the old behavior. That is why this one is stored the other way round, as `stop_at_row_end`. An arm of `setting` that does not return is saved with `preferences::changed`. Keep system actions out of design preview.
+5. `controls` in [tests/settings.rs](../crates/tv-ui/src/tests/settings.rs) lists the IDs of every section. The test that walks through them fails if the new one cannot be reached or left.
 
-**For a whole section**, follow **Display**, the last one:
+**For a whole section**, follow **Display**:
 
-1. The translated title and the icon have the same index in `Ui.sections` and `Ui.symbols`.
-2. `Settings` in settings.slint renders the `Display` component when `Ui.section == 9`.
-3. `setting` and `settings_move` pass its focus IDs to `activate` and `navigate` in [display.rs](../crates/tv-ui/src/display.rs), because its lists change with the screen. A section with fixed rows only needs its numbers in the row map.
+1. Add it to `Section`, and to `Ui.sections` with its title, its help line and its icon. That is the order of the list. `Ui.section-index` repeats the order, and a test compares the two. Developer stays last, because it is hidden until it is unlocked.
+2. `Settings` in settings.slint renders the `Display` component when `Ui.section == Section.display`.
+3. `setting` and `content_move` pass its focus IDs to `activate` and `navigate` in [display.rs](../crates/tv-ui/src/display.rs), because its lists change with the screen. A section with fixed rows only needs its numbers in the row map. Return the same ID where the arrows lead nowhere. `settings_move` then goes to the list for Left and Up.
 4. Display keeps its lists in the `Screen` global and its choice in `display.json`. The design preview shows a sample laptop with a 4K TV and only pretends to set a mode.
 
-The sidebar is full. An eleventh section would have the index 10, which is already the first control of the content, and its row would not fit the canvas. Move the content to higher IDs first. They are used in settings.slint, navigation.rs and every module that handles a section.
+Build rows from `Row`, `ToggleRow`, `Choices` and `FocusList`. For something awaited, and for what went wrong, use `Outcome`.
 
-Check arrow navigation, Left back to the sidebar, clicks, large text and a restart with an older preferences file. See `dashboard_sections_and_shared_volume` and `display_section_moves_through_the_sample_lists` in [tests.rs](../crates/tv-ui/src/tests.rs).
+Check arrow navigation, Left and Up back to the list, clicks, large text and a restart with an older preferences file. See `dashboard_sections_and_shared_volume` and `display_section_moves_through_the_sample_lists` in [tests.rs](../crates/tv-ui/src/tests.rs).
 
 ## Add a Home tile or app
 
