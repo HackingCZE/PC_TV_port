@@ -214,12 +214,11 @@ fn setting(window: &MenuWindow, id: i32) {
             sound(window, option);
             return;
         }
-        (0, 3 | 4) if !ui.get_demo() => return crate::sound::follow(option == 3),
-        (0, 3..=5) if ui.get_demo() => ui.set_output(option - 3),
-        (0, 6) => {
+        (0, _) if id == crate::sound::CLICKS => {
             ui.set_clicks((ui.get_clicks() + 1) % 4);
             return crate::preferences::changed(window);
         }
+        (0, _) => return crate::sound::choose(&ui, id),
         (1, 0..=4) => {
             crate::sleep::set_delay(&ui, crate::sleep::DELAYS[option as usize]);
         }
@@ -409,12 +408,11 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         }
         return if dy == 1 { 13 } else { 10 };
     }
-    if section == 0 && id == 13 && dy < 0 {
-        return 10;
+    if section == 0 {
+        return crate::sound::navigate(&ui, id, dx, dy);
     }
     let language_rows: Vec<_>;
     let rows: &[i32] = match section {
-        0 => &[3, 1, 1, 1, 1],
         1 => &[5, 6],
         2 => &[4, 4, 3, 1, 1, 4],
         3 => {

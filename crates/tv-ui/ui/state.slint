@@ -8,6 +8,10 @@ export struct Site { name: string, initials: string, tint: color, icon: image }
 // A Wi-Fi network, Bluetooth device or Ethernet port, as src/connectivity reads them.
 export struct RadioItem { name: string, id: string, detail: string, connected: bool, security: string, paired: bool }
 
+// A sound output: the TV (0), the laptop (1), another one with a name of its own
+// (2) or wherever the picture is (3). One that is gone plays nothing.
+export struct SoundOutput { key: string, kind: int, name: string, gone: bool }
+
 // Settings → Display, filled in by src/display.rs: the screens, a resolution
 // of one with its rates, and the rows in use, -1 for none.
 export struct ScreenSize { caption: string, slow: bool, current: int, rates: [string] }
@@ -144,7 +148,13 @@ export global Ui {
     callback check-bluetooth();
     // Phones connected now, out of those paired.
     in-out property <int> phones-here: demo ? 2 : 0;
+    // The list in Settings → Sound, its row chosen and the one that plays, see src/sound.rs.
+    in-out property <[SoundOutput]> sounds;
     in-out property <int> output;
+    in-out property <int> sound-now;
+    public pure function sound-name(item: SoundOutput) -> string {
+        return item.kind == 0 ? Ui.t("sound.tv") : item.kind == 1 ? Ui.t("sound.internal") : item.kind == 3 ? Ui.t("sound.auto") : item.name;
+    }
     in-out property <int> sleep-index: 1;
     in-out property <int> language;
     in-out property <int> keyboard;
@@ -188,7 +198,6 @@ export global Ui {
     // The line with the percentage while an update downloads, otherwise empty.
     in-out property <string> update-progress;
     in-out property <bool> auto-update: true;
-    out property <[string]> outputs: [Ui.t("sound.tv"), Ui.t("sound.internal"), Ui.t("sound.bluetooth")];
     out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];
     in-out property <int> wallpaper;
     // The scene (image, its index) at a width in pixels, see src/wallpaper.rs.

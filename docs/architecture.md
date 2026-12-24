@@ -67,7 +67,8 @@ crates/
     src/display.rs           screen modes from xrandr, kept only after Keep, per screen
     src/power.rs             battery and temperature during sleep, in the system's journal
     src/wallpaper.rs         the wallpapers scaled once per size
-    src/sound.rs             the sound output that belongs to the screen in use
+    src/sound.rs             follow the picture with the sound and notice changes in PipeWire
+    src/sound/               the outputs, the one to use, its volume and mute, and their list
     src/chrome.rs            Chrome process, display capture and input
     src/device.rs            resource usage and process list
     src/connectivity/        live network traffic, Wi-Fi and Bluetooth

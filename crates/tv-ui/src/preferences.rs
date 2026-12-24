@@ -184,9 +184,9 @@ mod tests {
         };
         // OK on the row goes from normal over loud and off to quiet.
         ui.set_section(0);
-        navigation::go(&ui, Page::Settings, 16);
+        navigation::go(&ui, Page::Settings, crate::sound::CLICKS);
         let levels = [(); 4].map(|()| {
-            ui.invoke_activate(16);
+            ui.invoke_activate(crate::sound::CLICKS);
             restart(&ui)
         });
         assert_eq!(levels, [3, 0, 1, 2]);

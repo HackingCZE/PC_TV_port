@@ -28,7 +28,7 @@ export component Panel inherits Rectangle {
                 width: min(self.preferred-width, parent.width - name.width - 120px * Ui.s); overflow: elide;
                 x: Ui.flow(parent.width - self.width - 22px * Ui.s, parent.width - self.width); size: 23; weight: 400;
                 color: parent.active ? Ui.dark : Ui.muted;
-                text: [Ui.output == 0 ? Ui.outputs[0] : Ui.output == 1 ? Ui.t("laptop") : "Bluetooth", Ui.network == "" ? Ui.t("net.none") : Ui.network + (Ui.internet ? "" : " · " + Ui.t("net.no_internet")),
+                text: [Ui.sounds[Ui.sound-now].gone ? Ui.t("sound.gone") : Ui.sounds[Ui.sound-now].kind == 1 ? Ui.t("laptop") : Ui.sound-name(Ui.sounds[Ui.sound-now]), Ui.network == "" ? Ui.t("net.none") : Ui.network + (Ui.internet ? "" : " · " + Ui.t("net.no_internet")),
                     Ui.demo ? Ui.t("phones.two") : Ui.phones-here + " / " + Ui.phones.length, Ui.bluetooth == "" ? Ui.t("net.none") : Ui.bluetooth, Ui.delays[Ui.sleep-index], ""][i];
             }
             Hit { target: 3 + i; }
