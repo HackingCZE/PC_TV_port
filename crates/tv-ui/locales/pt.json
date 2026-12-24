@@ -62,6 +62,7 @@
     "phone.finding": "Reconectando à sua TV…",
     "phone.rescan": "Não foi possível reconectar. Digitalize o código QR atual na TV.",
     "phone.offline": "TV indisponível. Ela pode estar em suspensão: reative-a com o mouse. Caso contrário, verifique sua conexão.",
+    "phone.waiting": "Aguardando…",
     "phone.bad_pin": "Verifique o PIN ou abra um novo código na TV.",
     "phone.preview": "Visualização do telefone",
     "missing": "Não instalado",

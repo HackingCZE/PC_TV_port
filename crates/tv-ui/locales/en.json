@@ -64,6 +64,7 @@
     "phone.rescan": "Could not reconnect. Scan the current QR code on the TV.",
     "phone.wake": "Turn on",
     "phone.offline": "TV unavailable. It may be asleep, so wake it with the mouse. Otherwise check your connection.",
+    "phone.waiting": "Waiting…",
     "phone.bad_pin": "Check the PIN or open a new code on the TV.",
     "phone.preview": "Phone preview",
     "missing": "Not installed",
