@@ -243,4 +243,124 @@ mod tests {
         }
         assert_eq!(press(12, Key::UpArrow), 14);
     }
+
+    /// Runs image/update-debian.sh without root. The programs it calls are
+    /// stand-ins, which note their calls and fail as `broken` says. Returns the
+    /// exit code, what it printed and the calls, without the common options.
+    fn script(step: &str, broken: &str) -> (Option<i32>, String, String) {
+        const FAKES: &str = r#"
+            mkdir boot
+            head -c 1000000 /dev/zero > boot/initrd.img-6.12.1
+            cat > apt-get <<'X'
+#!/bin/bash
+args=" $* "
+for option in Acquire::Retries=2 Acquire::http::Timeout=30 Acquire::https::Timeout=30 \
+    Dpkg::Options::=--force-confdef Dpkg::Options::=--force-confold; do
+    args=${args/ -o $option / }
+done
+echo "apt-get$args" | sed 's/ *$//' >> "$DIR/calls"
+[ "$BROKEN" != busy ] || { echo "E: Could not get lock /var/lib/dpkg/lock-frontend"; exit 100; }
+old="W: Some index files failed to download. They have been ignored, or old ones used instead."
+case "$BROKEN $args" in
+    offline*update*) printf 'W: Failed to fetch http://deb.debian.org/debian/x\n%s\n' "$old" ;;
+    google*update*) printf 'E: Failed to fetch https://dl.google.com/linux/x\n%s\n' "$old"; exit 100 ;;
+    download*download-only*) echo "E: Failed to fetch http://deb.debian.org/debian/x"; exit 100 ;;
+    package*no-download*) echo "E: Sub-process /usr/bin/dpkg returned an error code (1)"; exit 100 ;;
+    *autoremove*)
+        echo "Remv linux-image-6.12.0-amd64 [6.12.0-1]"
+        echo "Remv libneeded [1]" ;;
+    *simulate*) [ "$BROKEN" = none ] || printf 'Inst %s\nConf %s\n' libc6 libc6 linux-image-6.12.2-amd64 x ;;
+    *print-uris*) [ "$BROKEN" = none ] || printf "'http://deb.debian.org/%s.deb' %s.deb %s SHA256:x\n" a a 3000000 b b 45 ;;
+    *Status-Fd=3*download-only*) printf 'dlstatus:1:0:x\ndlstatus:2:50.5:x\ndlstatus:2:100:x\n' >&3 ;;
+    *Status-Fd=3*) printf 'pmstatus:libc6:20.0:x\npmstatus:libc6:amd64:60:1:x\npmstatus:dpkg-exec:100:x\n' >&3 ;;
+esac
+X
+            printf '#!/bin/sh\necho "dpkg $*" >> "$DIR/calls"\n' > dpkg
+            printf '#!/bin/sh\necho "installed libfine"\n[ "$BROKEN" = none ] || echo "half-configured libc6"\n' > dpkg-query
+            cat > df <<'X'
+#!/bin/sh
+free=9000000
+case "$BROKEN $2" in "disk /usr" | "boot $DIR/boot") free=62000 ;; esac
+printf 'Filesystem 1024-blocks Used Available\nx 0 0 %s\n' "$free"
+X
+            printf '#!/bin/sh\n' > sleep
+            chmod +x apt-get dpkg dpkg-query df sleep"#;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_str().unwrap();
+        let script = include_str!("../../../../image/update-debian.sh")
+            .replace("PATH=/usr/sbin:", &format!("PATH={path}:/usr/sbin:"))
+            .replace("/var/log/pctv-debian.log", &format!("{path}/log"))
+            .replace("boot=/boot", &format!("boot={path}/boot"));
+        std::fs::write(dir.path().join("helper"), script).unwrap();
+        let run = |args: &[&str]| {
+            Command::new("bash")
+                .args(args)
+                .current_dir(path)
+                .envs([("DIR", path), ("BROKEN", broken)])
+                .output()
+                .unwrap()
+        };
+        assert!(run(&["-c", FAKES]).status.success());
+        assert!(run(&["-c", "chmod +x helper"]).status.success());
+        let output = run(&["-c", &format!("./helper {step}")]);
+        let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap_or_default();
+        let printed = String::from_utf8(output.stdout).unwrap();
+        (output.status.code(), printed, calls)
+    }
+
+    #[test]
+    fn the_helper_only_looks_when_it_checks() {
+        // libc6, which has an update and was left unfinished, counts once.
+        let (code, printed, calls) = script("check", "");
+        assert_eq!((code, printed.as_str()), (Some(0), "2 3000045\n"));
+        assert_eq!(found(&printed), Some((2, 3_000_045)));
+        assert_eq!(
+            calls,
+            "apt-get -y update\n\
+            apt-get -y --simulate --fix-broken --with-new-pkgs --no-remove upgrade\n\
+            apt-get -y -qq --print-uris --fix-broken --with-new-pkgs --no-remove upgrade\n"
+        );
+        assert_eq!(found(&script("check", "none").1), Some((0, 0)));
+        // Without Chrome's server the rest is still updated.
+        assert_eq!(script("check", "google").0, Some(0));
+        assert_eq!(refused(script("check", "offline").0), "debian.network");
+        assert_eq!(refused(script("check", "busy").0), "debian.busy");
+        for bad in ["", "upgrade", "install --allow-downgrades", "'check\n'"] {
+            let (code, _, calls) = script(bad, "");
+            assert_eq!((code, calls.as_str()), (Some(2), ""), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_helper_repairs_first_and_installs_only_what_is_on_the_disk() {
+        const REPAIR: &str = "dpkg --force-confdef --force-confold --configure -a\n";
+        let (code, printed, calls) = script("install", "");
+        assert_eq!(
+            (code, printed.as_str()),
+            (Some(0), "0\n25\n50\n60\n80\n100\n")
+        );
+        assert!(calls.starts_with(REPAIR), "{calls}");
+        // Only a kernel that apt itself gives up is removed.
+        assert!(calls.contains("apt-get -y remove linux-image-6.12.0-amd64\n"));
+        assert_eq!(calls.matches(" remove ").count(), 1);
+        assert!(calls.ends_with(
+            "apt-get -y -o APT::Status-Fd=3 --download-only --fix-broken --with-new-pkgs --no-remove upgrade\n\
+            apt-get -y -o APT::Status-Fd=3 --no-download --fix-broken --with-new-pkgs --no-remove upgrade\n\
+            apt-get clean\n"
+        ), "{calls}");
+        for (broken, reason) in [
+            ("busy", "debian.busy"),
+            ("disk", "debian.space"),
+            ("boot", "debian.space"),
+            ("download", "debian.network"),
+        ] {
+            let (code, _, calls) = script("install", broken);
+            assert_eq!(refused(code), reason, "{broken}");
+            assert!(!calls.contains("--no-download"), "{broken}");
+        }
+        // One package that fails leaves no other one half done.
+        let (code, _, calls) = script("install", "package");
+        assert_eq!(refused(code), "debian.failed");
+        assert!(calls.ends_with(REPAIR));
+    }
 }
