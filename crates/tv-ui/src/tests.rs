@@ -2741,17 +2741,24 @@ fn the_wheel_tells_whether_it_moved_the_focus() {
     menu.show().unwrap();
     ui.set_section(4);
     navigation::go(&ui, Page::Settings, 11);
-    // Six phones, four in sight: the list is at its top, goes down by two and
-    // is then at its end.
-    for delta_y in [60., -60., -60., -60.] {
+    let wheel = |delta_y| {
         menu.window().dispatch_event(WindowEvent::PointerScrolled {
             position: LogicalPosition::new(850., 420.),
             delta_x: 0.,
             delta_y,
         });
+    };
+    // Six phones, four in sight: the list is at its top, goes down by two and
+    // is then at its end.
+    for delta_y in [60., -60., -60., -60.] {
+        wheel(delta_y);
     }
     assert_eq!(*heard.borrow(), [false, true, true, false]);
     assert_eq!(ui.get_focus_id(), 13);
+    // The logo video after waking covers the list.
+    ui.set_intro(true);
+    wheel(60.);
+    assert_eq!((heard.borrow().len(), ui.get_focus_id()), (4, 13));
     menu.hide().unwrap();
 }
 

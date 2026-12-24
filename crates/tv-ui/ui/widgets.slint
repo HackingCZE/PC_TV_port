@@ -193,7 +193,8 @@ export component FocusList inherits TouchArea {
         Ui.pointer-activity();
     }
     scroll-event(event) => {
-        if count <= capacity || event.delta-y == 0 { return reject; }
+        // Behind the logo video no input counts, as for the keys.
+        if Ui.intro || count <= capacity || event.delta-y == 0 { return reject; }
         let before = Ui.focus-id;
         root.scroll-to(start + (event.delta-y < 0 ? 1 : -1));
         Ui.wheeled(Ui.focus-id != before);
