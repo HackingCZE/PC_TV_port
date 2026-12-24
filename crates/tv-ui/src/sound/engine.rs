@@ -238,19 +238,16 @@ impl Sound {
     }
 
     /// The user has turned the sound off or on. On also counts while the
-    /// chosen output is gone, until it is back.
+    /// chosen output is gone, until it is back. Off stays until the user ends it.
     pub fn mute(&mut self, muted: bool) {
-        if muted {
-            return;
-        }
-        self.allowed = self.gone;
-        if self.own() {
+        if self.own(muted) {
             self.save();
         }
     }
 
     /// Leaves the mute of the sink in use to the user. Whether it was PC TV's.
-    fn own(&mut self) -> bool {
+    fn own(&mut self, muted: bool) -> bool {
+        self.allowed = self.gone && !muted;
         let before = self.saved.muted.len();
         if let Some(sink) = &self.sink {
             self.saved.muted.retain(|entry| !sink.is(entry));
@@ -461,6 +458,11 @@ mod tests {
         assert_eq!(sound.plan(&away, false), [Order::Mute(60)]);
         let plan = sound.plan(&back, false);
         assert_eq!(plan, [Order::Unmute(60, "speakers".into())]);
+        // The user turns the sound off just as PC TV does. That stays.
+        unmuted(&mut sound, &plan);
+        assert_eq!(sound.plan(&away, false), [Order::Mute(60)]);
+        assert!(sound.own(true));
+        assert_eq!(sound.plan(&back, false), []);
     }
 
     #[test]
@@ -522,8 +524,7 @@ mod tests {
         let away = laptop(false, false, false, "speakers");
         assert_eq!(sound.plan(&away, false), [Order::Mute(60)]);
         // What `mute` does, without writing the file.
-        assert!(sound.own());
-        sound.allowed = sound.gone;
+        assert!(sound.own(false));
         assert_eq!(sound.plan(&away, false), []);
         assert_eq!(sound.view(&away).playing, 1);
         // The next time it is muted again.
