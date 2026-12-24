@@ -742,7 +742,8 @@ pub(crate) fn input(menu: &MenuWindow, url: &str, text: &str) {
     };
     if url == "/text" {
         // Text is for a field. A space would answer what covers it.
-        if menu.global::<crate::Low>().get_left() > 0 || ui.get_update_notice() {
+        let low = menu.global::<crate::Low>().get_left() > 0;
+        if low || ui.get_update_notice() || !menu.global::<crate::Media>().get_ask().is_empty() {
             return;
         }
         for c in text.chars() {

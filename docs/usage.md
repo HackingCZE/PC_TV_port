@@ -238,7 +238,7 @@ Until someone has signed in, the TV shows only the password screen:
 - Chrome, favorites and My apps do not open, and `pctv` commands to the menu are refused.
 - From the third wrong password in a row on PC TV waits 5 seconds, then 10, 20, 40 and at most 60. Leaving the screen or restarting does not shorten that.
 
-With **after waking**, sleep also goes to the home screen: it pauses Chrome, stops a video and asks the terminal and My apps to end. Save your work in them first. A program that refuses to end, or was started in another way, can stay in front of the password screen.
+With **after waking**, sleep also goes to the home screen: it pauses Chrome or a video and asks the terminal and My apps to end. Save your work in them first. A program that refuses to end, or was started in another way, can stay in front of the password screen.
 
 **This keeps other people in the room, and their phones, out of the menu. It does not protect the laptop itself.** The disk is not encrypted. The TV account still logs in by itself on the first console, and only then the menu asks. Someone with a keyboard who interrupts the start there, changes the boot entry, starts from a USB drive or takes the disk out gets around it. So does a version of PC TV from before this setting. Programs that already run as `tv`, and SSH logins, are not held back either: they can delete the file named below.
 

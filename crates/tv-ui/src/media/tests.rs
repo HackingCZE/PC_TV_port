@@ -483,3 +483,41 @@ fn a_slideshow_changes_its_interval_and_order() {
     };
     assert_eq!([(); 6].map(every), [10, 20, 30, 60, 3, 5]);
 }
+
+#[test]
+fn a_video_left_open_keeps_its_place_and_frees_an_ejected_drive() {
+    let tv = Tv::new();
+    let film = (tv.path("a/film.mkv"), 7);
+    let start = || {
+        let mut session = tv.session.borrow_mut();
+        session.app = 1;
+        session.playback = Some(Playback {
+            frames: mpsc::sync_channel(1).1,
+            updates: mpsc::channel().1,
+            commands: mpsc::channel().0,
+        });
+        session.playing = Some(film.clone());
+        // Of a slideshow in another folder.
+        session.order = vec![40, 41];
+        session.location.path = tv.path("a");
+        go(&tv.ui(), Page::Video, 0);
+    };
+    start();
+    tv.press(Key::Home);
+    assert!(tv.session.borrow().playing.is_none());
+    tv.session.borrow_mut().open(&tv.window, 1);
+    assert_eq!(tv.ui().get_page(), Page::Video);
+    let session = tv.session.borrow();
+    assert_eq!(session.playing.as_ref(), Some(&film));
+    assert!(session.playback.is_some() && session.order.is_empty());
+    // The folder may have changed meanwhile.
+    assert!(session.stale);
+    drop(session);
+    tv.press(Key::Home);
+    let kept = |root: &str| {
+        let mut session = tv.session.borrow_mut();
+        session.close_below(&tv.window, &tv.path(root));
+        session.kept[0].is_some()
+    };
+    assert_eq!((kept("b"), kept("a")), (true, false));
+}

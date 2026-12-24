@@ -27,6 +27,8 @@ export global Media {
     pure callback format-time(float) -> string;
     callback tick();
     callback seek(float);
+    // Leaves the app on the screen open as Home does, whatever covers it.
+    callback leave();
     // The text of the slideshow's interval in the given language.
     pure callback format-interval(int, int) -> string;
     // The first of the places that is a USB drive, and whether the folder shown

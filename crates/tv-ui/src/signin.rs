@@ -6,7 +6,7 @@
 //! docs/usage.md says what this protects against and what not.
 use crate::entry::{self, FIELD};
 use crate::i18n::t;
-use crate::{MenuWindow, Net, Page, Ui, Web, config_dir, navigation, password};
+use crate::{Media, MenuWindow, Net, Page, Ui, Web, config_dir, navigation, password};
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, platform::Key};
 use std::cell::RefCell;
 use std::io::{self, Write};
@@ -264,7 +264,8 @@ pub fn slept(window: &MenuWindow) {
             }
             // A Wi-Fi connection still running would take the fields away.
             Page::Setup => ui.set_setup_view(crate::setup::wifi::OVERVIEW),
-            _ if crate::media::handles(&ui) => ui.invoke_key(Key::Home.into()),
+            // Not the key, which a notice or an update could take.
+            _ if crate::media::handles(&ui) => window.global::<Media>().invoke_leave(),
             _ => {}
         }
         navigation::go(&ui, Page::Home, 3);
@@ -697,6 +698,49 @@ mod tests {
         // A phone turns the screen on, and that is all.
         input(&menu, "/key/ok", "");
         assert_eq!((ui.get_asleep(), ui.get_locked()), (false, true));
+    }
+
+    #[test]
+    fn no_warning_or_notice_comes_before_the_password() {
+        let menu = menu(START);
+        let (ui, low) = (menu.global::<Ui>(), menu.global::<crate::Low>());
+        menu.show().unwrap();
+        ui.set_update_status("updates.new".into());
+        ui.set_update_waiting(true);
+        assert!(ui.get_update_notice());
+        ui.set_chrome_paused(true);
+        low.invoke_reading(1000, 200);
+        assert_eq!(low.get_left(), 30);
+        start(&menu);
+        assert!(!ui.get_update_notice());
+        // Until the next reading takes the warning away, it gets no key.
+        press(&menu, "q");
+        press(&menu, Key::RightArrow);
+        press(&menu, Key::Escape);
+        input(&menu, "/text", " ");
+        assert_eq!((low.get_left(), low.get_focus()), (30, 0));
+        assert_eq!(ui.get_masks().row_data(0).unwrap(), "•");
+        low.invoke_reading(1000, 200);
+        assert_eq!((low.get_left(), ui.get_locked()), (0, true));
+        // An update that still runs takes no key from the password either.
+        ui.set_update_status("updates.installing".into());
+        press(&menu, "q");
+        assert_eq!(ui.get_masks().row_data(0).unwrap(), "••");
+        ui.set_update_status("updates.new".into());
+        answer(&menu, Purpose::Enter, Verdict::Right);
+        assert!(ui.get_update_notice());
+        menu.hide().unwrap();
+    }
+
+    #[test]
+    fn sleep_leaves_files_open_even_under_an_update() {
+        let menu = menu(BOTH);
+        let ui = menu.global::<Ui>();
+        menu.invoke_launch(3);
+        ui.set_update_status("updates.installing".into());
+        slept(&menu);
+        assert_eq!((ui.get_locked(), ui.get_page()), (true, Page::Home));
+        assert_eq!(ui.get_active().iter().collect::<Vec<_>>(), [3]);
     }
 
     #[test]

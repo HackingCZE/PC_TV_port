@@ -129,6 +129,9 @@ pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
     let weak = window.as_weak();
     let state = session.clone();
     media.on_tick(move || state.borrow_mut().tick(&weak.unwrap()));
+    let weak = window.as_weak();
+    let state = session.clone();
+    media.on_leave(move || state.borrow_mut().home(&weak.unwrap()));
     let state = session.clone();
     let weak = window.as_weak();
     window.global::<Ui>().on_pointer_activity(move || {
@@ -341,7 +344,10 @@ impl Session {
     /// paused video would keep busy.
     fn close_below(&mut self, window: &MenuWindow, root: &Path) {
         for kept in &mut self.kept {
-            if kept.as_ref().is_some_and(|kept| kept.location.path.starts_with(root)) {
+            if kept
+                .as_ref()
+                .is_some_and(|kept| kept.location.path.starts_with(root))
+            {
                 *kept = None;
             }
         }
