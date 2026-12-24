@@ -569,6 +569,8 @@
     "text.large": "Large",
     "clock.media": "Clock over videos and photos",
     "clock.chrome": "Clock in fullscreen Chrome",
+    "chrome.size": "Size of Chrome",
+    "chrome.size.next": "Used the next time Chrome starts",
     "fps.show": "Show frame rate (debugging)",
     "wrap": "Go round at the end of a row",
     "intro.sound": "Play the sound of the logo intro",

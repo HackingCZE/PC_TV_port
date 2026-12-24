@@ -557,6 +557,8 @@
     "text.large": "Grande",
     "clock.media": "Reloj sobre vídeos y fotos",
     "clock.chrome": "Reloj en Chrome a pantalla completa",
+    "chrome.size": "Escala de Chrome",
+    "chrome.size.next": "Se aplica al iniciar Chrome de nuevo",
     "fps.show": "Mostrar velocidad de fotogramas (depuración)",
     "wrap": "Volver al inicio al llegar al final de la fila",
     "intro.sound": "Reproducir el sonido del logotipo",
