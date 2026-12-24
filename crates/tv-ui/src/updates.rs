@@ -1,5 +1,6 @@
 //! Explicit checks only, and a release is installed only when asked. Git handles
 //! private repositories through its credential helper.
+pub mod notice;
 pub mod trial;
 
 use crate::i18n::t;
