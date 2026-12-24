@@ -1660,6 +1660,7 @@ fn render_design() {
             (Page::Photos, 0, 0, "photos"),
             (Page::Power, 0, 0, "shutdown"),
             (Page::Recovery, 0, 0, "recovery"),
+            (Page::Force, 0, 0, "force-close"),
             (Page::Sleep, 0, 0, "countdown"),
             (Page::Pairing, 0, 0, "pair"),
             (Page::Mobile, 0, 1, "phone"),
