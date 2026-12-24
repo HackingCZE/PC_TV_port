@@ -1,6 +1,7 @@
 //! Checks GitHub for releases when asked and, unless switched off, by itself, see
 //! updates/notice.rs. A release is installed only when asked. Git handles
 //! private repositories through its credential helper.
+pub mod debian;
 pub mod notice;
 pub mod trial;
 
@@ -87,23 +88,33 @@ pub(crate) fn percentages(script: &mut Child, mut each: impl FnMut(u8)) {
 /// restarts the computer. The menu alone is not enough: new firmware and
 /// system settings load at boot, and a Radeon drew nothing after it.
 pub fn activate(window: &MenuWindow) {
-    match window.global::<Ui>().get_update_status().as_str() {
+    let ui = window.global::<Ui>();
+    if debian::busy(&ui) {
+        return;
+    }
+    // The page says what became of the button pressed last.
+    ui.set_debian_status("".into());
+    match ui.get_update_status().as_str() {
         "updates.checking" | "updates.installing" => {}
         "updates.new" | "updates.failed" => install(window),
         "updates.system" | "updates.system.failed" => system(window),
-        // The question of the Restart button says that this would stop a copy.
-        "updates.ready" if !window.global::<Media>().get_task().is_empty() => {
-            let ui = window.global::<Ui>();
-            // The notice can come over Files, whose own question about the copy
-            // must not stay open behind this one.
-            if crate::media::handles(&ui) {
-                window.global::<Media>().invoke_leave();
-            }
-            navigation::go(&ui, Page::Power, 2);
-        }
-        "updates.ready" => crate::sleep::request(window, "reboot", "power.failed"),
+        "updates.ready" => restart(window),
         _ => check(window),
     }
+}
+
+fn restart(window: &MenuWindow) {
+    if window.global::<Media>().get_task().is_empty() {
+        return crate::sleep::request(window, "reboot", "power.failed");
+    }
+    // The question of the Restart button says that this would stop a copy.
+    let ui = window.global::<Ui>();
+    // The notice can come over Files, whose own question about the copy must
+    // not stay open behind this one.
+    if crate::media::handles(&ui) {
+        window.global::<Media>().invoke_leave();
+    }
+    navigation::go(&ui, Page::Power, 2);
 }
 
 fn install(window: &MenuWindow) {

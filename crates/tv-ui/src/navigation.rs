@@ -288,6 +288,7 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         // The last row, 13 below Developer.
         (7, 2 | 3) => ui.set_auto_update(!ui.get_auto_update()),
+        (7, 4) if !ui.get_demo() => return crate::updates::debian::activate(window),
         (8, 0..=2) => {
             power(window, option);
             return;
@@ -452,6 +453,18 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     }
     if section == 0 {
         return crate::sound::navigate(&ui, id, dx, dy);
+    }
+    // The system updates (14) are right of Check for updates (10), above
+    // Developer (12).
+    if section == 7 && !ui.get_demo() {
+        match (id, dx, dy) {
+            (10, 1, _) => return 14,
+            (14, -1, _) => return 10,
+            (14, _, 1) => return if ui.get_developer() { 12 } else { 11 },
+            (14, ..) => return 14,
+            (12, _, -1) if ui.get_developer() => return 14,
+            _ => {}
+        }
     }
     let language_rows: Vec<_>;
     let rows: &[i32] = match section {

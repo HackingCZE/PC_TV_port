@@ -136,6 +136,8 @@ Before the new version is used, the script runs `sudo /opt/pctv/update-system.sh
 
 The script also puts the new version on trial. It writes its folder, the number of starts and the folder of the version before into `~/.local/share/pc-tv-port/trial`. [session.sh](../image/session.sh) counts each start there, and the menu removes the file after half a minute. After three starts the next one goes back to the version before and leaves the name of the failed one in `failed`. To try this on a test system, install a version whose `tv-ui` prints the right `--version` and otherwise exits.
 
+[update-debian.sh](../image/update-debian.sh) updates Debian's packages and Chrome for **System updates** in Settings. By hand, run `sudo /opt/pctv/update-debian.sh check` and then the same with `install`. The tests run it with stand-ins for apt and dpkg.
+
 - Put everything that root owns into `system.sh`, so that it can run again at any time.
 - Add Debian packages to [packages.txt](../image/packages.txt) and firmware to [firmware.txt](../image/firmware.txt). Installation and update both check that all of them are there.
 

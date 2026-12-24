@@ -1,7 +1,7 @@
 //! The check that runs by itself at start and after waking, and the notice
 //! that asks over the menu. It only offers: installing and restarting both wait
 //! for an answer.
-use super::{installed, trial};
+use super::{debian, installed, trial};
 use crate::{MenuWindow, Ui, t};
 use semver::Version;
 use slint::{ComponentHandle, platform::Key};
@@ -65,6 +65,8 @@ pub fn check(window: &MenuWindow) {
 /// update runs, nor once one waits for the restart.
 fn wanted(ui: &Ui) -> bool {
     ui.get_auto_update()
+        && !debian::busy(ui)
+        && ui.get_debian_status() != "debian.ready"
         && !matches!(
             ui.get_update_status().as_str(),
             "updates.checking" | "updates.installing" | "updates.ready"
@@ -104,6 +106,7 @@ fn offer(ui: &Ui, version: &str, notes: &str) {
 pub fn show(ui: &Ui) {
     // Later is selected, for an OK meant for the page below.
     ui.set_update_choice(1);
+    ui.set_debian_asks(false);
     ui.set_update_waiting(true);
 }
 
@@ -114,7 +117,9 @@ pub fn answer(window: &MenuWindow, choice: i32) {
     }
     let ui = window.global::<Ui>();
     ui.set_update_waiting(false);
-    if choice == 0 {
+    if ui.get_debian_asks() {
+        debian::answer(window, choice);
+    } else if choice == 0 {
         super::activate(window);
     } else {
         LATER.set(ui.get_latest().into());
