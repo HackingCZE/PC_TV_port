@@ -52,7 +52,7 @@ export component MenuWindow inherits Window {
             if Ui.intro { return accept; }
             if Ui.asleep || Ui.countdown > 0 { Ui.activity(); return accept; }
             Ui.activity();
-            if Low.left > 0 { Low.key(event.text); return accept; }
+            if Low.left > 0 { if !event.repeat { Low.key(event.text); } return accept; }
             if Ui.page == Page.browser && !Ui.demo {
                 if Web.pending != 0 {
                     if event.text == Key.Escape || event.text == Key.Backspace { Web.answer(false); }
@@ -96,7 +96,7 @@ export component MenuWindow inherits Window {
         key-released(event) => {
             if Ui.held.length > 0 { Ui.physical-key(event.text, false); }
             // A key held since before the warning no longer acts on the page.
-            if Low.left > 0 { held = ""; Web.back-held = false; return accept; }
+            if Low.left > 0 { held = ""; fired = false; Web.back-held = false; return accept; }
             if fired && (event.text == Key.Return || event.text == Key.Escape || event.text == Key.Backspace) {
                 fired = false;
                 return accept;

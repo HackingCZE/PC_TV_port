@@ -2,7 +2,7 @@ use crate::protocol::App;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-const COUNTDOWN: Duration = Duration::from_secs(30);
+pub const COUNTDOWN: Duration = Duration::from_secs(30);
 /// No new warning for this long after Cancel, or after a round that closed all
 /// it could.
 const PAUSE: Duration = Duration::from_secs(300);

@@ -8,7 +8,7 @@ use crate::{Low, LowApp, MenuWindow, Page, Ui, Web, navigation};
 use slint::{ComponentHandle, Model, ModelRc, platform::Key, winit_030::WinitWindowAccessor};
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
-use tv_core::memory::{Idle, Memory, MemoryGuard, Step, closable};
+use tv_core::memory::{COUNTDOWN, Idle, Memory, MemoryGuard, Step, closable};
 use tv_core::protocol::App;
 
 struct Running {
@@ -46,9 +46,10 @@ pub fn attach(window: &MenuWindow, browser: Browser, media: Rc<RefCell<Session>>
     });
     let weak = window.as_weak();
     low.on_choose(move |button| {
-        running
-            .borrow_mut()
-            .choose(&weak.unwrap(), button, Instant::now())
+        let window = weak.unwrap();
+        if !unread(&window) {
+            running.borrow_mut().choose(&window, button, Instant::now());
+        }
     });
     let weak = window.as_weak();
     low.on_key(move |text| key(&weak.unwrap(), &text));
@@ -186,7 +187,16 @@ fn show(low: &Low, apps: &[LowApp], left: Duration) {
     low.set_left(left.as_secs_f32().ceil() as i32);
 }
 
+/// Whether the warning has just appeared, until the second reading. What comes
+/// by then was meant for the page beneath and could end on Close all.
+fn unread(window: &MenuWindow) -> bool {
+    window.global::<Low>().get_left() >= COUNTDOWN.as_secs() as i32
+}
+
 fn key(window: &MenuWindow, text: &str) {
+    if unread(window) {
+        return;
+    }
     let low = window.global::<Low>();
     let is = |keys: &[Key]| keys.iter().any(|key| text.starts_with(char::from(*key)));
     if is(&[Key::Escape, Key::Backspace, Key::Home]) {
@@ -372,7 +382,19 @@ mod tests {
         press(&menu, Key::Escape);
         assert_eq!((low.get_left(), ui.get_page()), (0, Page::Settings));
         assert_eq!(active(&menu), [0, 1, 3]);
+        // A key held since before, and all in the first second, is not for it.
+        let still = || (low.get_focus(), low.get_left(), ui.get_focus_id());
         press(&menu, Key::F5);
+        let text = slint::SharedString::from(char::from(Key::RightArrow));
+        let repeated = slint::platform::WindowEvent::KeyPressRepeated { text };
+        menu.window().dispatch_event(repeated);
+        assert_eq!(still(), (0, 24, 10));
+        low.set_left(30);
+        press(&menu, Key::RightArrow);
+        press(&menu, Key::Return);
+        low.invoke_choose(2);
+        assert_eq!(still(), (0, 30, 10));
+        low.set_left(29);
         press(&menu, Key::RightArrow);
         press(&menu, Key::RightArrow);
         press(&menu, Key::Return);

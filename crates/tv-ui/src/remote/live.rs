@@ -1,6 +1,6 @@
 //! Apply bounded, relative edits without reading TV field contents back to a phone.
 use super::{MenuWindow, Page, Reply, Ui, input};
-use crate::{Net, Web, WebArea};
+use crate::{Low, Net, Web, WebArea};
 use slint::{ComponentHandle, platform::Key};
 use std::{cell::RefCell, io::Read, sync::mpsc, time::Duration};
 
@@ -67,7 +67,8 @@ fn apply(menu: &MenuWindow, owner: String, edit: Edit) -> Reply {
     let local = ui.get_page() == Page::Favorite
         || (ui.get_page() == Page::Connection && net.get_editable() && !net.get_choosing())
         || (matches!(ui.get_page(), Page::Setup | Page::Settings) && crate::entry::is_open());
-    if sleeping || ui.get_terminal_open() || !(chrome || local) {
+    let covered = ui.get_terminal_open() || menu.global::<Low>().get_left() > 0;
+    if sleeping || covered || !(chrome || local) {
         return Reply { code: 412, ..Default::default() };
     }
 
@@ -135,4 +136,7 @@ fn a_second_phone_needs_the_current_field_revision() {
     assert_eq!(edit("a", Some(revision)).code, 409);
     ui.set_editor_id(ui.get_editor_id() + 1);
     assert_eq!(edit("a", None).code, 200);
+    // The warning about low memory covers the field.
+    menu.global::<Low>().set_left(20);
+    assert_eq!(edit("a", None).code, 412);
 }
