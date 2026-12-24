@@ -384,7 +384,7 @@ fn language_switch_updates_existing_ui_and_navigation() {
 }
 
 #[test]
-fn setup_wizard_walks_five_steps_to_home() {
+fn setup_wizard_walks_six_steps_to_home() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
     menu.show().unwrap();
@@ -411,7 +411,8 @@ fn setup_wizard_walks_five_steps_to_home() {
         press(&menu, key);
     }
     assert_eq!(t("no"), "No");
-    for step in 0..5 {
+    // The time zone, 5, comes after the language.
+    for step in [0, 5, 1, 2, 3, 4] {
         assert_eq!(
             (ui.get_page(), ui.get_setup_step(), ui.get_focus_id()),
             (Page::Setup, step, 4)
@@ -521,7 +522,10 @@ fn setup_network_step_chooses_wifi_on_the_step() {
     menu.show().unwrap();
     let ui = menu.global::<Ui>();
     setup::start(&menu);
-    setup::activate(&menu, 4);
+    // Continue on Language and on Time zone.
+    for _ in 0..2 {
+        setup::activate(&menu, 4);
+    }
     let wifi = connectivity::Link {
         wifi: Some(true),
         ..Default::default()

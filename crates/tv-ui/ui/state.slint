@@ -37,7 +37,7 @@ export global Ui {
     in-out property <Page> page: Page.home;
     in-out property <int> focus-id: 3;
     in-out property <bool> demo;
-    // The first-run wizard: the step shown, counted from 0, and whether it was finished.
+    // The first-run wizard: the step shown, numbered as in src/setup.rs, and whether it was finished.
     in-out property <int> setup-step;
     in-out property <bool> setup-done;
     // The Network step, numbered as in src/setup.rs: the Ethernet row, the
@@ -51,6 +51,7 @@ export global Ui {
     callback check-network();
     // The Network step's Wi-Fi views, numbered as in src/setup/wifi.rs, 0
     // the overview, or the Password step's, 0 the choice and 3 the fields,
+    // or the Time zone step's, see src/setup/zone.rs,
     // the networks the list shows and the name of the one chosen.
     in-out property <int> setup-view;
     in-out property <[RadioItem]> setup-networks;
@@ -60,12 +61,14 @@ export global Ui {
     // The line with the percentage while Chrome downloads and installs,
     // otherwise empty, see `install` in src/chrome.rs.
     in-out property <string> chrome-wait;
-    // Bullets for what the masked fields hold, by slot, see src/entry.rs.
+    // Bullets for what the masked fields hold, by slot, or the text of a
+    // search itself, see src/entry.rs.
     // `field` is the focus id of the one typed into.
     in-out property <[string]> masks;
     // The Password step: the default password, and Set password, or Change
     // password in Settings, numbered as in src/password.rs with the reason for
-    // a refusal. The note also says what went wrong on the Network step.
+    // a refusal. The note also says what went wrong on the Network and Time
+    // zone steps.
     in-out property <string> setup-default;
     in-out property <int> setup-password;
     in-out property <string> setup-note;
