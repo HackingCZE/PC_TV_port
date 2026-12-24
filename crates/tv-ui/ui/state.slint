@@ -132,6 +132,8 @@ export global Ui {
     in-out property <int> bars: 3;
     out property <image> network-icon: network == "" ? @image-url("art/wifi-off.svg") : cable ? @image-url("art/cable.svg")
         : bars == 1 ? @image-url("art/wifi-1.svg") : bars == 2 ? @image-url("art/wifi-2.svg") : @image-url("art/wifi.svg");
+    // Names of the Bluetooth devices connected, empty without one.
+    in-out property <string> bluetooth;
     // Phones connected now, out of those paired.
     in-out property <int> phones-here: demo ? 2 : 0;
     in-out property <int> output;

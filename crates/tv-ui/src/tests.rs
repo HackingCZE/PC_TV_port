@@ -826,6 +826,32 @@ fn dashboard_sections_and_shared_volume() {
 }
 
 #[test]
+fn quick_panel_opens_what_its_rows_show() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let opened = |id| {
+        navigation::go(&ui, Page::Panel, id);
+        ui.invoke_activate(id);
+        assert_eq!(ui.get_page(), Page::Settings);
+        let tab = menu.global::<Net>().get_tab();
+        (ui.get_section(), ui.get_focus_id(), tab)
+    };
+    assert_eq!(opened(6), (5, 11, 1));
+    assert_eq!(opened(4), (5, 10, 0));
+    assert_eq!(opened(5).0, 4);
+    assert_eq!(opened(7).0, 1);
+    // The buttons under the rows: Restart asks first.
+    navigation::go(&ui, Page::Panel, 8);
+    press(&menu, Key::DownArrow);
+    press(&menu, Key::RightArrow);
+    press(&menu, Key::Return);
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
+    menu.hide().unwrap();
+}
+
+#[test]
 fn volume_icon_has_four_steps() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();

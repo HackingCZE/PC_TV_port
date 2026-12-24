@@ -17,21 +17,21 @@ export component Panel inherits Rectangle {
     Rectangle {
         x: Ui.flow(1276px * Ui.s, parent.width - self.width); width: 548px * Ui.s;
         Volume { y: 190px * Ui.s; target: 0; }
-        for item[i] in [Ui.t("sound.output"), Ui.t("network"), Ui.t("phones"), Ui.t("sleep.after"), Ui.t("settings.all")]: Rectangle {
+        for item[i] in [Ui.t("sound.output"), Ui.t("network"), Ui.t("phones"), "Bluetooth", Ui.t("sleep.after"), Ui.t("settings.all")]: Rectangle {
             property <bool> active: Ui.focus-id == 3 + i;
-            y: 376px * Ui.s + 88px * Ui.s * i; height: 76px * Ui.s; background: active ? white : Ui.card; border-radius: Ui.r * (28px * Ui.s);
-            Image { x: Ui.flow(22px * Ui.s, parent.width - self.width); source: [@image-url("art/monitor.svg"), Ui.network-icon, @image-url("art/phone.svg"), @image-url("art/moon.svg"), @image-url("art/settings.svg")][i]; colorize: parent.active ? Ui.dark : white; width: 38px * Ui.s; height: self.width; }
+            y: 376px * Ui.s + 73px * Ui.s * i; height: 64px * Ui.s; background: active ? white : Ui.card; border-radius: Ui.r * (28px * Ui.s);
+            Image { x: Ui.flow(22px * Ui.s, parent.width - self.width); source: [@image-url("art/monitor.svg"), Ui.network-icon, @image-url("art/phone.svg"), @image-url("art/bluetooth.svg"), @image-url("art/moon.svg"), @image-url("art/settings.svg")][i]; colorize: parent.active ? Ui.dark : white; width: 38px * Ui.s; height: self.width; }
             name := Label { x: Ui.flow(80px * Ui.s, parent.width - self.width); text: item; size: 27; color: parent.active ? Ui.dark : white; }
             Label {
                 width: min(self.preferred-width, parent.width - name.width - 120px * Ui.s); overflow: elide;
                 x: Ui.flow(parent.width - self.width - 22px * Ui.s, parent.width - self.width); size: 23; weight: 400;
                 color: parent.active ? Ui.dark : Ui.muted;
                 text: [Ui.output == 0 ? Ui.outputs[0] : Ui.output == 1 ? Ui.t("laptop") : "Bluetooth", Ui.network == "" ? Ui.t("net.none") : Ui.network + (Ui.internet ? "" : " · " + Ui.t("net.no_internet")),
-                    Ui.demo ? Ui.t("phones.two") : Ui.phones-here + " / " + Ui.phones.length, Ui.delays[Ui.sleep-index], ""][i];
+                    Ui.demo ? Ui.t("phones.two") : Ui.phones-here + " / " + Ui.phones.length, Ui.bluetooth == "" ? Ui.t("net.none") : Ui.bluetooth, Ui.delays[Ui.sleep-index], ""][i];
             }
             Hit { target: 3 + i; }
         }
-        PowerActions { y: 826px * Ui.s; height: 124px * Ui.s; first: 8; compact: true; }
+        PowerActions { y: 826px * Ui.s; height: 124px * Ui.s; first: 9; compact: true; }
         Hints { x: Ui.flow(0px, parent.width - self.width); items: Ui.focus-id < 3 ? [{key: "◀ ▶", caption: Ui.t("volume")}, {key: "OK", caption: Ui.t(Ui.silent ? "volume.unmute" : "volume.mute")}] : [{key: Ui.t("back"), caption: Ui.t("panel.close")}]; }
     }
 }

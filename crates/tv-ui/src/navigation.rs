@@ -299,8 +299,17 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Favorite => favorite(&ui, id),
         Page::Panel => match id {
             0..=2 => sound(window, id),
-            3..=7 => settings(&ui, [0, 5, 4, 1, 0][(id - 3) as usize]),
-            8..=10 => power(window, id - 8),
+            // Network and Bluetooth each open their own tab of one section.
+            4 | 6 => {
+                settings(&ui, 5);
+                let tab = if id == 4 { 10 } else { 11 };
+                crate::connectivity::activate(window, tab);
+                focus(&ui, tab);
+            }
+            3 | 8 => settings(&ui, 0),
+            5 => settings(&ui, 4),
+            7 => settings(&ui, 1),
+            9..=11 => power(window, id - 9),
             _ => {}
         },
         Page::Settings => setting(window, id),
@@ -734,7 +743,7 @@ pub fn key(window: &MenuWindow, text: &str) {
             }
             if dy > 0 { 3 } else { 0 }
         }
-        Page::Panel => ring(id, &[3, 1, 1, 1, 1, 1, 3], dx, dy, wrap),
+        Page::Panel => ring(id, &[3, 1, 1, 1, 1, 1, 1, 3], dx, dy, wrap),
         Page::Settings => settings_move(window, id, dx, dy),
         Page::Pairing if !ui.get_demo() && ui.get_phone_url().is_empty() => 0,
         Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 1),

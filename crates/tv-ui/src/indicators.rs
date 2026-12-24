@@ -1,5 +1,5 @@
 //! The state behind the icons beside the clock and the quick panel: the volume
-//! and the output in use, as PipeWire has them, and the network.
+//! and the output in use, as PipeWire has them, the network and Bluetooth.
 use crate::{MenuWindow, Ui};
 use slint::ComponentHandle;
 use std::process::Command;
@@ -81,6 +81,25 @@ fn bars(wireless: &str) -> i32 {
     }
 }
 
+/// The names in `Device 00:11:22:33:44:55 Headphones`, one line for each.
+fn bluetooth(devices: &str) -> String {
+    let names = devices
+        .lines()
+        .filter_map(|line| line.strip_prefix("Device ")?.split_once(' '));
+    names.map(|(_, name)| name).collect::<Vec<_>>().join(", ")
+}
+
+/// The Bluetooth devices connected. bluetoothctl waits for a service that is
+/// not there, so it runs only with an adapter and never holds up the volume long.
+fn bluetooth_devices() -> String {
+    let adapters = std::fs::read_dir("/sys/class/bluetooth");
+    if !adapters.is_ok_and(|mut found| found.next().is_some()) {
+        return String::new();
+    }
+    let list = ["2", "bluetoothctl", "devices", "Connected"];
+    bluetooth(&run("timeout", &list).unwrap_or_default())
+}
+
 /// Changes the sound of the whole system. Without a running reader, such as in
 /// a preview, only the interface changes.
 pub fn send(change: Change) {
@@ -120,7 +139,12 @@ pub fn watch(window: &MenuWindow) {
                 let devices = run("nmcli", &fields).unwrap_or_default();
                 let reach = run("nmcli", &["networking", "connectivity"]).unwrap_or_default();
                 let wireless = std::fs::read_to_string("/proc/net/wireless").unwrap_or_default();
-                (output(&inspect), network(&devices, &reach), bars(&wireless))
+                (
+                    output(&inspect),
+                    network(&devices, &reach),
+                    bars(&wireless),
+                    bluetooth_devices(),
+                )
             });
             let shown = weak.upgrade_in_event_loop(move |window| {
                 let ui = window.global::<Ui>();
@@ -128,12 +152,13 @@ pub fn watch(window: &MenuWindow) {
                     ui.set_volume(volume);
                     ui.set_silent(muted);
                 }
-                if let Some((output, network, bars)) = slow {
+                if let Some((output, network, bars, bluetooth)) = slow {
                     ui.set_output(output);
                     ui.set_network(network.name.into());
                     ui.set_cable(network.cable);
                     ui.set_internet(network.internet);
                     ui.set_bars(bars);
+                    ui.set_bluetooth(bluetooth.into());
                 }
             });
             if shown.is_err() {
@@ -152,6 +177,13 @@ fn volume_and_output_from_wpctl() {
     assert_eq!(output(&name("alsa_output.pci-0000_00_03.0.hdmi-stereo")), 0);
     assert_eq!(output(&name("alsa_output.pci.analog-stereo")), 1);
     assert_eq!(output(&name("bluez_output.AA")), 2);
+}
+
+#[test]
+fn connected_devices_from_bluetoothctl() {
+    let two = "Device AA:BB:CC:DD:EE:FF JBL Flip 5\n[CHG] Controller\nDevice 11:22:33:44:55:66 Pad\n";
+    assert_eq!(bluetooth(two), "JBL Flip 5, Pad");
+    assert_eq!(bluetooth(""), "");
 }
 
 #[test]
