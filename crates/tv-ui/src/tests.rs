@@ -852,6 +852,28 @@ fn quick_panel_opens_what_its_rows_show() {
 }
 
 #[test]
+fn only_the_open_panel_asks_for_bluetooth() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    let asked = Rc::new(Cell::new(0));
+    let count = asked.clone();
+    ui.on_check_bluetooth(move || count.set(count.get() + 1));
+    menu.window().set_size(LogicalSize::new(1920., 1080.));
+    menu.show().unwrap();
+    // Input over the page creates what is on it.
+    let on = |page| {
+        navigation::go(&ui, page, 3);
+        let position = LogicalPosition::new(20., 20.);
+        menu.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        asked.get()
+    };
+    assert_eq!([on(Page::Home), on(Page::Panel), on(Page::Home)], [0, 1, 1]);
+    menu.hide().unwrap();
+}
+
+#[test]
 fn volume_icon_has_four_steps() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();

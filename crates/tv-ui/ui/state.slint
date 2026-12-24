@@ -134,6 +134,7 @@ export global Ui {
         : bars == 1 ? @image-url("art/wifi-1.svg") : bars == 2 ? @image-url("art/wifi-2.svg") : @image-url("art/wifi.svg");
     // Names of the Bluetooth devices connected, empty without one.
     in-out property <string> bluetooth;
+    callback check-bluetooth();
     // Phones connected now, out of those paired.
     in-out property <int> phones-here: demo ? 2 : 0;
     in-out property <int> output;

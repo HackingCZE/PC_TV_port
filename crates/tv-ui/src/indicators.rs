@@ -90,7 +90,7 @@ fn bluetooth(devices: &str) -> String {
 }
 
 /// The Bluetooth devices connected. bluetoothctl waits for a service that is
-/// not there, so it runs only with an adapter and never holds up the volume long.
+/// not there, so it runs only with an adapter and for two seconds at most.
 fn bluetooth_devices() -> String {
     let adapters = std::fs::read_dir("/sys/class/bluetooth");
     if !adapters.is_ok_and(|mut found| found.next().is_some()) {
@@ -139,12 +139,7 @@ pub fn watch(window: &MenuWindow) {
                 let devices = run("nmcli", &fields).unwrap_or_default();
                 let reach = run("nmcli", &["networking", "connectivity"]).unwrap_or_default();
                 let wireless = std::fs::read_to_string("/proc/net/wireless").unwrap_or_default();
-                (
-                    output(&inspect),
-                    network(&devices, &reach),
-                    bars(&wireless),
-                    bluetooth_devices(),
-                )
+                (output(&inspect), network(&devices, &reach), bars(&wireless))
             });
             let shown = weak.upgrade_in_event_loop(move |window| {
                 let ui = window.global::<Ui>();
@@ -152,14 +147,31 @@ pub fn watch(window: &MenuWindow) {
                     ui.set_volume(volume);
                     ui.set_silent(muted);
                 }
-                if let Some((output, network, bars, bluetooth)) = slow {
+                if let Some((output, network, bars)) = slow {
                     ui.set_output(output);
                     ui.set_network(network.name.into());
                     ui.set_cable(network.cable);
                     ui.set_internet(network.internet);
                     ui.set_bars(bars);
-                    ui.set_bluetooth(bluetooth.into());
                 }
+            });
+            if shown.is_err() {
+                return;
+            }
+        }
+    });
+    // Only the open quick panel asks for these. They have a thread of their
+    // own, as a change of the volume must not wait for bluetoothctl.
+    let (ask, asked) = mpsc::sync_channel(1);
+    window.global::<Ui>().on_check_bluetooth(move || {
+        let _ = ask.try_send(());
+    });
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        while asked.recv().is_ok() {
+            let names = bluetooth_devices();
+            let shown = weak.upgrade_in_event_loop(move |window| {
+                window.global::<Ui>().set_bluetooth(names.into());
             });
             if shown.is_err() {
                 return;

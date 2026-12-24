@@ -10,6 +10,8 @@ export component Scrim inherits Rectangle {
 }
 
 export component Panel inherits Rectangle {
+    init => { Ui.check-bluetooth(); }
+    Timer { interval: 4s; running: !Ui.asleep; triggered => { Ui.check-bluetooth(); } }
     Scrim {}
     Rectangle { width: 700px * Ui.s; x: Ui.flow(1220px * Ui.s, parent.width - self.width); background: Ui.panel; }
     Heading { x: Ui.flow(1276px * Ui.s, parent.width - self.width); size: 38; text: Ui.t("panel"); }
