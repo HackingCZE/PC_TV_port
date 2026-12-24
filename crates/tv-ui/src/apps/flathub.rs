@@ -386,3 +386,115 @@ mod tests {
         assert_eq!([&*apps[0].name, &*apps[2].name], ["aha", "org.a.b"]);
         assert!(listed("").is_empty());
     }
+
+    #[test]
+    fn progress_counts_all_parts() {
+        for (line, percent) in [
+            (
+                "Installing 1/4… ████▌                 20%  1.2 MB/s",
+                Some(5),
+            ),
+            (
+                "Installing 4/4… ████████████████████ 100%  12.0 MB/s  00:00",
+                Some(100),
+            ),
+            ("Installing… ██████████             50%", Some(50)),
+            ("Updating 2/2…   0%", Some(50)),
+            ("Installing 9/4…  30%", Some(30)),
+            ("Installing 1/4…", None),
+            ("Info: org.a.b was skipped", None),
+            ("", None),
+        ] {
+            assert_eq!(progress(line), percent, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_failure_has_a_reason() {
+        for (text, reason) in [
+            (
+                "Error: Not enough disk space to complete this operation",
+                Fault::Full,
+            ),
+            (
+                "error: Writing content object: write: No space left on device",
+                Fault::Full,
+            ),
+            (
+                "error: Unable to load summary from remote flathub: While fetching: [6] Could not resolve hostname",
+                Fault::Offline,
+            ),
+            (
+                "error: Can't load uri https://dl.flathub.org/repo/flathub.flatpakrepo: Timeout was reached",
+                Fault::Offline,
+            ),
+            ("error: org.a.b/x86_64/stable not installed", Fault::Other),
+            ("", Fault::Other),
+        ] {
+            assert_eq!(fault(text), reason, "{text}");
+        }
+    }
+
+    /// Runs `work` with a script in the place of flatpak.
+    fn with_script(script: &str, task: Task, stop: &Stop) -> (Result<(), Fault>, Vec<u8>, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let (program, log) = (dir.path().join("flatpak"), dir.path().join("log"));
+        let text = format!("#!/bin/sh\necho \"$*\" >> '{}'\n{script}\n", log.display());
+        // Written by another process. A file this one had open for writing can be
+        // busy, as other tests start programs meanwhile.
+        let write = r#"printf %s "$1" > "$0" && chmod +x "$0""#;
+        let file = Command::new("sh")
+            .args(["-c", write])
+            .arg(&program)
+            .arg(text)
+            .status();
+        assert!(file.unwrap().success());
+        let mut seen = Vec::new();
+        let done = work(&program, task, "org.a.b", stop, &mut |percent| {
+            seen.push(percent);
+            // Stopped by hand at the first percentage.
+            if script.contains("sleep") {
+                stop.now();
+            }
+        });
+        (done, seen, std::fs::read_to_string(log).unwrap_or_default())
+    }
+
+    #[test]
+    fn an_installation_reports_progress_and_why_it_failed() {
+        let script = r#"[ "$1" = install ] || exit 0
+            printf 'Installing 1/2…\nInstalling 1/2…  50%%\n\rInstalling 2/2…  100%%\n'"#;
+        let (done, seen, log) = with_script(script, Task::Install, &Stop::default());
+        assert_eq!((done, seen), (Ok(()), vec![25, 100]));
+        assert_eq!(
+            log,
+            format!(
+                "remote-add --user --if-not-exists flathub {REMOTE}\ninstall --user --assumeyes --app flathub org.a.b\n"
+            )
+        );
+        // Without the remote nothing is installed.
+        let script =
+            "[ $1 = uninstall ] || { echo 'error: Could not resolve hostname' >&2; exit 1; }";
+        let (done, _, log) = with_script(script, Task::Install, &Stop::default());
+        assert_eq!(done, Err(Fault::Offline));
+        assert!(!log.contains("\ninstall") && log.ends_with("--unused\n"));
+        let (done, _, log) = with_script("", Task::Remove, &Stop::default());
+        assert_eq!(done, Ok(()));
+        assert!(log.starts_with("uninstall --user --assumeyes --app org.a.b\n"));
+    }
+
+    #[test]
+    fn a_stopped_installation_ends_at_once_and_clears_up() {
+        let script = r#"[ "$1" = install ] || exit 0
+            echo 'Installing 1/2…  10%'; exec sleep 60"#;
+        let started = std::time::Instant::now();
+        let (done, seen, log) = with_script(script, Task::Install, &Stop::default());
+        assert_eq!((done, seen), (Err(Fault::Stopped), vec![5]));
+        assert!(started.elapsed().as_secs() < 30 && log.ends_with("--unused\n"));
+        // Stopped before it began, it starts nothing.
+        let stop = Stop::default();
+        stop.now();
+        let (done, _, log) = with_script("", Task::Update, &stop);
+        assert_eq!((done, log.as_str()), (Err(Fault::Stopped), ""));
+    }
+}
