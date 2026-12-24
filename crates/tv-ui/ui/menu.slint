@@ -151,7 +151,8 @@ export component MenuWindow inherits Window {
     }
     Timer {
         interval: Ui.page == Page.video ? 16ms : 60ms;
-        running: !Ui.demo && (Ui.page == Page.files || Ui.page == Page.list || Ui.page == Page.video || Ui.page == Page.photos);
+        // A copy goes on while other pages are open.
+        running: Media.task != "" || (!Ui.demo && (Ui.page == Page.files || Ui.page == Page.list || Ui.page == Page.video || Ui.page == Page.photos));
         triggered => { Media.tick(); }
     }
     // Fullscreen Chrome frames are drawn over this window with a hole of

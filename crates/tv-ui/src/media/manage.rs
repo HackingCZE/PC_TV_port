@@ -649,3 +649,8 @@ impl Session {
         usb::eject(window, &root);
     }
 }
+
+/// Whether Eject belongs beside the name of this folder.
+pub(super) fn ejectable(path: &Path) -> bool {
+    usb::root(path).is_some()
+}

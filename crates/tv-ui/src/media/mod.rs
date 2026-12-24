@@ -1,12 +1,16 @@
 mod files;
+mod manage;
 mod positions;
+mod transfer;
 pub(crate) mod usb;
 pub(crate) mod video;
 
 use crate::i18n::t;
 use crate::{FileItem, Media, MenuWindow, Page, Ui, navigation::go};
 use files::{Entry, Kind};
+use manage::{Job, PASTE, Question};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel, platform::Key};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -47,6 +51,18 @@ pub struct Session {
     /// last heard of.
     playing: Option<(PathBuf, u64)>,
     position: Option<(f64, f64)>,
+    /// The picked files by their place in `entries`.
+    picked: BTreeSet<usize>,
+    /// What Paste brings, and whether it was cut.
+    clipboard: (Vec<PathBuf>, bool),
+    question: Option<Question>,
+    /// The focus to go back to after the question.
+    asked_at: i32,
+    job: Option<Job>,
+    /// The folder has changed since it was read.
+    stale: bool,
+    /// The focus to keep when the folder was read again.
+    keep: Option<i32>,
     /// The state of the USB drives that `places` shows.
     drives: u32,
 }
@@ -80,6 +96,13 @@ pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
         order: Vec::new(),
         playing: None,
         position: None,
+        picked: BTreeSet::new(),
+        clipboard: Default::default(),
+        question: None,
+        asked_at: 0,
+        job: None,
+        stale: false,
+        keep: None,
         drives: 0,
     }));
     let weak = window.as_weak();
@@ -185,6 +208,15 @@ impl Session {
         );
     }
 
+    /// The first file shown, or Back in an empty folder.
+    fn first(&self) -> i32 {
+        if self.entries.is_empty() {
+            10
+        } else {
+            FIRST_FILE
+        }
+    }
+
     fn show_places(&mut self, window: &MenuWindow) {
         let media = window.global::<Media>();
         self.drives = usb::changes();
@@ -207,6 +239,7 @@ impl Session {
 
     fn home(&mut self, window: &MenuWindow) {
         self.stop(window);
+        self.pick(window, false);
         self.entries.clear();
         self.history.clear();
         window.global::<Media>().set_files(ModelRc::default());
@@ -215,6 +248,7 @@ impl Session {
 
     fn stop(&mut self, window: &MenuWindow) {
         self.remember();
+        self.close_question(window);
         // Disconnecting the command channel stops and releases libmpv.
         self.playback = None;
         self.pending = None;
@@ -256,8 +290,11 @@ impl Session {
         if remember {
             self.history.push(old)
         }
+        self.keep = None;
+        self.stale = false;
         self.order.clear();
         self.entries.clear();
+        self.pick(window, false);
         self.show_page(window, 0);
         let media = window.global::<Media>();
         let location = self.location.path.to_string_lossy();
@@ -293,6 +330,7 @@ impl Session {
             tail.into()
         });
         media.set_place(self.location.place);
+        media.set_ejectable(manage::ejectable(&self.location.path));
         media.set_empty(t("folder.loading").into());
         let path = self.location.path.clone();
         let (tx, rx) = mpsc::channel();
@@ -308,6 +346,9 @@ impl Session {
         if matches!(window.global::<Ui>().get_page(), Page::Video | Page::Photos) {
             self.stop(window);
             self.show_page(window, self.location.index);
+        } else if window.global::<Media>().get_selecting() {
+            self.pick(window, false);
+            window.global::<Ui>().set_focus_id(self.first());
         } else if let Some(location) = self.history.pop() {
             self.browse(window, location, false)
         } else {
@@ -340,11 +381,14 @@ impl Session {
                         e.detail.as_str().into()
                     },
                     kind: e.kind as i32,
+                    picked: self.picked.contains(&(offset + i)),
                     ..Default::default()
                 }
             })
             .collect();
-        let focus = if rows.is_empty() {
+        let focus = if self.question.is_some() {
+            window.global::<Ui>().get_focus_id()
+        } else if rows.is_empty() {
             10
         } else {
             FIRST_FILE + (index - offset) as i32
@@ -410,7 +454,12 @@ impl Session {
             return;
         }
         if kind == Kind::Video {
-            return self.play(window, index, 0.);
+            let dir = crate::config_dir();
+            let from = dir.and_then(|dir| positions::find(&dir, &path, entry.size));
+            return match from {
+                Some(from) => self.ask(window, Question::Resume(index, from)),
+                None => self.play(window, index, 0.),
+            };
         }
         let media = window.global::<Media>();
         let ui = window.global::<Ui>();
@@ -518,6 +567,7 @@ impl Session {
     }
 
     fn tick(&mut self, window: &MenuWindow) {
+        self.tick_job(window);
         let ui = window.global::<Ui>();
         let media = window.global::<Media>();
         while let Some(load) = self.pending.as_ref().and_then(|rx| rx.try_recv().ok()) {
@@ -529,6 +579,9 @@ impl Session {
                             self.entries = items;
                             media.set_empty(t("folder.empty").into());
                             self.show_page(window, self.location.index);
+                            if let Some(id) = self.keep.take() {
+                                ui.set_focus_id(id);
+                            }
                         }
                         Err(_) => media.set_empty(t("folder.error").into()),
                     }
@@ -595,7 +648,11 @@ impl Session {
                 }
             }
         }
-        let _: Option<Vec<video::Track>> = subtitles;
+        match subtitles {
+            Some(tracks) if tracks.is_empty() => window.set_message(t("subtitles.none").into()),
+            Some(tracks) => self.ask(window, Question::Subtitles(tracks)),
+            None => {}
+        }
         if matches!(ui.get_page(), Page::Photos | Page::Video) {
             if self.last_input.elapsed() > Duration::from_secs(3)
                 && !media.get_dragging()
@@ -624,6 +681,9 @@ impl Session {
         let ui = window.global::<Ui>();
         let media = window.global::<Media>();
         self.wake(window);
+        if self.question.is_some() {
+            return self.answer(window, id);
+        }
         if matches!(ui.get_page(), Page::Video | Page::Photos) {
             match (ui.get_page(), id) {
                 (_, 0) => {
@@ -651,6 +711,7 @@ impl Session {
         }
         let offset = media.get_offset() as usize;
         match id {
+            0..=7 if media.get_selecting() => self.picked_action(window, id),
             0..=7 => {
                 if let Some((_, path)) = self.places.get(id as usize) {
                     self.browse(
@@ -687,7 +748,20 @@ impl Session {
             15 if offset + PAGE_SIZE < self.entries.len() => {
                 self.show_page(window, offset + PAGE_SIZE)
             }
-            FIRST_FILE.. => self.select(window, offset + (id - FIRST_FILE) as usize),
+            16 if !self.entries.is_empty() => {
+                self.pick(window, true);
+                ui.set_focus_id(self.first());
+            }
+            PASTE => self.paste(window),
+            18 => self.eject(window),
+            FIRST_FILE.. => {
+                let index = offset + (id - FIRST_FILE) as usize;
+                if media.get_selecting() {
+                    self.toggle(window, index);
+                } else {
+                    self.select(window, index);
+                }
+            }
             _ => {}
         }
     }
@@ -711,6 +785,11 @@ impl Session {
             return;
         }
         self.wake(window);
+        if self.question.is_some() && !is(Key::Home) {
+            let dy = i32::from(is(Key::DownArrow)) - i32::from(is(Key::UpArrow));
+            let back = is(Key::Escape) || is(Key::Backspace);
+            return self.question_key(window, dy, is(Key::Return) || c == ' ', back);
+        }
         if hidden && matches!(ui.get_page(), Page::Video | Page::Photos) && is(Key::Return) {
             ui.set_focus_id(0);
             return;
@@ -767,7 +846,20 @@ impl Session {
         }
         let len = media.get_files().row_count() as i32;
         let cols = if self.list { 1 } else { 4 };
-        let last_place = self.places.len() as i32 - 1;
+        let picking = media.get_selecting();
+        // The column beside the files has the places or what to do with the
+        // picked files.
+        let (last_place, beside) = if picking {
+            (4, 1)
+        } else {
+            (self.places.len() as i32 - 1, self.location.place.max(0))
+        };
+        // The buttons above the files, those that are shown.
+        let paste = media.get_clipboard() > 0 || !media.get_task().is_empty();
+        let mut above = vec![10, 11];
+        above.extend((!picking && len > 0).then_some(16));
+        above.extend((!picking && paste).then_some(PASTE));
+        above.extend([12, 13]);
         let next = match id {
             0..=8 if dx > 0 => {
                 if len == 0 {
@@ -779,13 +871,19 @@ impl Session {
             8 if dy < 0 => last_place,
             0..=8 if dy > 0 && id >= last_place => 8,
             0..=8 => (id + dy).clamp(0, last_place),
-            10 if dx < 0 => self.location.place.max(0),
-            10..=13 if dy > 0 && len > 0 => FIRST_FILE,
-            10..=13 => (id + dx).clamp(10, 13),
+            10 if dx < 0 => beside,
+            18 if dy > 0 => 10,
+            18 => id,
+            _ if above.contains(&id) && dy < 0 && media.get_ejectable() => 18,
+            _ if above.contains(&id) && dy > 0 && len > 0 => FIRST_FILE,
+            _ if above.contains(&id) => {
+                let at = above.iter().position(|&shown| shown == id).unwrap_or(0) as i32;
+                above[(at + dx).clamp(0, above.len() as i32 - 1) as usize]
+            }
             FIRST_FILE.. => {
                 let local = id - FIRST_FILE;
                 if dx < 0 && local % cols == 0 {
-                    self.location.place.max(0)
+                    beside
                 } else if dy < 0 && local < cols && media.get_offset() == 0 {
                     10
                 } else {
@@ -809,3 +907,6 @@ impl Session {
         ui.set_focus_id(next);
     }
 }
+
+#[cfg(test)]
+mod tests;

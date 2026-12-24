@@ -390,3 +390,54 @@ fn a_shuffled_slideshow_shows_every_photo_once() {
     assert_ne!(shuffle(photos, 11, &mut random), order);
     assert_eq!(shuffle(vec![5], 5, random), [5]);
 }
+
+#[test]
+fn a_slideshow_changes_its_interval_and_order() {
+    let tv = Tv::new();
+    for number in 4..20 {
+        fs::write(tv.path(&format!("b/{number}.jpg")), "").unwrap();
+    }
+    tv.go(1);
+    let show = |on| {
+        go(&tv.ui(), Page::Photos, 0);
+        tv.ui().set_playing(on);
+        tv.ui().set_shuffle(true);
+    };
+    let step = || {
+        tv.session.borrow_mut().next_photo(&tv.window, 1);
+        tv.session.borrow().location.index
+    };
+    show(true);
+    let mut seen = BTreeSet::from([0]);
+    let order: Vec<_> = (0..15).map(|_| step()).collect();
+    seen.extend(&order);
+    assert_eq!(seen.len(), 16);
+    // Previous goes back in the same order.
+    tv.session.borrow_mut().next_photo(&tv.window, -1);
+    assert_eq!(tv.session.borrow().location.index, order[13]);
+    // Without the slideshow the photos go by name.
+    show(false);
+    let now = tv.session.borrow().location.index;
+    assert_eq!(step(), (now + 1) % 16);
+
+    show(false);
+    tv.ui().set_slide_seconds(5);
+    for (key, id) in [
+        (Key::DownArrow, 4),
+        (Key::RightArrow, 5),
+        (Key::RightArrow, 3),
+        (Key::RightArrow, 3),
+        (Key::LeftArrow, 5),
+        (Key::UpArrow, 0),
+    ] {
+        tv.press(key);
+        assert_eq!(tv.ui().get_focus_id(), id);
+    }
+    // The preview saves nothing.
+    tv.ui().set_demo(true);
+    let every = |_| {
+        slides(&tv.window, 4);
+        tv.ui().get_slide_seconds()
+    };
+    assert_eq!([(); 6].map(every), [10, 20, 30, 60, 3, 5]);
+}
