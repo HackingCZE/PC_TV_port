@@ -249,3 +249,50 @@ pub fn eject(window: &MenuWindow, folder: &Path) {
         tell(&weak, id, String::new());
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drives_from_lsblk() {
+        let json = r#"{"blockdevices": [
+            {"path": "/dev/sda", "label": null, "fstype": null, "tran": "sata", "parttype": null,
+             "mountpoints": [null], "children": [
+                {"path": "/dev/sda1", "label": "root", "fstype": "ext4", "tran": null,
+                 "parttype": null, "mountpoints": ["/"]}]},
+            {"path": "/dev/sdb", "label": null, "fstype": null, "tran": "usb", "parttype": null,
+             "mountpoints": [null], "children": [
+                {"path": "/dev/sdb1", "label": "EFI", "fstype": "vfat", "tran": null,
+                 "parttype": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "mountpoints": [null]},
+                {"path": "/dev/sdb2", "label": "Filmy", "fstype": "exfat", "tran": null,
+                 "parttype": null, "mountpoints": ["/media/tv/Filmy"]},
+                {"path": "/dev/sdb3", "label": null, "fstype": "swap", "tran": null,
+                 "parttype": null, "mountpoints": [null]}]},
+            {"path": "/dev/sdc", "label": null, "fstype": "vfat", "tran": "usb", "parttype": null,
+             "mountpoints": [null]},
+            {"path": "/dev/sdd", "label": null, "fstype": null, "tran": "usb", "parttype": null,
+             "mountpoints": [null], "children": [
+                {"path": "/dev/sdd1", "label": "data", "fstype": "ext4", "tran": null,
+                 "parttype": null, "mountpoints": [null]},
+                {"path": "/dev/sdd2", "label": null, "fstype": "crypto_LUKS", "tran": null,
+                 "parttype": null, "mountpoints": [null], "children": [
+                    {"path": "/dev/mapper/root", "label": null, "fstype": "ext4", "tran": null,
+                     "parttype": null, "mountpoints": ["/"]}]}]}]}"#;
+        let found = volumes(json);
+        let volume = |device: &str, disk: &str, name: &str, mount: Option<&str>| Volume {
+            device: device.into(),
+            disk: disk.into(),
+            name: name.into(),
+            mount: mount.map(PathBuf::from),
+        };
+        let films = volume("/dev/sdb2", "/dev/sdb", "Filmy", Some("/media/tv/Filmy"));
+        assert_eq!(found, [films, volume("/dev/sdc", "/dev/sdc", "", None)]);
+        assert_eq!(volumes("lsblk: failed"), []);
+
+        let at = |folder: &str| holder(&found, Path::new(folder)).map(|volume| &*volume.device);
+        assert_eq!(at("/media/tv/Filmy/2024"), Some("/dev/sdb2"));
+        assert_eq!(at("/media/tv/Filmy 2"), None);
+        assert_eq!(at("/home/tv"), None);
+    }
+}

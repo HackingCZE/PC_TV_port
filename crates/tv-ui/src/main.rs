@@ -472,6 +472,7 @@ fn main() -> Result<(), slint::PlatformError> {
         developer::listen(&window);
         if !window.global::<Net>().get_host() {
             indicators::watch(&window);
+            media::usb::watch(&window);
         }
         let weak = window.as_weak();
         thread::spawn(move || {

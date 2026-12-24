@@ -1,5 +1,6 @@
 mod files;
 mod positions;
+pub(crate) mod usb;
 pub(crate) mod video;
 
 use crate::i18n::t;
@@ -46,6 +47,8 @@ pub struct Session {
     /// last heard of.
     playing: Option<(PathBuf, u64)>,
     position: Option<(f64, f64)>,
+    /// The state of the USB drives that `places` shows.
+    drives: u32,
 }
 
 pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
@@ -77,6 +80,7 @@ pub fn attach(window: &MenuWindow) -> Rc<RefCell<Session>> {
         order: Vec::new(),
         playing: None,
         position: None,
+        drives: 0,
     }));
     let weak = window.as_weak();
     let state = session.clone();
@@ -162,14 +166,7 @@ fn timestamp(seconds: f64) -> String {
 
 impl Session {
     pub fn open(&mut self, window: &MenuWindow, app: i32) {
-        let media = window.global::<Media>();
-        self.places = files::places();
-        let labels: Vec<slint::SharedString> = self
-            .places
-            .iter()
-            .map(|(name, _)| name.as_str().into())
-            .collect();
-        media.set_places(ModelRc::from(labels.as_slice()));
+        self.show_places(window);
         self.origin = 3 + app;
         self.history.clear();
         let place = match app {
@@ -186,6 +183,26 @@ impl Session {
             },
             false,
         );
+    }
+
+    fn show_places(&mut self, window: &MenuWindow) {
+        let media = window.global::<Media>();
+        self.drives = usb::changes();
+        let usb;
+        (self.places, usb) = files::places(usb::mounted());
+        let labels: Vec<slint::SharedString> = self
+            .places
+            .iter()
+            .map(|(name, _)| name.as_str().into())
+            .collect();
+        media.set_places(ModelRc::from(labels.as_slice()));
+        media.set_usb(usb as i32);
+        // A drive that came or went moves the rows.
+        let same = |(_, path): &(String, PathBuf)| *path == self.location.path;
+        if let Some(place) = self.places.iter().position(same) {
+            self.location.place = place as i32;
+            media.set_place(place as i32);
+        }
     }
 
     fn home(&mut self, window: &MenuWindow) {

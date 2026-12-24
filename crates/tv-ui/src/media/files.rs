@@ -17,9 +17,15 @@ pub struct Entry {
     pub name: String,
     pub detail: String,
     pub kind: Kind,
+    pub size: u64,
 }
 
-pub fn places() -> Vec<(String, PathBuf)> {
+/// The rows of the column beside the files.
+const PLACES: usize = 8;
+
+/// The places to choose from, and which of them is the first USB one. `drives`
+/// are the USB drives that PC TV mounted.
+pub fn places(drives: Vec<(String, PathBuf)>) -> (Vec<(String, PathBuf)>, usize) {
     let home = env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"));
@@ -46,12 +52,23 @@ pub fn places() -> Vec<(String, PathBuf)> {
     if windows.is_dir() {
         places.push(("Windows".into(), windows));
     }
-    for (name, path) in [(t("disks"), "/mnt"), ("USB", "/media")] {
+    let room = PLACES - places.len();
+    let add = |places: &mut Vec<_>, name: &str, path: &str| {
         if Path::new(path).is_dir() {
             places.push((name.into(), PathBuf::from(path)))
         }
+    };
+    // The drives go first when there is not room for all.
+    if drives.len() < room {
+        add(&mut places, t("disks"), "/mnt");
     }
-    places
+    let usb = places.len();
+    if drives.is_empty() || drives.len() > room {
+        add(&mut places, "USB", "/media");
+    } else {
+        places.extend(drives);
+    }
+    (places, usb)
 }
 
 pub fn read(path: &Path) -> io::Result<Vec<Entry>> {
@@ -93,6 +110,7 @@ pub fn read(path: &Path) -> io::Result<Vec<Entry>> {
             name,
             kind,
             detail,
+            size: meta.len(),
         });
     }
     entries.sort_by_cached_key(|e| (e.kind != Kind::Directory, e.name.to_lowercase()));
@@ -126,6 +144,18 @@ pub fn photo(path: &Path, w: u32, h: u32) -> image::ImageResult<SharedPixelBuffe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drives_have_places_of_their_own_while_they_fit() {
+        let drive = |number: usize| (format!("Stick {number}"), PathBuf::from("/media/tv"));
+        let named = |count: usize| {
+            let (places, usb) = places((0..count).map(drive).collect());
+            assert!(places.len() <= PLACES && usb <= places.len());
+            let names = places[usb..].iter().map(|(name, _)| name);
+            names.filter(|name| name.starts_with("Stick")).count()
+        };
+        assert_eq!([0, 1, 2, 9].map(named), [0, 1, 2, 0]);
+    }
 
     #[test]
     fn folders_first_hidden_files_skipped_and_extensions_case_insensitive() {

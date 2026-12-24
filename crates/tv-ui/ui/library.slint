@@ -29,6 +29,10 @@ export global Media {
     callback seek(float);
     // The text of the slideshow's interval in the given language.
     pure callback format-interval(int, int) -> string;
+    // The first of the places that is a USB drive, and whether the folder shown
+    // is on one that PC TV can eject.
+    in-out property <int> usb: 8;
+    in-out property <bool> ejectable;
 }
 
 component FileTile inherits Rectangle {
