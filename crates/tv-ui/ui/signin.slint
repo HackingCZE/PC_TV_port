@@ -1,0 +1,37 @@
+import { Ui } from "state.slint";
+import { Button, Heading, Clock, Hints, Outcome, SecretField, EntryKeys } from "widgets.slint";
+
+// A sentence, and in its place that the password is being checked or what
+// became of it.
+component Note inherits Rectangle {
+    in property <string> text;
+    height: 110px * Ui.s;
+    Outcome {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        busy: Ui.sign-in-busy; text: self.busy ? "" : Ui.sign-in-note != "" ? Ui.sign-in-note : root.text;
+    }
+}
+
+// Covers the menu until someone has signed in, see src/signin.rs: the
+// password, focus id 10, the keys and Sign in, focus id 57.
+export component SignIn inherits Rectangle {
+    Heading { text: Ui.t("signin.title"); }
+    Clock {}
+    Note { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 210px * Ui.s; width: 1728px * Ui.s; text: Ui.t("signin.text"); }
+    SecretField { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 330px * Ui.s; width: 1728px * Ui.s; slot: 0; caption: Ui.t("setup.password"); }
+    EntryKeys { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 490px * Ui.s; width: 1728px * Ui.s; height: 286px * Ui.s; }
+    Button { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 820px * Ui.s; width: 420px * Ui.s; target: 57; caption: Ui.t("signin.title"); }
+    Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}]; }
+}
+
+// Shown in place of Power from its Sign in at start row: the current password,
+// the keys and when to ask, focus ids 57 to 59 numbered as `Ui.sign-in`.
+export component SignInChoice inherits Rectangle {
+    Note { x: 0; y: 0; width: parent.width; text: Ui.t("signin.hint"); }
+    SecretField { x: 0; y: 116px * Ui.s; width: parent.width; height: 112px * Ui.s; slot: 0; caption: Ui.t("password.current"); }
+    EntryKeys { x: 0; y: 252px * Ui.s; height: 212px * Ui.s; }
+    for caption[i] in [Ui.t("off"), Ui.t("signin.start"), Ui.t("signin.both")]: Button {
+        x: Ui.flow([0px, 300px, 660px][i] * Ui.s, parent.width - self.width); y: 488px * Ui.s; width: [280px, 340px, 612px][i] * Ui.s;
+        target: 57 + i; caption: caption; size: 28; icon: @image-url("art/check.svg"); has-icon: Ui.sign-in == i;
+    }
+}

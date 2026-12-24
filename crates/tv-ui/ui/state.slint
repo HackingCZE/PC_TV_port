@@ -79,6 +79,18 @@ export global Ui {
         : setup-step == 2 ? setup-chrome == 3 : setup-step == 3 && setup-password == 1;
     // Settings' Change password view is shown in place of the Power section.
     in-out property <bool> password-view;
+    // Sign-in, see src/signin.rs: when the password is asked for, numbered as
+    // there with 0 for never, and whether the sign-in screen covers everything
+    // now. Then Settings' view to choose it, shown in place of the Power
+    // section, and for both the check of a password, what became of it and the
+    // seconds to wait for the next try.
+    in-out property <int> sign-in;
+    in-out property <bool> locked;
+    in-out property <bool> sign-in-view;
+    in-out property <bool> sign-in-busy;
+    in-out property <string> sign-in-note;
+    in-out property <int> sign-in-wait;
+    callback sign-in-tick();
     // The time zone in use and the list to choose it from, see src/timezone.rs.
     in-out property <string> zone: "Europe/Prague";
     in-out property <bool> zone-view;
