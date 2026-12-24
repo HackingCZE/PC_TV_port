@@ -539,3 +539,115 @@ fn delete_copied(item: &Path, tree: &Tree, copy: &Path) -> bool {
     }
     gone
 }
+
+/// Copies or moves the items into the folder `target`. The first thing that
+/// goes wrong ends it: what is done stays done and everything else is as before.
+/// `fixed` are folders that are neither moved nor replaced.
+pub fn run(
+    items: &[PathBuf],
+    target: &Path,
+    moves: bool,
+    fixed: &[PathBuf],
+    ask: Ask,
+    step: Step,
+) -> Result<Done, Fault> {
+    let failed = |error: io::Error| fault(&error, &shown(target));
+    let target = &target.canonicalize().map_err(failed)?;
+    sweep(target).map_err(failed)?;
+    // Everything is read and checked before the first file is touched.
+    let mut trees = Vec::new();
+    for item in items {
+        let name = shown(item);
+        let tree = scan(item).map_err(|error| fault(&error, &name))?;
+        if tree.nodes[0].kind == Kind::Folder && inside(target, item) {
+            return Err(Fault::Itself);
+        }
+        if item.file_name().is_none() || moves && (tree.drive || holds_fixed(item, fixed)) {
+            return Err(Fault::Fixed(name));
+        }
+        trees.push(tree);
+    }
+    let mut run = Run {
+        step,
+        done: 0,
+        total: trees.iter().map(Tree::size).sum(),
+        name: String::new(),
+        buffer: vec![0; PART],
+    };
+    let mut done = Done::default();
+    let mut always = None;
+    let mut placed: Vec<PathBuf> = Vec::new();
+    for (index, (item, tree)) in items.iter().zip(&mut trees).enumerate() {
+        run.name = shown(item);
+        let name = run.name.clone();
+        run.advance(0).map_err(|error| fault(&error, &name))?;
+        let mut to = target.join(item.file_name().unwrap_or_default());
+        let mut choice = None;
+        if exists(&to).map_err(|error| fault(&error, &name))? {
+            let old = fs::symlink_metadata(&to).map_err(|error| fault(&error, &name))?;
+            choice = Some(if same(item, &to) {
+                // Its own folder. A copy gets another name there and a move
+                // has nothing to do.
+                if moves { Choice::Skip } else { Choice::Rename }
+            } else {
+                let one_drive = || scan(&to).is_ok_and(|tree| !tree.drive);
+                // FAT takes "A" and "a" for one name. The first must not go for
+                // the second.
+                let replaceable = !placed.iter().any(|placed| same(placed, &to))
+                    && (!old.is_dir()
+                        || !inside(item, &to) && !holds_fixed(&to, fixed) && one_drive());
+                match always {
+                    Some(Choice::Replace) if !replaceable => None,
+                    always => always,
+                }
+                .or_else(|| {
+                    let clash = Clash {
+                        name: &name,
+                        folder: old.is_dir(),
+                        replaceable,
+                        more: index + 1 < items.len(),
+                    };
+                    let (choice, all) = ask(&clash)?;
+                    always = all.then_some(choice).or(always);
+                    Some(choice)
+                })
+                .filter(|choice| *choice != Choice::Replace || replaceable)
+                .ok_or(Fault::Cancelled)?
+            });
+        }
+        if choice == Some(Choice::Skip) {
+            done.skipped += 1;
+            run.total -= tree.size();
+            continue;
+        }
+        done.left += run.item(item, tree, &mut to, choice, moves)?;
+        placed.push(to);
+        done.items += 1;
+    }
+    Ok(done)
+}
+
+/// Deletes the items for good. A link goes itself and not what it leads to.
+pub fn delete(items: &[PathBuf], fixed: &[PathBuf], step: Step) -> Result<usize, Fault> {
+    for item in items {
+        let tree = scan(item).map_err(|error| fault(&error, &shown(item)))?;
+        if tree.drive || item.file_name().is_none() || holds_fixed(item, fixed) {
+            return Err(Fault::Fixed(shown(item)));
+        }
+    }
+    for (index, item) in items.iter().enumerate() {
+        let name = shown(item);
+        let progress = Progress {
+            done: index as u64,
+            total: items.len() as u64,
+            name: &name,
+        };
+        step(&progress)
+            .and_then(|()| remove(item))
+            .map_err(|error| fault(&error, &name))?;
+    }
+    Ok(items.len())
+}
+
+#[cfg(test)]
+mod tests;
