@@ -14,14 +14,9 @@ apt-get "${offline[@]}" -qq update
 # shellcheck disable=SC2046 # one argument per package
 DEBIAN_FRONTEND=noninteractive apt-get "${offline[@]}" -y -q install $(grep -v '^#' packages.txt)
 rm -rf debs
-# Installed without network, apt has no Debian mirror. Chrome's dependencies
-# and later updates need one.
-grep -Eqs '^deb (http|ftp)' /etc/apt/sources.list || cat >> /etc/apt/sources.list <<'X'
-deb http://deb.debian.org/debian trixie main non-free-firmware
-deb http://security.debian.org/debian-security trixie-security main non-free-firmware
-X
 
-# The rest of what belongs to root. An update runs the same script again.
+# The rest of what belongs to root, with Debian's servers, which Chrome's
+# dependencies need. An update runs the same script again.
 bash system.sh "$(./tv-ui --version)"
 
 # Chrome is not in Debian. A failed download leaves the rest of the system usable.

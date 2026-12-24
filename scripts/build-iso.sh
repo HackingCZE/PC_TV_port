@@ -28,7 +28,7 @@ fi
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/pctv/media"
-cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh image/system.sh image/update-system.sh image/packages.txt image/firmware.txt image/room.sh image/room.templates "$stage/pctv/"
+cp "$CARGO_TARGET_DIR/release/tv-ui" "$CARGO_TARGET_DIR/release/tv-service" image/install.sh image/install-chrome.sh image/session.sh image/system.sh image/update-system.sh image/update-debian.sh image/packages.txt image/firmware.txt image/room.sh image/room.templates "$stage/pctv/"
 cp -r crates/tv-ui/intro "$stage/pctv/"
 cp image/ssh.sh image/terminal.py image/stopped.py image/pctv "$stage/pctv/"
 # The test bench's sample files for the Video and Photos apps.
