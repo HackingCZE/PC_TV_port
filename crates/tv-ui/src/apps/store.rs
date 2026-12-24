@@ -122,3 +122,122 @@ impl Store {
         }
     }
 }
+
+/// Shows the state of the store. The focus stays on a button that is there.
+pub fn draw(menu: &MenuWindow) {
+    let apps = menu.global::<Apps>();
+    let ui = menu.global::<Ui>();
+    STORE.with_borrow(|store| {
+        let job = store.job.as_ref();
+        apps.set_working(job.is_some());
+        let rows: Vec<_> = (0..store.offers.len())
+            .map(|index| store.row(index))
+            .collect();
+        apps.set_store(ModelRc::from(rows.as_slice()));
+        apps.set_chosen(store.chosen.map_or(-1, |index| index as i32));
+        let Some(index) = store.chosen else { return };
+        let captions = store
+            .buttons(index)
+            .into_iter()
+            .map(|button| button.caption().into());
+        let captions: Vec<SharedString> = captions.collect();
+        let percent = job.filter(|job| job.index == index && job.task != Task::Remove);
+        apps.set_percent(percent.map_or(-1, |job| job.percent.into()));
+        apps.set_text(store.text(index).into());
+        if ui.get_page() == Page::Store {
+            let last = BUTTONS + captions.len() as i32 - 1;
+            navigation::go(&ui, Page::Store, ui.get_focus_id().clamp(BUTTONS, last));
+        }
+        apps.set_buttons(ModelRc::from(captions.as_slice()));
+    });
+}
+
+pub fn open(menu: &MenuWindow) {
+    STORE.with_borrow_mut(|store| {
+        if store.offers.is_empty() {
+            store.offers = flathub::offers();
+        }
+        store.chosen = None;
+        store.removing = false;
+    });
+    navigation::go(&menu.global::<Ui>(), Page::Store, 0);
+    draw(menu);
+}
+
+/// How many controls are side by side in each row, for `navigation`.
+pub fn rows(menu: &MenuWindow) -> Vec<i32> {
+    let apps = menu.global::<Apps>();
+    if apps.get_chosen() >= 0 {
+        return vec![apps.get_buttons().row_count() as i32];
+    }
+    let count = apps.get_store().row_count() as i32;
+    (0..count)
+        .step_by(2)
+        .map(|row| (count - row).min(2))
+        .collect()
+}
+
+/// Back closes the question first, and then the page.
+pub fn back(menu: &MenuWindow) {
+    let ui = menu.global::<Ui>();
+    let chosen = STORE.with_borrow_mut(|store| {
+        store.removing = false;
+        store.chosen.take()
+    });
+    let Some(index) = chosen else {
+        let last = ui.get_extra_apps().row_count() as i32 - 1;
+        return navigation::go(&ui, Page::Apps, last.max(0));
+    };
+    draw(menu);
+    navigation::go(&ui, Page::Store, index as i32);
+}
+
+pub fn activate(menu: &MenuWindow, id: i32) {
+    let ui = menu.global::<Ui>();
+    let chosen = STORE.with_borrow_mut(|store| {
+        if store.chosen.is_none() && (0..store.offers.len() as i32).contains(&id) {
+            store.chosen = Some(id as usize);
+            return None;
+        }
+        let index = store.chosen?;
+        let button = *store.buttons(index).get((id - BUTTONS) as usize)?;
+        Some((index, button))
+    });
+    let Some((index, button)) = chosen else {
+        return draw(menu);
+    };
+    match button {
+        Button::Back => {
+            let asked = STORE.with_borrow_mut(|store| std::mem::take(&mut store.removing));
+            if !asked {
+                return back(menu);
+            }
+            ui.set_focus_id(BUTTONS);
+        }
+        Button::Open => {
+            let app = STORE.with_borrow(|store| installed(&store.offers[index].id));
+            if let Some(app) = app {
+                super::launch(menu, &app);
+            }
+        }
+        Button::Remove => {
+            STORE.with_borrow_mut(|store| store.removing = true);
+            ui.set_focus_id(BUTTONS);
+        }
+        Button::Install => start(menu, index, Task::Install),
+        Button::Update => start(menu, index, Task::Update),
+        Button::RemoveNow => start(menu, index, Task::Remove),
+        Button::Stop => {
+            STORE.with_borrow(|store| store.job.iter().for_each(|job| job.stop.now()));
+            if !real(menu) {
+                return finish(menu, Err(Fault::Stopped));
+            }
+        }
+    }
+    draw(menu);
+}
+
+/// The preview and tests only show what would happen.
+fn real(menu: &MenuWindow) -> bool {
+    !cfg!(test) && !menu.global::<Ui>().get_demo()
+}
