@@ -141,7 +141,7 @@ Choose **All sites** to see every saved site and add another. On a keyboard, hol
 **Copy, move and delete.** Choose **Select** above the files and mark files and folders with OK. The column on the left then has **Select all**, **Copy**, **Cut** and **Delete**. Left from the files leads there. Open the target folder and choose **Paste** above the files.
 
 - If the name is taken, PC TV asks whether to skip the file, keep both or replace the old one. Replacing asks once more. A replaced folder goes with everything in it. The two are not merged.
-- **Go on in the background** or Home leaves the copying running, and the button above the files shows how far it is. PC TV does not go to sleep meanwhile.
+- **Go on in the background** or Home leaves the copying running, and the button above the files shows how far it is. PC TV does not go to sleep meanwhile. Restarting or shutting down would stop it, and that question says so.
 - A copy gets its name only when it is complete, and a move deletes the originals after that. A full or unplugged drive or **Cancel** leaves the original and the old file as they were.
 - Deleting is for good, there is no trash. The folders in the column on the left, your home folder and whole drives can be neither deleted nor moved.
 

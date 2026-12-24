@@ -5,7 +5,7 @@ pub mod notice;
 pub mod trial;
 
 use crate::i18n::t;
-use crate::{MenuWindow, Ui};
+use crate::{Media, MenuWindow, Page, Ui, navigation};
 use semver::Version;
 use slint::ComponentHandle;
 use std::io::{BufRead, BufReader, Write};
@@ -91,6 +91,10 @@ pub fn activate(window: &MenuWindow) {
         "updates.checking" | "updates.installing" => {}
         "updates.new" | "updates.failed" => install(window),
         "updates.system" | "updates.system.failed" => system(window),
+        // The question of the Restart button says that this would stop a copy.
+        "updates.ready" if !window.global::<Media>().get_task().is_empty() => {
+            navigation::go(&window.global::<Ui>(), Page::Power, 2);
+        }
         "updates.ready" => crate::sleep::request(window, "reboot", "power.failed"),
         _ => check(window),
     }
@@ -177,6 +181,20 @@ fn system(window: &MenuWindow) {
             window.global::<Ui>().set_update_status(status.into());
         });
     });
+}
+
+#[test]
+fn a_restart_for_an_update_asks_first_while_files_are_copied() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_update_status("updates.ready".into());
+    activate(&menu);
+    assert_eq!(ui.get_page(), Page::Home);
+    menu.global::<Media>().set_task("Copying 10 %".into());
+    activate(&menu);
+    // Restart has the focus and waits for OK.
+    assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
 }
 
 fn installed() -> Version {
