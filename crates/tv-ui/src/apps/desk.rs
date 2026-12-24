@@ -1,0 +1,148 @@
+//! The X server that the menu and the apps share: whose window is whose, which
+//! one is in front, the Home key while that is an app, and the phone's keys and
+//! pointer for it. Without X, as under Wayland, none of this works and the apps
+//! are only started and ended.
+use crate::MenuWindow;
+use std::sync::OnceLock;
+use x11rb::connection::Connection;
+use x11rb::protocol::Event;
+use x11rb::protocol::res::{ClientIdMask, ClientIdSpec, ConnectionExt as _};
+use x11rb::protocol::xproto::*;
+use x11rb::protocol::xtest::ConnectionExt as _;
+use x11rb::rust_connection::RustConnection;
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// Home on a keyboard, and what many TV remotes send for it.
+const HOME: [u32; 2] = [xkeysym::key::Home, 0x1008_ff18];
+
+pub struct Desk {
+    c: RustConnection,
+    root: Window,
+    clients: Atom,
+    active: Atom,
+    protocols: Atom,
+    delete: Atom,
+}
+
+static DESK: OnceLock<Option<Desk>> = OnceLock::new();
+
+/// The connection, once an app was started.
+pub fn get() -> Option<&'static Desk> {
+    DESK.get()?.as_ref()
+}
+
+/// Connects, before the first app starts. Tests leave the screen alone.
+pub fn connect(menu: &slint::Weak<MenuWindow>) {
+    if cfg!(test) || DESK.get().is_some() {
+        return;
+    }
+    let desk = Desk::open(None);
+    if let Err(error) = &desk {
+        eprintln!("No control over the windows of apps: {error}");
+    }
+    let Some(desk) = DESK.get_or_init(|| desk.ok()) else {
+        return;
+    };
+    let menu = menu.clone();
+    std::thread::spawn(move || {
+        while let Ok(event) = desk.c.wait_for_event() {
+            let sent = if desk.home_pressed(&event) {
+                menu.upgrade_in_event_loop(|menu| super::home(&menu))
+            } else if desk.windows_changed(&event) {
+                menu.upgrade_in_event_loop(|menu| super::appeared(&menu))
+            } else {
+                Ok(())
+            };
+            if sent.is_err() {
+                break;
+            }
+        }
+    });
+}
+
+/// The process that started `pid`, the second field after the name in brackets.
+fn parent(pid: i32) -> Option<i32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(1)?
+        .parse()
+        .ok()
+}
+
+/// Whether `pid` is `ancestor` or was started by it, however far down. The
+/// processes in Flatpak's sandbox are such ones too, seen from out here.
+pub fn descends(mut pid: i32, ancestor: i32) -> bool {
+    for _ in 0..64 {
+        if pid == ancestor {
+            return true;
+        }
+        match parent(pid) {
+            Some(next) if next > 1 => pid = next,
+            _ => return false,
+        }
+    }
+    false
+}
+
+impl Desk {
+    fn open(display: Option<&str>) -> Result<Self> {
+        let (c, screen) = RustConnection::connect(display)?;
+        let root = c.setup().roots[screen].root;
+        let atom = |name: &[u8]| -> Result<Atom> { Ok(c.intern_atom(false, name)?.reply()?.atom) };
+        let clients = atom(b"_NET_CLIENT_LIST")?;
+        let active = atom(b"_NET_ACTIVE_WINDOW")?;
+        let protocols = atom(b"WM_PROTOCOLS")?;
+        let delete = atom(b"WM_DELETE_WINDOW")?;
+        let watch = ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE);
+        c.change_window_attributes(root, &watch)?.check()?;
+        Ok(Self {
+            c,
+            root,
+            clients,
+            active,
+            protocols,
+            delete,
+        })
+    }
+
+    /// Only the keys that `grab` asked for come here.
+    fn home_pressed(&self, event: &Event) -> bool {
+        matches!(event, Event::KeyPress(_))
+    }
+
+    fn windows_changed(&self, event: &Event) -> bool {
+        matches!(event, Event::PropertyNotify(change) if change.atom == self.clients)
+    }
+
+    fn values(&self, window: Window, property: Atom, kind: AtomEnum) -> Vec<u32> {
+        let reply = self.c.get_property(false, window, property, kind, 0, 1024);
+        let Ok(Ok(reply)) = reply.map(|cookie| cookie.reply()) else {
+            return Vec::new();
+        };
+        reply.value32().into_iter().flatten().collect()
+    }
+
+    /// The process that opened a window, as the X server knows it. What the
+    /// window says itself is the number inside the sandbox.
+    fn owner(&self, window: Window) -> Option<i32> {
+        let spec = ClientIdSpec {
+            client: window,
+            mask: ClientIdMask::LOCAL_CLIENT_PID,
+        };
+        let reply = self.c.res_query_client_ids(&[spec]).ok()?.reply().ok()?;
+        let pid = *reply.ids.first()?.value.first()?;
+        pid.try_into().ok()
+    }
+
+    /// The windows of a program and of all it has started.
+    pub fn windows(&self, pid: i32) -> Vec<Window> {
+        let mut windows = self.values(self.root, self.clients, AtomEnum::WINDOW);
+        windows.retain(|window| {
+            self.owner(*window)
+                .is_some_and(|owner| descends(owner, pid))
+        });
+        windows
+    }
