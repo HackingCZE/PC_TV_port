@@ -261,22 +261,25 @@ done
 echo "apt-get$args" | sed 's/ *$//' >> "$DIR/calls"
 [ "$BROKEN" != busy ] || { echo "E: Could not get lock /var/lib/dpkg/lock-frontend"; exit 100; }
 old="W: Some index files failed to download. They have been ignored, or old ones used instead."
+# A second menu asks while this one is at work.
+case "$BROKEN $args" in twice*update*) env -u PCTV_APART "$DIR/helper" check; echo "second: $?" >> "$DIR/calls" ;; esac
 case "$BROKEN $args" in
     offline*update*) printf 'W: Failed to fetch http://deb.debian.org/debian/x\n%s\n' "$old" ;;
-    google*update*) printf 'E: Failed to fetch https://dl.google.com/linux/x\n%s\n' "$old"; exit 100 ;;
+    *google*update*) printf 'E: Failed to fetch https://dl.google.com/linux/x\n%s\n' "$old"; exit 100 ;;
     download*download-only*) echo "E: Failed to fetch http://deb.debian.org/debian/x"; exit 100 ;;
     package*no-download*) echo "E: Sub-process /usr/bin/dpkg returned an error code (1)"; exit 100 ;;
     *autoremove*)
         echo "Remv linux-image-6.12.0-amd64 [6.12.0-1]"
         echo "Remv libneeded [1]" ;;
-    *simulate*) [ "$BROKEN" = none ] || printf 'Inst %s\nConf %s\n' libc6 libc6 linux-image-6.12.2-amd64 x ;;
-    *print-uris*) [ "$BROKEN" = none ] || printf "'http://deb.debian.org/%s.deb' %s.deb %s SHA256:x\n" a a 3000000 b b 45 ;;
+    *simulate*) [[ $BROKEN == none* ]] || printf 'Inst %s\nConf %s\n' libc6 libc6 linux-image-6.12.2-amd64 x ;;
+    *print-uris*) [[ $BROKEN == none* ]] || printf "'http://deb.debian.org/%s.deb' %s.deb %s SHA256:x\n" a a 3000000 b b 45 ;;
     *Status-Fd=3*download-only*) printf 'dlstatus:1:0:x\ndlstatus:2:50.5:x\ndlstatus:2:100:x\n' >&3 ;;
+    clean*clean*) echo "E: Could not get lock /var/cache/apt/archives/lock"; exit 100 ;;
     *Status-Fd=3*) printf 'pmstatus:libc6:20.0:x\npmstatus:libc6:amd64:60:1:x\npmstatus:dpkg-exec:100:x\n' >&3 ;;
 esac
 X
             printf '#!/bin/sh\necho "dpkg $*" >> "$DIR/calls"\n' > dpkg
-            printf '#!/bin/sh\necho "installed libfine"\n[ "$BROKEN" = none ] || echo "half-configured libc6"\n' > dpkg-query
+            printf '#!/bin/sh\necho "installed libfine"\n[ "${BROKEN#none}" != "$BROKEN" ] || echo "half-configured libc6"\n' > dpkg-query
             cat > df <<'X'
 #!/bin/sh
 free=9000000
@@ -323,6 +326,14 @@ X
         assert_eq!(found(&script("check", "none").1), Some((0, 0)));
         // Without Chrome's server the rest is still updated.
         assert_eq!(script("check", "google").0, Some(0));
+        // But then it is not known to be current.
+        let (code, printed, _) = script("check", "none google");
+        assert_eq!((refused(code), printed.as_str()), ("debian.network", ""));
+        // A second run leaves the log of the first one alone.
+        let (code, _, calls) = script("check", "twice");
+        assert_eq!(code, Some(0));
+        assert_eq!(calls.matches(" update\n").count(), 1);
+        assert!(calls.contains("second: 3\n"), "{calls}");
         assert_eq!(refused(script("check", "offline").0), "debian.network");
         assert_eq!(refused(script("check", "busy").0), "debian.busy");
         for bad in ["", "upgrade", "install --allow-downgrades", "'check\n'"] {
@@ -358,9 +369,62 @@ X
             assert_eq!(refused(code), reason, "{broken}");
             assert!(!calls.contains("--no-download"), "{broken}");
         }
+        // What is left to tidy up does not turn a success into a failure.
+        assert_eq!(script("install", "clean").0, Some(0));
         // One package that fails leaves no other one half done.
         let (code, _, calls) = script("install", "package");
         assert_eq!(refused(code), "debian.failed");
         assert!(calls.ends_with(REPAIR));
+    }
+
+    /// Runs the part of image/system.sh that adds Debian's servers, twice.
+    /// Returns the lines it added to `list`, with `more` in a .sources file.
+    fn servers(list: &str, more: &str) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_str().unwrap();
+        let script = include_str!("../../../../image/system.sh");
+        let start = script.find("sources=/etc").unwrap();
+        let end = script.find("# Checks that every package").unwrap();
+        let script = script[start..end]
+            .replace("/etc/apt", path)
+            .replace("/etc/os-release", &format!("{path}/release"));
+        let folder = dir.path().join("sources.list.d");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("debian.sources"), more).unwrap();
+        // apt does not read this one.
+        std::fs::write(folder.join("a.bak"), "deb http://a/debian trixie main").unwrap();
+        std::fs::write(dir.path().join("release"), "VERSION_CODENAME=trixie\n").unwrap();
+        let file = dir.path().join("sources.list");
+        std::fs::write(&file, list).unwrap();
+        let run = || {
+            let status = Command::new("bash").args(["-ec", &script]).status();
+            assert!(status.unwrap().success());
+            std::fs::read_to_string(&file).unwrap()
+        };
+        let once = run();
+        assert_eq!(run(), once);
+        // The lines that were there stay as they are.
+        let added = once.strip_prefix(list).unwrap();
+        added.lines().map(|line| line.to_owned()).collect()
+    }
+
+    #[test]
+    fn debian_servers_are_added_only_where_they_are_missing() {
+        let release = "deb http://deb.debian.org/debian trixie main non-free-firmware";
+        let fixes = "deb http://deb.debian.org/debian trixie-updates main non-free-firmware";
+        let added = servers("", "");
+        assert_eq!(added.len(), 3);
+        assert_eq!((added[0].as_str(), added[2].as_str()), (release, fixes));
+        assert!(added[1].contains("/debian-security trixie-security main "));
+        // The owner's last line may lack its end.
+        let added = servers("deb http://a/x foo main", "");
+        assert_eq!(added[..2], ["".to_owned(), release.to_owned()]);
+        let list = "deb  [arch=amd64] https://a/debian/  trixie\tmain\n\
+            deb http://a/debian-security trixie-security main\n";
+        assert_eq!(servers(list, ""), [fixes]);
+        for suites in ["trixie trixie-updates", "\n trixie\n trixie-updates"] {
+            let more = format!("Suites: {suites}\n\nSuites: trixie-security\n");
+            assert!(servers("", &more).is_empty(), "{more}");
+        }
     }
 }
