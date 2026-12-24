@@ -181,6 +181,33 @@ Standby uses more power than suspend. To suspend instead, set `PC_TV_SLEEP=suspe
 
 `PC_TV_SLEEP=hibernate` saves the session to the disk. It keeps the session through a power cut but needs swap of at least the RAM size, and a click seldom wakes it. Test swap, resume and user permissions on the laptop before relying on it.
 
+### If the laptop turned itself off
+
+PC TV writes to the system's log when sleep starts and ends, and which kind it is. During sleep it adds the battery, the charger and the highest temperature every ten minutes. The log stays on the disk and takes at most 200 MB.
+
+Turn the laptop on and read it in the [terminal or over SSH](developer-mode.md) before restarting again. `-b -1` means the start before this one. The commands ask for the password of the user `tv`.
+
+```sh
+sudo journalctl --list-boots
+sudo journalctl -b -1 -t pctv
+sudo journalctl -b -1 -n 200
+grep PC_TV_SLEEP ~/pctv.env
+```
+
+The first command shows when each start began and ended, the second PC TV's own lines and the third everything that came last. If the laptop has started again since, use `-b -2` and so on.
+
+| The log of that start | What it points to |
+|---|---|
+| Ends in the middle, and the battery fell while the charger was **not connected** or the battery **Discharging** | The battery ran out. |
+| Ends in the middle, and the temperature rose | Overheating. The firmware can cut the power without a line in the log. |
+| Ends in the middle, with nothing unusual in PC TV's lines | A freeze, a crash or a power cut. Look for `kernel` lines near the end. |
+| `Power key pressed` near the end | The power button was pressed. That turns the laptop off, also in standby, where it only looks off. |
+| `PC TV asks systemd for poweroff` | **Power off** was chosen in the menu. |
+| `Sleep starts: suspend` or `hibernate` | The laptop slept deeper than standby, which looks off. `PC_TV_SLEEP` in `~/pctv.env` asks for it. |
+| `critical temperature` | Linux turned the laptop off because of the heat. |
+
+A sudden end can lose about the last minute. If the last line of sleep is `Sleep ends`, PC TV had woken up before it happened. Add the output to [#36](https://github.com/HackingCZE/PC_TV_port/issues/36) after removing what is private, such as names of networks.
+
 ## Device
 
 **Settings → Device** refreshes the color-coded RAM breakdown, CPU and GPU load, disk usage and process list every second. Sort processes by memory or CPU usage. In WSL, RAM, processes, CPU and disk figures describe the Linux environment. GPU load may include Windows activity on the same graphics card. A dash means the reading is unavailable.

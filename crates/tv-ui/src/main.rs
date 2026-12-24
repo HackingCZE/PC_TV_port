@@ -14,6 +14,7 @@ mod media;
 mod navigation;
 mod password;
 mod phone;
+mod power;
 mod preferences;
 mod remote;
 mod setup;

@@ -122,6 +122,7 @@ pub fn attach(menu: &MenuWindow) {
             screen("on");
         }
         if woke {
+            crate::power::ended();
             ui.invoke_intro_start();
         }
     });
@@ -270,9 +271,14 @@ pub fn start(menu: &MenuWindow) {
     ui.set_asleep(true);
     ASLEEP.store(true, Ordering::Relaxed);
     menu.global::<Net>().set_reveal(false);
-    match mode(std::env::var("PC_TV_SLEEP").ok().as_deref()) {
-        // WSL and tests keep their screen, the menu is black there.
-        "standby" if cfg!(test) || menu.global::<Net>().get_host() => {}
+    let mode = mode(std::env::var("PC_TV_SLEEP").ok().as_deref());
+    // WSL and tests keep their screen, the menu is black there.
+    let covers = cfg!(test) || menu.global::<Net>().get_host();
+    if !covers {
+        crate::power::started(mode);
+    }
+    match mode {
+        "standby" if covers => {}
         "standby" => standby(menu),
         verb => request(menu, verb, "sleep.failed"),
     }
@@ -287,6 +293,8 @@ pub fn request(menu: &MenuWindow, verb: &'static str, failed: &'static str) {
     }
     let weak = menu.as_weak();
     std::thread::spawn(move || {
+        // Tells it apart from the power key, which logind acts on by itself.
+        crate::power::log(&format!("PC TV asks systemd for {verb}"));
         let ok = Command::new("systemctl")
             .args(["--no-ask-password", verb])
             .status()
