@@ -351,6 +351,27 @@ fn a_question_takes_the_arrows_and_back() {
 }
 
 #[test]
+fn a_held_ok_does_not_answer_the_next_question() {
+    use slint::platform::WindowEvent;
+    i_slint_backend_testing::init_no_event_loop();
+    let window = crate::dashboard(false).unwrap();
+    window.show().unwrap();
+    let ui = window.global::<Ui>();
+    // OK here shows the files as a list, so it can be seen whether it arrives.
+    go(&ui, Page::Files, 13);
+    window.global::<Media>().set_ask("?".into());
+    let text: slint::SharedString = Key::Return.into();
+    let repeated = WindowEvent::KeyPressRepeated { text: text.clone() };
+    window.window().dispatch_event(repeated);
+    assert_eq!(ui.get_page(), Page::Files);
+    window
+        .window()
+        .dispatch_event(WindowEvent::KeyPressed { text });
+    assert_eq!(ui.get_page(), Page::List);
+    window.hide().unwrap();
+}
+
+#[test]
 fn a_subtitle_track_is_chosen_from_a_list() {
     let tv = Tv::new();
     let (_frames, frames) = mpsc::sync_channel(1);

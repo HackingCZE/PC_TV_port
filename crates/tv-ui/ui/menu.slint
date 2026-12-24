@@ -50,6 +50,8 @@ export component MenuWindow inherits Window {
             if Ui.intro { return accept; }
             if Ui.asleep || Ui.countdown > 0 { Ui.activity(); return accept; }
             Ui.activity();
+            // A held OK answers one question about files and not the next one too.
+            if Media.ask != "" && event.repeat && (event.text == Key.Return || event.text == " ") { return accept; }
             if Ui.page == Page.browser && !Ui.demo {
                 if Web.pending != 0 {
                     if event.text == Key.Escape || event.text == Key.Backspace { Web.answer(false); }
