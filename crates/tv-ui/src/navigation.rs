@@ -166,8 +166,10 @@ pub fn power_question(window: &MenuWindow) {
     if page == Page::Browser && !ui.get_demo() {
         window.global::<crate::Web>().invoke_home();
     } else if !wizard {
-        // Home does not close the list of a Wi-Fi network's security.
+        // Home does nothing in the list of a Wi-Fi network's security and while
+        // a site is given a place. Both end here.
         window.global::<crate::Net>().set_choosing(false);
+        ui.set_moving(-1);
         ui.invoke_key(Key::Home.into());
     }
     ui.set_power_return(if wizard { ui.get_focus_id() } else { -1 });
