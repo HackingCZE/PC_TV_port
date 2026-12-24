@@ -609,13 +609,15 @@ pub fn run(
                 // has nothing to do.
                 if moves { Choice::Skip } else { Choice::Rename }
             } else {
+                // Not the item itself, which can be a link to anywhere.
+                let around = item.parent().unwrap_or(item);
                 let one_drive = || scan(&to).is_ok_and(|tree| !tree.drive);
                 // FAT takes "A" and "a" for one name. The first must not go for
                 // the second.
                 let brought = |placed: &PathBuf| same(placed, &to) || same_name(placed, &to);
                 let replaceable = !placed.iter().any(brought)
                     && (!old.is_dir()
-                        || !inside(item, &to) && !holds_fixed(&to, fixed) && one_drive());
+                        || !inside(around, &to) && !holds_fixed(&to, fixed) && one_drive());
                 match always {
                     Some(Choice::Replace) if !replaceable => None,
                     always => always,

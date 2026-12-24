@@ -385,6 +385,25 @@ fn a_folder_that_holds_the_item_or_has_to_stay_is_not_replaced() {
 }
 
 #[test]
+fn a_folder_is_not_replaced_by_a_link_that_is_in_it() {
+    let place = place();
+    let folder = place.to.join("Trip/2024");
+    let photo = write(&folder.join("a.jpg"), "photo");
+    let link = folder.join("Trip");
+    symlink(&place.from, &link).unwrap();
+    for moves in [false, true] {
+        let mut ask = |clash: &Clash| {
+            assert!(!clash.replaceable);
+            None
+        };
+        let items = [link.clone(), photo.clone()];
+        let result = run(&items, &place.to, moves, &[], &mut ask, &mut |_| Ok(()));
+        assert_eq!(result, Err(Fault::Cancelled));
+    }
+    assert_eq!(text(photo), "photo");
+}
+
+#[test]
 fn what_changes_during_a_move_stays() {
     let place = two_drives();
     let folder = place.from.join("Trip");
