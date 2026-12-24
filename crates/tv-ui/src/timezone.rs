@@ -28,17 +28,22 @@ fn rows(table: &str, region: &str) -> Vec<String> {
     cities.map(|(_, city)| city.to_owned()).collect()
 }
 
-/// The zones with `text` in their name. Only letters and digits count, so
-/// "new york" finds `America/New_York`.
+/// The zones with every word of `text` in their name. Only letters and digits
+/// count, so "new york" finds `America/New_York`. Without any nothing is found.
 fn matching(table: &str, text: &str) -> Vec<String> {
+    // The slash stays: "per" is not in `Europe/Rome`.
     let plain = |name: &str| -> String {
-        let letters = name.chars().filter(|c| c.is_alphanumeric());
+        let letters = name.chars().filter(|c| c.is_alphanumeric() || *c == '/');
         letters.flat_map(char::to_lowercase).collect()
     };
-    let text = plain(text);
-    let found = zones(table)
-        .into_iter()
-        .filter(|zone| plain(zone).contains(&text));
+    let words: Vec<String> = text.split_whitespace().map(plain).collect();
+    if !text.contains(char::is_alphanumeric) {
+        return Vec::new();
+    }
+    let found = zones(table).into_iter().filter(|zone| {
+        let zone = plain(zone);
+        words.iter().all(|word| zone.contains(word))
+    });
     found.map(str::to_owned).collect()
 }
 
@@ -209,7 +214,12 @@ fn a_search_ignores_case_and_what_joins_the_words() {
         matching(table, "europe"),
         ["Europe/London", "Europe/Prague"]
     );
-    assert!(matching(table, "praha").is_empty());
+    assert_eq!(matching(table, "America New-York"), ["America/New_York"]);
+    // Letters on both sides of the slash are not one word, and nothing typed
+    // or a sign alone does not find every zone.
+    for text in ["praha", "pep", "", " ", "-", "/"] {
+        assert!(matching(table, text).is_empty(), "{text}");
+    }
 }
 
 #[test]
