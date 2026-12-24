@@ -828,10 +828,11 @@ fn dashboard_sections_and_shared_volume() {
         press(&menu, key);
     }
     assert_eq!(ui.get_wallpaper(), 1);
-    for _ in 0..5 {
-        press(&menu, Key::DownArrow);
+    navigation::settings(&menu, Section::Apps);
+    for key in [Key::DownArrow, Key::DownArrow] {
+        press(&menu, key);
     }
-    assert_eq!(ui.get_focus_id(), 23);
+    assert_eq!(ui.get_focus_id(), 12);
     for key in [Key::RightArrow, Key::RightArrow, Key::Return] {
         press(&menu, key);
     }
@@ -865,7 +866,7 @@ fn quick_panel_opens_what_its_rows_show() {
     assert_eq!(opened(6), (Section::Bluetooth, 13, 1));
     assert_eq!(opened(4), (Section::Network, 10, 0));
     assert_eq!(opened(5).0, Section::Phones);
-    assert_eq!(opened(7).0, Section::Sleep);
+    assert_eq!(opened(7).0, Section::Power);
     // The buttons under the rows: Restart asks first.
     navigation::go(&ui, Page::Panel, 8);
     press(&menu, Key::DownArrow);
@@ -1677,14 +1678,14 @@ fn render_design() {
         for (section, id, name) in [
             (Section::Sound, 10, "sound"),
             (Section::Appearance, 10, "appearance"),
-            (Section::Sleep, 11, "sleep"),
             (Section::Language, 10, "language"),
             (Section::Phones, 10, "phones"),
             (Section::Network, 10, "network"),
             (Section::Bluetooth, 13, "bluetooth"),
             (Section::Device, 10, "memory"),
             (Section::Updates, 10, "updates"),
-            (Section::Power, 10, "power"),
+            (Section::Power, 11, "power"),
+            (Section::Apps, 10, "settings-apps"),
             (Section::Security, 10, "security"),
             (Section::Display, 30, "display"),
         ] {
@@ -2394,9 +2395,14 @@ fn render_preferences() {
         ui.invoke_activate(13);
         ui.invoke_activate(15);
         ui.invoke_activate(navigation::row(&ui, Section::Appearance));
-        for id in [11, 15, 20, 21, 22] {
+        for id in [11, 15, 20] {
             ui.invoke_activate(id);
         }
+        ui.invoke_activate(navigation::row(&ui, Section::Apps));
+        for id in [10, 11] {
+            ui.invoke_activate(id);
+        }
+        ui.set_section(Section::Appearance);
         ui.set_focus_id(20);
         snapshot(&menu, "appearance-large");
         navigation::go(&ui, Page::Home, 3);

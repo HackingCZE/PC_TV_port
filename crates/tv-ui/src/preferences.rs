@@ -140,24 +140,26 @@ mod tests {
         assert!(ui.get_text_scale() < 1.);
         ui.invoke_activate(19);
         assert_eq!(ui.get_text_scale(), 1.);
-        for id in [11, 15, 20, 21] {
+        for id in [11, 15, 20] {
             ui.invoke_activate(id);
         }
+        open(Section::Apps);
+        ui.invoke_activate(10);
         assert_eq!(ui.get_wallpaper(), 1);
         assert_eq!(ui.get_accent_index(), 1);
         assert_eq!(ui.get_text_size(), 2);
         assert!(ui.get_media_clock() && !ui.get_chrome_clock());
-        ui.invoke_activate(22);
-        ui.invoke_activate(21);
+        ui.invoke_activate(11);
+        ui.invoke_activate(10);
         assert!(ui.get_chrome_clock() && !ui.get_media_clock());
-        ui.invoke_activate(26);
+        ui.invoke_activate(15);
         assert_eq!(ui.get_chrome_size(), 3);
         open(Section::Language);
         let first = 10 + ui.get_languages().row_count() as i32;
         ui.invoke_activate(first + 1);
         ui.invoke_activate(first + 3);
         assert_eq!(ui.get_time(), "7:42 PM");
-        open(Section::Sleep);
+        open(Section::Power);
         ui.invoke_activate(14);
         assert_eq!(ui.get_seconds(), 0);
         ui.invoke_activate(19);

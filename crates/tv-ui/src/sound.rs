@@ -14,7 +14,7 @@ mod outputs;
 mod page;
 
 pub use engine::{Choice, Sound};
-pub use page::{CLICKS, attach, choose, navigate};
+pub use page::{CLICKS, INTRO, attach, choose, navigate};
 
 /// The next thing to change, or nothing left.
 #[derive(Debug, PartialEq)]

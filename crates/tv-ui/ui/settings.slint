@@ -39,7 +39,7 @@ component Sound inherits Rectangle {
     Volume { y: 0; target: 10; }
     Subtitle { y: 182px * Ui.s; text: Ui.t("sound.output"); }
     outputs := FocusList {
-        y: 238px * Ui.s; width: parent.width; height: 324px * Ui.s;
+        y: 230px * Ui.s; width: parent.width; height: 312px * Ui.s;
         first: 13; count: Ui.sounds.length; capacity: 3; chosen: Ui.output;
         for i in outputs.rows: Row {
             property <SoundOutput> item: Ui.sounds[outputs.start + i];
@@ -51,31 +51,9 @@ component Sound inherits Rectangle {
             checked: outputs.start + i == Ui.output;
         }
     }
-    Row { y: 580px * Ui.s; caption: Ui.t("sound.clicks"); target: 40; checked: Ui.clicks > 0;
+    Row { y: 558px * Ui.s; caption: Ui.t("sound.clicks"); target: 40; checked: Ui.clicks > 0;
         detail: [Ui.t("off"), Ui.t("sound.quiet"), Ui.t("sound.normal"), Ui.t("sound.loud")][Ui.clicks]; }
-    Note { y: 694px * Ui.s; text: Ui.t("sound.hint"); }
-}
-
-component Sleep inherits Rectangle {
-    Subtitle { y: 0; text: Ui.t("sleep.after"); }
-    Choices { y: 64px * Ui.s; items: Ui.delays; first: 10; chosen: Ui.sleep-index; }
-    Subtitle { y: 202px * Ui.s; text: Ui.t("sleep.custom"); }
-    for unit[i] in [Ui.t("hours"), Ui.t("minutes"), Ui.t("seconds")]: Rectangle {
-        x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 266px * Ui.s; width: 412px * Ui.s; height: 148px * Ui.s;
-        background: Ui.card; border-radius: Ui.r * (28px * Ui.s);
-        Label { x: Ui.flow(30px * Ui.s, parent.width - self.width); text: [floor(Ui.seconds / 3600), mod(floor(Ui.seconds / 60), 60), mod(Ui.seconds, 60)][i]; size: 58; }
-        Label { x: Ui.flow(140px * Ui.s, parent.width - self.width); text: unit; color: Ui.muted; size: 26; }
-        for symbol[j] in [@image-url("art/up.svg"), @image-url("art/down.svg")]: Button {
-            x: Ui.flow(320px * Ui.s, parent.width - self.width); y: 10px * Ui.s + 68px * Ui.s * j; width: 80px * Ui.s; height: 60px * Ui.s;
-            icon: symbol; has-icon: true; radius: 16px * Ui.s; fill: Ui.raised; target: 15 + i * 2 + j;
-        }
-    }
-    Note { y: 450px * Ui.s; text: Ui.t(Net.host ? "sleep.wsl" : "sleep.native"); }
-    Subtitle { y: 518px * Ui.s; text: Ui.t("sleep.wait"); }
-    for name[i] in [Ui.t("sleep.video"), Ui.t("sleep.photos"), Ui.t("sleep.files")]: Row {
-        width: 412px * Ui.s; x: Ui.flow(430px * Ui.s * i, parent.width - self.width); y: 584px * Ui.s; target: -1;
-        caption: name; icon: @image-url("art/check.svg"); has-icon: true;
-    }
+    ToggleRow { y: 666px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 41; }
 }
 
 component Appearance inherits Rectangle {
@@ -102,14 +80,15 @@ component Appearance inherits Rectangle {
         x: Ui.flow(340px * Ui.s, parent.width - self.width); width: 932px * Ui.s; y: 360px * Ui.s;
         first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
     }
-    ToggleRow { y: 462px * Ui.s; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 21; }
-    ToggleRow { y: 568px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 22; }
-    Subtitle { y: 670px * Ui.s; text: Ui.t("chrome.size"); }
-    Note { x: Ui.flow(0px, parent.width - self.width); y: 712px * Ui.s; width: 326px * Ui.s; height: 58px * Ui.s; size: 22; text: Ui.t("chrome.size.next"); }
-    Choices {
-        x: Ui.flow(340px * Ui.s, parent.width - self.width); width: 932px * Ui.s; y: 674px * Ui.s;
-        first: 23; chosen: Ui.chrome-size; items: ["100%", "125%", "150%", "175%"];
-    }
+    ToggleRow { y: 476px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 21; }
+}
+
+component Apps inherits Rectangle {
+    ToggleRow { y: 0; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 10; }
+    ToggleRow { y: 108px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 11; }
+    Subtitle { y: 232px * Ui.s; text: Ui.t("chrome.size"); }
+    Choices { y: 288px * Ui.s; first: 12; chosen: Ui.chrome-size; items: ["100%", "125%", "150%", "175%"]; }
+    Note { y: 396px * Ui.s; text: Ui.t("chrome.size.next"); }
 }
 
 component Language inherits Rectangle {
@@ -274,16 +253,24 @@ export component PowerActions inherits Rectangle {
 }
 
 component Power inherits Rectangle {
-    PowerActions { y: 0; height: 258px * Ui.s; first: 10; }
-    if Ui.demo: Subtitle { y: 400px * Ui.s; text: Ui.t("power.laptop"); }
-    if Ui.demo: Rectangle {
-        for item[i] in [Ui.t("power.lid"), Ui.t("power.wake"), Ui.t("power.ac")]: Row {
-            y: 452px * Ui.s + i * 104px * Ui.s; caption: item; target: -1;
-            detail: [Ui.t("power.tv"), Ui.t("power.mouse"), Ui.t("power.bios")][i];
+    Subtitle { y: 0; text: Ui.t("sleep.after"); }
+    Choices { y: 52px * Ui.s; items: Ui.delays; first: 10; chosen: Ui.sleep-index; }
+    Subtitle { y: 160px * Ui.s; text: Ui.t("sleep.custom"); }
+    for unit[i] in [Ui.t("hours"), Ui.t("minutes"), Ui.t("seconds")]: Rectangle {
+        x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 212px * Ui.s; width: 412px * Ui.s; height: 148px * Ui.s;
+        background: Ui.card; border-radius: Ui.r * (28px * Ui.s);
+        Label { x: Ui.flow(30px * Ui.s, parent.width - self.width); text: [floor(Ui.seconds / 3600), mod(floor(Ui.seconds / 60), 60), mod(Ui.seconds, 60)][i]; size: 58; }
+        Label { x: Ui.flow(140px * Ui.s, parent.width - self.width); text: unit; color: Ui.muted; size: 26; }
+        for symbol[j] in [@image-url("art/up.svg"), @image-url("art/down.svg")]: Button {
+            x: Ui.flow(320px * Ui.s, parent.width - self.width); y: 10px * Ui.s + 68px * Ui.s * j; width: 80px * Ui.s; height: 60px * Ui.s;
+            icon: symbol; has-icon: true; radius: 16px * Ui.s; fill: Ui.raised; target: 15 + i * 2 + j;
         }
     }
-    if !Ui.demo: ToggleRow { y: 392px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 14; }
-    if !Ui.demo: ToggleRow { y: 502px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 15; }
+    Note {
+        y: 376px * Ui.s; size: 24;
+        text: Ui.t(Net.host ? "sleep.wsl" : "sleep.native") + "\n" + Ui.t("sleep.wait") + "   " + Ui.t("sleep.video") + "  ·  " + Ui.t("sleep.photos") + "  ·  " + Ui.t("sleep.files");
+    }
+    PowerActions { y: 510px * Ui.s; height: 258px * Ui.s; first: 21; }
 }
 
 component Security inherits Rectangle {
@@ -393,13 +380,13 @@ export component Settings inherits Rectangle {
     Rectangle {
         x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
         if Ui.section == Section.sound: Sound {}
-        if Ui.section == Section.sleep: Sleep {}
         if Ui.section == Section.appearance: Appearance {}
         if Ui.section == Section.language && !Ui.zone-view: Language {}
         if Ui.section == Section.language && Ui.zone-view: TimeZone {}
         if Ui.section == Section.phones: Phones {}
         if Ui.section == Section.network: Network {}
         if Ui.section == Section.bluetooth: Bluetooth {}
+        if Ui.section == Section.apps: Apps {}
         if Ui.section == Section.device: Monitor {}
         if Ui.section == Section.updates: Updates {}
         if Ui.section == Section.power: Power {}

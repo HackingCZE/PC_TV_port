@@ -398,9 +398,9 @@ mod tests {
         navigation::go(&ui, Page::Setup, 4);
         later();
         press(&menu);
-        navigation::go(&ui, Page::Settings, 12);
         ui.set_section(Section::Power);
-        ui.invoke_activate(12);
+        navigation::go(&ui, Page::Settings, 23);
+        ui.invoke_activate(23);
         assert_eq!(ui.get_page(), Page::Power);
         ui.invoke_key(back);
         assert_eq!(ui.get_page(), Page::Home);

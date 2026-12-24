@@ -275,22 +275,26 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         (Section::Sound, _) if id == crate::sound::CLICKS => {
             ui.set_clicks((ui.get_clicks() + 1) % 4);
-            return crate::preferences::changed(window);
+        }
+        (Section::Sound, _) if id == crate::sound::INTRO => {
+            ui.set_intro_sound(!ui.get_intro_sound());
         }
         (Section::Sound, _) => return crate::sound::choose(&ui, id),
-        (Section::Sleep, 0..=4) => {
+        (Section::Power, 0..=4) => {
             crate::sleep::set_delay(&ui, crate::sleep::DELAYS[option as usize]);
         }
-        (Section::Sleep, 5..=10) => {
+        (Section::Power, 5..=10) => {
             let delta = [3600, -3600, 60, -60, 1, -1][(option - 5) as usize];
             crate::sleep::set_delay(&ui, ui.get_seconds() + delta);
         }
+        (Section::Power, 11..=13) => return power(window, option - 11),
         (Section::Appearance, 0..=3) => ui.set_wallpaper(option),
         (Section::Appearance, 4..=7) => ui.set_accent_index(option - 4),
         (Section::Appearance, 8..=10) => ui.set_text_size(option - 8),
-        (Section::Appearance, 11) => ui.set_media_clock(!ui.get_media_clock()),
-        (Section::Appearance, 12) => ui.set_chrome_clock(!ui.get_chrome_clock()),
-        (Section::Appearance, 13..=16) => ui.set_chrome_size(option - 13),
+        (Section::Appearance, 11) => ui.set_wrap(!ui.get_wrap()),
+        (Section::Apps, 0) => ui.set_media_clock(!ui.get_media_clock()),
+        (Section::Apps, 1) => ui.set_chrome_clock(!ui.get_chrome_clock()),
+        (Section::Apps, 2..=5) => ui.set_chrome_size(option - 2),
         (Section::Language, 0..) if option < languages => {
             crate::i18n::select(window, option);
             return;
@@ -302,7 +306,7 @@ fn setting(window: &MenuWindow, id: i32) {
             return crate::timezone::open(&ui);
         }
         (Section::Language, _) => ui.set_format(option - languages - layouts),
-        (Section::Phones, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
+        (Section::Phones, 0) if ui.get_demo() => return go(&ui, Page::Pairing, 0),
         (Section::Phones, 0..) if !ui.get_demo() => return ui.invoke_manage_phone(option),
         (Section::Network | Section::Bluetooth, _) if !ui.get_demo() => {
             return crate::connectivity::activate(window, id);
@@ -320,12 +324,6 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         // The last row, 13 below Developer.
         (Section::Updates, 2 | 3) => ui.set_auto_update(!ui.get_auto_update()),
-        (Section::Power, 0..=2) => {
-            power(window, option);
-            return;
-        }
-        (Section::Power, 4) => ui.set_wrap(!ui.get_wrap()),
-        (Section::Power, 5) => ui.set_intro_sound(!ui.get_intro_sound()),
         (Section::Security, _) if id == crate::password::ROW => return crate::password::open(&ui),
         (Section::Security, _) if id == crate::signin::ROW => return crate::signin::open(window),
         (Section::Security, 2) if ui.get_developer() => {
@@ -335,23 +333,12 @@ fn setting(window: &MenuWindow, id: i32) {
         (Section::Developer, _) if ui.get_developer() => {
             return crate::developer::activate(window, option);
         }
-        _ => {
-            preview(window);
-            return;
-        }
+        // Rows that only the design preview shows, such as its networks.
+        _ if ui.get_demo() => return preview(window),
+        _ => return,
     }
-    if matches!(
-        ui.get_section(),
-        Section::Sleep
-            | Section::Appearance
-            | Section::Language
-            | Section::Updates
-            | Section::Power
-    ) {
-        crate::preferences::changed(window);
-    } else if !ui.get_demo() {
-        preview(window)
-    }
+    // What is left are choices to remember.
+    crate::preferences::changed(window);
 }
 
 pub fn activate(window: &MenuWindow, id: i32) {
@@ -389,7 +376,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
             6 => settings(window, Section::Bluetooth),
             3 | 8 => settings(window, Section::Sound),
             5 => settings(window, Section::Phones),
-            7 => settings(window, Section::Sleep),
+            7 => settings(window, Section::Power),
             9..=11 => power(window, id - 9),
             _ => {}
         },
@@ -496,8 +483,10 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         // The volume with its − and +, above the outputs.
         Section::Sound if id <= 12 && dy <= 0 => &[3],
         Section::Sound => return crate::sound::navigate(&ui, id, dx, dy),
-        Section::Sleep => &[5, 6],
-        Section::Appearance => &[4, 4, 3, 1, 1, 4],
+        // When to sleep, the time of one's own and the power buttons.
+        Section::Power => &[5, 6, 3],
+        Section::Appearance => &[4, 4, 3, 1],
+        Section::Apps => &[1, 1, 4],
         Section::Language => {
             let count = ui.get_languages().row_count() as i32;
             language_rows = (0..count)
@@ -522,8 +511,6 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         // Developer (12), and the switch.
         Section::Updates if ui.get_developer() => &[1, 2, 1],
         Section::Updates => &[1, 1, 1],
-        Section::Power if !ui.get_demo() => &[3, 1, 1],
-        Section::Power => &[3],
         // Password, Sign in at start and, unlocked, SSH access.
         Section::Security if ui.get_developer() => &[1, 1, 1],
         Section::Security => &[1, 1],

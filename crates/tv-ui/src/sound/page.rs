@@ -16,9 +16,11 @@ pub struct View {
 /// The kind of the row that follows the picture, after those in `outputs`.
 pub const PICTURE_ROW: i32 = 3;
 
-/// Focus ids in Settings → Sound: the outputs, and the switch under them.
+/// Focus ids in Settings → Sound: the outputs, and under them the sounds of
+/// the menu and of the logo.
 const OUTPUTS: i32 = 13;
 pub const CLICKS: i32 = 40;
+pub const INTRO: i32 = 41;
 
 impl View {
     pub fn show(self, window: &MenuWindow) {
@@ -72,7 +74,7 @@ pub fn choose(ui: &Ui, id: i32) {
     })));
 }
 
-/// The arrows on the outputs and the switch.
+/// The arrows on the outputs and the two rows under them.
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let last = OUTPUTS + ui.get_sounds().row_count() as i32 - 1;
     match dy {
@@ -80,7 +82,7 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
         1 if id < OUTPUTS => OUTPUTS,
         -1 if id == OUTPUTS => 10,
         -1 if id == CLICKS => last,
-        1 if id >= last => CLICKS,
-        _ => id + dy,
+        1 if id == last => CLICKS,
+        _ => (id + dy).min(INTRO),
     }
 }
