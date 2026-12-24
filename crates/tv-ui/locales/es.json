@@ -589,8 +589,8 @@
     "display.none": "No se ha establecido el modo de pantalla: xrandr no muestra ninguna pantalla conectada.",
     "display.failed": "No se ha establecido el modo de pantalla. {error}",
     "display.recovery": "¿Problemas con la pantalla?",
-    "display.recovery.hint": "Parece que hubo un problema de imagen con la resolución. Puede que sea mayor de la que admite el televisor o que el cable no sea suficiente. ¿Cambiar a Full HD de forma permanente?",
-    "display.recovery.yes": "Sí, Full HD",
+    "display.recovery.hint": "Parece que hubo un problema de imagen con la resolución. Puede que sea mayor de la que admite el televisor o que el cable no sea suficiente. ¿Cambiar a {mode} de forma permanente?",
+    "display.recovery.yes": "Sí, {mode}",
     "display.recovery.no": "No, elegir en Configuración",
     "phone.wake": "Encender"
   }

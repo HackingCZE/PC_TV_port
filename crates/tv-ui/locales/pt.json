@@ -589,8 +589,8 @@
     "display.none": "O modo de tela não foi definido: o xrandr não lista nenhuma tela conectada.",
     "display.failed": "O modo de tela não foi definido. {error}",
     "display.recovery": "Problema com o modo de tela?",
-    "display.recovery.hint": "Parece que a imagem teve um problema com a resolução. Ela pode ser maior do que a TV aceita, ou o cabo pode não dar conta. Mudar para Full HD de vez?",
-    "display.recovery.yes": "Sim, Full HD",
+    "display.recovery.hint": "Parece que a imagem teve um problema com a resolução. Ela pode ser maior do que a TV aceita, ou o cabo pode não dar conta. Mudar para {mode} de vez?",
+    "display.recovery.yes": "Sim, {mode}",
     "display.recovery.no": "Não, escolher em Configurações",
     "phone.wake": "Ligar"
   }
