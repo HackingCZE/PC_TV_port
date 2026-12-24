@@ -64,6 +64,7 @@
     "phone.rescan": "Připojení se nezdařilo. Naskenujte aktuální QR kód na televizi.",
     "phone.wake": "Zapnout",
     "phone.offline": "Televize není dostupná. Možná spí, probuďte ji myší. Jinak zkontrolujte připojení.",
+    "phone.waiting": "Čekám…",
     "phone.bad_pin": "Zkontrolujte PIN nebo na televizi zobrazte nový kód.",
     "phone.preview": "Náhled telefonu",
     "missing": "Není nainstalováno",

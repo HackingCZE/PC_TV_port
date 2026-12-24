@@ -62,6 +62,7 @@
     "phone.finding": "Reconectándose a su televisor…",
     "phone.rescan": "No se pudo volver a conectar. Escanee el código QR actual en el televisor.",
     "phone.offline": "Televisor no disponible. Puede estar en suspensión: actívalo con el ratón. Si no, comprueba tu conexión.",
+    "phone.waiting": "Esperando…",
     "phone.bad_pin": "Verifique el PIN o abra un nuevo código en el televisor.",
     "phone.preview": "Vista previa del teléfono",
     "missing": "No instalado",

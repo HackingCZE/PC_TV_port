@@ -62,6 +62,7 @@
     "phone.finding": "Reconnexion à votre téléviseur…",
     "phone.rescan": "Impossible de se reconnecter. Scannez le code QR actuel sur le téléviseur.",
     "phone.offline": "Téléviseur indisponible. Il est peut-être en veille : réveillez-le avec la souris. Sinon, vérifiez votre connexion.",
+    "phone.waiting": "En attente…",
     "phone.bad_pin": "Vérifiez le code PIN ou ouvrez un nouveau code sur le téléviseur.",
     "phone.preview": "Aperçu du téléphone",
     "missing": "Non installé",

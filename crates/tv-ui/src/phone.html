@@ -63,6 +63,8 @@ summary { cursor:pointer; padding:8px 0 }
 footer { border-top:1px solid var(--card); padding-top:20px }
 footer button { display:flex; align-items:center; justify-content:center; gap:10px; min-height:68px }
 #wake { display:none; margin:auto; width:min(70vw,280px); height:min(70vw,280px); border-radius:50%; font-size:28px }
+main,footer { transition:opacity .15s }
+#remote.waiting > main,#remote.waiting > footer { opacity:.45 }
 #remote.asleep > * { display:none }
 #remote.asleep > #wake { display:block }
 @media (max-height:600px) { header { margin-bottom:14px } main { margin:12px auto } footer { padding-top:10px } footer button { min-height:50px } }
@@ -78,6 +80,7 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
 <span id="rescan" hidden>{{phone.rescan}}</span>
 <span id="offline" hidden>{{phone.offline}}</span>
 <span id="connected" hidden>{{connected}}</span>
+<span id="waiting" hidden>{{phone.waiting}}</span>
 <span id="takeover" hidden>{{phone.takeover}}</span>
 <form id="pairing" hidden>
   <label for="pin">{{phone.pin}}</label>
@@ -158,11 +161,19 @@ function showRemote(connected, error) {
   if (!connected) recovery = null;
   $("pairing").hidden = connected;
   $("remote").hidden = !connected;
-  $("status").textContent = connected && !error ? $("connected").textContent : "";
   $("notice").textContent = error ? $(error).textContent : "";
   $("notice").hidden = !error;
+  showStatus();
   if (!connected) { writer.failed = true; draft = ""; resetLive(); $("typing").value = ""; stopPad(); }
 }
+
+function showStatus() {
+  const working = !$("remote").hidden && $("notice").hidden;
+  $("status").textContent = working ? $(late ? "waiting" : "connected").textContent : "";
+  $("remote").classList.toggle("waiting", working && late > 0);
+}
+
+// Tap timing is inserted here by remote::page.
 
 async function prepareRecovery() {
   if (recovery || location.protocol !== "http:" || location.port) return;
@@ -183,8 +194,10 @@ async function post(path, body, pin) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), recovery && path === "/status" ? 1800 : 4500);
   try {
+    const sent = performance.now(), day = started();
     const response = await fetch("." + path, {method:"POST", headers, body, signal:controller.signal, redirect:"error"});
     if (response.ok) {
+      syncClock(Number(response.headers.get("X-PC-TV-Clock")), sent, day);
       if (path === "/pair" || path === "/resume" || path === "/status" || path.startsWith("/popups/")) {
         const mode = await response.text();
         if (mode !== "block" && mode !== "ask") throw Error("Unexpected remote");
@@ -248,9 +261,15 @@ $("pairing").onsubmit = async event => {
 };
 
 // Serialize input so Backspace, arrows and text arrive in the order entered.
+// Only taps are dropped for their age. Text and deletions always go out.
 let pending = Promise.resolve();
-function command(path, body) {
-  pending = pending.then(() => !$("remote").hidden && post(path, body));
+function command(path, body, tap) {
+  pending = pending.then(() => {
+    if ($("remote").hidden) return false;
+    if (tap && tooOld(tap)) return true;
+    const at = tap && stamp(tap);
+    return post(at ? path + "?at=" + at : path, body);
+  }).finally(() => tap && tap.answered());
   return pending;
 }
 // Any input wakes the TV and does nothing else.
@@ -269,9 +288,10 @@ async function checkConnection() {
   checkingStatus = true;
   try { await post("/status"); } finally { checkingStatus = false; }
 }
-document.addEventListener("visibilitychange", checkConnection);
+// A locked phone may stop its clock, so learn the difference anew.
+document.addEventListener("visibilitychange", () => { clock = null; checkConnection(); });
 window.addEventListener("online", checkConnection);
-setInterval(() => { if (Date.now() - lastContact >= 4000) checkConnection(); }, 4000);
+setInterval(() => { if (Date.now() - lastContact >= 4000 || clockAged()) checkConnection(); }, 4000);
 $("identity").ontoggle = () => {
   if ($("identity").open) command("/name");
 };
@@ -304,8 +324,9 @@ for (const button of document.querySelectorAll("[data-key]")) {
   const key = button.dataset.key;
   const press = () => {
     if (live && button.closest("#keyboard") && key === "delete") return backspace();
-    if (key !== "delete") resetLive();
-    return command("/key/" + key);
+    if (key === "delete") return command("/key/delete");
+    resetLive();
+    return command("/key/" + key, undefined, newTap());
   };
   button.onclick = press;
   if (!["up","down","left","right"].includes(key)) continue;
@@ -364,9 +385,9 @@ function clearLatency() {
   lastSample = lastPaint = -Infinity;
   $("latency").textContent = "— ms";
 }
-function sendPacket(packet) {
+function sendPacket(packet, tap) {
   if (!sentAt.length) watchdog = setTimeout(stalled, 1500);
-  sentAt.push(performance.now());
+  sentAt.push({at:performance.now(), tap});
   stream.send(packet);
 }
 function stalled() {
@@ -396,12 +417,12 @@ function startPad() {
 }
 
 const track = $("track"), fingers = new Map();
-let tap, dx = 0, dy = 0, scroll = 0;
+let tap;
 let stream, posting = false, watchdog, retryAt = 0;
-let clicks = 0;
 function disconnect() {
   const previous = stream;
   stream = null;
+  for (const {tap} of sentAt) if (tap) tap.answered();
   sentAt.length = 0;
   clearLatency();
   clearTimeout(watchdog);
@@ -419,7 +440,9 @@ function connectPad() {
   socket.onmessage = () => {
     if (stream !== socket || !sentAt.length) return;
     lastContact = Date.now();
-    measured(sentAt.shift());
+    const {at, tap} = sentAt.shift();
+    measured(at);
+    if (tap) tap.answered();
     clearTimeout(watchdog);
     if (sentAt.length) watchdog = setTimeout(stalled, 1500);
     flush();
@@ -433,33 +456,29 @@ function connectPad() {
 }
 function flush() {
   if (posting || sentAt.length >= 2 || $("remote").hidden) return;
-  const clamp = value => Math.max(-32767, Math.min(32767, Math.round(value)));
-  const x = clamp(dx), y = clamp(dy), wheel = clamp(scroll);
-  if (!(x || y || wheel || clicks)) return;
-  const kind = x || y ? 0 : wheel ? 1 : 2;
-  if (kind === 0) { dx -= x; dy -= y; }
-  if (kind === 1) scroll -= wheel;
-  if (kind === 2) clicks--;
+  const next = nextInput();
+  if (!next) return;
+  const {kind, x, y, tap} = next;
   if (stream && stream.readyState === WebSocket.OPEN) {
     const packet = new DataView(new ArrayBuffer(5));
     packet.setUint8(0, kind);
-    packet.setInt16(1, x);
-    packet.setInt16(3, kind === 1 ? wheel : y);
-    sendPacket(packet.buffer);
+    if (tap) packet.setUint32(1, stamp(tap));
+    else { packet.setInt16(1, x); packet.setInt16(3, y); }
+    sendPacket(packet.buffer, tap);
   } else {
     posting = true;
-    const action = kind === 0 ? "move?x=" + x + "&y=" + y : kind === 1 ? "scroll?y=" + wheel : "click";
+    const action = kind === 0 ? "move?x=" + x + "&y=" + y : kind === 1 ? "scroll?y=" + y : "click";
     const start = performance.now();
-    command("/pointer/" + action).then(ok => {
+    command("/pointer/" + action, undefined, tap).then(ok => {
       if (ok) measured(start); else clearLatency();
     }).finally(() => { posting = false; flush(); });
   }
 }
-$("click").onclick = () => { resetLive(); clicks++; flush(); };
+$("click").onclick = () => { resetLive(); addClick(); flush(); };
 // They scroll what is under the pointer, as two fingers do, and go on while held.
 for (const button of document.querySelectorAll("[data-scroll]")) {
   let timer;
-  const step = () => { scroll += 60 * button.dataset.scroll; flush(); };
+  const step = () => { motion.scroll += 60 * button.dataset.scroll; flush(); };
   const stop = () => { clearInterval(timer); clearTimeout(timer); button.classList.remove("held"); };
   button.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -488,10 +507,10 @@ function moveFinger(event) {
   tap = null;
   if (fingers.size === 1) {
     const gain = 2 * sensitivity.valueAsNumber / 100;
-    dx += gain * (event.clientX - last.x);
-    dy += gain * (event.clientY - last.y);
+    motion.dx += gain * (event.clientX - last.x);
+    motion.dy += gain * (event.clientY - last.y);
   } else {
-    scroll += (last.y - event.clientY) / fingers.size;
+    motion.scroll += (last.y - event.clientY) / fingers.size;
   }
   last.x = event.clientX;
   last.y = event.clientY;
@@ -510,7 +529,7 @@ function stopPad() {
   clearInterval(probeTimer);
   fingers.clear();
   tap = null;
-  dx = dy = scroll = clicks = 0;
+  clearPad();
   disconnect();
 }
 document.addEventListener("visibilitychange", () => document.hidden ? stopPad() : (padVisible() && startPad()));

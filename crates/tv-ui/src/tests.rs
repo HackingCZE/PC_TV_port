@@ -2720,9 +2720,14 @@ fn pairing_loopback_preview() {
                 let response = call(&ip, &host, "POST", path, "remote", &cookie);
                 assert!(response.contains("200 OK") && response.ends_with(expected));
             }
-            assert!(call(&ip, &host, "POST", "/key/down", "remote", &cookie).contains("200 OK"));
+            // The TV answers a tap once this thread has handled it.
+            let (at, name, session) = (ip.clone(), host.clone(), cookie.clone());
+            let key = std::thread::spawn(move || {
+                call(&at, &name, "POST", "/key/down", "remote", &session)
+            });
             let weak = menu.as_weak();
             slint::Timer::single_shot(Duration::from_millis(300), move || {
+                assert!(key.join().unwrap().contains("200 OK"));
                 let menu = weak.unwrap();
                 let ui = menu.global::<Ui>();
                 assert_eq!(ui.get_page(), Page::Settings);
