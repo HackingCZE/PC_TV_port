@@ -1,7 +1,10 @@
 use crate::{MenuWindow, Page, Ui, config_dir, navigation, t};
+use rustix::process::{Pid, Signal, kill_process_group};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
+use std::os::unix::process::CommandExt;
 use std::{
-    collections::BTreeMap, fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command,
+    cell::RefCell, collections::BTreeMap, fs, os::unix::fs::PermissionsExt, path::PathBuf,
+    process::Command,
 };
 
 type Apps = BTreeMap<String, PathBuf>;
@@ -91,20 +94,36 @@ pub fn launch(menu: &MenuWindow, index: i32) {
     }
 }
 
+thread_local! {
+    static RUNNING: RefCell<Vec<Pid>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Asks the running programs to end, each with what it has started itself.
+pub fn close() {
+    RUNNING.with_borrow(|running| {
+        for pid in running {
+            let _ = kill_process_group(*pid, Signal::TERM);
+        }
+    });
+}
+
 /// Starts a program and counts it as running, which keeps the laptop awake,
 /// until it ends.
 // ponytail: a program that leaves its window to another process and ends, as
 // gnome-terminal does, stops counting too early.
 fn run(menu: &MenuWindow, mut command: Command) -> bool {
-    let Ok(mut child) = command.spawn() else {
+    let Ok(mut child) = command.process_group(0).spawn() else {
         return false;
     };
+    let pid = Pid::from_child(&child);
+    RUNNING.with_borrow_mut(|running| running.push(pid));
     let ui = menu.global::<Ui>();
     ui.set_extra_running(ui.get_extra_running() + 1);
     let weak = menu.as_weak();
     std::thread::spawn(move || {
         let _ = child.wait();
-        let _ = weak.upgrade_in_event_loop(|menu| {
+        let _ = weak.upgrade_in_event_loop(move |menu| {
+            RUNNING.with_borrow_mut(|running| running.retain(|p| *p != pid));
             let ui = menu.global::<Ui>();
             ui.set_extra_running(ui.get_extra_running() - 1);
         });

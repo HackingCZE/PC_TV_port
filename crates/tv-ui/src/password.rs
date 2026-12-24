@@ -65,6 +65,8 @@ pub fn submit(window: &MenuWindow, current: String, new: String, again: String) 
     }
     let refusal = match check(&new, &again) {
         _ if current.is_empty() => "password.current.empty",
+        // Sign-in is only offered with an own password.
+        _ if new == DEFAULT && ui.get_sign_in() > 0 => "signin.own",
         Err(id) => id,
         // passwd is the system's, which neither the preview nor WSL may change.
         Ok(()) if ui.get_demo() || window.global::<crate::Net>().get_host() => "password.none",

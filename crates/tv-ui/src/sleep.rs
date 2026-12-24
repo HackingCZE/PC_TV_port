@@ -194,6 +194,8 @@ pub fn attach(menu: &MenuWindow) {
         let now = (uptime(), Instant::now());
         let sleeps = !cfg!(test) && !menu.global::<Net>().get_host();
         if resumed(tick.replace(now), now) && sleeps {
+            // The system can have slept without `start`, by a key of its own.
+            crate::signin::slept(&menu);
             ui.invoke_activity();
             return;
         }
@@ -270,6 +272,8 @@ pub fn start(menu: &MenuWindow) {
     ui.set_asleep(true);
     ASLEEP.store(true, Ordering::Relaxed);
     menu.global::<Net>().set_reveal(false);
+    // Before the box sleeps, so that no wake shows what was open.
+    crate::signin::slept(menu);
     match mode(std::env::var("PC_TV_SLEEP").ok().as_deref()) {
         // WSL and tests keep their screen, the menu is black there.
         "standby" if cfg!(test) || menu.global::<Net>().get_host() => {}

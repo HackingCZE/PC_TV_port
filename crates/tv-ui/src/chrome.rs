@@ -484,6 +484,9 @@ impl Browser {
 
     pub fn open(&self, window: &MenuWindow, address: Option<&str>, television: bool) {
         let ui = window.global::<Ui>();
+        if ui.get_locked() {
+            return;
+        }
         // Without Chrome the browser page asks whether to download it, or
         // waits for a download that already runs.
         let installing = INSTALLING.load(Ordering::Relaxed);

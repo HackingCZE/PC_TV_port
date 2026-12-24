@@ -130,6 +130,13 @@ pub fn close_terminal() {
     }
 }
 
+/// Ends the terminal and My apps, whose windows cover the menu's, before the
+/// sign-in screen shows. Only the programs started here are known.
+pub fn close_programs() {
+    close_terminal();
+    apps::close();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
