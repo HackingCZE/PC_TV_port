@@ -259,3 +259,120 @@ pub fn home(menu: &MenuWindow) {
     raise_menu(menu);
     navigation::go(&ui, Page::Home, 13);
 }
+
+/// The first window of an app is there. It comes to the front, or behind the
+/// menu if the user has gone back or something else covers the menu by now.
+fn appeared(menu: &MenuWindow) {
+    let waiting = RUNNING.with_borrow(|running| {
+        let new = running.iter().filter(|app| app.alive && !app.shown);
+        new.map(|app| app.pid).collect::<Vec<_>>()
+    });
+    for pid in waiting {
+        let Some(window) = windows(pid).last().copied() else {
+            continue;
+        };
+        RUNNING.with_borrow_mut(|running| {
+            running
+                .iter_mut()
+                .filter(|app| app.pid == pid)
+                .for_each(|app| app.shown = true);
+        });
+        let ui = menu.global::<Ui>();
+        let wanted =
+            ui.get_app_front() && !ui.get_locked() && !ui.get_updating() && !ui.get_asleep();
+        match desk::get() {
+            Some(desk) if wanted => desk.raise(window),
+            _ => raise_menu(menu),
+        }
+    }
+}
+
+/// A key, text or the touchpad of the phone while an app is in front. The menu
+/// behind it takes none of them.
+pub fn phone(menu: &MenuWindow, url: &str, text: &str) {
+    if url == "/key/home" {
+        return home(menu);
+    }
+    let Some(desk) = desk::get() else { return };
+    if let Some(name) = url.strip_prefix("/key/") {
+        if matches!(
+            name,
+            "up" | "down" | "left" | "right" | "ok" | "back" | "delete"
+        ) {
+            desk.press(name);
+        }
+    } else if url == "/text" {
+        text.chars()
+            .for_each(|c| desk.press(c.encode_utf8(&mut [0; 4])));
+    }
+}
+
+/// How far two fingers move for one step of a mouse wheel.
+const WHEEL: i32 = 40;
+
+/// The steps of the wheel in a movement, and what is left for the next one.
+fn steps(moved: i32) -> (i32, i32) {
+    (moved / WHEEL, moved % WHEEL)
+}
+
+/// The phone's touchpad while an app is in front: a movement, or a click.
+pub fn pointer(moved: Option<(i16, i16)>) {
+    if let Some(desk) = desk::get() {
+        let _ = match moved {
+            Some((x, y)) => desk.motion(x, y),
+            None => desk.click(1),
+        };
+    }
+}
+
+pub fn scroll(y: i16) {
+    thread_local!(static LEFT: std::cell::Cell<i32> = const { std::cell::Cell::new(0) });
+    let (clicks, left) = steps(LEFT.get() + i32::from(y));
+    LEFT.set(left);
+    if let Some(desk) = desk::get() {
+        for _ in 0..clicks.unsigned_abs().min(20) {
+            let _ = desk.click(if clicks < 0 { 4 } else { 5 });
+        }
+    }
+}
+
+/// Starts a program and counts it as running until it ends.
+// ponytail: a program that leaves its window to another process and ends, as
+// gnome-terminal does, stops counting too early.
+fn run(menu: &MenuWindow, mut command: Command, name: &str, icon: Image) -> bool {
+    desk::connect(&menu.as_weak());
+    let Ok(mut child) = command.process_group(0).spawn() else {
+        return false;
+    };
+    let pid = Pid::from_child(&child);
+    RUNNING.with_borrow_mut(|running| {
+        running.push(Running {
+            pid,
+            name: name.into(),
+            icon,
+            since: Instant::now(),
+            alive: true,
+            shown: false,
+            asked: false,
+        });
+    });
+    count(menu);
+    front(menu, true);
+    menu.set_message(t("app.starting").replace("{app}", name).into());
+    let weak = menu.as_weak();
+    std::thread::spawn(move || {
+        let status = child.wait();
+        let _ = weak.upgrade_in_event_loop(move |menu| {
+            // One that fails right away has shown nothing.
+            let failed = !status.is_ok_and(|status| status.success());
+            if ended(pid)
+                .is_some_and(|app| app.since.elapsed() < Duration::from_secs(10) && !app.asked)
+                && failed
+            {
+                menu.set_message(t("dev.failed").into());
+            }
+            count(&menu);
+        });
+    });
+    true
+}
