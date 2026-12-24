@@ -131,12 +131,6 @@ fn close(ui: &Ui) {
 
 pub fn activate(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
-    // A click on a section leaves the list.
-    if id < FIRST {
-        ui.set_zone_view(false);
-        ui.set_section(id);
-        return ui.set_focus_id(id);
-    }
     let Some(name) = name(&ui, id - FIRST) else {
         return;
     };

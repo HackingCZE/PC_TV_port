@@ -542,9 +542,9 @@ pub fn attach(window: &MenuWindow) {
 /// resolutions and the rates, onto the row shown or in use.
 pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let screen = window.global::<Screen>();
-    // Keep and Go back while asked, Display left of them.
+    // Keep and Go back while asked.
     if screen.get_left() > 0 {
-        return (id + dx).clamp(Section::Display, OUTPUTS + 1);
+        return (id + dx).clamp(OUTPUTS, OUTPUTS + 1);
     }
     let (outputs, shown) = (screen.get_outputs(), screen.get_output());
     let output = outputs.row_data(shown as usize).unwrap_or_default();
@@ -558,7 +558,7 @@ pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     ];
     let column = i32::from(id >= SIZES) + i32::from(id >= RATES);
     let next = match columns.get((column + dx) as usize) {
-        _ if column + dx < 0 => return Section::Display,
+        _ if column + dx < 0 => return id,
         Some(&(first, count, row)) if dx != 0 && count > 0 => first + row,
         _ => {
             let (first, count, _) = columns[column as usize];

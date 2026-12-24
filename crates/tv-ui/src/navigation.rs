@@ -434,7 +434,6 @@ pub(crate) fn grid(id: i32, rows: &[i32], dx: i32, dy: i32) -> i32 {
 
 fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let ui = window.global::<Ui>();
-    let section = ui.get_section();
     if ui.get_password_view() {
         return crate::password::navigate(id, dx, dy);
     }
@@ -443,7 +442,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     }
     if id < 10 {
         if dx == 1 {
-            if section == Section::Display {
+            if ui.get_section() == Section::Display {
                 crate::display::select(window, 10);
             }
             return 10;
@@ -452,6 +451,23 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         ui.set_section(next);
         return next;
     }
+    let next = content_move(window, id, dx, dy);
+    // Left of the first column is the sidebar.
+    if dx < 0 && next == id {
+        if ui.get_section() == Section::Developer {
+            ui.set_section(Section::Updates);
+            return 12;
+        }
+        return ui.get_section();
+    }
+    next
+}
+
+/// The arrows in the content of a section. Where there is nothing further the
+/// focus stays.
+fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
+    let ui = window.global::<Ui>();
+    let section = ui.get_section();
     if section == Section::Sound && id <= 12 {
         if dy < 0 {
             return section;
@@ -479,11 +495,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         }
         Section::Phones if ui.get_demo() => &[1, 2, 2, 2],
         Section::Phones => {
-            return if dx < 0 {
-                Section::Phones
-            } else {
-                (id + dy).clamp(10, 10 + ui.get_phones().row_count() as i32)
-            };
+            return (id + dy).clamp(10, 10 + ui.get_phones().row_count() as i32);
         }
         Section::Network if ui.get_demo() => &[1, 1, 1, 1, 1],
         Section::Network => return crate::connectivity::navigate(window, id, dx, dy),
@@ -500,12 +512,7 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         Section::Developer => &[1, 1, 1],
         _ => &[1],
     };
-    let next = 10 + grid(id - 10, rows, dx, dy);
-    if dx < 0 && next == id && section == Section::Developer {
-        ui.set_section(Section::Updates);
-        return 12;
-    }
-    if dx < 0 && next == id { section } else { next }
+    10 + grid(id - 10, rows, dx, dy)
 }
 
 fn favorite_move(id: i32, dx: i32, dy: i32, editing: bool) -> i32 {

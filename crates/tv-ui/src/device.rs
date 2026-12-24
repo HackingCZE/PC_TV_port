@@ -300,7 +300,7 @@ pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let view = window.global::<Device>();
     let last = 11 + view.get_tasks().row_count() as i32;
     match (id, dx, dy) {
-        (10 | 12.., -1, _) => Section::Device,
+        (12.., -1, _) => id,
         (10 | 11, _, 1) if last >= 12 => 12,
         (10 | 11, _, _) => (id + dx).clamp(10, 11),
         (12, _, -1) => 10 + i32::from(view.get_by_cpu()),

@@ -244,7 +244,7 @@ pub fn navigate(menu: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let last = 15 + net.get_devices().row_count() as i32;
     let secondary = net.get_available() && !net.get_host();
     match (id, dx, dy) {
-        (10 | 13 | 15.., -1, _) => Section::Network,
+        (15.., -1, _) => id,
         (15, _, 1) => 10 + net.get_tab(),
         (10..=12, _, -1) => 15,
         (10..=12, _, 1) => {
