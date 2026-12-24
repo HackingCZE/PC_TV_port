@@ -2,7 +2,7 @@
 //! Updates. Nothing here runs by itself: the button looks for updates, and a
 //! question with their number and size comes before the installation. It shares
 //! the progress screen and the notice with the updates of PC TV.
-use super::{notice, percentages, restart};
+use super::{ROOT, notice, percentages, restart, system_old};
 use crate::{MenuWindow, Ui, t};
 use slint::ComponentHandle;
 use std::path::Path;
@@ -20,6 +20,9 @@ pub fn activate(window: &MenuWindow) {
     match ui.get_debian_status().as_str() {
         "debian.checking" | "debian.new" | "debian.installing" => {}
         "debian.ready" => restart(window),
+        // The check for updates of PC TV offers to bring an old system part up
+        // to date, and that brings the helper.
+        _ if system_old(ROOT) => ui.set_debian_status("debian.outdated".into()),
         _ if !Path::new(HELPER).exists() => ui.set_debian_status("debian.missing".into()),
         _ => check(window),
     }

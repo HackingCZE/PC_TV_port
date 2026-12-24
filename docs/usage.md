@@ -298,7 +298,7 @@ When there is a newer version, the same button downloads and installs it, then r
 
 The versions are kept in `~/.local/share/pc-tv-port/releases`, the one in use and the one before. If a new version ends or hangs within half a minute three times in a row, the next start goes back to the one before, and Settings says so. A version that has run longer stays, even if it crashes later. The files of the one before stay until then. An update from 0.2.4 or older has no such way back yet. To go back to the image's own, delete the `current` link next to that folder and restart the session.
 
-An update also carries the part of the system under PC TV: its scripts, the packages and firmware it needs and system settings. Missing packages are downloaded from Debian, which can take a few minutes. On a system installed before 0.2.2, **Check for updates** offers this part once PC TV itself is current. If you changed the password, the page shows a command for a keyboard instead.
+An update also carries the part of the system under PC TV: its scripts, the packages and firmware it needs and system settings. Missing packages are downloaded from Debian, which can take a few minutes. On a system installed before 0.2.2, **Check for updates** offers this part once PC TV itself is current, and so it does where the part is too old for **System updates**. If you changed the password, the page shows a command for a keyboard instead.
 
 ### System updates
 

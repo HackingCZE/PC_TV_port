@@ -23,11 +23,16 @@ const SCRIPT: &str = include_str!("../../../scripts/update.sh");
 const SYSTEM: &str = include_str!("../../../image/update-system.sh");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Systems installed before 0.2.2 do not have that copy yet. Its first run has
-/// to come from here and needs the password.
-fn system_missing() -> bool {
-    let has = |file: &str| Path::new("/opt/pctv").join(file).exists();
-    has("session.sh") && !has("update-system.sh")
+/// The folder of that part.
+const ROOT: &str = "/opt/pctv";
+
+/// Systems installed before 0.2.2 do not have that copy yet, and older ones
+/// than this version lack the helper for Debian's updates. The run that brings
+/// them has to come from here and needs the password. Without session.sh it is
+/// no system that PC TV's installer set up.
+fn system_old(root: &str) -> bool {
+    let has = |file: &str| Path::new(root).join(file).exists();
+    has("session.sh") && !(has("update-system.sh") && has("update-debian.sh"))
 }
 
 /// `sudo tv-ui --system`, for a system whose password was changed.
@@ -251,7 +256,7 @@ fn check(window: &MenuWindow) {
                     ui.set_latest(version.to_string().into());
                     if version > installed() {
                         "updates.new"
-                    } else if system_missing() {
+                    } else if system_old(ROOT) {
                         "updates.system"
                     } else {
                         "updates.current"
@@ -261,6 +266,20 @@ fn check(window: &MenuWindow) {
             ui.set_update_status(status.into());
         });
     });
+}
+
+#[test]
+fn an_old_system_part_is_told_from_no_installed_system() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = || system_old(dir.path().to_str().unwrap());
+    let add = |file: &str| std::fs::write(dir.path().join(file), "").unwrap();
+    assert!(!old());
+    add("session.sh");
+    assert!(old());
+    add("update-system.sh");
+    assert!(old());
+    add("update-debian.sh");
+    assert!(!old());
 }
 
 #[test]
