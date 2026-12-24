@@ -69,7 +69,7 @@ The existing button handler sends a relative POST to `/key/tab`. In [remote.rs](
 
 - `page()` translates and escapes the label. The keyboard panel hides its key buttons in Full text mode.
 - `handle()` checks the paired cookie and the `X-PC-TV` header before queuing input on the Slint event loop. Reuse this route so revocation applies to the new button.
-- `input()` sends a press and release. A tap during sleep or the countdown counts as activity and is consumed. Only the four arrows repeat while held. Touchpad packets use a separate [pointer handler](../crates/tv-ui/src/remote/pointer.rs).
+- `input()` sends a press and release. A tap during sleep or the countdown counts as activity and is consumed. A tap that arrives more than half a second late is dropped, see [taps.rs](../crates/tv-ui/src/remote/taps.rs). Only the four arrows repeat while held. Touchpad packets use a separate [pointer handler](../crates/tv-ui/src/remote/pointer.rs).
 
 Pair a phone and try Tab between the two fields in **Add website**. Revoke that phone and confirm it can no longer move focus. See `pairing_loopback_preview` in [tests.rs](../crates/tv-ui/src/tests.rs).
 
