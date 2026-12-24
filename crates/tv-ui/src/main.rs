@@ -77,10 +77,30 @@ fn status(ui: &Ui, mut state: [u8; 4]) {
     if ui.get_chrome_paused() {
         state[0] = 2;
     }
+    for (kept, state) in ui.get_kept().iter().zip(&mut state[1..]) {
+        if kept {
+            *state = 2;
+        }
+    }
     let active: Vec<_> = (0..4).filter(|&i| state[i as usize] == 2).collect();
+    // The tiles move up when one goes, and the focus would be on another's.
+    if ui.get_page() == Page::Switcher && active.len() != ui.get_active().row_count() {
+        ui.set_focus_id(0);
+    }
     ui.set_active(ModelRc::from(active.as_slice()));
     ui.set_running(ModelRc::from(&state.map(|s| s == 2)[..]));
     ui.set_missing(ModelRc::from(&state.map(|s| s == 0)[..]));
+}
+
+/// Which of Video, Photos and Files are left open. Chrome stays as it was.
+fn show_kept(ui: &Ui, kept: [bool; 3]) {
+    ui.set_kept(ModelRc::from(&kept[..]));
+    let first = |list: ModelRc<bool>| list.row_data(0).unwrap_or_default();
+    let chrome = match (first(ui.get_missing()), first(ui.get_running())) {
+        (true, _) => 0,
+        (_, running) => 1 + u8::from(running),
+    };
+    status(ui, [chrome, 1, 1, 1]);
 }
 
 fn dashboard(demo: bool) -> Result<MenuWindow, slint::PlatformError> {

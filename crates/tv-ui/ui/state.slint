@@ -114,6 +114,12 @@ export global Ui {
     in-out property <[bool]> running;
     in-out property <[bool]> missing;
     in-out property <[int]> active;
+    // Which of Video, Photos and Files were left open with Home.
+    in-out property <[bool]> kept;
+    // What an open app does. Chrome and Video stop on the way Home.
+    public pure function app-state(app: int) -> string {
+        return Ui.t((app == 0 && Ui.chrome-paused) || (app == 1 && !Ui.demo) ? "paused" : "running");
+    }
     in-out property <[Site]> sites;
     // The five places on the home screen. A free one has no name.
     in-out property <[Site]> home;
