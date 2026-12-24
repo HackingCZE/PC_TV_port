@@ -65,6 +65,9 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
 #wake { display:none; margin:auto; width:min(70vw,280px); height:min(70vw,280px); border-radius:50%; font-size:28px }
 #remote.asleep > * { display:none }
 #remote.asleep > #wake { display:block }
+#locked { display:none; margin:clamp(40px,14svh,120px) auto; text-align:center; font-size:20px }
+#remote.locked > * { display:none }
+#remote.locked > #locked { display:block }
 @media (max-height:600px) { header { margin-bottom:14px } main { margin:12px auto } footer { padding-top:10px } footer button { min-height:50px } }
 </style>
 <header>
@@ -93,6 +96,7 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
 </form>
 <div id="remote" hidden>
   <button id="wake" class="primary">{{phone.wake}}</button>
+  <p id="locked">{{phone.locked}}</p>
   <nav>
     <button data-panel="arrows" aria-pressed="true">{{arrows}}</button>
     <button data-panel="touchpad" aria-pressed="false">{{touchpad}}</button>
@@ -189,7 +193,8 @@ async function post(path, body, pin) {
         const mode = await response.text();
         if (mode !== "block" && mode !== "ask") throw Error("Unexpected remote");
         $("popups").setAttribute("aria-checked", mode === "block");
-        $("remote").classList.toggle("asleep", response.headers.get("X-PC-TV") === "asleep");
+        for (const cover of ["asleep", "locked"])
+          $("remote").classList.toggle(cover, response.headers.get("X-PC-TV") === cover);
         if ($("remote").hidden) await prepareRecovery();
       }
       if (path === "/name") $("phoneName").value = await response.text();
