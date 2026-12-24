@@ -508,6 +508,7 @@
     "signin.start": "Ao iniciar",
     "signin.both": "Ao iniciar e ao reativar",
     "signin.hint": "Confirme com a senha atual. Não é possível entrar pelo telefone: tenha à mão um teclado, um mouse ou um controle remoto.",
+    "signin.closes": "Se escolher também ao reativar, a suspensão fecha o terminal e Meus aplicativos. O trabalho não salvo se perde.",
     "signin.title": "Entrar",
     "signin.text": "Digite a senha deste dispositivo. Os telefones voltam a funcionar depois que você entrar.",
     "signin.wait": "Senha incorreta. Tente novamente em {seconds} s.",

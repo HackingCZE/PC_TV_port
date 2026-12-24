@@ -508,6 +508,7 @@
     "signin.start": "Al arrancar",
     "signin.both": "Al arrancar y al reactivarse",
     "signin.hint": "Confirme con la contraseña actual. No se puede iniciar sesión desde el teléfono: tenga a mano un teclado, un ratón o un mando a distancia.",
+    "signin.closes": "Si elige también al reactivarse, la suspensión cierra la terminal y Mis aplicaciones. El trabajo sin guardar se pierde.",
     "signin.title": "Iniciar sesión",
     "signin.text": "Escriba la contraseña de este dispositivo. Los teléfonos volverán a funcionar cuando inicie sesión.",
     "signin.wait": "Contraseña incorrecta. Vuelva a intentarlo en {seconds} s.",

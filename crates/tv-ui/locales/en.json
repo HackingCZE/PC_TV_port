@@ -518,6 +518,7 @@
     "signin.start": "At start",
     "signin.both": "At start and after waking",
     "signin.hint": "Confirm with the current password. The phone cannot sign in, so keep a keyboard, a mouse or a TV remote at hand.",
+    "signin.closes": "If you also choose after waking, sleep closes the terminal and My apps. Unsaved work in them is lost.",
     "signin.title": "Sign in",
     "signin.text": "Type the password of this device. Phones work again once you have signed in.",
     "signin.wait": "Wrong password. Try again in {seconds} s.",

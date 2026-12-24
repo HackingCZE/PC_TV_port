@@ -508,6 +508,7 @@
     "signin.start": "Au démarrage",
     "signin.both": "Au démarrage et au réveil",
     "signin.hint": "Confirmez avec le mot de passe actuel. Le téléphone ne permet pas de se connecter : gardez un clavier, une souris ou une télécommande à portée de main.",
+    "signin.closes": "Si vous choisissez aussi au réveil, la mise en veille ferme le terminal et Mes applications. Le travail non enregistré est perdu.",
     "signin.title": "Se connecter",
     "signin.text": "Tapez le mot de passe de cet appareil. Les téléphones fonctionneront de nouveau une fois la connexion faite.",
     "signin.wait": "Mot de passe erroné. Réessayez dans {seconds} s.",

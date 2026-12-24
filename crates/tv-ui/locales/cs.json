@@ -518,6 +518,7 @@
     "signin.start": "Při startu",
     "signin.both": "Při startu a po probuzení",
     "signin.hint": "Potvrďte současným heslem. Z telefonu se přihlásit nedá, mějte proto po ruce klávesnici, myš nebo dálkový ovladač.",
+    "signin.closes": "Zvolíte-li i přihlášení po probuzení, uspání zavře terminál a Moje aplikace. Neuložená práce v nich se ztratí.",
     "signin.title": "Přihlásit se",
     "signin.text": "Zadejte heslo tohoto zařízení. Telefony budou znovu fungovat, až se přihlásíte.",
     "signin.wait": "Nesprávné heslo. Zkuste to znovu za {seconds} s.",
