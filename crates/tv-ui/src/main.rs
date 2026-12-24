@@ -25,6 +25,7 @@ mod indicators;
 mod tls;
 mod updates;
 mod view_model;
+mod wallpaper;
 
 use chrono::{Datelike, Local};
 use i18n::t;
@@ -231,6 +232,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         ui.get_fps_on() || std::env::var_os("PC_TV_FPS").is_some_and(|v| v == "1"),
     );
     i18n::attach(&ui);
+    wallpaper::attach(&window);
     let bookmarks = if demo {
         Ok(sites::defaults())
     } else {

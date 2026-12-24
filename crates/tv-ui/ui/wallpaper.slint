@@ -2,13 +2,20 @@ import { Ui } from "state.slint";
 
 // The settings cards crop the same scene that Home displays. The scenes are
 // bitmaps rendered from the SVG sources beside them, because the software
-// renderer rasterizes an SVG again on every repaint.
+// renderer rasterizes an SVG again on every repaint. src/wallpaper.rs scales
+// them, because that renderer does it without smoothing.
 export component Wallpaper inherits Rectangle {
     in property <int> scene: Ui.wallpaper;
     background: Ui.dark;
     clip: true;
     if root.scene < 3: Image {
-        source: [@image-url("scenes/moonrise.png"), @image-url("scenes/afterglow.png"), @image-url("scenes/evergreen.png")][root.scene];
-        y: 0; width: parent.width; height: self.width * 9 / 16; image-fit: cover;
+        property <int> pixels: round(root.width / 1phx);
+        // Whole pixels copy the scaled scene as it is. The original is
+        // stretched for the moment until that is ready.
+        property <bool> fits: self.source.width == self.pixels;
+        source: Ui.scaled([@image-url("scenes/moonrise.png"), @image-url("scenes/afterglow.png"), @image-url("scenes/evergreen.png")][root.scene], root.scene, self.pixels, Ui.scaled-count);
+        x: 0; y: 0; image-fit: cover;
+        width: self.fits ? self.source.width * 1phx : parent.width;
+        height: self.fits ? self.source.height * 1phx : self.width * 9 / 16;
     }
 }
