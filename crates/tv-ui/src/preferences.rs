@@ -23,6 +23,8 @@ struct Preferences {
     intro_silent: bool,
     // As above.
     clicks_off: bool,
+    // Relative to the normal loudness: -1 quiet, 0 normal, +1 loud.
+    clicks_loudness: i32,
     sleep_seconds: Option<i32>,
     // Stored as "done", so that a file without it, as on a fresh installation
     // or one from before the wizard, means "not done yet" and shows it.
@@ -43,7 +45,11 @@ impl Preferences {
             developer: ui.get_developer(),
             stop_at_row_end: !ui.get_wrap(),
             intro_silent: !ui.get_intro_sound(),
-            clicks_off: !ui.get_clicks(),
+            clicks_off: ui.get_clicks() == 0,
+            clicks_loudness: match ui.get_clicks() {
+                0 => 0,
+                level => level - 2,
+            },
             sleep_seconds: (ui.get_seconds() != 900).then(|| ui.get_seconds()),
             setup_done: ui.get_setup_done(),
         }
@@ -62,7 +68,11 @@ impl Preferences {
         ui.set_developer(self.developer);
         ui.set_wrap(!self.stop_at_row_end);
         ui.set_intro_sound(!self.intro_silent);
-        ui.set_clicks(!self.clicks_off);
+        ui.set_clicks(if self.clicks_off {
+            0
+        } else {
+            self.clicks_loudness.clamp(-1, 1) + 2
+        });
         ui.set_setup_done(self.setup_done);
     }
 
@@ -150,6 +160,36 @@ mod tests {
         navigation::new_favorite(&ui, "", "", 0);
         assert_eq!(ui.get_letters().row_data(15).unwrap(), "y");
         assert_eq!(ui.get_page(), Page::Favorite);
+    }
+
+    #[test]
+    fn preferences_menu_sounds_keep_their_loudness() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = dashboard(true).unwrap();
+        let ui = menu.global::<Ui>();
+        let restart = |ui: &Ui| {
+            let saved = serde_json::to_string(&Preferences::from_ui(ui)).unwrap();
+            ui.set_clicks(-1);
+            serde_json::from_str::<Preferences>(&saved)
+                .unwrap()
+                .apply(ui);
+            ui.get_clicks()
+        };
+        // OK on the row goes from normal over loud and off to quiet.
+        ui.set_section(0);
+        navigation::go(&ui, Page::Settings, 16);
+        let levels = [(); 4].map(|()| {
+            ui.invoke_activate(16);
+            restart(&ui)
+        });
+        assert_eq!(levels, [3, 0, 1, 2]);
+        // Files from before the loudness.
+        for (file, level) in [("{}", 2), (r#"{"clicks_off":true}"#, 0)] {
+            serde_json::from_str::<Preferences>(file)
+                .unwrap()
+                .apply(&ui);
+            assert_eq!(ui.get_clicks(), level);
+        }
     }
 
     #[test]

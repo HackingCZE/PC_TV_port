@@ -78,36 +78,52 @@ fn wav(tones: &[(f32, f32)], loudness: f32) -> Vec<u8> {
     file
 }
 
+/// The four sounds in the order of `Sound`, quiet (1), normal (2) or loud (3)
+/// as in `Ui.clicks`. The loudness is in the samples and not an option of
+/// pw-play, because PipeWire remembers a volume for each program.
+fn sounds(level: i32) -> [Vec<u8>; 4] {
+    let gain = match level {
+        1 => 0.4,
+        2 => 1.,
+        _ => 2.5,
+    };
+    [
+        wav(&[(1250., 35.)], 0.12 * gain),
+        wav(&[(240., 50.)], 0.14 * gain),
+        wav(&[(1050., 35.), (1570., 60.)], 0.13 * gain),
+        wav(&[(1050., 35.), (700., 60.)], 0.12 * gain),
+    ]
+}
+
+fn files(level: i32) -> std::io::Result<Vec<tempfile::NamedTempFile>> {
+    let file = |sound: Vec<u8>| -> std::io::Result<_> {
+        let mut file = tempfile::NamedTempFile::new()?;
+        file.write_all(&sound)?;
+        Ok(file)
+    };
+    sounds(level).into_iter().map(file).collect()
+}
+
 struct Player {
-    files: [tempfile::NamedTempFile; 4],
+    /// The loudness the files are made for, 0 before the first sound.
+    level: i32,
+    files: Vec<tempfile::NamedTempFile>,
     last: Option<Child>,
 }
 
 impl Player {
-    fn new() -> std::io::Result<Self> {
-        let file = |tones: &[(f32, f32)], loudness| -> std::io::Result<_> {
-            let mut file = tempfile::NamedTempFile::new()?;
-            file.write_all(&wav(tones, loudness))?;
-            Ok(file)
-        };
-        Ok(Self {
-            files: [
-                file(&[(1250., 35.)], 0.12)?,
-                file(&[(240., 50.)], 0.14)?,
-                file(&[(1050., 35.), (1570., 60.)], 0.13)?,
-                file(&[(1050., 35.), (700., 60.)], 0.12)?,
-            ],
-            last: None,
-        })
-    }
-
-    /// A held arrow comes faster than the sound ends. Then it is left out, so
-    /// nothing waits in a queue.
-    fn play(&mut self, sound: Sound) {
+    /// A held arrow or a turned wheel comes faster than the sound ends. Then it
+    /// is left out, so nothing waits in a queue.
+    fn play(&mut self, sound: Sound, level: i32) {
         if let Some(last) = &mut self.last
             && matches!(last.try_wait(), Ok(None))
         {
             return;
+        }
+        if self.level != level {
+            let Ok(files) = files(level) else { return };
+            self.files = files;
+            self.level = level;
         }
         self.last = Command::new("pw-play")
             .args(["--latency", "20ms"])
@@ -121,27 +137,26 @@ impl Player {
 }
 
 thread_local! {
-    static PLAYER: RefCell<Option<Player>> = const { RefCell::new(None) };
+    static PLAYER: RefCell<Player> = const {
+        RefCell::new(Player { level: 0, files: Vec::new(), last: None })
+    };
+}
+
+fn play(ui: &Ui, page: Page, sound: Sound) {
+    let silent = matches!(page, Page::Browser | Page::Video | Page::Photos);
+    let level = ui.get_clicks();
+    if silent || level == 0 || ui.get_demo() || cfg!(test) {
+        return;
+    }
+    PLAYER.with_borrow_mut(|player| player.play(sound, level));
 }
 
 /// Plays the sound of `key`, which the menu has just handled at `before`.
 pub fn key(ui: &Ui, before: Place, key: &str) {
-    let silent = matches!(before.page, Page::Browser | Page::Video | Page::Photos);
-    if silent || !ui.get_clicks() || ui.get_demo() || cfg!(test) {
-        return;
-    }
     let changed = place(ui) != before;
-    let Some(sound) = key.chars().next().and_then(|key| pick(key, changed)) else {
-        return;
-    };
-    PLAYER.with_borrow_mut(|player| {
-        if player.is_none() {
-            *player = Player::new().ok();
-        }
-        if let Some(player) = player {
-            player.play(sound);
-        }
-    });
+    if let Some(sound) = key.chars().next().and_then(|key| pick(key, changed)) {
+        play(ui, before.page, sound);
+    }
 }
 
 #[test]
@@ -168,4 +183,21 @@ fn a_sound_is_a_wav_file_that_fades_out() {
         .map(|b| i16::from_le_bytes([b[0], b[1]]))
         .max();
     assert!((6000..16384).contains(&loudest.unwrap()));
+}
+
+#[test]
+fn each_loudness_is_louder_and_none_is_cut_off() {
+    let peaks = |level| {
+        sounds(level).map(|file| {
+            let samples = file[44..].chunks(2);
+            let levels = samples.map(|b| i16::from_le_bytes([b[0], b[1]]));
+            levels.max().unwrap()
+        })
+    };
+    let [quiet, normal, loud] = [1, 2, 3].map(peaks);
+    for sound in 0..4 {
+        assert!(quiet[sound] * 2 < normal[sound]);
+        assert!(normal[sound] * 2 < loud[sound]);
+        assert!(loud[sound] < i16::MAX / 2);
+    }
 }

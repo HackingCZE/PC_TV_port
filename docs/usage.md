@@ -149,7 +149,7 @@ Controls fade out after three seconds without input. Move the mouse, click or pr
 
 ## Display and sound
 
-PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. PC TV sends the sound to the TV at full volume, so set the volume on the TV. **Settings → Sound** also chooses the TV or the laptop by hand, and turns off the quiet sounds that follow the focus in the menu. The quick panel changes the volume of the whole system.
+PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. PC TV sends the sound to the TV at full volume, so set the volume on the TV. **Settings → Sound** also chooses the TV or the laptop by hand, and sets how loud the sounds that follow the focus in the menu are, or turns them off. The quick panel changes the volume of the whole system.
 
 In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. PC TV remembers the mode for each screen. In WSL the Windows desktop sets the resolution.
 
