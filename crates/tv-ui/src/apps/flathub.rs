@@ -268,3 +268,121 @@ fn folder() -> Option<PathBuf> {
 fn needed(offer: &Offer, shared: bool) -> u64 {
     offer.download + offer.installed + if shared { 0 } else { offer.shared + 700 }
 }
+
+/// How many MB the app needs if the disk has less than that.
+pub fn lacking(offer: &Offer) -> Option<u64> {
+    let runtime = folder().is_some_and(|dir| dir.join("runtime").join(&offer.runtime).exists());
+    let home = std::env::var_os("HOME")?;
+    let disk = rustix::fs::statvfs(&home).ok()?;
+    let needed = needed(offer, runtime);
+    (disk.f_bavail * disk.f_frsize / 1_000_000 < needed).then_some(needed)
+}
+
+pub fn size(mb: u64) -> String {
+    if mb < 1000 {
+        format!("{mb} MB")
+    } else {
+        format!("{}.{} GB", mb / 1000, mb % 1000 / 100)
+    }
+}
+
+/// The picture of an installed app, if it has one that is not a drawing (SVG).
+pub fn icon(id: &str) -> Option<image::RgbaImage> {
+    let app = folder()?.join("app").join(id).join("current/active");
+    let sizes = ["256x256", "128x128", "512x512"];
+    let own = sizes.map(|size| format!("export/share/icons/hicolor/{size}/apps/{id}.png"));
+    let store = format!("files/share/app-info/icons/flatpak/128x128/{id}.png");
+    let file = own
+        .into_iter()
+        .chain([store])
+        .find_map(|path| File::open(app.join(path)).ok())?;
+    let mut bytes = Vec::new();
+    file.take(4_000_000).read_to_end(&mut bytes).ok()?;
+    crate::icons::bitmap(&bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_id_of_an_app_reaches_flatpak() {
+        for id in [
+            "org.videolan.VLC",
+            "com.moonlight_stream.Moonlight",
+            "org.a.b-c",
+            "a.b.c.d",
+        ] {
+            assert!(valid(id), "{id}");
+        }
+        for id in [
+            "",
+            "VLC",
+            "org.VLC",
+            "--user",
+            "-y.b.c",
+            "org..VLC",
+            ".a.b.c",
+            "org.videolan.VLC ",
+            "org.videolan.VLC;id",
+            "org.videolan.$(id)",
+            "org.1a.b",
+            "../../a.b.c",
+            "org.a/b.c",
+            "org.a.b//stable",
+            "org.a.é",
+            "org.a.b\n",
+        ] {
+            assert!(!valid(id), "{id:?}");
+            let none = Path::new("/nonexistent");
+            assert_eq!(
+                work(none, Task::Install, id, &Stop::default(), &mut |_| {}),
+                Err(Fault::Other)
+            );
+        }
+        assert!(!valid(&format!("org.a.{}", "b".repeat(255))));
+        assert!(steps(Task::Install, "a.b.c")[1].ends_with(&["flathub", "a.b.c"]));
+        for task in [Task::Update, Task::Remove] {
+            assert!(
+                steps(task, "a.b.c")
+                    .iter()
+                    .all(|args| args[0] != "remote-add")
+            );
+        }
+    }
+
+    #[test]
+    fn the_offers_are_valid_and_described() {
+        let offers = offers();
+        assert!((6..=10).contains(&offers.len()));
+        for offer in &offers {
+            assert!(valid(&offer.id), "{}", offer.id);
+            assert_eq!(
+                offers.iter().filter(|other| other.id == offer.id).count(),
+                1
+            );
+            assert_ne!(crate::t(&offer.about), offer.about);
+            assert!(offer.download > 0 && offer.installed >= offer.download && offer.shared > 0);
+            assert_eq!(offer.runtime.split('/').count(), 3);
+        }
+        let vlc = &offers[0];
+        assert_eq!((needed(vlc, true), needed(vlc, false)), (208, 1894));
+        assert_eq!(
+            [size(58), size(999), size(1894)],
+            ["58 MB", "999 MB", "1.8 GB"]
+        );
+    }
+
+    #[test]
+    fn installed_apps_come_from_the_list() {
+        let output = "Application ID\tName\norg.videolan.VLC\tVLC\ntv.kodi.Kodi\tKodi\n\
+            org.a.b\t\nnot an app\tX\norg.videolan.VLC\tVLC\norg.c.d\t\u{7}aha\n\n";
+        let apps = listed(output);
+        let ids: Vec<_> = apps.iter().map(|app| app.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["org.c.d", "tv.kodi.Kodi", "org.a.b", "org.videolan.VLC"]
+        );
+        assert_eq!([&*apps[0].name, &*apps[2].name], ["aha", "org.a.b"]);
+        assert!(listed("").is_empty());
+    }
