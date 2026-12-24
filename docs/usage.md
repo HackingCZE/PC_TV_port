@@ -178,7 +178,7 @@ Sleep is a standby: the screen goes off and the laptop keeps running with its ne
 - a short press of the laptop's power button
 - a TV that connects again, because it was switched on or over to this input. Some TVs never let go of the cable and give no sign. They need CEC, see [#12](https://github.com/HackingCZE/PC_TV_port/issues/12).
 
-While PC TV is in use, a short press of the power button opens the **Power** question with **Sleep instead**, **Shut down** and **Restart**. As with Home, Chrome is paused and a video stops. The button never turns the laptop off by itself as long as the menu runs. When the menu has stopped or hangs, a press shuts the laptop down. After a hang that takes a second press. Holding the button for several seconds always cuts the power, which is up to the laptop.
+While PC TV is in use, a short press of the power button opens the **Power** question with **Sleep instead**, **Shut down** and **Restart**. As with Home, Chrome is paused and a video stops. The button never turns the laptop off by itself as long as the menu runs. When the menu has stopped or hangs, a press shuts the laptop down. After a hang that takes a second press, twenty seconds after the first. Holding the button for several seconds always cuts the power, which is up to the laptop.
 
 Standby uses more power than suspend. To suspend instead, set `PC_TV_SLEEP=suspend` in `~/pctv.env` and restart the laptop. Then only a click or a key press wakes it, in seconds.
 

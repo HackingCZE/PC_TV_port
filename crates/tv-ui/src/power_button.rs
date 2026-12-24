@@ -29,8 +29,14 @@ const BUTTON: u8 = 116 + 8;
 /// makes the presses after it not count for this long.
 const SAME: Duration = Duration::from_secs(3);
 
-/// A menu that has not answered by then hangs.
-const ANSWER: Duration = Duration::from_secs(5);
+/// A menu that has not answered by then hangs. A weak laptop that starts
+/// Chrome or runs out of memory can be slow for a while, and a second press
+/// must not turn it off then.
+const ANSWER: Duration = Duration::from_secs(20);
+
+/// How often the lock is looked at. Each loss doubles this up to the second
+/// number, so a system that refuses it is not asked for ever.
+const CHECK: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(600));
 
 thread_local! {
     static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -73,6 +79,12 @@ impl Lock {
             .spawn()
             .map(Self)
     }
+
+    /// The system refused it, as it may before the session is ready, or its
+    /// process was killed. Then logind turns the laptop off on every press.
+    fn lost(&mut self) -> bool {
+        !matches!(self.0.try_wait(), Ok(None))
+    }
 }
 
 impl Drop for Lock {
@@ -106,11 +118,25 @@ fn follow(menu: &Weak<MenuWindow>) -> Result<(), Box<dyn Error>> {
         GrabMode::ASYNC,
     )?
     .check()?;
+    let (tx, presses) = mpsc::channel();
+    thread::spawn(move || {
+        while let Ok(event) = x.wait_for_event() {
+            // While the button is down, the grab brings every other key too.
+            if matches!(event, Event::KeyPress(key) if key.detail == BUTTON) && tx.send(()).is_err()
+            {
+                break;
+            }
+        }
+    });
+    let mut check = CHECK.0;
     loop {
-        let lock = Lock::take()?;
+        let mut lock = Lock::take()?;
         let answer = loop {
-            if !matches!(x.wait_for_event()?, Event::KeyPress(_)) {
-                continue;
+            match presses.recv_timeout(check) {
+                Ok(()) => {}
+                Err(mpsc::RecvTimeoutError::Timeout) if lock.lost() => break None,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(error) => return Err(error.into()),
             }
             let (tx, rx) = mpsc::channel();
             menu.upgrade_in_event_loop(move |menu| {
@@ -118,13 +144,18 @@ fn follow(menu: &Weak<MenuWindow>) -> Result<(), Box<dyn Error>> {
                 press(&menu);
             })?;
             if rx.recv_timeout(ANSWER).is_err() {
-                break rx;
+                break Some(rx);
             }
         };
-        // The next press shuts the laptop down, unless the menu comes back.
-        eprintln!("PC TV hangs and leaves the power button to the system");
         drop(lock);
-        answer.recv()?;
+        if let Some(answer) = answer {
+            // The next press shuts the laptop down, unless the menu comes back.
+            eprintln!("PC TV hangs and leaves the power button to the system");
+            answer.recv()?;
+        } else {
+            eprintln!("PC TV lost its hold on the power button and takes it again");
+            check = (check * 2).min(CHECK.1);
+        }
     }
 }
 
@@ -141,6 +172,23 @@ mod tests {
         i_slint_backend_testing::init_no_event_loop();
         later();
         crate::dashboard(false).unwrap()
+    }
+
+    #[test]
+    fn a_lock_that_ended_is_noticed_and_one_let_go_leaves_no_process() {
+        let run = |program: &str| {
+            let mut command = Command::new(program);
+            Lock(command.stdin(Stdio::piped()).spawn().unwrap())
+        };
+        let mut refused = run("false");
+        while !refused.lost() {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let mut held = run("cat");
+        assert!(!held.lost());
+        let process = format!("/proc/{}", held.0.id());
+        drop(held);
+        assert!(!std::path::Path::new(&process).exists());
     }
 
     #[test]
@@ -230,6 +278,16 @@ mod tests {
         navigation::go(&ui, Page::Settings, 10);
         later();
         press(&menu);
+        ui.invoke_key(back.clone());
+        assert_eq!(ui.get_page(), Page::Home);
+        // A wizard left from the phone while it asked is not gone back to.
+        navigation::go(&ui, Page::Setup, 4);
+        later();
+        press(&menu);
+        navigation::go(&ui, Page::Settings, 12);
+        ui.set_section(8);
+        ui.invoke_activate(12);
+        assert_eq!(ui.get_page(), Page::Power);
         ui.invoke_key(back);
         assert_eq!(ui.get_page(), Page::Home);
     }
