@@ -16,9 +16,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
-/// The row of Settings' Power section that opens the view to choose when to
+/// The row of Settings' Security section that opens the view to choose when to
 /// ask, and the buttons under the keys: Sign in, or one for each choice.
-pub const ROW: i32 = 16;
+pub const ROW: i32 = 11;
 const BUTTON: i32 = entry::LAST + 1;
 
 /// The buttons of the power button's question over the sign-in screen.
@@ -346,7 +346,7 @@ fn tick(window: &MenuWindow) {
     ui.set_sign_in_wait(left);
 }
 
-/// The view in Settings, in place of the Power section.
+/// The view in Settings, in place of the Security section.
 pub fn open(window: &MenuWindow) {
     window.global::<Ui>().set_sign_in_view(true);
     ask_for(window);
@@ -705,7 +705,7 @@ mod tests {
     fn the_delay_outlasts_the_screen_that_caused_it() {
         let menu = menu(BOTH);
         let ui = menu.global::<Ui>();
-        ui.set_section(Section::Power);
+        ui.set_section(Section::Security);
         navigation::go(&ui, Page::Settings, ROW);
         ui.invoke_activate(ROW);
         assert!(ui.get_sign_in_view());

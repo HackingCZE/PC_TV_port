@@ -11,10 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// image/preseed.cfg. Change both together.
 pub const DEFAULT: &str = "pctv";
 
-/// The Password row of Settings' Power section, which opens the Change
+/// The Password row of Settings' Security section, which opens the Change
 /// password view: the current password and the new one typed twice in the
 /// fields of `entry`, its keys, and Change password, `CHANGE`, under them.
-pub const ROW: i32 = 13;
+pub const ROW: i32 = 10;
 const CHANGE: i32 = entry::LAST + 1;
 
 /// Opens the view, its fields empty and the current password selected.

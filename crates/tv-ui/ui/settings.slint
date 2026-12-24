@@ -275,8 +275,6 @@ export component PowerActions inherits Rectangle {
 
 component Power inherits Rectangle {
     PowerActions { y: 0; height: 258px * Ui.s; first: 10; }
-    // Opens ChangePassword, see src/password.rs.
-    Row { y: 282px * Ui.s; caption: Ui.t("setup.password"); detail: Ui.t("password.detail"); target: 13; }
     if Ui.demo: Subtitle { y: 400px * Ui.s; text: Ui.t("power.laptop"); }
     if Ui.demo: Rectangle {
         for item[i] in [Ui.t("power.lid"), Ui.t("power.wake"), Ui.t("power.ac")]: Row {
@@ -286,20 +284,27 @@ component Power inherits Rectangle {
     }
     if !Ui.demo: ToggleRow { y: 392px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 14; }
     if !Ui.demo: ToggleRow { y: 502px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 15; }
+}
+
+component Security inherits Rectangle {
+    // SSH is for those who unlocked Developer, see src/developer/ssh.rs.
+    init => { if Ui.developer { Ui.check-ssh(); } }
+    // Opens ChangePassword, see src/password.rs.
+    Row { y: 0; caption: Ui.t("setup.password"); detail: Ui.t("password.detail"); target: 10; }
     // Opens SignInChoice, see src/signin.rs.
-    if !Ui.demo: Row { y: 612px * Ui.s; caption: Ui.t("signin"); detail: Ui.t(["off", "signin.start", "signin.both"][Ui.sign-in]); target: 16; }
+    Row { y: 108px * Ui.s; caption: Ui.t("signin"); detail: Ui.t(["off", "signin.start", "signin.both"][Ui.sign-in]); target: 11; }
+    if Ui.developer: ToggleRow { y: 216px * Ui.s; caption: Ui.t("dev.ssh"); value: Ui.ssh-on; target: 12; }
+    if Ui.developer: Note { y: 332px * Ui.s; text: Ui.ssh-address; color: Ui.accent; }
+    if Ui.developer: Outcome { x: 0; y: 382px * Ui.s; width: parent.width; height: 110px * Ui.s; busy: Ui.ssh-busy;
+        text: Ui.ssh-message == "" ? "" : Ui.t(Ui.ssh-message); }
 }
 
 component Developer inherits Rectangle {
-    init => { Ui.check-ssh(); }
-    ToggleRow { y: 0; target: 10; caption: Ui.t("dev.ssh"); value: Ui.ssh-on; }
-    Note { y: 116px * Ui.s; text: Ui.ssh-address; color: Ui.accent; }
-    Note { y: 166px * Ui.s; text: Ui.ssh-message == "" ? "" : Ui.t(Ui.ssh-message); }
-    Row { y: 280px * Ui.s; target: 11; caption: Ui.t("dev.terminal"); }
-    ToggleRow { y: 400px * Ui.s; target: 12; caption: Ui.t("fps.show"); value: Ui.fps-on; }
+    Row { y: 0; target: 10; caption: Ui.t("dev.terminal"); }
+    ToggleRow { y: 108px * Ui.s; target: 11; caption: Ui.t("fps.show"); value: Ui.fps-on; }
 }
 
-// Shown in place of Power from its Password row, see src/password.rs: the
+// Shown in place of Security from its Password row, see src/password.rs: the
 // current password and the new one typed twice, focus ids 10 to 12, the keys
 // and Change password, focus id 57, under them.
 component ChangePassword inherits Rectangle {
@@ -397,9 +402,10 @@ export component Settings inherits Rectangle {
         if Ui.section == Section.bluetooth: Bluetooth {}
         if Ui.section == Section.device: Monitor {}
         if Ui.section == Section.updates: Updates {}
-        if Ui.section == Section.power && !Ui.password-view && !Ui.sign-in-view: Power {}
-        if Ui.section == Section.power && Ui.sign-in-view: SignInChoice {}
-        if Ui.section == Section.power && Ui.password-view: ChangePassword {}
+        if Ui.section == Section.power: Power {}
+        if Ui.section == Section.security && !Ui.password-view && !Ui.sign-in-view: Security {}
+        if Ui.section == Section.security && Ui.sign-in-view: SignInChoice {}
+        if Ui.section == Section.security && Ui.password-view: ChangePassword {}
         if Ui.section == Section.display: Display {}
         if Ui.section == Section.developer && Ui.developer: Developer {}
     }

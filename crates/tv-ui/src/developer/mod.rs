@@ -72,11 +72,16 @@ pub fn tap(menu: &MenuWindow, id: i32) {
     menu.set_message(t("dev.unlocked").into());
 }
 
+/// OK on SSH access in Security.
+pub fn toggle_ssh(menu: &MenuWindow) {
+    let on = menu.global::<Ui>().get_ssh_on();
+    ssh(menu, if on { "disable" } else { "enable" });
+}
+
 pub fn activate(menu: &MenuWindow, option: i32) {
     let ui = menu.global::<Ui>();
     match option {
-        0 => ssh(menu, if ui.get_ssh_on() { "disable" } else { "enable" }),
-        1 if !ui.get_terminal_open() => {
+        0 if !ui.get_terminal_open() => {
             let path = "/opt/pctv/terminal.py";
             let mut command = Command::new("/usr/bin/python3");
             if std::path::Path::new(path).is_file() {
@@ -86,7 +91,7 @@ pub fn activate(menu: &MenuWindow, option: i32) {
             }
             open_terminal(menu, command);
         }
-        2 => {
+        1 => {
             crate::show_fps(&ui, !ui.get_fps_on());
             preferences::changed(menu);
         }

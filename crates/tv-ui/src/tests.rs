@@ -645,13 +645,10 @@ fn settings_changes_the_password_in_its_own_view() {
     let menu = dashboard(true).unwrap();
     menu.show().unwrap();
     let ui = menu.global::<Ui>();
-    ui.set_section(Section::Power);
+    ui.set_section(Section::Security);
     navigation::go(&ui, Page::Settings, 10);
-    // The Password row under the power buttons opens the view on the current
-    // password.
-    for key in [Key::DownArrow, Key::Return] {
-        press(&menu, key);
-    }
+    // The Password row opens the view on the current password.
+    press(&menu, Key::Return);
     assert_eq!((ui.get_password_view(), ui.get_focus_id()), (true, 10));
     // The current and the new password typed on the keyboard, Tab moving on,
     // and the repeated one with the first key on the screen.
@@ -687,7 +684,7 @@ fn settings_changes_the_password_in_its_own_view() {
     press(&menu, Key::Escape);
     assert_eq!(
         (ui.get_page(), ui.get_password_view(), ui.get_focus_id()),
-        (Page::Settings, false, 13)
+        (Page::Settings, false, crate::password::ROW)
     );
     press(&menu, Key::Return);
     menu.window()
@@ -1688,6 +1685,7 @@ fn render_design() {
             (Section::Device, 10, "memory"),
             (Section::Updates, 10, "updates"),
             (Section::Power, 10, "power"),
+            (Section::Security, 10, "security"),
             (Section::Display, 30, "display"),
         ] {
             ui.set_section(section);

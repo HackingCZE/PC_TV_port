@@ -324,10 +324,13 @@ fn setting(window: &MenuWindow, id: i32) {
             power(window, option);
             return;
         }
-        (Section::Power, 3) => return crate::password::open(&ui),
         (Section::Power, 4) => ui.set_wrap(!ui.get_wrap()),
         (Section::Power, 5) => ui.set_intro_sound(!ui.get_intro_sound()),
-        (Section::Power, 6) => return crate::signin::open(window),
+        (Section::Security, _) if id == crate::password::ROW => return crate::password::open(&ui),
+        (Section::Security, _) if id == crate::signin::ROW => return crate::signin::open(window),
+        (Section::Security, 2) if ui.get_developer() => {
+            return crate::developer::toggle_ssh(window);
+        }
         (Section::Display, _) => return crate::display::activate(window, id),
         (Section::Developer, _) if ui.get_developer() => {
             return crate::developer::activate(window, option);
@@ -519,11 +522,13 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         // Developer (12), and the switch.
         Section::Updates if ui.get_developer() => &[1, 2, 1],
         Section::Updates => &[1, 1, 1],
-        // The power buttons, Password and the switches the preview has not.
-        Section::Power if !ui.get_demo() => &[3, 1, 1, 1, 1],
-        Section::Power => &[3, 1],
+        Section::Power if !ui.get_demo() => &[3, 1, 1],
+        Section::Power => &[3],
+        // Password, Sign in at start and, unlocked, SSH access.
+        Section::Security if ui.get_developer() => &[1, 1, 1],
+        Section::Security => &[1, 1],
         Section::Display => return crate::display::navigate(window, id, dx, dy),
-        Section::Developer => &[1, 1, 1],
+        Section::Developer => &[1, 1],
         _ => &[1],
     };
     10 + grid(id - 10, rows, dx, dy)
