@@ -225,6 +225,8 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             ui.set_phones(ModelRc::from(names.as_slice()));
             let statuses = state.presence(ui.get_format() == 1);
             ui.set_phone_status(ModelRc::from(statuses.as_slice()));
+            // The tick that counts them stops with the last one.
+            ui.set_phones_here(state.connected() as i32);
             ui.set_focus_id((10 + action).min(10 + names.len() as i32));
             return;
         }

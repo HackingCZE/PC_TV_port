@@ -826,6 +826,19 @@ fn dashboard_sections_and_shared_volume() {
 }
 
 #[test]
+fn removing_the_last_phone_clears_the_count() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_phones(ModelRc::from([slint::SharedString::from("Phone")].as_slice()));
+    ui.set_phones_here(1);
+    ui.set_section(4);
+    navigation::go(&ui, Page::Settings, 11);
+    ui.invoke_activate(11);
+    assert_eq!((ui.get_phones().row_count(), ui.get_phones_here()), (0, 0));
+}
+
+#[test]
 fn hold_places_edits_and_deletes_a_site() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();
