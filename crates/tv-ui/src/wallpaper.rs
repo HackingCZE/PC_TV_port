@@ -100,3 +100,65 @@ pub fn attach(window: &MenuWindow) {
             })
         });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn moonrise() -> Pixels {
+        let file = std::path::Path::new("ui/scenes/moonrise.png");
+        Image::load_from_path(file).unwrap().to_rgb8().unwrap()
+    }
+
+    #[test]
+    fn wallpaper_keeps_its_shape_at_every_size() {
+        let scene = moonrise();
+        for (width, height) in [(3840, 2160), (2560, 1440), (1365, 768), (294, 165)] {
+            let picture = scale(&scene, width).unwrap();
+            assert_eq!((picture.width(), picture.height()), (width, height));
+        }
+    }
+
+    #[test]
+    fn wallpaper_edges_are_blended() {
+        // Black beside white. Nearest neighbour would give only those two.
+        let edge: Vec<u8> = [0, 0, 255, 255].iter().flat_map(|&v| [v; 3]).collect();
+        let picture = scale(&Pixels::clone_from_slice(&edge, 4, 1), 12).unwrap();
+        let row = &picture.as_slice()[..12];
+        assert_eq!((row[0].r, row[11].r), (0, 255));
+        assert!(row.iter().any(|p| (64..192).contains(&p.r)));
+        assert!(row.is_sorted_by_key(|p| p.r));
+    }
+
+    #[test]
+    fn wallpaper_sizes_in_use_are_kept() {
+        let mut scaled = Scaled::default();
+        let picture = |width| Image::from_rgb8(Pixels::new(width, 1));
+        scaled.keep(0, 100, picture(100));
+        for scene in 0..3 {
+            scaled.keep(scene, 10, picture(10));
+        }
+        // Asked for again, the oldest outlives the next ones.
+        assert_eq!(scaled.find(0, 100).unwrap().size().width, 100);
+        scaled.keep(1, 100, picture(100));
+        assert!(scaled.find(0, 100).is_some() && scaled.find(1, 100).is_some());
+        assert!(scaled.find(0, 10).is_none() && scaled.find(2, 10).is_some());
+        assert_eq!(scaled.kept.len(), KEPT);
+    }
+
+    #[test]
+    fn wallpaper_shows_the_original_until_a_scaled_one_is_there() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(true).unwrap();
+        let ui = menu.global::<Ui>();
+        let ask = |width| {
+            let original = Image::from_rgb8(Pixels::new(1920, 1080));
+            ui.invoke_scaled(original, 0, width, 0).size().width
+        };
+        assert_eq!(ask(1920), 1920);
+        assert_eq!(ask(3840), 1920);
+        let scaled = Image::from_rgb8(Pixels::new(3840, 2160));
+        SCALED.with_borrow_mut(|s| s.keep(0, 3840, scaled));
+        assert_eq!(ask(3840), 3840);
+    }
+}
