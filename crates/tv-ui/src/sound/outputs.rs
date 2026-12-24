@@ -204,3 +204,109 @@ fn of_card(card: &Value, sinks: &[Sink]) -> Vec<Output> {
     }
     found
 }
+
+/// A laptop with a TV in its second HDMI port, the sound still on its speakers,
+/// and Bluetooth headphones. Shortened to what is read, and what is beside it.
+#[cfg(test)]
+const SAMPLE: &str = r#"[
+{"id": 34, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"}, "metadata": [
+  {"subject": 0, "key": "default.audio.source", "type": "Spa:String:JSON", "value": {"name": "alsa_input.pci-0000_00_1f.3.analog-stereo"}},
+  {"subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON", "value": {"name": "alsa_output.pci-0000_00_1f.3.analog-stereo"}}]},
+{"id": 47, "type": "PipeWire:Interface:Device", "info": {
+  "props": {"device.api": "alsa", "device.bus": "pci", "device.description": "Built-in Audio", "device.name": "alsa_card.pci-0000_00_1f.3", "media.class": "Audio/Device"},
+  "params": {
+    "EnumProfile": [
+      {"index": 0, "name": "off", "description": "Off", "priority": 0, "available": "yes", "classes": [0]},
+      {"index": 1, "name": "output:analog-stereo+input:analog-stereo", "priority": 6565, "available": "unknown",
+        "classes": [2, ["Audio/Source", 1, "card.profile.devices", [0]], ["Audio/Sink", 1, "card.profile.devices", [6]]]},
+      {"index": 2, "name": "output:hdmi-stereo", "priority": 5900, "available": "no", "classes": [1, ["Audio/Sink", 1, "card.profile.devices", [7]]]},
+      {"index": 3, "name": "output:hdmi-stereo-extra1", "priority": 5700, "available": "yes", "classes": [1, ["Audio/Sink", 1, "card.profile.devices", [8]]]},
+      {"index": 4, "name": "output:hdmi-surround-extra1", "priority": 600, "available": "yes", "classes": [1, ["Audio/Sink", 1, "card.profile.devices", [9]]]},
+      {"index": 5, "name": "input:analog-stereo", "priority": 65, "available": "unknown", "classes": [1, ["Audio/Source", 1, "card.profile.devices", [0]]]},
+      {"index": 6, "name": "pro-audio", "priority": 1, "available": "yes", "classes": [1, ["Audio/Sink", 2, "card.profile.devices", [2, 3]]]}],
+    "Profile": [{"index": 1, "name": "output:analog-stereo+input:analog-stereo", "save": false}],
+    "EnumRoute": [
+      {"index": 0, "direction": "Input", "name": "analog-input-internal-mic", "priority": 8900, "available": "unknown", "info": [1, "port.type", "mic"], "profiles": [1, 5], "devices": [0]},
+      {"index": 1, "direction": "Output", "name": "analog-output-speaker", "priority": 10000, "available": "unknown", "info": [1, "port.type", "speaker"], "profiles": [1], "devices": [6]},
+      {"index": 2, "direction": "Output", "name": "analog-output-headphones", "priority": 9900, "available": "no", "info": [1, "port.type", "headphones"], "profiles": [1], "devices": [6]},
+      {"index": 3, "direction": "Output", "name": "hdmi-output-0", "description": "HDMI / DisplayPort", "priority": 5900, "available": "no", "info": [1, "port.type", "hdmi"], "profiles": [2], "devices": [7]},
+      {"index": 4, "direction": "Output", "name": "hdmi-output-1", "description": "HDMI / DisplayPort 2", "priority": 5800, "available": "yes",
+        "info": [2, "port.type", "hdmi", "device.product.name", "SAMSUNG"], "profiles": [3, 4], "devices": [8, 9]}]}}},
+{"id": 51, "type": "PipeWire:Interface:Node", "info": {"props": {"device.id": 47, "card.profile.device": 6, "media.class": "Audio/Sink", "node.name": "alsa_output.pci-0000_00_1f.3.analog-stereo"}}},
+{"id": 52, "type": "PipeWire:Interface:Node", "info": {"props": {"device.id": 47, "card.profile.device": 0, "media.class": "Audio/Source", "node.name": "alsa_input.pci-0000_00_1f.3.analog-stereo"}}},
+{"id": 80, "type": "PipeWire:Interface:Device", "info": {
+  "props": {"device.api": "bluez5", "device.bus": "bluetooth", "device.description": "WH-1000XM4", "device.name": "bluez_card.AA_BB_CC_DD_EE_FF", "media.class": "Audio/Device"},
+  "params": {"Profile": [{"index": 131073, "name": "a2dp-sink", "save": true}]}}},
+{"id": 85, "type": "PipeWire:Interface:Node", "info": {"props": {"device.id": 80, "media.class": "Audio/Sink", "node.name": "bluez_output.AA_BB_CC_DD_EE_FF.1"}}},
+{"id": 90, "type": "PipeWire:Interface:Client", "info": null}
+]"#;
+
+#[test]
+fn outputs_from_pw_dump() {
+    let read = |text: &str| Dump::read(&serde_json::from_str::<Vec<Value>>(text).unwrap());
+    let list = |dump: &Dump| -> Vec<_> {
+        let row = |o: &Output| {
+            (
+                o.kind,
+                o.name.clone(),
+                o.profile,
+                o.sink.as_ref().map(|s| s.id),
+            )
+        };
+        dump.outputs.iter().map(row).collect()
+    };
+    let headphones = (OTHER, "WH-1000XM4".to_string(), None, Some(85));
+    let speakers = |sink| (LAPTOP, "Built-in Audio".to_string(), Some((47, 1)), sink);
+    let dump = read(SAMPLE);
+    let tv = (TV, "SAMSUNG".to_string(), Some((47, 3)), None);
+    let all = vec![tv, speakers(Some(51)), headphones.clone()];
+    assert_eq!(list(&dump), all);
+    let keys: Vec<_> = dump.outputs.iter().map(|o| o.key.as_str()).collect();
+    let tv = "alsa_card.pci-0000_00_1f.3/hdmi-output-1";
+    let keys_expected = [
+        tv,
+        "alsa_card.pci-0000_00_1f.3",
+        "bluez_card.AA_BB_CC_DD_EE_FF",
+    ];
+    assert_eq!(keys, keys_expected);
+    let default = dump.default.as_deref();
+    assert_eq!(default, Some("alsa_output.pci-0000_00_1f.3.analog-stereo"));
+    // The TV unplugged, and headphones off, which leaves the card without a sink.
+    let away = SAMPLE
+        .replace(r#"5800, "available": "yes""#, r#"5800, "available": "no""#)
+        .replace(r#""device.id": 80"#, r#""device.id": 99"#);
+    assert_eq!(list(&read(&away)), [speakers(Some(51))]);
+    // On a USB card the same outputs go by its name.
+    let usb = SAMPLE.replace(r#""device.bus": "pci""#, r#""device.bus": "usb""#);
+    assert_eq!(read(&usb).outputs[1].kind, OTHER);
+    // Without any output PipeWire has a stand-in that belongs to no card.
+    let none = r#"[{"id": 35, "info": {"props": {"media.class": "Audio/Sink", "node.name": "auto_null"}}},
+        {"id": 34, "metadata": [{"key": "default.audio.sink", "value": null}]}]"#;
+    let none = read(none);
+    assert!(none.outputs.is_empty() && none.default.is_none());
+    assert_eq!(none.sinks[0].card, None);
+}
+
+/// Newer laptops have one profile with a sink for each port.
+#[test]
+fn outputs_that_share_a_profile() {
+    let sample = r#"[
+{"id": 47, "info": {
+  "props": {"device.api": "alsa", "device.bus": "pci", "device.name": "alsa_card.pci-0000_00_1f.3-platform-sof", "media.class": "Audio/Device"},
+  "params": {
+    "EnumProfile": [
+      {"index": 1, "name": "HiFi (HDMI1, HDMI2, Mic, Speaker)", "priority": 8000, "available": "yes",
+        "classes": [2, ["Audio/Source", 1, "card.profile.devices", [4]], ["Audio/Sink", 3, "card.profile.devices", [1, 2, 3]]]}],
+    "Profile": [{"index": 1}],
+    "EnumRoute": [
+      {"direction": "Output", "name": "[Out] HDMI1", "priority": 500, "available": "yes", "info": [1, "port.type", "hdmi"], "profiles": [1], "devices": [1]},
+      {"direction": "Output", "name": "[Out] HDMI2", "priority": 600, "available": "no", "info": [1, "port.type", "hdmi"], "profiles": [1], "devices": [2]},
+      {"direction": "Output", "name": "[Out] Speaker", "priority": 100, "available": "unknown", "info": [1, "port.type", "speaker"], "profiles": [1], "devices": [3]}]}}},
+{"id": 61, "info": {"props": {"device.id": 47, "card.profile.device": 1, "media.class": "Audio/Sink", "node.name": "HDMI1__sink"}}},
+{"id": 62, "info": {"props": {"device.id": 47, "card.profile.device": 2, "media.class": "Audio/Sink", "node.name": "HDMI2__sink"}}},
+{"id": 63, "info": {"props": {"device.id": 47, "card.profile.device": 3, "media.class": "Audio/Sink", "node.name": "Speaker__sink"}}}]"#;
+    let dump = Dump::read(&serde_json::from_str::<Vec<Value>>(sample).unwrap());
+    let row = |o: &Output| (o.kind, o.ready, o.sink.as_ref().map(|s| s.id));
+    let rows: Vec<_> = dump.outputs.iter().map(row).collect();
+    assert_eq!(rows, [(TV, true, Some(61)), (LAPTOP, true, Some(63))]);
+}
