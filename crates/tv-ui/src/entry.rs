@@ -41,10 +41,13 @@ fn show(ui: &Ui, typed: &[String; 3]) {
 pub fn open(ui: &Ui, fields: i32) {
     ui.set_caret_tail(0);
     ui.set_editor_id(ui.get_editor_id() + 1);
-    ENTRY.set(Entry {
+    let old = ENTRY.replace(Entry {
         fields,
+        // Room for all that `type_text` takes, so that growing leaves no copies.
+        typed: std::array::from_fn(|_| String::with_capacity(64)),
         ..Default::default()
     });
+    old.typed.into_iter().for_each(wipe);
     show(ui, &Default::default());
     ui.set_field(FIELD);
     crate::connectivity::key_set(ui, 0);
@@ -53,6 +56,13 @@ pub fn open(ui: &Ui, fields: i32) {
 /// Whether fields and keys are shown.
 pub fn is_open() -> bool {
     ENTRY.with_borrow(|entry| entry.fields > 0)
+}
+
+/// Overwrites a typed password that is no longer needed.
+pub fn wipe(text: String) {
+    let mut bytes = text.into_bytes();
+    bytes.fill(0);
+    std::hint::black_box(&bytes);
 }
 
 /// Empties the fields and returns what they held.
