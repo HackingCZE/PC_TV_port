@@ -7,6 +7,7 @@ use slint::ComponentHandle;
 use std::process::Command;
 use std::sync::{
     OnceLock,
+    atomic::{AtomicU32, Ordering},
     mpsc::{self, RecvTimeoutError, Sender},
 };
 use std::{thread, time::Duration};
@@ -23,6 +24,9 @@ pub enum Change {
 }
 
 static CHANGES: OnceLock<Sender<Change>> = OnceLock::new();
+
+/// How often the user has changed the volume or the mute.
+static PRESSED: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Debug, Default, PartialEq)]
 struct Network {
@@ -81,12 +85,16 @@ fn bars(wireless: &str) -> i32 {
 /// a preview, only the interface changes.
 pub fn send(change: Change) {
     if let Some(changes) = CHANGES.get() {
+        if matches!(change, Change::Volume(_) | Change::Mute(_)) {
+            PRESSED.fetch_add(1, Ordering::Relaxed);
+        }
         let _ = changes.send(change);
     }
 }
 
 /// Reads the state once a second, and after each change. One thread does both,
-/// so an old value never replaces a newer one.
+/// so an old value never replaces a newer one. A key pressed while it reads
+/// counts more than what was read.
 pub fn watch(window: &MenuWindow) {
     let (send, changes) = mpsc::channel();
     if CHANGES.set(send).is_err() {
@@ -95,7 +103,7 @@ pub fn watch(window: &MenuWindow) {
     sound::listen();
     let weak = window.as_weak();
     thread::spawn(move || {
-        let (mut sound, mut shown) = (Sound::load(), None);
+        let (mut sound, mut shown, mut done) = (Sound::load(), None, 0);
         for turn in 0.. {
             let (mut look, mut saved) = (sound.busy(), true);
             let mut next = match changes.recv_timeout(Duration::from_secs(1)) {
@@ -107,6 +115,9 @@ pub fn watch(window: &MenuWindow) {
                 Err(RecvTimeoutError::Disconnected) => return,
             };
             while let Some(change) = next {
+                if matches!(change, Change::Volume(_) | Change::Mute(_)) {
+                    done += 1;
+                }
                 match change {
                     Change::Volume(percent) => {
                         run("wpctl", &["set-volume", SINK, &format!("{percent}%")]);
@@ -141,7 +152,9 @@ pub fn watch(window: &MenuWindow) {
             });
             let shown = weak.upgrade_in_event_loop(move |window| {
                 let ui = window.global::<Ui>();
-                if let Some((volume, muted)) = level {
+                if let Some((volume, muted)) = level
+                    && PRESSED.load(Ordering::Relaxed) == done
+                {
                     ui.set_volume(volume);
                     ui.set_silent(muted);
                 }
