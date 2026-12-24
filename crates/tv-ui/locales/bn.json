@@ -562,6 +562,8 @@
     "text.large": "বড়",
     "clock.media": "ভিডিও ও ছবির ওপর ঘড়ি",
     "clock.chrome": "পূর্ণস্ক্রিন Chrome-এ ঘড়ি",
+    "chrome.size": "Chrome-এর আকার",
+    "chrome.size.next": "পরের বার Chrome চালু হলে কার্যকর হবে",
     "fps.show": "ফ্রেম রেট দেখান (ডিবাগিং)",
     "wrap": "সারির শেষে শুরুতে ফিরুন",
     "intro.sound": "শুরুর লোগোর শব্দ চালান",

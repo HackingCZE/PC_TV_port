@@ -574,6 +574,8 @@
     "text.large": "Velké",
     "clock.media": "Hodiny přes video a fotky",
     "clock.chrome": "Hodiny v Chromu na celé obrazovce",
+    "chrome.size": "Velikost Chromu",
+    "chrome.size.next": "Použije se při příštím spuštění Chromu",
     "fps.show": "Zobrazit FPS (ladění)",
     "wrap": "Na konci řady pokračovat z druhé strany",
     "intro.sound": "Přehrávat zvuk úvodního loga",

@@ -159,6 +159,8 @@ export global Ui {
     callback read-fps() -> string;
     in-out property <bool> media-clock;
     in-out property <bool> chrome-clock;
+    // Steps of 25 % above Chrome's normal size, used from its next start.
+    in-out property <int> chrome-size;
     in-out property <string> version;
     // Filled in each time the page is opened.
     in-out property <[Spec]> about;

@@ -562,6 +562,8 @@
     "text.large": "Grand",
     "clock.media": "Horloge sur les vidéos et les photos",
     "clock.chrome": "Horloge dans Chrome en plein écran",
+    "chrome.size": "Taille de Chrome",
+    "chrome.size.next": "Appliquée au prochain démarrage de Chrome",
     "fps.show": "Afficher la fréquence d'images (débogage)",
     "wrap": "Revenir au début en fin de ligne",
     "intro.sound": "Jouer le son du logo au démarrage",

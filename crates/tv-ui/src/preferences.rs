@@ -13,6 +13,8 @@ struct Preferences {
     font: i32,
     media_clock: bool,
     chrome_clock: bool,
+    // Steps of 25 % above the normal size, so a file without it keeps that size.
+    chrome_size: i32,
     keyboard: i32,
     twelve_hour: bool,
     fps: bool,
@@ -37,6 +39,7 @@ impl Preferences {
             font: ui.get_text_size() - 1,
             media_clock: ui.get_media_clock(),
             chrome_clock: ui.get_chrome_clock(),
+            chrome_size: ui.get_chrome_size(),
             keyboard: ui.get_keyboard(),
             twelve_hour: ui.get_format() == 1,
             fps: ui.get_fps_on(),
@@ -56,6 +59,7 @@ impl Preferences {
         ui.set_text_size(self.font.clamp(-1, 1) + 1);
         ui.set_media_clock(self.media_clock);
         ui.set_chrome_clock(self.chrome_clock);
+        ui.set_chrome_size(self.chrome_size.clamp(0, 3));
         ui.set_keyboard(self.keyboard.clamp(0, 2));
         ui.set_format(i32::from(self.twelve_hour));
         ui.set_fps_on(self.fps);
@@ -125,6 +129,8 @@ mod tests {
         ui.invoke_activate(22);
         ui.invoke_activate(21);
         assert!(ui.get_chrome_clock() && !ui.get_media_clock());
+        ui.invoke_activate(26);
+        assert_eq!(ui.get_chrome_size(), 3);
         ui.invoke_activate(3);
         let first = 10 + ui.get_languages().row_count() as i32;
         ui.invoke_activate(first + 1);
@@ -143,6 +149,7 @@ mod tests {
             serde_json::from_slice(&fs::read(dir.path().join("preferences.json")).unwrap())
                 .unwrap();
         Preferences::default().apply(&ui);
+        assert_eq!(ui.get_chrome_size(), 0);
         navigation::new_favorite(&ui, "", "", 0);
         assert_eq!(ui.get_letters().row_data(15).unwrap(), "z");
         loaded.apply(&ui);

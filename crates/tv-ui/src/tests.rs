@@ -821,7 +821,11 @@ fn dashboard_sections_and_shared_volume() {
     for _ in 0..5 {
         press(&menu, Key::DownArrow);
     }
-    assert_eq!(ui.get_focus_id(), 22);
+    assert_eq!(ui.get_focus_id(), 23);
+    for key in [Key::RightArrow, Key::RightArrow, Key::Return] {
+        press(&menu, key);
+    }
+    assert_eq!(ui.get_chrome_size(), 2);
     press(&menu, Key::Escape);
     ui.invoke_activate(2);
     assert_eq!(ui.get_page(), Page::Panel);

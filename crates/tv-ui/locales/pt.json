@@ -562,6 +562,8 @@
     "text.large": "Grande",
     "clock.media": "Relógio sobre vídeos e fotos",
     "clock.chrome": "Relógio no Chrome em tela cheia",
+    "chrome.size": "Escala do Chrome",
+    "chrome.size.next": "Vale a partir do próximo início do Chrome",
     "fps.show": "Mostrar taxa de quadros (depuração)",
     "wrap": "Voltar ao início ao chegar ao fim da linha",
     "intro.sound": "Reproduzir som do logotipo ao iniciar",

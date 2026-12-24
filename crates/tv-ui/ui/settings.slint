@@ -73,29 +73,35 @@ component Sleep inherits Rectangle {
 component Appearance inherits Rectangle {
     Subtitle { y: 0; text: Ui.t("wallpaper"); }
     for title[i] in [Ui.t("wallpaper.night"), Ui.t("wallpaper.sea"), Ui.t("wallpaper.forest"), Ui.t("wallpaper.none")]: Rectangle {
-        x: Ui.flow(i * 326px * Ui.s, parent.width - self.width); y: 48px * Ui.s; width: 294px * Ui.s; height: 192px * Ui.s;
+        x: Ui.flow(i * 326px * Ui.s, parent.width - self.width); y: 48px * Ui.s; width: 294px * Ui.s; height: 146px * Ui.s;
         if Ui.focus-id == i + 10: Ring { radius: 28px * Ui.s; }
         Rectangle {
             background: Ui.card; border-radius: Ui.r * (28px * Ui.s); clip: true;
-            Wallpaper { scene: i; y: 0; height: 132px * Ui.s; }
-            Label { x: Ui.flow(20px * Ui.s, parent.width - self.width); y: 132px * Ui.s; height: 60px * Ui.s; size: 27; text: title; }
-            if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: Ui.flow(236px * Ui.s, parent.width - self.width); y: 144px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
+            Wallpaper { scene: i; y: 0; height: 96px * Ui.s; }
+            Label { x: Ui.flow(20px * Ui.s, parent.width - self.width); y: 96px * Ui.s; height: 50px * Ui.s; size: 27; text: title; }
+            if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: Ui.flow(236px * Ui.s, parent.width - self.width); y: 103px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
         }
         Hit { target: 10 + i; }
     }
-    Subtitle { y: 268px * Ui.s; text: Ui.t("accent"); }
+    Subtitle { y: 208px * Ui.s; text: Ui.t("accent"); }
     for color-name[i] in [Ui.t("apricot"), Ui.t("blue"), Ui.t("green"), Ui.t("yellow")]: Button {
-        x: Ui.flow(i * 326px * Ui.s, parent.width - self.width); y: 322px * Ui.s; width: 294px * Ui.s; height: 84px * Ui.s; target: 14 + i;
+        x: Ui.flow(i * 326px * Ui.s, parent.width - self.width); y: 262px * Ui.s; width: 294px * Ui.s; height: 76px * Ui.s; target: 14 + i;
         caption: color-name; size: 27; fill: Ui.accents[i]; outline: true;
         has-icon: Ui.accent-index == i; icon: @image-url("art/check.svg"); ink: Ui.dark;
     }
-    Subtitle { y: 454px * Ui.s; text: Ui.t("text.size"); }
+    Subtitle { y: 384px * Ui.s; text: Ui.t("text.size"); }
     Choices {
-        x: Ui.flow(340px * Ui.s, parent.width - self.width); width: 932px * Ui.s; y: 430px * Ui.s;
+        x: Ui.flow(340px * Ui.s, parent.width - self.width); width: 932px * Ui.s; y: 360px * Ui.s;
         first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
     }
-    ToggleRow { y: 552px * Ui.s; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 21; }
-    ToggleRow { y: 662px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 22; }
+    ToggleRow { y: 462px * Ui.s; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 21; }
+    ToggleRow { y: 568px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 22; }
+    Subtitle { y: 670px * Ui.s; text: Ui.t("chrome.size"); }
+    Note { x: Ui.flow(0px, parent.width - self.width); y: 712px * Ui.s; width: 326px * Ui.s; height: 58px * Ui.s; size: 22; text: Ui.t("chrome.size.next"); }
+    Choices {
+        x: Ui.flow(340px * Ui.s, parent.width - self.width); width: 932px * Ui.s; y: 674px * Ui.s;
+        first: 23; chosen: Ui.chrome-size; items: ["100%", "125%", "150%", "175%"];
+    }
 }
 
 component Language inherits Rectangle {
