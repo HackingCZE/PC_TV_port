@@ -62,6 +62,7 @@
     "phone.finding": "正在重新连接到您的电视…",
     "phone.rescan": "无法重新连接。扫描电视上当前的二维码。",
     "phone.offline": "无法连接电视。电视可能处于睡眠状态，请用鼠标唤醒。否则请检查您的连接。",
+    "phone.waiting": "等待中…",
     "phone.bad_pin": "检查 PIN 码或在电视上打开新代码。",
     "phone.preview": "手机预览",
     "missing": "未安装",
