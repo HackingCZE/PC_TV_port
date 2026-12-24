@@ -20,13 +20,19 @@ openbox &
 # Read Chrome from disk while the menu is idle. Its first start after boot
 # measured 17.8 s without this and 1.7 s with it.
 (nice ionice -c3 cat /opt/google/chrome/chrome /opt/google/chrome/*.pak /opt/google/chrome/*.so* /opt/google/chrome/*.dat /opt/google/chrome/*.bin > /dev/null 2>&1 &)
-bin=/opt/pctv
 log=$HOME/tv-ui.log
 : > "$log"
 service=
 crashes=0
 trap '[ -z "$service" ] || kill "$service" 2>/dev/null' EXIT
 trap 'exit 1' HUP INT TERM
+
+# The version installed last, or else the one of the installation.
+choose() {
+    bin=/opt/pctv
+    current=$(readlink -f "${XDG_DATA_HOME:-$HOME/.local/share}/pc-tv-port/current")
+    if [ -x "$current/tv-service" ] && [ -x "$current/tv-ui" ]; then bin=$current; fi
+}
 
 # One service serves the whole session, however often the menu starts.
 start_service() {
@@ -41,6 +47,13 @@ start_service() {
 # mode after three quick boots, does not count them.
 run_menu() {
     while :; do
+        # Two updates in one session remove the version that it started with.
+        # The new one brings its own service.
+        if [ ! -x "$bin/tv-ui" ]; then
+            kill "$service" 2>/dev/null
+            wait "$service"
+            choose
+        fi
         start_service
         read -r started _ < /proc/uptime
         "$bin/tv-ui" >> "$log" 2>&1
@@ -63,8 +76,7 @@ run_menu() {
     done
 }
 
-current=$(readlink -f "${XDG_DATA_HOME:-$HOME/.local/share}/pc-tv-port/current")
-if [ -x "$current/tv-service" ] && [ -x "$current/tv-ui" ]; then bin=$current; fi
+choose
 start_service
 # The last line starts the menu, scripts/bench-vm.sh leaves it out.
 run_menu
