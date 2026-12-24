@@ -73,8 +73,10 @@ pub fn listen() {
                 .stderr(Stdio::null())
                 .spawn();
             if let Ok(mut child) = child {
-                let lines = child.stdout.take().map(|out| BufReader::new(out).lines());
+                // As bytes, as the name a TV or a headset gives can be broken text.
+                let lines = child.stdout.take().map(|o| BufReader::new(o).split(b'\n'));
                 for line in lines.into_iter().flatten().map_while(Result::ok) {
+                    let line = String::from_utf8_lossy(&line);
                     // The own calls of wpctl show up as clients and do not count.
                     if ["Interface:Device", "Interface:Metadata"]
                         .iter()
