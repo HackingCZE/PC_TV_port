@@ -1119,6 +1119,7 @@ fn a_chrome_that_ends_or_asks_leaves_other_apps_alone() {
 
 #[test]
 fn only_a_question_forces_a_chrome_that_did_not_close() {
+    use slint::Model;
     i_slint_backend_testing::init_no_event_loop();
     let (menu, browser) = crate::build_dashboard(false).unwrap();
     let (ui, web) = (menu.global::<Ui>(), menu.global::<Web>());
