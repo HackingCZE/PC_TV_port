@@ -184,21 +184,19 @@ component Network inherits Rectangle {
 component Updates inherits Rectangle {
     if !Ui.demo: Rectangle {
         Rectangle {
-            y: 0; width: parent.width; height: 260px * Ui.s; background: Ui.card; border-radius: 30px * Ui.s;
-            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 30px * Ui.s; size: 28; color: Ui.muted; text: Ui.t("updates.installed"); }
-            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 88px * Ui.s; size: 56; weight: 700; text: "PC TV   " + Ui.version; }
-            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 192px * Ui.s; size: 26; color: Ui.accent; text: "GitHub   ·   HackingCZE/PC_TV_port"; }
+            y: 0; width: parent.width; height: 188px * Ui.s; background: Ui.card; border-radius: 30px * Ui.s;
+            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 16px * Ui.s; size: 28; color: Ui.muted; text: Ui.t("updates.installed"); }
+            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 56px * Ui.s; size: 56; weight: 700; text: "PC TV   " + Ui.version; }
+            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 134px * Ui.s; size: 26; color: Ui.accent; text: "GitHub   ·   HackingCZE/PC_TV_port"; }
         }
-        Button { x: Ui.flow(0px, parent.width - self.width); y: 308px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 10;
-            icon: @image-url("art/updates.svg"); has-icon: true;
-            caption: Ui.t(Ui.update-status == "updates.checking" || Ui.update-status == "updates.installing" ? Ui.update-status
-                : Ui.update-status == "updates.new" || Ui.update-status == "updates.failed"
-                    || Ui.update-status == "updates.system" || Ui.update-status == "updates.system.failed" ? "updates.install"
-                : Ui.update-status == "updates.ready" ? "updates.restart" : "updates.check"); }
-        Button { x: Ui.flow(0px, parent.width - self.width); y: 420px * Ui.s; width: 640px * Ui.s; height: 100px * Ui.s; target: 11; caption: Ui.t("about.title"); }
-        if Ui.developer: Button { x: Ui.flow(664px * Ui.s, parent.width - self.width); y: 420px * Ui.s; width: 600px * Ui.s; height: 100px * Ui.s; target: 12; caption: Ui.t("dev.title"); }
-        if Ui.update-status != "updates.checking": Note { y: 540px * Ui.s; text: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }
-        if Ui.latest != "": Row { y: 660px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
+        Button { x: Ui.flow(0px, parent.width - self.width); y: 208px * Ui.s; width: 640px * Ui.s; height: 96px * Ui.s; target: 10;
+            icon: @image-url("art/updates.svg"); has-icon: true; caption: Ui.t(Ui.update-action); }
+        Button { x: Ui.flow(0px, parent.width - self.width); y: 318px * Ui.s; width: 640px * Ui.s; height: 96px * Ui.s; target: 11; caption: Ui.t("about.title"); }
+        if Ui.developer: Button { x: Ui.flow(664px * Ui.s, parent.width - self.width); y: 318px * Ui.s; width: 600px * Ui.s; height: 96px * Ui.s; target: 12; caption: Ui.t("dev.title"); }
+        // Below Developer, which has 12 once it is unlocked.
+        ToggleRow { y: 428px * Ui.s; caption: Ui.t("updates.auto"); value: Ui.auto-update; target: Ui.developer ? 13 : 12; }
+        if Ui.update-status != "updates.checking": Note { y: 544px * Ui.s; text: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }
+        if Ui.latest != "": Row { y: 672px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
     }
     if Ui.demo: Rectangle {
         Rectangle {

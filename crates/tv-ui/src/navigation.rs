@@ -248,14 +248,13 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         (7, 0) if !ui.get_demo() => return crate::updates::activate(window),
         (7, 1) if !ui.get_demo() => return crate::about::open(window),
-        (7, 2) if !ui.get_demo() => {
-            if ui.get_developer() {
-                ui.set_section(DEVELOPER);
-                ui.set_focus_id(10);
-            }
+        (7, 2) if !ui.get_demo() && ui.get_developer() => {
+            ui.set_section(DEVELOPER);
+            ui.set_focus_id(10);
             return;
         }
-        (7, 2) => ui.set_auto_update(!ui.get_auto_update()),
+        // The last row, 13 below Developer.
+        (7, 2 | 3) => ui.set_auto_update(!ui.get_auto_update()),
         (8, 0..=2) => {
             power(window, option);
             return;
@@ -270,7 +269,7 @@ fn setting(window: &MenuWindow, id: i32) {
             return;
         }
     }
-    if matches!(ui.get_section(), 1..=3 | 8) {
+    if matches!(ui.get_section(), 1..=3 | 7 | 8) {
         crate::preferences::changed(window);
     } else if !ui.get_demo() {
         preview(window)
@@ -428,10 +427,10 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         5 => return crate::connectivity::navigate(window, id, dx, dy),
         6 => return crate::device::navigate(window, id, dx, dy),
         7 if ui.get_demo() => &[2, 1],
-        // Check for updates (10) above About this device (11) and, unlocked,
-        // Developer (12).
-        7 if ui.get_developer() => &[1, 2],
-        7 => &[1, 1],
+        // Check for updates (10) above About this device (11), unlocked,
+        // Developer (12), and the switch.
+        7 if ui.get_developer() => &[1, 2, 1],
+        7 => &[1, 1, 1],
         // The power buttons, Password and the switches the preview has not.
         8 if !ui.get_demo() => &[3, 1, 1, 1],
         8 => &[3, 1],

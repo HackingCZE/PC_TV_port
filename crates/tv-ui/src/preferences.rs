@@ -23,6 +23,8 @@ struct Preferences {
     intro_silent: bool,
     // As above.
     clicks_off: bool,
+    // As above.
+    updates_by_hand: bool,
     sleep_seconds: Option<i32>,
     // Stored as "done", so that a file without it, as on a fresh installation
     // or one from before the wizard, means "not done yet" and shows it.
@@ -44,6 +46,7 @@ impl Preferences {
             stop_at_row_end: !ui.get_wrap(),
             intro_silent: !ui.get_intro_sound(),
             clicks_off: !ui.get_clicks(),
+            updates_by_hand: !ui.get_auto_update(),
             sleep_seconds: (ui.get_seconds() != 900).then(|| ui.get_seconds()),
             setup_done: ui.get_setup_done(),
         }
@@ -63,6 +66,7 @@ impl Preferences {
         ui.set_wrap(!self.stop_at_row_end);
         ui.set_intro_sound(!self.intro_silent);
         ui.set_clicks(!self.clicks_off);
+        ui.set_auto_update(!self.updates_by_hand);
         ui.set_setup_done(self.setup_done);
     }
 
@@ -136,6 +140,10 @@ mod tests {
         ui.invoke_activate(19);
         assert_eq!(ui.get_seconds(), 1);
         assert_eq!(ui.get_sleep_index(), -1);
+        ui.set_section(7);
+        navigation::go(&ui, Page::Settings, 12);
+        ui.invoke_activate(12);
+        assert!(!ui.get_auto_update());
         let settings = Preferences::from_ui(&ui);
         let dir = tempfile::tempdir().unwrap();
         settings.save(dir.path()).unwrap();

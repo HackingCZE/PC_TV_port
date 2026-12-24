@@ -23,7 +23,7 @@ Settings has ten sections, 0 to 9. A section index selects the panel. A focus ID
 1. Its text has the ID `wrap` in both catalogs and its value is `Ui.wrap` in [state.slint](../crates/tv-ui/ui/state.slint).
 2. `Power` in [settings.slint](../crates/tv-ui/ui/settings.slint) draws it as a `ToggleRow` with target 15.
 3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), `setting` subtracts 10 from the target and handles it as `(8, 5)`. The row map in `settings_move` has one number for each row, which says how many controls are side by side. Power has `&[3, 1, 1, 1, 1]`.
-4. [Preferences](../crates/tv-ui/src/preferences.rs) maps the saved field in `from_ui` and `apply`. A file without the field has to keep the old behavior. That is why this one is stored the other way round, as `stop_at_row_end`. At its end, `setting` saves sections 1–3 and 8 with `preferences::changed`. Keep system actions out of design preview.
+4. [Preferences](../crates/tv-ui/src/preferences.rs) maps the saved field in `from_ui` and `apply`. A file without the field has to keep the old behavior. That is why this one is stored the other way round, as `stop_at_row_end`. At its end, `setting` saves sections 1–3, 7 and 8 with `preferences::changed`. Keep system actions out of design preview.
 
 **For a whole section**, follow **Display**, the last one:
 
