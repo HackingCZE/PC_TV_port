@@ -557,6 +557,8 @@
     "text.large": "大号",
     "clock.media": "在视频和照片上显示时钟",
     "clock.chrome": "Chrome 全屏时显示时钟",
+    "chrome.size": "Chrome 大小",
+    "chrome.size.next": "下次启动 Chrome 时生效",
     "fps.show": "显示帧率（调试）",
     "wrap": "在行末跳回行首",
     "intro.sound": "播放开机标志音效",
