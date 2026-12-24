@@ -200,6 +200,8 @@ component Updates inherits Rectangle {
         ToggleRow { y: 428px * Ui.s; caption: Ui.t("updates.auto"); value: Ui.auto-update; target: Ui.developer ? 13 : 12; }
         if Ui.update-status != "updates.checking": Note { y: 544px * Ui.s; text: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }
         if Ui.latest != "": Row { y: 672px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
+        // In the place of the line above, whose words the button has meanwhile.
+        if Ui.update-status == "updates.checking": Outcome { x: 0; y: 544px * Ui.s; busy: true; }
     }
     if Ui.demo: Rectangle {
         Rectangle {
@@ -376,6 +378,10 @@ export component Settings inherits Rectangle {
         }
     }
     Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.sections[Ui.section-index].title; }
+    Label {
+        x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 140px * Ui.s; width: 1272px * Ui.s; height: 40px * Ui.s;
+        size: 26; weight: 400; color: Ui.muted; overflow: elide; text: Ui.sections[Ui.section-index].help;
+    }
     Clock {}
     Rectangle {
         x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;

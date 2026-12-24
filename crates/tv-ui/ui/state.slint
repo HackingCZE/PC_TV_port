@@ -2,7 +2,7 @@ export enum Page { home, panel, switcher, settings, connection, favorite, sites,
 
 // The sections of Settings, and a row of the list of them in the sidebar.
 export enum Section { network, bluetooth, display, sound, power, appearance, language, phones, security, apps, device, updates, developer }
-export struct SectionItem { section: Section, title: string, icon: image }
+export struct SectionItem { section: Section, title: string, help: string, icon: image }
 
 // One line of "About this device": the group it belongs to, what it is and its value.
 export struct Spec { group: string, caption: string, detail: string }
@@ -327,19 +327,19 @@ export global Ui {
     out property <int> section-list: -100;
     out property <int> section-count: developer ? sections.length : sections.length - 1;
     out property <[SectionItem]> sections: [
-        {section: Section.network, title: Ui.t("network"), icon: @image-url("art/wifi.svg")},
-        {section: Section.bluetooth, title: "Bluetooth", icon: @image-url("art/bluetooth.svg")},
-        {section: Section.display, title: Ui.t("display"), icon: @image-url("art/display.svg")},
-        {section: Section.sound, title: Ui.t("sound"), icon: @image-url("art/volume.svg")},
-        {section: Section.power, title: Ui.t("section.power"), icon: @image-url("art/power.svg")},
-        {section: Section.appearance, title: Ui.t("appearance"), icon: @image-url("art/palette.svg")},
-        {section: Section.language, title: Ui.t("language"), icon: @image-url("art/language.svg")},
-        {section: Section.phones, title: Ui.t("phones"), icon: @image-url("art/phone.svg")},
-        {section: Section.security, title: Ui.t("security"), icon: @image-url("art/lock.svg")},
-        {section: Section.apps, title: Ui.t("apps"), icon: @image-url("art/grid.svg")},
-        {section: Section.device, title: Ui.t("device"), icon: @image-url("art/memory.svg")},
-        {section: Section.updates, title: Ui.t("updates"), icon: @image-url("art/updates.svg")},
-        {section: Section.developer, title: Ui.t("dev.title"), icon: @image-url("art/settings.svg")},
+        {section: Section.network, title: Ui.t("network"), help: Ui.t("help.network"), icon: @image-url("art/wifi.svg")},
+        {section: Section.bluetooth, title: "Bluetooth", help: Ui.t("help.bluetooth"), icon: @image-url("art/bluetooth.svg")},
+        {section: Section.display, title: Ui.t("display"), help: Ui.t("help.display"), icon: @image-url("art/display.svg")},
+        {section: Section.sound, title: Ui.t("sound"), help: Ui.t("help.sound"), icon: @image-url("art/volume.svg")},
+        {section: Section.power, title: Ui.t("section.power"), help: Ui.t("help.power"), icon: @image-url("art/power.svg")},
+        {section: Section.appearance, title: Ui.t("appearance"), help: Ui.t("help.appearance"), icon: @image-url("art/palette.svg")},
+        {section: Section.language, title: Ui.t("language"), help: Ui.t("help.language"), icon: @image-url("art/language.svg")},
+        {section: Section.phones, title: Ui.t("phones"), help: Ui.t("help.phones"), icon: @image-url("art/phone.svg")},
+        {section: Section.security, title: Ui.t("security"), help: Ui.t("help.security"), icon: @image-url("art/lock.svg")},
+        {section: Section.apps, title: Ui.t("apps"), help: Ui.t("help.apps"), icon: @image-url("art/grid.svg")},
+        {section: Section.device, title: Ui.t("device"), help: Ui.t("help.device"), icon: @image-url("art/memory.svg")},
+        {section: Section.updates, title: Ui.t("updates"), help: Ui.t("help.updates"), icon: @image-url("art/updates.svg")},
+        {section: Section.developer, title: Ui.t("dev.title"), help: Ui.t("help.developer"), icon: @image-url("art/settings.svg")},
     ];
     // Where the one shown is in the list.
     out property <int> section-index: section == Section.network ? 0 : section == Section.bluetooth ? 1 : section == Section.display ? 2 : section == Section.sound ? 3
