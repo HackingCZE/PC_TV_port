@@ -385,6 +385,8 @@
     "app.failed": "No ha funcionado con {app}. Inténtelo más tarde.",
     "app.stopped": "Detenido. No se ha cambiado nada.",
     "app.busy": "Se está instalando o quitando otra aplicación. Espere a que termine.",
+    "app.back": "Volver a la app",
+    "app.closing": "Cerrando {app}…",
     "app.still": "{app} sigue abierta. Ábrala para ver si pregunta algo, o elija Cerrar otra vez para forzar su cierre.",
     "app.low": "Poca memoria. Cierre las aplicaciones que no necesite en «Apps en ejecución».",
     "app.low.stays": "Sigue abierta hasta que la cierre",

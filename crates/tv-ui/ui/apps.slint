@@ -1,5 +1,5 @@
 import { Ui, Page } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Hit, Meter } from "widgets.slint";
+import { Label, Clock, Heading, Button, Hints, Hit, Meter, Spinner, TvButton, BarTile } from "widgets.slint";
 import { Wallpaper } from "wallpaper.slint";
 
 // An app that PC TV offers. `state` is its size, or what goes on with it.
@@ -79,5 +79,58 @@ export component Store inherits Rectangle {
                 radius: 20px * Ui.s; fill: Ui.raised; target: 20 + i; caption: item;
             }
         }
+    }
+}
+
+// PC TV's own button over an app in front, and the bar it opens. It is a small
+// window of its own, see src/apps/bar.rs.
+export component AppBar inherits Window {
+    in-out property <bool> open;
+    in-out property <int> selected;
+    // What became of Close, and whether that is still awaited.
+    in property <string> note;
+    in property <bool> busy;
+    // A place in the bar, -1 to open it.
+    callback chosen(int);
+    // Between it and the edges of the screen.
+    out property <length> margin: 10px * Ui.s;
+    out property <length> reach: self.width + margin;
+    property <[{name: string, icon: image}]> actions: [
+        {name: Ui.t("app.back"), icon: @image-url("art/back.svg")},
+        {name: Ui.t("home"), icon: @image-url("art/home.svg")},
+        {name: Ui.t("close"), icon: @image-url("art/close.svg")},
+    ];
+    title: "PC TV"; default-font-family: "Inter"; background: Ui.panel;
+    width: (70 + (open ? 18 + actions.length * 132 : 0)) * 1px * Ui.s;
+    height: (open ? 156px : 70px) * Ui.s + (open && note != "" ? said.preferred-height + 20px * Ui.s : 0px);
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow { selected = mod(selected + actions.length - 1, actions.length); }
+            else if event.text == Key.RightArrow { selected = mod(selected + 1, actions.length); }
+            else if event.text == Key.Escape || event.text == Key.Backspace { root.chosen(0); }
+            else if (event.text == Key.Return || event.text == " ") && !event.repeat { root.chosen(selected); }
+            return accept;
+        }
+    }
+    Rectangle { border-color: Ui.raised; border-width: 2px * Ui.s; }
+    if open: Rectangle {
+        for action[i] in actions: BarTile {
+            x: (16 + i * 132) * 1px * Ui.s; y: 16px * Ui.s;
+            caption: action.name; icon: action.icon; active: selected == i;
+            hovered => { selected = i; }
+            clicked => { root.chosen(i); }
+        }
+    }
+    TvButton {
+        x: root.width - self.width - 8px * Ui.s; y: 8px * Ui.s;
+        active: open;
+        clicked => { root.chosen(open ? 0 : -1); }
+    }
+    if open && busy: Spinner { x: Ui.flow(20px * Ui.s, root.width - self.width); y: 154px * Ui.s; }
+    said := Label {
+        visible: open; x: Ui.flow((busy ? 76px : 20px) * Ui.s, root.width - self.width); y: 156px * Ui.s;
+        width: root.width - (busy ? 96px : 40px) * Ui.s; height: self.preferred-height;
+        size: 24; wrap: word-wrap; text: note;
     }
 }

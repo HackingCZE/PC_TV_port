@@ -15,9 +15,9 @@ import "fonts/Inter.ttf";
 import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp, ExtraApp } from "state.slint";
 import { Label, OverlayClock, Logo } from "widgets.slint";
 import { Home, ExtraApps } from "home.slint";
-import { Apps, StoreApp, Store } from "apps.slint";
+import { Apps, StoreApp, Store, AppBar } from "apps.slint";
 import { UpdateNotice, UpdateProgress } from "updates.slint";
-export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp, ExtraApp, Apps, StoreApp }
+export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp, ExtraApp, Apps, StoreApp, AppBar }
 
 export component MenuWindow inherits Window {
     in-out property <string> instance;
@@ -175,6 +175,7 @@ export component MenuWindow inherits Window {
     if Ui.update-notice: UpdateNotice { width: root.width; height: root.height; }
     if Low.left > 0: LowMemory { width: root.width; height: root.height; }
     if Ui.updating: UpdateProgress { width: root.width; height: root.height; }
+    Timer { interval: 500ms; running: Ui.app-front; triggered => { Ui.app-tick(); } }
     Timer {
         interval: Web.closing ? 200ms : 1s;
         running: (Web.closing || Ui.chrome-paused) && Ui.page != Page.browser && !Ui.demo;
