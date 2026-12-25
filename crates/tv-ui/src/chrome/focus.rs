@@ -76,6 +76,7 @@ struct Pending {
     window: i64,
     tab: bool,
     ticket: u64,
+    since: Instant,
 }
 
 pub(super) struct Pages {
@@ -131,8 +132,12 @@ impl Pages {
         self.pending.is_some()
     }
 
-    pub fn tab(&self) -> Option<u64> {
-        self.pending.as_ref().filter(|p| p.tab).map(|p| p.ticket)
+    /// `alone` when no new window waits either. The page is then a tab too, in
+    /// a window that began with a moved tab and so was never seen here.
+    pub fn tab(&mut self, alone: bool) -> Option<u64> {
+        let page = self.pending.as_mut()?;
+        page.tab |= alone && page.since.elapsed() >= Duration::from_secs(1);
+        page.tab.then_some(page.ticket)
     }
 
     pub fn checking(&self) -> bool {
@@ -175,6 +180,7 @@ impl Pages {
                 window,
                 tab: self.known.contains(&window),
                 ticket,
+                since: Instant::now(),
             });
             Ok(())
         }
@@ -345,6 +351,15 @@ fn only_tabs_that_the_menu_did_not_open_ask() {
         assert_eq!(pages.pending.as_ref().unwrap().target.id, "last popup");
     }
     arrives(&mut pages, "one too many", false, 1, popup());
+    // A window that began with a moved tab. Its popup is asked about as a tab
+    // unless a new window follows.
+    pages.answer(true).unwrap();
+    arrives(&mut pages, "moved", false, 3, popup());
+    assert_eq!(pages.tab(true), None);
+    pages.pending.as_mut().unwrap().since = Instant::now() - Duration::from_secs(1);
+    assert_eq!(pages.tab(false), None);
+    assert!(pages.tab(true).is_some());
+    pages.answer(false).unwrap();
     drop(pages);
     let mut sent = String::new();
     io::Read::read_to_string(&mut reader, &mut sent).unwrap();
@@ -354,5 +369,5 @@ fn only_tabs_that_the_menu_did_not_open_ask() {
         .filter(|command: &Value| command["method"] == "Target.closeTarget")
         .map(|command| command["params"]["targetId"].clone())
         .collect();
-    assert_eq!(closed, ["popup", "middle click", "one too many"]);
+    assert_eq!(closed, ["popup", "middle click", "one too many", "moved"]);
 }

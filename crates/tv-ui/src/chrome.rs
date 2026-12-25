@@ -453,7 +453,7 @@ fn run(
         }
         // The native map request and the DevTools page arrive independently.
         // Moving an existing tab into a window may not create a new page.
-        let mut request = if let Some(tab) = pages.tab() {
+        let mut request = if let Some(tab) = pages.tab(windows.pending.is_none()) {
             Some(Request::Tab(tab))
         } else if let Some(id) = windows.pending {
             let since = requested.get_or_insert_with(Instant::now);
@@ -537,6 +537,9 @@ fn run(
                 }
                 Ok(Event::Pause) => {
                     surface.hide();
+                    if answered.take().is_some_and(|at| drawn > at) {
+                        output.put(|out| out.stays = true);
+                    }
                     // Only this Chrome instance is in the group. The UI and the
                     // private display stay responsive. Always thaw before shutdown.
                     use rustix::process::{Pid, Signal, kill_process_group};
@@ -836,6 +839,14 @@ impl Browser {
         self.quit(window);
     }
 
+    /// The user chose in Chrome's own question to stay. The next Close asks again.
+    fn stays(&self) {
+        self.2.take();
+        if let Some(chrome) = self.0.borrow_mut().as_mut() {
+            chrome.asked = None;
+        }
+    }
+
     /// Chrome has ended, or is ended here.
     fn gone(&self, window: &MenuWindow) {
         self.fullscreen(window, false);
@@ -863,12 +874,13 @@ impl Browser {
     /// Looks after Chrome while another page is shown.
     fn aside(&self, window: &MenuWindow) {
         let web = window.global::<Web>();
-        let Some((ended, failed, asks, downloading)) = self.0.borrow().as_ref().map(|chrome| {
+        let Some((ended, failed, asks, stays, downloading)) = self.0.borrow().as_ref().map(|chrome| {
             let mut out = chrome.output.lock().unwrap();
             (
                 out.closed,
                 out.error.is_some(),
                 std::mem::take(&mut out.asks),
+                std::mem::take(&mut out.stays),
                 out.downloading.take(),
             )
         }) else {
@@ -877,6 +889,9 @@ impl Browser {
         if let Some(downloading) = downloading {
             web.set_downloading(downloading);
         }
+        if stays {
+            self.stays();
+        }
         if ended {
             self.gone(window);
         } else if failed {
@@ -884,7 +899,8 @@ impl Browser {
         } else if asks {
             web.set_closing(false);
             let ui = window.global::<Ui>();
-            if matches!(ui.get_page(), Page::Home | Page::Switcher) && !ui.get_locked() {
+            let menu = matches!(ui.get_page(), Page::Home | Page::Switcher);
+            if menu && !ui.get_locked() && !ui.get_app_front() {
                 self.resume(window, None);
             } else {
                 // Never over another app. The question waits in Chrome.
@@ -1023,7 +1039,7 @@ impl Browser {
                 web.set_closing(false);
             }
             if out.stays {
-                state.2.take();
+                state.stays();
             }
             if let Some(downloading) = out.downloading {
                 web.set_downloading(downloading);
@@ -1383,14 +1399,17 @@ fn a_chrome_that_ends_or_asks_leaves_other_apps_alone() {
     assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
     assert_eq!((ui.get_page(), ui.get_chrome_paused()), (Page::Video, true));
     assert!(!menu.get_message().is_empty());
-    // Behind the sign-in screen it waits as well.
-    let (rx, output) = start(Page::Home);
-    ui.set_locked(true);
-    output.lock().unwrap().asks = true;
-    web.invoke_aside();
-    assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
-    assert_eq!(ui.get_page(), Page::Home);
-    ui.set_locked(false);
+    // Behind the sign-in screen it waits as well, and behind another app,
+    // which covers the menu without a page of its own.
+    for cover in [Ui::set_locked, Ui::set_app_front] {
+        let (rx, output) = start(Page::Switcher);
+        cover(&ui, true);
+        output.lock().unwrap().asks = true;
+        web.invoke_aside();
+        assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
+        assert_eq!(ui.get_page(), Page::Switcher);
+        cover(&ui, false);
+    }
     // Home during a fullscreen video. Closing wakes Chrome up later, and its
     // picture must not come back over the menu.
     let (rx, _output) = start(Page::Browser);
@@ -1459,6 +1478,18 @@ fn only_a_question_forces_a_chrome_that_did_not_close() {
     output.lock().unwrap().closed = true;
     web.invoke_aside();
     assert_eq!(place(), (Page::Switcher, 0));
+    // One whose question was answered with staying is asked again as well.
+    for page in [Page::Browser, Page::Switcher] {
+        let (rx, output) = pretend(&menu, &browser, page);
+        late();
+        output.lock().unwrap().stays = true;
+        web.invoke_tick();
+        web.invoke_aside();
+        navigation::go(&ui, Page::Switcher, 0);
+        close();
+        assert!(matches!(rx.try_recv(), Ok(Event::Quit)));
+        assert_eq!(ui.get_page(), Page::Switcher);
+    }
     // One that is opened again is asked first the next time.
     let (rx, _output) = pretend(&menu, &browser, Page::Switcher);
     late();

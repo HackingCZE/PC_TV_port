@@ -2043,12 +2043,14 @@ fn chrome_blank_target_confirmation() {
                 }
                 (2, r, false, _) if r != 50 => web.invoke_shortcut(7),
                 (3, 50, false, _) => press(&menu, Key::Return),
-                (4, _, true, false) if web.get_tab_prompt() => {
-                    snapshot(&menu, "chrome-tab-confirm");
-                    press(&menu, Key::Return);
-                }
+                (4, _, true, false) if web.get_tab_prompt() => press(&menu, Key::Return),
                 (5, 50, false, _) => press(&menu, Key::Return),
-                (6, _, true, false) => press(&menu, Key::RightArrow),
+                // Writing the picture takes longer than a tick, so the next step
+                // follows at once. Here that is a key for the menu, not for Chrome.
+                (6, _, true, false) => {
+                    snapshot(&menu, "chrome-tab-confirm");
+                    press(&menu, Key::RightArrow);
+                }
                 (7, _, true, true) => press(&menu, Key::Return),
                 (8, 180, false, _) if requests == 1 => web.invoke_shortcut(7),
                 (9, 50, false, _) => press(&menu, Key::Tab),
