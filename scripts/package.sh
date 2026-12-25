@@ -13,7 +13,7 @@ file="pc-tv-$version-amd64.tar.gz"
 mkdir -p target
 # The system folder is the part that image/update-system.sh applies as root.
 tar -czf "target/$file" --owner=0 --group=0 --transform 's,^image,system,' \
-    image/system.sh image/update-system.sh image/install-chrome.sh image/session.sh \
+    image/system.sh image/update-system.sh image/update-debian.sh image/install-chrome.sh image/session.sh \
     image/ssh.sh image/pctv image/terminal.py image/stopped.py image/packages.txt image/firmware.txt \
     -C "$CARGO_TARGET_DIR/release" tv-ui tv-service
 cd target

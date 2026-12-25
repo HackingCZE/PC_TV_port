@@ -12,11 +12,12 @@ export { Section, SectionItem }
 import { Setup } from "setup.slint";
 import { SignIn } from "signin.slint";
 import "fonts/Inter.ttf";
-import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp } from "state.slint";
+import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp, ExtraApp } from "state.slint";
 import { Label, OverlayClock, Logo } from "widgets.slint";
 import { Home, ExtraApps } from "home.slint";
+import { Apps, StoreApp, Store } from "apps.slint";
 import { UpdateNotice, UpdateProgress } from "updates.slint";
-export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp }
+export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp, ExtraApp, Apps, StoreApp }
 
 export component MenuWindow inherits Window {
     in-out property <string> instance;
@@ -147,6 +148,7 @@ export component MenuWindow inherits Window {
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.about: About {}
         if Ui.page == Page.apps: ExtraApps {}
+        if Ui.page == Page.store: Store {}
         if Ui.page == Page.setup: Setup {}
         if Ui.page == Page.photos || Ui.page == Page.video: Player {}
         if (Ui.page == Page.files || Ui.page == Page.list) && Ui.demo: Files {}

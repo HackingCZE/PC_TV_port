@@ -1,6 +1,7 @@
 //! Checks GitHub for releases when asked and, unless switched off, by itself, see
 //! updates/notice.rs. A release is installed only when asked. Git handles
 //! private repositories through its credential helper.
+pub mod debian;
 pub mod notice;
 pub mod trial;
 
@@ -22,11 +23,18 @@ const SCRIPT: &str = include_str!("../../../scripts/update.sh");
 const SYSTEM: &str = include_str!("../../../image/update-system.sh");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Systems installed before 0.2.2 do not have that copy yet. Its first run has
-/// to come from here and needs the password.
-fn system_missing() -> bool {
-    let has = |file: &str| Path::new("/opt/pctv").join(file).exists();
-    has("session.sh") && !has("update-system.sh")
+/// The folder of that part.
+const ROOT: &str = "/opt/pctv";
+
+/// Systems installed before 0.2.2 do not have that copy yet, and older ones
+/// than this version lack the helper for Debian's updates. The run that brings
+/// them has to come from here and needs the password. It writes system-version
+/// last, so without that it stopped halfway, before sudo allows the others.
+/// Without session.sh it is no system that PC TV's installer set up.
+fn system_old(root: &str) -> bool {
+    let has = |file: &str| Path::new(root).join(file).exists();
+    let parts = ["update-system.sh", "update-debian.sh", "system-version"];
+    has("session.sh") && !parts.into_iter().all(has)
 }
 
 /// `sudo tv-ui --system`, for a system whose password was changed.
@@ -87,23 +95,37 @@ pub(crate) fn percentages(script: &mut Child, mut each: impl FnMut(u8)) {
 /// restarts the computer. The menu alone is not enough: new firmware and
 /// system settings load at boot, and a Radeon drew nothing after it.
 pub fn activate(window: &MenuWindow) {
-    match window.global::<Ui>().get_update_status().as_str() {
+    let ui = window.global::<Ui>();
+    if debian::busy(&ui) {
+        return;
+    }
+    // The page says what became of the button pressed last. The one of the
+    // system updates keeps the restart that waits.
+    ui.set_debian_last(false);
+    match ui.get_update_status().as_str() {
         "updates.checking" | "updates.installing" => {}
         "updates.new" | "updates.failed" => install(window),
         "updates.system" | "updates.system.failed" => system(window),
-        // The question of the Restart button says that this would stop a copy.
-        "updates.ready" if !window.global::<Media>().get_task().is_empty() => {
-            let ui = window.global::<Ui>();
-            // The notice can come over Files, whose own question about the copy
-            // must not stay open behind this one.
-            if crate::media::handles(&ui) {
-                window.global::<Media>().invoke_leave();
-            }
-            navigation::go(&ui, Page::Power, 2);
-        }
-        "updates.ready" => crate::sleep::request(window, "reboot", "power.failed"),
+        "updates.ready" => restart(window),
         _ => check(window),
     }
+}
+
+fn restart(window: &MenuWindow) {
+    let copying = !window.global::<Media>().get_task().is_empty();
+    let ui = window.global::<Ui>();
+    let installing = window.global::<crate::Apps>().get_working();
+    if !copying && !installing && ui.get_extra_running() == 0 {
+        return crate::sleep::request(window, "reboot", "power.failed");
+    }
+    // The question of the Restart button says that this would stop a copy or
+    // the installation of an app, or close those from My apps.
+    // The notice can come over Files, whose own question about the copy must
+    // not stay open behind this one.
+    if crate::media::handles(&ui) {
+        window.global::<Media>().invoke_leave();
+    }
+    navigation::go(&ui, Page::Power, 2);
 }
 
 fn install(window: &MenuWindow) {
@@ -178,6 +200,9 @@ fn system(window: &MenuWindow) {
                 sudo.wait()
             })
             .is_ok_and(|status| status.success());
+        // A release without these files must not ask for one restart after
+        // another.
+        let done = done && !system_old(ROOT);
         let _ = weak.upgrade_in_event_loop(move |window| {
             let status = if done {
                 "updates.ready"
@@ -237,7 +262,7 @@ fn check(window: &MenuWindow) {
                     ui.set_latest(version.to_string().into());
                     if version > installed() {
                         "updates.new"
-                    } else if system_missing() {
+                    } else if system_old(ROOT) {
                         "updates.system"
                     } else {
                         "updates.current"
@@ -247,6 +272,23 @@ fn check(window: &MenuWindow) {
             ui.set_update_status(status.into());
         });
     });
+}
+
+#[test]
+fn an_old_system_part_is_told_from_no_installed_system() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = || system_old(dir.path().to_str().unwrap());
+    let add = |file: &str| std::fs::write(dir.path().join(file), "").unwrap();
+    assert!(!old());
+    add("session.sh");
+    assert!(old());
+    add("update-system.sh");
+    assert!(old());
+    add("update-debian.sh");
+    // The packages could not be downloaded, so it stopped halfway.
+    assert!(old());
+    add("system-version");
+    assert!(!old());
 }
 
 #[test]

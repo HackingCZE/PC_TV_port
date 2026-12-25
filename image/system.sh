@@ -12,7 +12,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 mkdir -p /opt/pctv
 chown root:root /opt/pctv
 chmod 755 /opt/pctv
-for file in system.sh update-system.sh install-chrome.sh session.sh ssh.sh pctv terminal.py stopped.py packages.txt firmware.txt; do
+for file in system.sh update-system.sh update-debian.sh install-chrome.sh session.sh ssh.sh pctv terminal.py stopped.py packages.txt firmware.txt; do
     # A new system has them there already. A script that is running is replaced
     # by another file and not written over. That one is on the disk first, as a
     # power cut must not leave an empty session.sh.
@@ -27,6 +27,27 @@ done
 # The command for the developer terminal and SSH.
 install -m 755 pctv /usr/local/bin/pctv
 
+# Debian's servers, each where it is missing: the release, its security fixes and
+# its other fixes, such as new time zones. Installed without network, a system
+# has none, and with a network that failed halfway only some. The installer's
+# entry for its own medium goes, as apt fails without the stick.
+sources=/etc/apt/sources.list
+touch "$sources"
+# The last line may lack its end, and the next one must not continue it.
+sed -i -e 's/^deb cdrom:/# &/' -e '$a\' "$sources"
+# shellcheck source=/dev/null
+suite=$(. /etc/os-release && echo "${VERSION_CODENAME:-trixie}")
+archive() {
+    # In the one-line format and in the one of the .sources files, where the
+    # suites may go on in indented lines. apt reads no other files there.
+    grep -Ehqs "^(deb[[:space:]].*(https?|ftp)://[^[:space:]]+|Suites:.*|([[:space:]][^#]*)?)[[:space:]]+$2([[:space:]]|\$)" \
+        "$sources" /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources ||
+        echo "deb $1 $2 main non-free-firmware" >> "$sources"
+}
+archive http://deb.debian.org/debian "$suite"
+archive http://security.debian.org/debian-security "$suite-security"
+archive http://deb.debian.org/debian "$suite-updates"
+
 # Checks that every package is there. On a new system they are, installed
 # without network. An update adds those that are missing and needs one.
 # dpkg-query also succeeds for a package that another one only mentions, so the
@@ -34,15 +55,19 @@ install -m 755 pctv /usr/local/bin/pctv
 packages=$(grep -hv '^#' packages.txt firmware.txt)
 # shellcheck disable=SC2086 # one argument per package
 if dpkg-query -W -f '${db:Status-Status}\n' $packages 2>&1 | grep -qvx installed; then
-    apt-get update -qq
+    # apt refuses to install anything while an interrupted run is unfinished.
+    DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a || true
+    # A server that is not Debian's, such as Chrome's, does not hold back the
+    # rest. Without Debian's the installation fails.
+    apt-get update -qq || true
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=120 $packages
 fi
 
 # What the session user may do as root without a password: download Chrome, bring
-# this part to a published version and switch SSH. sudo ignores the file while
-# its name has a dot.
+# this part to a published version, update Debian's packages and switch SSH. sudo
+# ignores the file while its name has a dot.
 cat > /etc/sudoers.d/pctv.new <<'X'
-tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh "", /opt/pctv/update-system.sh, /opt/pctv/ssh.sh status, /opt/pctv/ssh.sh enable, /opt/pctv/ssh.sh disable
+tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh "", /opt/pctv/update-system.sh, /opt/pctv/update-debian.sh check, /opt/pctv/update-debian.sh install, /opt/pctv/ssh.sh status, /opt/pctv/ssh.sh enable, /opt/pctv/ssh.sh disable
 X
 chmod 0440 /etc/sudoers.d/pctv.new
 if visudo -cf /etc/sudoers.d/pctv.new; then

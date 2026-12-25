@@ -2,7 +2,7 @@
 mod apps;
 mod commands;
 mod control;
-mod screen;
+pub mod screen;
 mod ssh;
 use commands::apply;
 use ssh::ssh;
@@ -17,7 +17,7 @@ use std::{
     rc::Rc,
 };
 
-pub use apps::launch;
+pub use apps::program;
 pub use control::{cli, listen};
 
 pub fn title(s: &str) -> bool {
@@ -137,9 +137,9 @@ pub fn close_terminal() {
 
 /// Ends the terminal and My apps, whose windows cover the menu's, before the
 /// sign-in screen shows. Only the programs started here are known.
-pub fn close_programs() {
+pub fn close_programs(menu: &MenuWindow) {
     close_terminal();
-    apps::close();
+    crate::apps::end(menu);
 }
 
 #[cfg(test)]

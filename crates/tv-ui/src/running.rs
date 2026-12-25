@@ -1,6 +1,7 @@
 //! Apps left open with Home: closing them in Running apps, and by the guard
 //! when memory runs low. When it warns and what it closes is decided in
-//! tv-core's memory.rs. Only apps that PC TV opened itself are touched.
+//! tv-core's memory.rs. Only apps that PC TV opened itself are touched, and
+//! those from My apps never by the guard.
 use crate::chrome::Browser;
 use crate::i18n::t;
 use crate::media::Session;
@@ -17,6 +18,8 @@ struct Running {
     guard: MemoryGuard,
     /// Since when each app is in the background, in the order of `Ui.apps`.
     since: [Option<Instant>; 4],
+    /// When low memory was last said with only apps from My apps open.
+    told: Option<Instant>,
 }
 
 pub fn attach(window: &MenuWindow, browser: Browser, media: Rc<RefCell<Session>>) {
@@ -25,6 +28,7 @@ pub fn attach(window: &MenuWindow, browser: Browser, media: Rc<RefCell<Session>>
         media,
         guard: MemoryGuard::default(),
         since: [None; 4],
+        told: None,
     }));
     let state = running.clone();
     let weak = window.as_weak();
@@ -34,6 +38,8 @@ pub fn attach(window: &MenuWindow, browser: Browser, media: Rc<RefCell<Session>>
             state.borrow().close_all(&window);
         } else if let Some(app) = App::ALL.get(index as usize) {
             state.borrow().close_chosen(&window, *app);
+        } else {
+            crate::apps::close(&window, index as usize - App::ALL.len());
         }
     });
     let low = window.global::<Low>();
@@ -102,10 +108,21 @@ impl Running {
         // The sign-in screen and an update cover the warning too.
         let hidden = ui.get_locked() || ui.get_updating() || covered(window);
         let seen = !dark && !hidden;
+        let short = seen && memory.is_some_and(Memory::above_limit);
         match self.guard.observe(memory.filter(|_| seen), &idle, now) {
-            Step::Rest => low.set_left(0),
+            Step::Rest => {
+                low.set_left(0);
+                // Nothing would close by itself, so there is no countdown.
+                let quiet = self
+                    .told
+                    .is_none_or(|told| now.duration_since(told) > AGAIN);
+                if short && quiet && idle.is_empty() && ui.get_extra_running() > 0 {
+                    self.told = Some(now);
+                    window.set_message(t("app.low").into());
+                }
+            }
             Step::Warn(left) => {
-                let apps: Vec<_> = closable(&idle)
+                let mut apps: Vec<_> = closable(&idle)
                     .iter()
                     .map(|idle| {
                         let minutes = now.duration_since(idle.since).as_secs() / 60;
@@ -117,6 +134,14 @@ impl Running {
                         }
                     })
                     .collect();
+                // Below them those that stay, as far as there is room.
+                let stay = 4..4 + ui.get_extra_running();
+                let room = 4usize.saturating_sub(apps.len());
+                let detail = t("app.low.stays");
+                apps.extend(stay.take(room).map(|app| LowApp {
+                    app,
+                    detail: detail.into(),
+                }));
                 show(&low, &apps, left);
             }
             Step::Close(app) => {
@@ -162,6 +187,7 @@ impl Running {
             media.close(window, app);
         }
         drop(media);
+        crate::apps::close_all(window);
         if ui.get_chrome_paused() || ui.get_page() == Page::Browser {
             self.browser.ask(window);
         }
@@ -194,6 +220,9 @@ impl Running {
         }
     }
 }
+
+/// How long the message about low memory rests, as the warning does.
+const AGAIN: Duration = Duration::from_secs(300);
 
 fn show(low: &Low, apps: &[LowApp], left: Duration) {
     // Enter meant for the page beneath keeps the apps open.
@@ -326,6 +355,7 @@ mod tests {
             media: media.clone(),
             guard: MemoryGuard::default(),
             since: [None; 4],
+            told: None,
         };
         let open = |app| media.borrow_mut().open(&menu, app);
         let short = Memory::from_kib(1000, 200);
@@ -404,9 +434,13 @@ mod tests {
         copy("");
         assert_eq!(short().len(), 2);
         // Nobody sees the warning behind an update, and an offered one waits.
-        ui.set_update_status("updates.installing".into());
-        short();
-        assert_eq!(low.get_left(), 0);
+        for (pc_tv, debian) in [("updates.installing", ""), ("", "debian.installing")] {
+            ui.set_update_status(pc_tv.into());
+            ui.set_debian_status(debian.into());
+            short();
+            assert_eq!(low.get_left(), 0);
+        }
+        ui.set_debian_status("".into());
         ui.set_update_status("updates.new".into());
         ui.set_update_waiting(true);
         assert!(ui.get_update_notice());

@@ -55,8 +55,10 @@ fn controls(menu: &MenuWindow, section: Section) -> Option<Vec<i32>> {
         Section::Security => vec![10, 11],
         Section::Apps => (10..=15).collect(),
         Section::Device => (10..=17).collect(),
-        Section::Updates if ui.get_developer() && !demo => (10..=13).collect(),
-        Section::Updates => (10..=12).collect(),
+        Section::Updates if demo => (10..=12).collect(),
+        // The system updates have 14, whether Developer has 12 or not.
+        Section::Updates if ui.get_developer() => (10..=14).collect(),
+        Section::Updates => vec![10, 11, 12, 14],
         Section::Developer => vec![10, 11],
     })
 }

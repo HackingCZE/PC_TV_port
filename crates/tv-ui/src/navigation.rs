@@ -30,6 +30,11 @@ fn focus(ui: &Ui, id: i32) {
         let row = id / 6;
         ui.set_offset(ui.get_offset().clamp((row - 3).max(0), row));
     }
+    // Running apps shows four side by side and scrolls by one.
+    if ui.get_page() == Page::Switcher {
+        let column = id % ui.get_active().row_count().max(1) as i32;
+        ui.set_offset(ui.get_offset().clamp((column - 3).max(0), column));
+    }
 }
 
 /// The row of a section in the list of them, whose focus ids are below zero.
@@ -324,6 +329,9 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         // The last row, 13 below Developer.
         (Section::Updates, 2 | 3) => ui.set_auto_update(!ui.get_auto_update()),
+        (Section::Updates, 4) if !ui.get_demo() => {
+            return crate::updates::debian::activate(window);
+        }
         (Section::Security, _) if id == crate::password::ROW => return crate::password::open(&ui),
         (Section::Security, _) if id == crate::signin::ROW => return crate::signin::open(window),
         (Section::Security, 2) if ui.get_developer() => {
@@ -407,7 +415,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Pairing if ui.get_demo() => settings(window, Section::Phones),
         Page::Pairing => crate::phone::action(&ui, id),
         Page::About => crate::developer::tap(window, id),
-        Page::Apps => crate::developer::launch(window, id),
+        Page::Apps => crate::apps::activate(window, id),
+        Page::Store => crate::apps::store::activate(window, id),
         Page::Setup => crate::setup::activate(window, id),
         Page::Mobile => ui.set_mobile(id.clamp(0, 4)),
         _ => go(&ui, Page::Home, 3),
@@ -478,6 +487,18 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
 fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let ui = window.global::<Ui>();
     let section = ui.get_section();
+    // The system updates (14) are right of Check for updates (10), above
+    // Developer (12).
+    if section == Section::Updates && !ui.get_demo() {
+        match (id, dx, dy) {
+            (10, 1, _) => return 14,
+            (14, -1, _) => return 10,
+            (14, _, 1) => return if ui.get_developer() { 12 } else { 11 },
+            (14, ..) => return 14,
+            (12, _, -1) if ui.get_developer() => return 14,
+            _ => {}
+        }
+    }
     let language_rows: Vec<_>;
     let rows: &[i32] = match section {
         // The volume with its − and +, above the outputs.
@@ -703,6 +724,13 @@ pub fn key(window: &MenuWindow, text: &str) {
     if page == Page::Settings && ui.get_zone_view() {
         return crate::timezone::key(window, c);
     }
+    if page == Page::Store
+        && [Key::Escape, Key::Backspace]
+            .iter()
+            .any(|k| c == char::from(*k))
+    {
+        return crate::apps::store::back(window);
+    }
     // Typing into the fields of the wizard or of Settings' Change password and
     // Sign in at start, Backspace included. Back closes the view.
     let signin = page == Page::Settings && ui.get_sign_in_view();
@@ -745,6 +773,9 @@ pub fn key(window: &MenuWindow, text: &str) {
     if ui.get_demo() {
         if c == char::from(Key::F5) {
             return crate::running::preview(window);
+        }
+        if c == char::from(Key::F10) {
+            return crate::apps::preview(window);
         }
         for (i, p) in [Page::Sleep, Page::Power, Page::Mobile, Page::Pairing]
             .into_iter()
@@ -814,6 +845,12 @@ pub fn key(window: &MenuWindow, text: &str) {
             };
             let rows: Vec<i32> = (0..count).step_by(6).map(|row| (count - row).min(6)).collect();
             ring(id, &rows, dx, dy, wrap)
+        }
+        Page::Store => {
+            // The tiles, or the buttons of the question over them.
+            let buttons = crate::apps::store::BUTTONS;
+            let first = if id < buttons { 0 } else { buttons };
+            first + ring(id - first, &crate::apps::store::rows(window), dx, dy, wrap)
         }
         Page::Panel if id < 3 => {
             if dx != 0 {

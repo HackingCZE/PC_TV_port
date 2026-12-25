@@ -73,6 +73,7 @@ crates/
     src/sound/               the outputs, the one to use, its volume and mute, and their list
     src/chrome.rs            Chrome process, display capture and input
     src/running.rs           apps left open with Home and the low memory warning
+    src/apps/                My apps: Flatpak, the store page and the windows of apps under X11
     src/device.rs            resource usage and process list
     src/connectivity/        live network traffic, Wi-Fi and Bluetooth
     src/media/               files, photos and video playback
@@ -128,6 +129,12 @@ The isolated [player script](../crates/tv-ui/src/chrome/player.js) reports only 
 On the private display, PC TV intercepts `MapRequest` for Chrome windows with the role `browser` or `pop-up`. The first main window appears immediately. Each subsequent window waits for a decision in Slint. PC TV rejects simultaneous requests. Chrome DevTools pauses new pages. PC TV uses the `Browser.getWindowForTarget` response to distinguish a separate window from a tab. After the first page, automatic approval applies only to blank Chrome tabs with no opener in a known window. This check covers all sites without scanning DOM links. On denial, PC TV stops navigation, releases the original page and closes the specific tab by `targetId` or window by X11 ID. The prompt does not filter network traffic.
 
 The `chrome/focus.rs` module uses inherited Chrome DevTools pipes to register the local `focus.js` script in an isolated context in each tab. It opens no network port. The script highlights the selected element and tracks the active suggestion. It draws the outline in a separate layer with the HTML Popover API to prevent clipping by the tab container. The layer passes input through and recalculates its position on scroll or layout changes. After Esc, the first vertical arrow key searches the page layout for a visible control above or below the search field. If none is available, Chrome handles Tab or Shift+Tab. The script leaves form field values unread.
+
+### Apps from Flathub
+
+The menu starts the apps of **My apps** itself, so `tv-service` and its protocol do not know them. `apps/flathub.rs` calls Debian's `flatpak` with `--user`. An app ID has to pass a strict check and goes to it as one argument, never through a shell. The output is read for the percentage and the errors for a reason. `apps/store.rs` holds the page and the one task that runs.
+
+`apps/desk.rs` talks to the X server. The X-Resource extension names the process behind each window, because an app in a sandbox only knows its number in there. A window belongs to an app if that process descends from the one PC TV started. While an app is in front (`Ui.app-front`), PC TV grabs Home on the root window and sends the phone's keys and pointer through XTEST. Close sends `WM_DELETE_WINDOW`. `flatpak run --die-with-parent` ends an app with the menu, so that none stays open without a way back.
 
 ### Network and radio settings
 

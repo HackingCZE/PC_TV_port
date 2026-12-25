@@ -52,7 +52,7 @@ In the running menu, open **Settings → Updates → About this device** and act
 
 ## Design preview
 
-In VS Code, choose **Tasks: Run Task → PC TV: náhled designu** (design preview) or run `cargo run --locked -p tv-ui -- --design`. The preview uses sample data and shows app mockups when you select tiles. It skips the service and external apps and does not save websites. Press F5 for the RAM warning, F6 for sleep, F7 for shutdown, F8 for five phone screens (use the arrow keys to switch) and F9 for pairing.
+In VS Code, choose **Tasks: Run Task → PC TV: náhled designu** (design preview) or run `cargo run --locked -p tv-ui -- --design`. The preview uses sample data and shows app mockups when you select tiles. It skips the service and external apps and does not save websites. Press F5 for the RAM warning, F6 for sleep, F7 for shutdown, F8 for five phone screens (use the arrow keys to switch), F9 for pairing and F10 for My apps.
 
 Appearance changes in preview last until you close the menu. System settings, the preview player, preview file operations, phone controls, the QR code, PIN and countdowns are visual prototypes. They leave the laptop's audio, network and power settings unchanged.
 
@@ -103,7 +103,7 @@ sudo apt install xorriso apt-utils wget   # once
 bash scripts/build-iso.sh
 ```
 
-Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies, about 330 MB, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
+Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies, about 330 MB before Flatpak was added, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
 
 The image starts with **Install PC TV**, which asks for the language, the country and the keyboard layout, and then how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. [room.sh](../image/room.sh) explains how to make room when no disk has 16 GB free.
 
@@ -135,6 +135,8 @@ A pushed tag `v<version>` makes GitHub test, build and publish a test release, s
 Before the new version is used, the script runs `sudo /opt/pctv/update-system.sh <version>`. The session user may do that without a password, so it takes nothing but a version, downloads that release from GitHub itself and never goes back to an older one. It then runs [system.sh](../image/system.sh) from the package, the same script as the installer, as root. With `PC_TV_RELEASES` set this step is left out.
 
 The script also puts the new version on trial. It writes its folder, the number of starts and the folder of the version before into `~/.local/share/pc-tv-port/trial`. [session.sh](../image/session.sh) counts each start there, and the menu removes the file after half a minute. After three starts the next one goes back to the version before and leaves the name of the failed one in `failed`. To try this on a test system, install a version whose `tv-ui` prints the right `--version` and otherwise exits.
+
+[update-debian.sh](../image/update-debian.sh) updates Debian's packages and Chrome for **System updates** in Settings. By hand, run `sudo /opt/pctv/update-debian.sh check` and then the same with `install`. The tests run it with stand-ins for apt and dpkg.
 
 - Put everything that root owns into `system.sh`, so that it can run again at any time.
 - Add Debian packages to [packages.txt](../image/packages.txt) and firmware to [firmware.txt](../image/firmware.txt). Installation and update both check that all of them are there.
