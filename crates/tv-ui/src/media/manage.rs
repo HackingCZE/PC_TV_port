@@ -379,6 +379,8 @@ impl Session {
                 self.close_question(window);
                 let items = self.picked_paths();
                 self.pick(window, false);
+                // The column with Delete is gone, the places are there again.
+                window.global::<Ui>().set_focus_id(self.first());
                 self.work(window, Work::Delete, items);
             }
             Answer::Stop => {
