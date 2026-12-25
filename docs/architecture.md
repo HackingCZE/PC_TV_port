@@ -66,6 +66,7 @@ crates/
     src/i18n.rs              load translations and select a language
     src/preferences.rs       load and save PC TV preferences
     src/navigation.rs        what each key and focus ID does on every page
+    src/panel.rs             the quick panel
     src/setup.rs, src/setup/ the steps of the first setup
     src/signin.rs            optional sign-in at start and after waking
     src/sleep.rs             the idle timer, standby and what holds it back
@@ -75,7 +76,7 @@ crates/
     src/wallpaper.rs         the wallpapers scaled once per size
     src/sound.rs             follow the picture with the sound and notice changes in PipeWire
     src/sound/               the outputs, the one to use, its volume and mute, and their list
-    src/indicators.rs        volume, network and Bluetooth beside the clock
+    src/indicators.rs        volume and network, beside the clock and in the quick panel
     src/clicks.rs            the sounds that follow the focus
     src/chrome.rs            Chrome process, display capture and input
     src/remote.rs, src/remote/ the phone's page, pairing, taps and typing
@@ -147,7 +148,7 @@ The menu starts the apps of **My apps** itself, so `tv-service` and its protocol
 
 ### Network and radio settings
 
-The Network page uses separate workers for passive byte counters, hardware discovery, and the optional speed test. A one-second timer reads Linux interface counters while the page is open. The first reading and a route change start a fresh measurement interval. **Test network** explicitly starts the ping and bounded HTTPS transfers. The automated test exercises both directions on loopback with synthetic data.
+The pages of **Settings → Connection** use separate workers for passive byte counters, hardware discovery, and the optional speed test. A one-second timer reads Linux interface counters while **Speed test** is open. The first reading and a route change start a fresh measurement interval. **Test network** explicitly starts the ping and bounded HTTPS transfers. The automated test exercises both directions on loopback with synthetic data.
 
 On WSL a fixed PowerShell script accepts JSON on standard input and reads Windows adapters through NetAdapter and WinRT. It can submit a selected Wi-Fi network or start system Bluetooth pairing. Device IDs associate actions with the selected scan result. The host manages Ethernet settings and paired Bluetooth profiles. On Linux the UI sends requests to NetworkManager or BlueZ outside the UI thread. PC TV passes credentials through standard input and clears its password field on submit or cancellation. The operating system may save a connection profile.
 
@@ -167,7 +168,7 @@ PAM's helper `unix_chkpwd` checks the password. pam_unix itself runs it for prog
 
 ### Device metrics
 
-The Device panel requests samples only while visible. A worker reads `/proc`, disk usage for `/` and, when available, NVIDIA NVML, DRM's `gpu_busy_percent` or the time an Intel card has slept (RC6). CPU usage comes from the difference between samples relative to the total time across all cores. The RAM chart estimates app memory from `AnonPages` and kernel memory from the sum of `SUnreclaim`, `KernelStack` and `PageTables`. It groups the remaining used memory under Other and reads available memory from `MemAvailable`. Per-process RSS can count shared pages more than once.
+The pages Device usage and Processes request samples only while visible. A worker reads `/proc`, disk usage for `/` and, when available, NVIDIA NVML, DRM's `gpu_busy_percent` or the time an Intel card has slept (RC6). CPU usage comes from the difference between samples relative to the total time across all cores. The RAM chart estimates app memory from `AnonPages` and kernel memory from the sum of `SUnreclaim`, `KernelStack` and `PageTables`. It groups the remaining used memory under Other and reads available memory from `MemAvailable`. Per-process RSS can count shared pages more than once.
 
 ### Session and crash recovery
 

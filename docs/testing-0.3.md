@@ -17,7 +17,7 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 
 - Build the image in Ubuntu with `bash scripts/build-iso.sh`, see [Development](development.md#build-the-installer-image).
 - In VirtualBox use 4 GB of RAM, a disk of 30 GB and the sound card AC97. Install with one processor core, then use two.
-- Type the commands below in **Settings → Developer → Open terminal**, or over SSH where it says so. [Developer mode](developer-mode.md) says how to unlock both. SSH needs your own password.
+- Type the commands below in **Settings → System → Developer → Open terminal**, or over SSH where it says so. [Developer mode](developer-mode.md) says how to unlock both. SSH needs your own password.
 
 ## The 12 most important
 
@@ -45,11 +45,11 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 
 - [ ] **13. Install on a full disk, in English, Czech and Arabic.** A message explains how to make room. Both answers do what they say, and nothing is cut off. (#38)
 - [ ] **14. In the setup, search for "Prague" in the time zone step, and pick another city from the list.** The clock changes at once, and the zone is still set after a restart. (#43)
-- [ ] **15. In Settings → Display keep a mode smaller than Full HD. Then turn the machine off and on three times, each within three minutes of the last start.** The menu asks whether to switch for good and names the size really in use, not Full HD. (#44)
+- [ ] **15. In Settings → Picture and sound → Screen keep a mode smaller than Full HD. Then turn the machine off and on three times, each within three minutes of the last start.** The menu asks whether to switch for good and names the size really in use, not Full HD. (#44)
 
 ### Settings and texts
 
-- [ ] **16. Go through every section of Settings with the arrows, the mouse wheel and the phone.** Every control can be reached. Left from the first column and Up from the first row lead to the list. (#63)
+- [ ] **16. Go through every page of Settings with the arrows, the mouse wheel and the phone. Then choose the other look in Look and language → Layout of Settings and do it again.** Every control can be reached, and Back goes up one page. With the menu on the left, Left from the first column and Up from the first row lead to the menu. In both looks a click beside the quick panel closes it. (#63)
 - [ ] **17. Look at Home, the quick panel, all of Settings, Files, My apps and Updates with large text, then in Arabic and Russian.** Nothing is cut off or covers something else. (#42, #57, #59, #60, #63)
 - [ ] **18. Hold the left mouse button on a site, let go and click another place. Hold the right one to edit it. Then click the right one briefly.** The site moves, the form opens, and the short click goes back. (#61)
 - [ ] **19. Set `RES=1366x768` in `~/pctv.env` and restart.** The wallpaper is smooth and no line is left at the right edge. Empty `RES=` again afterwards. (#47)
@@ -85,7 +85,7 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 - [ ] **35. Without the cable, keep a mode of the laptop's screen. Plug the TV in.** The picture is on the TV in its own mode. (#39)
 - [ ] **36. Turn the TV off and on, in the menu and during sleep.** The picture comes back to the TV. During sleep the laptop's screen stays dark. (#27)
 - [ ] **37. On a 4K TV choose 3840x2160.** The wallpaper is smooth. Write down whether the menu and a video are still quick enough. (#5, #47)
-- [ ] **38. In Settings → Sound switch between the TV, the laptop and Bluetooth headphones.** All are listed by name and the sound moves at once. The quick panel names the headphones within 5 seconds. (#42, #52)
+- [ ] **38. In Settings → Picture and sound → Audio output switch between the TV, the laptop and Bluetooth headphones.** All are listed by name and the sound moves at once. The quick panel names the headphones within 5 seconds. (#42, #52)
 - [ ] **39. Choose the TV as the output and unplug it. Do it again after a restart and after sleep.** The laptop stays silent, apart from a short moment at most. With the cable the sound is back. (#52)
 - [ ] **40. Set different volumes for the TV and the laptop and restart.** Each keeps its own. (#52)
 - [ ] **41. Hold an arrow key, turn the wheel fast, and try quiet, normal and loud menu sounds.** They come without a delay and stop when you stop. (#45)
@@ -101,7 +101,7 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 
 - [ ] **46. Set the size of Chrome to 125%, 150% and 175%, and restart Chrome each time.** The toolbar, the outline of the tabs and the phone's pointer fit. YouTube in TV mode still fills the screen. (#41)
 - [ ] **47. Play a video on YouTube, plain and in TV mode. Go to full screen and back, also with F11.** The menu keeps its full size. The orange ring hides with the controls. Signing in works. (#18)
-- [ ] **48. Play the same video in a window and in full screen.** Both are smooth. Write down roughly how each looks and the processor load in **Settings → Device**. (#17, #53)
+- [ ] **48. Play the same video in a window and in full screen.** Both are smooth. Write down roughly how each looks and the processor load in **Settings → System → Device usage**. (#17, #53)
 - [ ] **49. Over a fullscreen video open the toolbar, move the phone's pointer and let the low memory warning come.** Each is visible, and the video goes on when it is gone. (#50, #53, #55)
 - [ ] **50. Try Netflix and Disney+, and add a favorite with TV mode and one without the focus ring.** Note which services play. Each favorite opens the way you set it. (#1, #18)
 - [ ] **51. Run `vainfo` and open `chrome://gpu`.** Write down what they say about H.264 and VP9. (#17)

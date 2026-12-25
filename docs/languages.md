@@ -1,7 +1,7 @@
 # Translating PC TV
 
-Choose a language during setup or open **Settings → Language**. Move down
-through the list to see more languages. A mouse wheel or the scroll bar also works.
+Choose a language during setup or open **Settings → Look and language → Language
+and keyboard**. With more than twelve languages the list scrolls, also with a mouse wheel.
 The TV remembers the language code across restarts.
 
 ## Add a personal translation
