@@ -9,6 +9,7 @@ mod display;
 mod entry;
 mod i18n;
 mod keyboard;
+mod panel;
 mod icons;
 mod intro;
 mod media;
@@ -270,6 +271,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         ui.get_fps_on() || std::env::var_os("PC_TV_FPS").is_some_and(|v| v == "1"),
     );
     i18n::attach(&ui);
+    navigation::attach(&window);
     wallpaper::attach(&window);
     let bookmarks = if demo {
         Ok(sites::defaults())

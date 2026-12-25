@@ -438,8 +438,8 @@ mod tests {
         later();
         press(&menu);
         ui.set_section(Section::Power);
-        navigation::go(&ui, Page::Settings, 23);
-        ui.invoke_activate(23);
+        navigation::go(&ui, Page::Settings, 18);
+        ui.invoke_activate(18);
         assert_eq!(ui.get_page(), Page::Power);
         ui.invoke_key(back);
         assert_eq!(ui.get_page(), Page::Home);

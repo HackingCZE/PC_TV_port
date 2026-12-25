@@ -11,7 +11,7 @@ use std::{cell::RefCell, thread};
 
 type Pixels = SharedPixelBuffer<Rgb8Pixel>;
 
-/// The scene behind a page and the three small ones in Settings → Appearance.
+/// The scene behind a page and the three small ones in Settings → Background and colors.
 /// More of them on the screen at a time would push each other out forever.
 const KEPT: usize = 4;
 

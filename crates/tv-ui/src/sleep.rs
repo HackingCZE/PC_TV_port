@@ -282,7 +282,10 @@ fn screen(state: &'static str) {
 fn standby(menu: &MenuWindow) {
     let weak = menu.as_weak();
     slint::Timer::single_shot(Duration::from_secs(3), move || {
-        if weak.upgrade().is_some_and(|menu| menu.global::<Ui>().get_asleep()) {
+        if weak
+            .upgrade()
+            .is_some_and(|menu| menu.global::<Ui>().get_asleep())
+        {
             *DARK.lock().unwrap() = Some(Instant::now());
             screen("off");
         }
@@ -435,7 +438,7 @@ fn sleep_overlay_preserves_page_and_blocks_during_playback() {
     assert!(blocked(&menu));
     ui.set_page(Page::Settings);
     ui.set_section(crate::Section::Power);
-    ui.invoke_activate(21);
+    ui.invoke_activate(16);
     assert!(ui.get_asleep());
     ui.invoke_activity();
     assert!(!ui.get_asleep());
@@ -450,12 +453,12 @@ fn power_off_and_restart_ask_first() {
     ui.set_page(Page::Settings);
     ui.set_section(crate::Section::Power);
     // Power off opens on Sleep instead, Restart on Restart. Cancel goes Home.
-    ui.invoke_activate(23);
+    ui.invoke_activate(18);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 0));
     ui.invoke_activate(3);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 3));
-    crate::navigation::go(&ui, Page::Settings, 22);
-    ui.invoke_activate(22);
+    crate::navigation::go(&ui, Page::Settings, 17);
+    ui.invoke_activate(17);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
     ui.invoke_activate(0);
     assert_eq!(ui.get_page(), Page::Home);

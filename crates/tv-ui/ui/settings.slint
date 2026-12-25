@@ -1,223 +1,241 @@
 import { Wallpaper } from "wallpaper.slint";
-import { Connections, Net } from "connectivity.slint";
-import { Monitor } from "device.slint";
+import { WifiPage, CablePage, BluetoothPage, SpeedPage, Net } from "connectivity.slint";
+import { Monitor, Tasks } from "device.slint";
 import { Ui, Section, SectionItem, Screen, ScreenOutput, ScreenSize, SoundOutput } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome, Outcome } from "widgets.slint";
+import { LayoutChoice } from "layout.slint";
+import { Label, Clock, Heading, Button, Hints, Mark, Row, Card, Tile, Volume, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome, Outcome } from "widgets.slint";
 import { SignInChoice } from "signin.slint";
 
 component Subtitle inherits Label {
-    x: Ui.flow(0px, 1272px * Ui.s - self.width); height: 44px * Ui.s; size: 32;
+    x: 0; width: 1232px * Ui.s; height: 44px * Ui.s; size: 32;
 }
 
 component Note inherits Label {
-    x: 0; width: 1272px * Ui.s; size: 26; weight: 400;
+    x: 0; width: 1232px * Ui.s; size: 26; weight: 400;
     color: Ui.muted; wrap: word-wrap;
 }
 
+// One out of several, in rows of `columns`.
 component Choices inherits Rectangle {
     in property <[string]> items;
-    in property <int> first;
+    in property <int> first: 10;
     in property <int> chosen;
-    in property <int> columns: items.length;
-    for item[i] in items: Button {
-        width: (root.width + 20px * Ui.s) / root.columns - 20px * Ui.s;
-        x: Ui.flow(mod(i, root.columns) * (self.width + 20px * Ui.s), parent.width - self.width);
-        y: floor(i / root.columns) * 112px * Ui.s;
-        height: 92px * Ui.s;
-        caption: item; target: root.first + i;
-        icon: @image-url("art/check.svg"); has-icon: root.chosen == i;
+    in property <int> columns: 1;
+    in property <length> line: 96px * Ui.s;
+    property <length> gap: 12px * Ui.s;
+    height: ceil(items.length / columns) * (line + gap) - gap;
+    for item[i] in items: Row {
+        width: (root.width + root.gap) / root.columns - root.gap;
+        x: Ui.flow(mod(i, root.columns) * (self.width + root.gap), parent.width - self.width);
+        y: floor(i / root.columns) * (root.line + root.gap); height: root.line;
+        caption: item; target: root.first + i; mark: Mark.choice; checked: root.chosen == i;
+    }
+}
+
+// What a section holds, one entry for each focus id from `first` on: cards two
+// by two in the look with tiles, otherwise rows.
+struct Entry { caption: string, detail: string, icon: image, mark: Mark, checked: bool }
+component Entries inherits Rectangle {
+    in property <[Entry]> items;
+    in property <int> first: 10;
+    if Ui.tiles: Rectangle {
+        for item[i] in root.items: Card {
+            width: (parent.width - 24px * Ui.s) / 2;
+            x: Ui.flow(mod(i, 2) * (self.width + 24px * Ui.s), parent.width - self.width); y: floor(i / 2) * 204px * Ui.s;
+            target: root.first + i; caption: item.caption; detail: item.detail; icon: item.icon; mark: item.mark; checked: item.checked;
+        }
+    }
+    if !Ui.tiles: Rectangle {
+        for item[i] in root.items: Row {
+            y: i * 108px * Ui.s; has-icon: true;
+            target: root.first + i; caption: item.caption; detail: item.detail; icon: item.icon; mark: item.mark; checked: item.checked;
+        }
     }
 }
 
 component ToggleRow inherits Row {
     in property <bool> value;
+    mark: Mark.toggle;
     detail: value ? Ui.t("on") : Ui.t("off");
     checked: value;
 }
 
-component Sound inherits Rectangle {
+component Start inherits Rectangle {
+    for section[i] in Ui.sections: Tile {
+        property <SectionItem> item: Ui.pages[Ui.number(section)];
+        width: (parent.width - 64px * Ui.s) / 3; height: 340px * Ui.s;
+        x: Ui.flow(mod(i, 3) * (self.width + 32px * Ui.s), parent.width - self.width); y: floor(i / 3) * 372px * Ui.s;
+        target: 10 + i; caption: item.title; detail: item.help; icon: item.icon;
+    }
+}
+
+component Connection inherits Entries {
+    items: [
+        {caption: "Wi-Fi", detail: Ui.network == "" || Ui.cable ? Ui.t("net.none") : Ui.network, icon: @image-url("art/wifi.svg"), mark: Mark.open},
+        {caption: Ui.t("net.cable.title"), detail: Ui.cable ? Ui.network : Ui.t("net.none"), icon: @image-url("art/cable.svg"), mark: Mark.open},
+        {caption: "Bluetooth", detail: "", icon: @image-url("art/bluetooth.svg"), mark: Mark.open},
+        {caption: Ui.t("phones"), detail: Ui.fill(Ui.fill(Ui.t("phones.count"), "{here}", Ui.phones-here), "{all}", Ui.demo ? 2 : Ui.phones.length), icon: @image-url("art/phone.svg"), mark: Mark.open},
+        {caption: Ui.t("speed"), detail: "", icon: @image-url("art/speed.svg"), mark: Mark.open},
+    ];
+}
+
+component Picture inherits Rectangle {
     Volume { y: 0; target: 10; }
-    Subtitle { y: 182px * Ui.s; text: Ui.t("sound.output"); }
+    Entries {
+        y: 188px * Ui.s; first: 13;
+        items: [
+            {caption: Ui.t("display.output"), detail: "", icon: @image-url("art/display.svg"), mark: Mark.open},
+            {caption: Ui.t("sound.output"), detail: Ui.sounds[Ui.sound-now].gone ? Ui.t("sound.gone") : Ui.sound-name(Ui.sounds[Ui.output]), icon: @image-url("art/volume.svg"), mark: Mark.open},
+            {caption: Ui.t("sound.clicks"), detail: [Ui.t("off"), Ui.t("sound.quiet"), Ui.t("sound.normal"), Ui.t("sound.loud")][Ui.clicks], icon: @image-url("art/volume-low.svg"), mark: Mark.check},
+            {caption: Ui.t("intro.sound"), detail: Ui.t(Ui.intro-sound ? "on" : "off"), icon: @image-url("art/play.svg"), mark: Mark.toggle, checked: Ui.intro-sound},
+        ];
+    }
+}
+
+component Look inherits Entries {
+    items: [
+        {caption: Ui.t("colors"), detail: [Ui.t("wallpaper.night"), Ui.t("wallpaper.sea"), Ui.t("wallpaper.forest"), Ui.t("wallpaper.none")][Ui.wallpaper], icon: @image-url("art/palette.svg"), mark: Mark.open},
+        {caption: Ui.t("text.size"), detail: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")][Ui.text-size], icon: @image-url("art/text.svg"), mark: Mark.open},
+        {caption: Ui.t("layout"), detail: Ui.tiles ? Ui.t("layout.tiles") : Ui.t("layout.menu"), icon: @image-url("art/grid.svg"), mark: Mark.open},
+        {caption: Ui.t("language.keyboard"), detail: Ui.languages[Ui.language], icon: @image-url("art/language.svg"), mark: Mark.open},
+        {caption: Ui.t("clock"), detail: Ui.zone, icon: @image-url("art/clock.svg"), mark: Mark.open},
+        {caption: Ui.t("wrap"), detail: Ui.t(Ui.wrap ? "on" : "off"), icon: @image-url("art/restart.svg"), mark: Mark.toggle, checked: Ui.wrap},
+    ];
+}
+
+component Apps inherits Entries {
+    items: [
+        {caption: Ui.t("clock.media"), detail: Ui.t(Ui.media-clock ? "on" : "off"), icon: @image-url("art/clock.svg"), mark: Mark.toggle, checked: Ui.media-clock},
+        {caption: Ui.t("clock.chrome"), detail: Ui.t(Ui.chrome-clock ? "on" : "off"), icon: @image-url("art/window.svg"), mark: Mark.toggle, checked: Ui.chrome-clock},
+        {caption: Ui.t("chrome.size"), detail: (100 + 25 * Ui.chrome-size) + " %", icon: @image-url("art/zoom-in.svg"), mark: Mark.open},
+    ];
+}
+
+component System inherits Entries {
+    property <[Entry]> all: [
+        {caption: Ui.t("updates"), detail: Ui.latest != "" && Ui.update-status != "updates.current" ? "PC TV " + Ui.latest : "", icon: @image-url("art/updates.svg"), mark: Mark.open},
+        {caption: Ui.t("security"), detail: Ui.t("signin") + ": " + Ui.t(["off", "signin.start", "signin.both"][Ui.sign-in]), icon: @image-url("art/lock.svg"), mark: Mark.open},
+        {caption: Ui.t("usage"), detail: Ui.percentage, icon: @image-url("art/memory.svg"), mark: Mark.open},
+        {caption: Ui.t("about.title"), detail: "PC TV " + Ui.version, icon: @image-url("art/laptop.svg"), mark: Mark.open},
+        {caption: Ui.t("dev.title"), detail: "", icon: @image-url("art/settings.svg"), mark: Mark.open},
+    ];
+    items: Ui.developer ? all : [all[0], all[1], all[2], all[3]];
+}
+
+component Sound inherits Rectangle {
     outputs := FocusList {
-        y: 230px * Ui.s; width: parent.width; height: 312px * Ui.s;
-        first: 13; count: Ui.sounds.length; capacity: 3; chosen: Ui.output;
+        y: 0; width: parent.width; height: 636px * Ui.s;
+        first: 10; count: Ui.sounds.length; capacity: 6; chosen: Ui.output;
         for i in outputs.rows: Row {
             property <SoundOutput> item: Ui.sounds[outputs.start + i];
-            y: i * 108px * Ui.s; target: 13 + outputs.start + i; caption: Ui.sound-name(item);
-            has-icon: true; icon: [@image-url("art/monitor.svg"), @image-url("art/laptop.svg"), @image-url("art/volume.svg"), @image-url("art/display.svg")][item.kind];
+            y: i * 108px * Ui.s; width: outputs.lane; target: 10 + outputs.start + i; caption: Ui.sound-name(item);
             // Where the sound goes now, or which TV it is.
             detail: item.gone ? Ui.t("sound.gone") : item.kind == 0 ? item.name
                 : item.kind == 3 && Ui.output == 0 && Ui.sound-now > 0 ? Ui.sound-name(Ui.sounds[Ui.sound-now]) : "";
-            checked: outputs.start + i == Ui.output;
+            mark: Mark.choice; checked: outputs.start + i == Ui.output;
         }
     }
-    Row { y: 558px * Ui.s; caption: Ui.t("sound.clicks"); target: 40; checked: Ui.clicks > 0;
-        detail: [Ui.t("off"), Ui.t("sound.quiet"), Ui.t("sound.normal"), Ui.t("sound.loud")][Ui.clicks]; }
-    ToggleRow { y: 666px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 41; }
 }
 
 component Appearance inherits Rectangle {
     Subtitle { y: 0; text: Ui.t("wallpaper"); }
     for title[i] in [Ui.t("wallpaper.night"), Ui.t("wallpaper.sea"), Ui.t("wallpaper.forest"), Ui.t("wallpaper.none")]: Rectangle {
-        x: Ui.flow(i * 326px * Ui.s, parent.width - self.width); y: 48px * Ui.s; width: 294px * Ui.s; height: 146px * Ui.s;
+        x: Ui.flow(i * (self.width + 18px * Ui.s), parent.width - self.width); y: 72px * Ui.s; width: (parent.width - 54px * Ui.s) / 4; height: 246px * Ui.s;
         if Ui.focus-id == i + 10: Ring { radius: 28px * Ui.s; }
         Rectangle {
             background: Ui.card; border-radius: Ui.r * (28px * Ui.s); clip: true;
-            Wallpaper { scene: i; y: 0; height: 96px * Ui.s; }
-            Label { x: Ui.flow(20px * Ui.s, parent.width - self.width); y: 96px * Ui.s; height: 50px * Ui.s; size: 27; text: title; }
-            if Ui.wallpaper == i: Image { source: @image-url("art/check.svg"); x: Ui.flow(236px * Ui.s, parent.width - self.width); y: 103px * Ui.s; width: 36px * Ui.s; height: self.width; colorize: Ui.accent; }
+            Wallpaper { scene: i; y: 0; height: 150px * Ui.s; }
+            Row { y: 150px * Ui.s; target: -1; background: transparent; size: 26; caption: title; mark: Mark.choice; checked: Ui.wallpaper == i; }
         }
         Hit { target: 10 + i; }
     }
-    Subtitle { y: 208px * Ui.s; text: Ui.t("accent"); }
-    for color-name[i] in [Ui.t("apricot"), Ui.t("blue"), Ui.t("green"), Ui.t("yellow")]: Button {
-        x: Ui.flow(i * 326px * Ui.s, parent.width - self.width); y: 262px * Ui.s; width: 294px * Ui.s; height: 76px * Ui.s; target: 14 + i;
-        caption: color-name; size: 27; fill: Ui.accents[i]; outline: true;
-        has-icon: Ui.accent-index == i; icon: @image-url("art/check.svg"); ink: Ui.dark;
+    Subtitle { y: 352px * Ui.s; text: Ui.t("accent"); }
+    for color-name[i] in [Ui.t("apricot"), Ui.t("blue"), Ui.t("green"), Ui.t("yellow")]: Row {
+        x: Ui.flow(mod(i, 2) * (self.width + 18px * Ui.s), parent.width - self.width); y: (412px + floor(i / 2) * 114px) * Ui.s; width: (parent.width - 18px * Ui.s) / 2;
+        target: 14 + i; caption: color-name; mark: Mark.choice; checked: Ui.accent-index == i;
+        Rectangle {
+            x: Ui.flow(parent.width - self.width - 28px * Ui.s, parent.width - self.width); width: 40px * Ui.s; height: self.width; border-radius: self.width / 2; background: Ui.accents[i];
+        }
     }
-    Subtitle { y: 384px * Ui.s; text: Ui.t("text.size"); }
-    Choices {
-        x: Ui.flow(340px * Ui.s, parent.width - self.width); width: 932px * Ui.s; y: 360px * Ui.s;
-        first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
-    }
-    ToggleRow { y: 476px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 21; }
-}
-
-component Apps inherits Rectangle {
-    ToggleRow { y: 0; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 10; }
-    ToggleRow { y: 108px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 11; }
-    Subtitle { y: 232px * Ui.s; text: Ui.t("chrome.size"); }
-    Choices { y: 288px * Ui.s; first: 12; chosen: Ui.chrome-size; items: ["100%", "125%", "150%", "175%"]; }
-    Note { y: 396px * Ui.s; text: Ui.t("chrome.size.next"); }
 }
 
 component Language inherits Rectangle {
-    Subtitle { y: 0; text: Ui.t("language.system"); }
+    Subtitle { y: 0; text: Ui.t("language"); }
+    // More than four rows, with languages of the owner's own, scroll.
     languages := FocusList {
-        y: 64px * Ui.s; height: 212px * Ui.s; width: parent.width;
-        count: ceil(Ui.languages.length / 3); capacity: 2;
+        y: 56px * Ui.s; width: parent.width; height: 372px * Ui.s;
+        count: ceil(Ui.languages.length / 3); capacity: 4;
         current: floor(((Ui.focus-id >= 10 && Ui.focus-id < 10 + Ui.languages.length)
             ? Ui.focus-id - 10 : Ui.language) / 3);
         select-row(row) => { Ui.focus-id = 10 + min(Ui.languages.length - 1,
             row * 3 + mod(max(0, Ui.focus-id - 10), 3)); }
-        for cell in min(languages.rows * 3, Ui.languages.length - languages.start * 3): Button {
+        for cell in min(languages.rows * 3, Ui.languages.length - languages.start * 3): Row {
             property <int> index: languages.start * 3 + cell;
-            width: (languages.lane + 20px * Ui.s) / min(3, Ui.languages.length) - 20px * Ui.s;
-            x: Ui.flow(mod(cell, 3) * (self.width + 20px * Ui.s), languages.lane - self.width);
-            y: floor(cell / 3) * 112px * Ui.s; height: 92px * Ui.s; size: 26;
-            target: 10 + index; caption: Ui.languages[index];
-            icon: @image-url("art/check.svg"); has-icon: Ui.language == index;
+            width: (languages.lane + 12px * Ui.s) / 3 - 12px * Ui.s;
+            x: Ui.flow(mod(cell, 3) * (self.width + 12px * Ui.s), languages.lane - self.width);
+            y: floor(cell / 3) * 96px * Ui.s; height: 84px * Ui.s; size: 28;
+            target: 10 + index; caption: Ui.languages[index]; mark: Mark.choice; checked: Ui.language == index;
         }
     }
-    Subtitle { y: 296px * Ui.s; text: Ui.t("keyboard.layout"); }
-    Choices { y: 350px * Ui.s; first: 10 + Ui.languages.length; chosen: Ui.keyboard; items: Ui.layouts; }
-    Subtitle { y: 464px * Ui.s; text: Ui.t("time.format"); }
-    Choices { y: 518px * Ui.s; first: 10 + Ui.languages.length + Ui.layouts.length; chosen: Ui.format; items: [Ui.t("time.24"), Ui.t("time.12")]; }
-    Row { y: 640px * Ui.s; caption: Ui.t("zone"); detail: Ui.zone; target: 12 + Ui.languages.length + Ui.layouts.length; }
+    Subtitle { y: 452px * Ui.s; text: Ui.t("keyboard.layout"); }
+    Choices { y: 508px * Ui.s; width: parent.width; first: 10 + Ui.languages.length; chosen: Ui.keyboard; columns: 2; items: Ui.layouts; }
+}
+
+component Time inherits Rectangle {
+    Subtitle { y: 0; text: Ui.t("time.format"); }
+    Choices { y: 56px * Ui.s; width: parent.width; chosen: Ui.format; columns: 2; items: [Ui.t("time.24"), Ui.t("time.12")]; }
+    Row { y: 176px * Ui.s; caption: Ui.t("zone"); detail: Ui.zone; icon: @image-url("art/language.svg"); has-icon: true; mark: Mark.open; target: 12; }
 }
 
 component TimeZone inherits Rectangle {
-    Subtitle { y: 0; text: Ui.t("zone") + (Ui.zone-region == "" ? "" : " · " + Ui.zone-region); }
     list := FocusList {
-        y: 64px * Ui.s; width: parent.width; height: 648px * Ui.s;
+        y: 0; width: parent.width; height: 636px * Ui.s;
         first: 10; count: Ui.zone-rows.length; capacity: 6;
         for i in list.rows: Row {
             property <string> name: Ui.zone-rows[list.start + i];
             y: i * 108px * Ui.s; width: list.lane; target: 10 + list.start + i; caption: name;
+            // A region opens its cities.
+            mark: Ui.zone-region == "" ? Mark.open : Mark.choice;
             checked: Ui.zone-region != "" && Ui.zone == Ui.zone-region + "/" + name;
         }
     }
 }
 
 component Phones inherits Rectangle {
-    Button { x: Ui.flow(0px, parent.width - self.width); y: 0; width: 410px * Ui.s; target: 10; icon: @image-url("art/plus.svg"); has-icon: true; caption: Ui.t("pair.title"); }
-    Subtitle { y: 132px * Ui.s; text: Ui.t("phones.paired"); }
-    if !Ui.demo: Rectangle {
-        if Ui.phones.length == 0: Note { y: 212px * Ui.s; text: Ui.t("pair.empty"); }
-        devices := FocusList {
-            y: 206px * Ui.s; width: parent.width; height: 430px * Ui.s; first: 11; count: Ui.phones.length; capacity: 4;
-            for i in devices.rows: Row {
-                y: i * 108px * Ui.s; target: 11 + devices.start + i; caption: Ui.phones[devices.start+i];
-                detail: Ui.phone-status[devices.start+i] + "   ·   " + Ui.t("remove");
-                has-icon: true; icon: @image-url("art/phone.svg");
-            }
-        }
-        Note { y: 664px * Ui.s; text: Ui.t("pair.session"); }
-    }
-    if Ui.demo: Rectangle {
-        for name[i] in [Ui.t("demo.pixel"), Ui.t("demo.tablet"), Ui.t("demo.iphone")]: Rectangle {
-            y: 200px * Ui.s + 152px * Ui.s * i; height: 134px * Ui.s; border-radius: Ui.r * (28px * Ui.s); background: Ui.card;
-            Image { x: Ui.flow(28px * Ui.s, parent.width - self.width); width: 48px * Ui.s; height: self.width; source: @image-url("art/phone.svg"); }
-            Label { x: Ui.flow(100px * Ui.s, parent.width - self.width); y: 22px * Ui.s; text: name; size: 32; }
-            Label { x: Ui.flow(100px * Ui.s, parent.width - self.width); y: 74px * Ui.s; size: 26; weight: 400; color: Ui.muted;
-                text: [Ui.t("phone.active"), Ui.t("connected"), Ui.t("seen")][i]; }
-            for action[j] in [Ui.t("rename"), Ui.t("remove")]: Button {
-                x: Ui.flow(722px * Ui.s + j * 274px * Ui.s, parent.width - self.width); width: 260px * Ui.s; height: 102px * Ui.s; target: 11 + i * 2 + j;
-                caption: action; fill: Ui.raised; radius: 12px * Ui.s;
-            }
-        }
-        Note { y: 690px * Ui.s; text: Ui.t("phones.hint"); }
-    }
-}
-
-component Network inherits Rectangle {
-    if Ui.demo: Subtitle { y: 0; text: "Wi-Fi"; }
-    if !Ui.demo: Connections {}
-    if Ui.demo: Rectangle {
-        for network[i] in [Ui.t("demo.home"), Ui.t("demo.wifi"), Ui.t("demo.neighbor")]: Row {
-            y: 64px * Ui.s + i * 110px * Ui.s; caption: network; target: 10 + i;
-            detail: [Ui.t("signal"), Ui.t("saved"), Ui.t("password")][i]; checked: i == 0; icon: @image-url("art/wifi.svg"); has-icon: true;
-        }
-        Subtitle { y: 430px * Ui.s; text: Ui.t("remote.address"); }
-        Row { y: 490px * Ui.s; caption: "http://192.168.1.42/"; detail: Ui.t("remote.main"); target: 13; }
-        Note { y: 730px * Ui.s; text: Ui.t("remote.hint"); }
-    }
-}
-
-component Bluetooth inherits Rectangle {
-    if !Ui.demo: Connections {}
-    if Ui.demo: Rectangle {
-        for name[i] in ["Soundbar", "Logitech K400"]: Row {
-            y: i * 108px * Ui.s; caption: name; target: 13 + i; checked: i == 0;
-            detail: i == 0 ? Ui.t("connected") : Ui.t("saved"); icon: @image-url("art/bluetooth.svg"); has-icon: true;
+    Button { x: 0; y: 0; width: parent.width; height: 112px * Ui.s; target: 10; fill: Ui.raised; icon: @image-url("art/plus.svg"); has-icon: true; caption: Ui.t("pair.title"); }
+    Subtitle { y: 136px * Ui.s; text: Ui.t("phones.paired"); }
+    if Ui.phones.length == 0: Note { y: 196px * Ui.s; text: Ui.t("pair.empty"); }
+    devices := FocusList {
+        y: 196px * Ui.s; width: parent.width; height: 420px * Ui.s; first: 11; count: Ui.phones.length; capacity: 4;
+        for i in devices.rows: Row {
+            y: i * 108px * Ui.s; width: devices.lane; target: 11 + devices.start + i; caption: Ui.phones[devices.start+i];
+            detail: Ui.phone-status[devices.start+i] + "   ·   " + Ui.t("remove");
+            has-icon: true; icon: @image-url("art/phone.svg");
         }
     }
+    Note { y: 640px * Ui.s; text: Ui.t("pair.session"); }
 }
 
 component Updates inherits Rectangle {
-    if !Ui.demo: Rectangle {
-        Rectangle {
-            y: 0; width: parent.width; height: 188px * Ui.s; background: Ui.card; border-radius: 30px * Ui.s;
-            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 16px * Ui.s; size: 28; color: Ui.muted; text: Ui.t("updates.installed"); }
-            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 56px * Ui.s; size: 56; weight: 700; text: "PC TV   " + Ui.version; }
-            Label { x: Ui.flow(40px * Ui.s, parent.width - self.width); y: 134px * Ui.s; size: 26; color: Ui.accent; text: "GitHub   ·   HackingCZE/PC_TV_port"; }
+    Rectangle {
+        y: 0; height: 292px * Ui.s; background: Ui.card; border-radius: Ui.r * (32px * Ui.s);
+        Outcome {
+            x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 28px * Ui.s; width: parent.width - 72px * Ui.s; height: 90px * Ui.s;
+            busy: Ui.update-status == "updates.checking"; text: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status);
         }
-        Button { x: Ui.flow(0px, parent.width - self.width); y: 208px * Ui.s; width: 640px * Ui.s; height: 96px * Ui.s; target: 10;
-            icon: @image-url("art/updates.svg"); has-icon: true; caption: Ui.t(Ui.update-action); }
-        Button { x: Ui.flow(664px * Ui.s, parent.width - self.width); y: 208px * Ui.s; width: 600px * Ui.s; height: 96px * Ui.s; target: 14;
-            caption: Ui.t(Ui.debian-status == "debian.checking" ? Ui.debian-status : Ui.debian-status == "debian.ready" ? "updates.restart" : "debian.title"); }
-        Button { x: Ui.flow(0px, parent.width - self.width); y: 318px * Ui.s; width: 640px * Ui.s; height: 96px * Ui.s; target: 11; caption: Ui.t("about.title"); }
-        if Ui.developer: Button { x: Ui.flow(664px * Ui.s, parent.width - self.width); y: 318px * Ui.s; width: 600px * Ui.s; height: 96px * Ui.s; target: 12; caption: Ui.t("dev.title"); }
-        // Below Developer, which has 12 once it is unlocked.
-        ToggleRow { y: 428px * Ui.s; caption: Ui.t("updates.auto"); value: Ui.auto-update; target: Ui.developer ? 13 : 12; }
-        if Ui.update-status != "updates.checking" && Ui.debian-status != "debian.checking": Note { y: 544px * Ui.s;
-            text: Ui.debian-last && Ui.debian-status != "" ? Ui.debian-note : Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }
-        if Ui.latest != "": Row { y: 672px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
-        // In the place of the line above, whose words a button has meanwhile.
-        if Ui.update-status == "updates.checking" || Ui.debian-status == "debian.checking": Outcome { x: 0; y: 544px * Ui.s; busy: true; }
+        Note {
+            x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 124px * Ui.s; width: parent.width - 72px * Ui.s;
+            text: Ui.t("updates.installed") + ": " + Ui.version + (Ui.latest == "" ? "" : "   ·   " + Ui.t("updates.latest") + ": " + Ui.latest);
+        }
+        Button {
+            x: 36px * Ui.s; y: 176px * Ui.s; width: parent.width - 72px * Ui.s; height: 88px * Ui.s; target: 10; fill: Ui.raised;
+            icon: @image-url("art/updates.svg"); has-icon: true; caption: Ui.t(Ui.update-action);
+        }
     }
-    if Ui.demo: Rectangle {
-        Rectangle {
-            y: 0; height: 334px * Ui.s; border-radius: Ui.r * (28px * Ui.s); background: Ui.card;
-            Label { x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 38px * Ui.s; size: 40; text: Ui.t("updates.available"); }
-            Note { x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 122px * Ui.s; text: Ui.t("updates.changes"); }
-            Button { x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 216px * Ui.s; target: 10; caption: Ui.t("updates.install"); width: 488px * Ui.s; fill: Ui.raised; }
-            Button { x: Ui.flow(548px * Ui.s, parent.width - self.width); y: 216px * Ui.s; target: 11; caption: Ui.t("later"); width: 208px * Ui.s; fill: Ui.raised; }
-            Note { x: Ui.flow(802px * Ui.s, parent.width - self.width); y: 238px * Ui.s; text: Ui.t("updates.size"); }
-        }
-        Row { y: 378px * Ui.s; caption: Ui.t("updates.auto"); detail: Ui.auto-update ? Ui.t("on") : Ui.t("off"); target: 12; }
-        Row { y: 488px * Ui.s; caption: Ui.t("updates.installed"); detail: Ui.t("updates.version"); target: -1; }
-        Note { y: 634px * Ui.s; text: Ui.t("updates.hint"); }
+    Row { y: 316px * Ui.s; target: 11; mark: Mark.open; icon: @image-url("art/laptop.svg"); has-icon: true; caption: Ui.t(Ui.debian-status == "debian.ready" ? "updates.restart" : "debian.title"); }
+    ToggleRow { y: 424px * Ui.s; target: 12; icon: @image-url("art/search.svg"); has-icon: true; caption: Ui.t("updates.auto"); value: Ui.auto-update; }
+    if Ui.debian-status != "": Outcome {
+        x: 0; y: 548px * Ui.s; width: parent.width; height: 180px * Ui.s; busy: Ui.debian-status == "debian.checking"; text: Ui.debian-note;
     }
 }
 
@@ -236,55 +254,55 @@ export component About inherits Rectangle {
             Row { x: Ui.flow(350px * Ui.s, parent.width - self.width); width: parent.width - 350px * Ui.s; target: specs.start + i; caption: Ui.about[specs.start + i].caption; detail: Ui.about[specs.start + i].detail; }
         }
     }
-    Hints { items: [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.t("back"), caption: Ui.t("updates")}]; }
-}
-
-export component PowerActions inherits Rectangle {
-    in property <bool> compact;
-    in property <int> first;
-    for item[i] in [Ui.t("power.suspend"), root.compact ? Ui.t("restart") : Ui.t("power.restart"), Ui.t("power.off")]: Rectangle {
-        property <bool> active: Ui.focus-id == root.first + i;
-        width: (root.width - (root.compact ? 24px * Ui.s : 48px * Ui.s)) / 3;
-        x: Ui.flow((root.width - self.width) * i / 2, parent.width - self.width);
-        height: root.compact ? 124px * Ui.s : 258px * Ui.s;
-        background: active ? white : Ui.card; border-radius: Ui.r * (28px * Ui.s);
-        Image { y: root.compact ? 18px * Ui.s : 34px * Ui.s; width: root.compact ? 40px * Ui.s : 64px * Ui.s; height: self.width;
-            source: [@image-url("art/moon.svg"), @image-url("art/restart.svg"), @image-url("art/power.svg")][i]; colorize: parent.active ? Ui.dark : white; }
-        Label { y: root.compact ? 72px * Ui.s : 122px * Ui.s; text: item; size: root.compact ? 26 : 36; color: parent.active ? Ui.dark : white; }
-        if !root.compact: Label { y: 190px * Ui.s; size: 24; weight: 400; color: parent.active ? Ui.dark : Ui.muted;
-            text: [Ui.t("power.keep"), Ui.t("power.close"), Ui.t("power.depends")][i]; }
-        Hit { target: root.first + i; }
-    }
+    Hints { items: [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.t("back"), caption: Ui.t("page.back")}]; }
 }
 
 component Power inherits Rectangle {
-    Subtitle { y: 0; text: Ui.t("sleep.after"); }
-    Choices { y: 52px * Ui.s; items: Ui.delays; first: 10; chosen: Ui.sleep-index; }
-    Subtitle { y: 160px * Ui.s; text: Ui.t("sleep.custom"); }
+    property <length> half: (self.width - 40px * Ui.s) / 2;
+    Rectangle {
+        x: Ui.flow(0px, parent.width - self.width); width: root.half; y: 0; height: 644px * Ui.s;
+        Subtitle { y: 0; width: parent.width; text: Ui.t("sleep.after"); }
+        Choices { x: 0; y: 56px * Ui.s; width: parent.width; line: 88px * Ui.s; items: Ui.delays; chosen: Ui.sleep-index; }
+        Row {
+            y: 556px * Ui.s; height: 88px * Ui.s; target: 15; mark: Mark.open; caption: Ui.t("sleep.custom");
+            detail: Ui.sleep-index >= 0 ? "" : floor(Ui.seconds / 3600) + " : " + mod(floor(Ui.seconds / 60), 60) + " : " + mod(Ui.seconds, 60);
+        }
+    }
+    Rectangle {
+        x: Ui.flow(root.half + 40px * Ui.s, parent.width - self.width); width: root.half; y: 0; height: 644px * Ui.s;
+        Subtitle { y: 0; width: parent.width; text: Ui.t("power.now"); }
+        for item[i] in [Ui.t("power.suspend"), Ui.t("power.restart"), Ui.t("power.off")]: Card {
+            y: (56px + i * 200px) * Ui.s; height: 188px * Ui.s; fill: Ui.raised; target: 16 + i; caption: item; detail-wrap: word-wrap;
+            detail: [Ui.t("power.keep"), Ui.t("power.close"), Ui.t("power.depends")][i];
+            icon: [@image-url("art/moon.svg"), @image-url("art/restart.svg"), @image-url("art/power.svg")][i];
+        }
+    }
+    Note { y: 660px * Ui.s; width: parent.width; text: Ui.t("sleep.wait") + "   " + Ui.t("sleep.video") + "  ·  " + Ui.t("sleep.photos") + "  ·  " + Ui.t("sleep.files"); }
+}
+
+// The time to sleep after of one's own.
+component Delay inherits Rectangle {
     for unit[i] in [Ui.t("hours"), Ui.t("minutes"), Ui.t("seconds")]: Rectangle {
-        x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 212px * Ui.s; width: 412px * Ui.s; height: 148px * Ui.s;
+        width: (parent.width - 48px * Ui.s) / 3; height: 148px * Ui.s;
+        x: Ui.flow(i * (self.width + 24px * Ui.s), parent.width - self.width); y: 0;
         background: Ui.card; border-radius: Ui.r * (28px * Ui.s);
         Label { x: Ui.flow(30px * Ui.s, parent.width - self.width); text: [floor(Ui.seconds / 3600), mod(floor(Ui.seconds / 60), 60), mod(Ui.seconds, 60)][i]; size: 58; }
         Label { x: Ui.flow(140px * Ui.s, parent.width - self.width); text: unit; color: Ui.muted; size: 26; }
         for symbol[j] in [@image-url("art/up.svg"), @image-url("art/down.svg")]: Button {
-            x: Ui.flow(320px * Ui.s, parent.width - self.width); y: 10px * Ui.s + 68px * Ui.s * j; width: 80px * Ui.s; height: 60px * Ui.s;
-            icon: symbol; has-icon: true; radius: 16px * Ui.s; fill: Ui.raised; target: 15 + i * 2 + j;
+            x: Ui.flow(parent.width - self.width - 12px * Ui.s, parent.width - self.width); y: 10px * Ui.s + 68px * Ui.s * j; width: 80px * Ui.s; height: 60px * Ui.s;
+            icon: symbol; has-icon: true; radius: 16px * Ui.s; fill: Ui.raised; target: 10 + i * 2 + j;
         }
     }
-    Note {
-        y: 376px * Ui.s; size: 24;
-        text: Ui.t(Net.host ? "sleep.wsl" : "sleep.native") + "\n" + Ui.t("sleep.wait") + "   " + Ui.t("sleep.video") + "  ·  " + Ui.t("sleep.photos") + "  ·  " + Ui.t("sleep.files");
-    }
-    PowerActions { y: 510px * Ui.s; height: 258px * Ui.s; first: 21; }
+    Note { y: 180px * Ui.s; text: Ui.t(Net.host ? "sleep.wsl" : "sleep.native"); }
 }
 
 component Security inherits Rectangle {
     // SSH is for those who unlocked Developer, see src/developer/ssh.rs.
     init => { if Ui.developer { Ui.check-ssh(); } }
     // Opens ChangePassword, see src/password.rs.
-    Row { y: 0; caption: Ui.t("setup.password"); detail: Ui.t("password.detail"); target: 10; }
+    Row { y: 0; caption: Ui.t("setup.password"); detail: Ui.t("password.detail"); mark: Mark.open; target: 10; }
     // Opens SignInChoice, see src/signin.rs.
-    Row { y: 108px * Ui.s; caption: Ui.t("signin"); detail: Ui.t(["off", "signin.start", "signin.both"][Ui.sign-in]); target: 11; }
+    Row { y: 108px * Ui.s; caption: Ui.t("signin"); detail: Ui.t(["off", "signin.start", "signin.both"][Ui.sign-in]); mark: Mark.open; target: 11; }
     if Ui.developer: ToggleRow { y: 216px * Ui.s; caption: Ui.t("dev.ssh"); value: Ui.ssh-on; target: 12; }
     if Ui.developer: Note { y: 332px * Ui.s; text: Ui.ssh-address; color: Ui.accent; }
     if Ui.developer: Outcome { x: 0; y: 382px * Ui.s; width: parent.width; height: 110px * Ui.s; busy: Ui.ssh-busy;
@@ -292,7 +310,7 @@ component Security inherits Rectangle {
 }
 
 component Developer inherits Rectangle {
-    Row { y: 0; target: 10; caption: Ui.t("dev.terminal"); }
+    Row { y: 0; target: 10; caption: Ui.t("dev.terminal"); mark: Mark.open; }
     ToggleRow { y: 108px * Ui.s; target: 11; caption: Ui.t("fps.show"); value: Ui.fps-on; }
 }
 
@@ -303,7 +321,7 @@ component ChangePassword inherits Rectangle {
     if Ui.setup-password == 0: Subtitle { y: 0; text: Ui.t("password.detail"); }
     if Ui.setup-password > 0: PasswordOutcome { y: 0; height: 56px * Ui.s; }
     for caption[i] in [Ui.t("password.current"), Ui.t("password.new"), Ui.t("password.again")]: SecretField {
-        x: Ui.flow(i * 432px * Ui.s, parent.width - self.width); y: 72px * Ui.s; width: 408px * Ui.s; height: 112px * Ui.s; slot: i; caption: caption;
+        width: (parent.width - 48px * Ui.s) / 3; x: Ui.flow(i * (self.width + 24px * Ui.s), parent.width - self.width); y: 72px * Ui.s; height: 112px * Ui.s; slot: i; caption: caption;
     }
     EntryKeys { x: Ui.flow(0px, parent.width - self.width); y: 208px * Ui.s; height: 212px * Ui.s; }
     Button { x: Ui.flow(0px, parent.width - self.width); y: 444px * Ui.s; width: 420px * Ui.s; target: 57; caption: Ui.t("password.change"); }
@@ -318,7 +336,7 @@ component Display inherits Rectangle {
     if Net.host && !Ui.demo: Note { y: 0; text: Ui.t("display.wsl"); }
     // Under the lists while a mode is set or after it failed.
     if Screen.busy || Screen.note != "": Outcome {
-        y: Screen.outputs.length > 0 ? 624px * Ui.s : 0; height: 120px * Ui.s; busy: Screen.busy;
+        y: Screen.outputs.length > 0 ? 624px * Ui.s : 0; width: parent.width; height: 104px * Ui.s; busy: Screen.busy;
         text: !Screen.busy ? Screen.note : Ui.t(Screen.outputs.length > 0 ? "display.setting" : "loading");
     }
     // After a mode was set. Without an answer the mode before comes back.
@@ -330,82 +348,134 @@ component Display inherits Rectangle {
     }
     if Screen.outputs.length > 0 && Screen.left == 0: Rectangle {
         for title[i] in [Ui.t("display.output"), Ui.t("display.size"), Ui.t("display.rate")]: Subtitle {
-            x: Ui.flow([0px, 378px, 972px][i] * Ui.s, parent.width - self.width); y: 0; text: title;
+            x: Ui.flow([0px, 340px, 924px][i] * Ui.s, parent.width - self.width); y: 0; text: title;
         }
         screens := FocusList {
-            x: Ui.flow(0px, parent.width - self.width); y: 64px * Ui.s; width: 360px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(0px, parent.width - self.width); y: 64px * Ui.s; width: 322px * Ui.s; height: 540px * Ui.s;
             first: 10; count: Screen.outputs.length; capacity: 5;
             for i in screens.rows: Row {
                 property <ScreenOutput> item: Screen.outputs[screens.start + i];
                 y: i * 108px * Ui.s; target: 10 + screens.start + i; caption: item.name;
                 has-icon: true; icon: item.panel ? @image-url("art/laptop.svg") : @image-url("art/monitor.svg");
-                checked: item.current >= 0; selected: screens.start + i == Screen.output;
+                mark: Mark.choice; checked: item.current >= 0; selected: screens.start + i == Screen.output;
             }
         }
         sizes := FocusList {
-            x: Ui.flow(378px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 576px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(340px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 566px * Ui.s; height: 540px * Ui.s;
             first: 30; count: root.output.sizes.length; capacity: 5; chosen: root.output.current;
             for i in sizes.rows: Row {
                 property <ScreenSize> item: root.output.sizes[sizes.start + i];
-                y: i * 108px * Ui.s; target: 30 + sizes.start + i; caption: item.caption;
+                y: i * 108px * Ui.s; target: 30 + sizes.start + i; size: 30; caption: item.caption;
                 detail: item.slow ? Ui.t("display.slow") : "";
-                checked: sizes.start + i == root.output.current; selected: sizes.start + i == Screen.size;
+                mark: Mark.choice; checked: sizes.start + i == root.output.current; selected: sizes.start + i == Screen.size;
             }
         }
         rates := FocusList {
-            x: Ui.flow(972px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 300px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(924px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 308px * Ui.s; height: 540px * Ui.s;
             first: 100; count: root.size.rates.length; capacity: 5;
             for i in rates.rows: Row {
                 y: i * 108px * Ui.s; target: 100 + rates.start + i;
-                caption: root.size.rates[rates.start + i] + " Hz"; checked: rates.start + i == root.size.current;
+                caption: root.size.rates[rates.start + i] + " Hz"; mark: Mark.choice; checked: rates.start + i == root.size.current;
             }
         }
     }
 }
 
+component Arrow inherits Rectangle {
+    width: 26px * Ui.s;
+    Image { width: parent.width; height: self.width; colorize: Ui.muted; source: Ui.rtl ? @image-url("art/left.svg") : @image-url("art/right.svg"); }
+}
+
+// The pages above the one shown, for the mouse and the phone to go back to.
+component Path inherits HorizontalLayout {
+    in property <[Section]> above;
+    property <int> count: above.length + 1;
+    width: self.preferred-width; height: 40px * Ui.s; spacing: 8px * Ui.s;
+    for i in count: part := HorizontalLayout {
+        property <int> step: Ui.rtl ? root.count - 1 - i : i;
+        property <Section> section: step == 0 ? Section.start : root.above[step - 1];
+        spacing: 8px * Ui.s;
+        if Ui.rtl: Arrow {}
+        Label {
+            text: Ui.pages[Ui.number(part.section)].title; size: 26; weight: 400; color: touch.has-hover ? white : Ui.muted;
+            touch := TouchArea { mouse-cursor: pointer; clicked => { Ui.visit(part.section); } }
+        }
+        if !Ui.rtl: Arrow {}
+    }
+}
+
 export component Settings inherits Rectangle {
+    // A view of Security or of the time zones in place of the page it opened from.
+    property <bool> view: Ui.password-view || Ui.sign-in-view || Ui.zone-view;
+    property <bool> inner: view || Ui.here.path.length > 0;
+    // In the look with tiles a section takes the whole width, and a page in it
+    // has its icon and a line about it where the menu is in the other look.
+    property <bool> wide: Ui.tiles && !inner;
+    property <length> left: (wide ? 96px : 592px) * Ui.s;
+    property <length> across: (wide ? 1728px : 1232px) * Ui.s;
     background: Ui.dark;
-    Rectangle {
-        x: Ui.flow(0px, parent.width - self.width); width: 480px * Ui.s; background: Ui.panel;
-        Heading { x: Ui.flow(96px * Ui.s, parent.width - self.width); size: 48; text: Ui.t("settings"); }
-        list := FocusList {
-            x: Ui.flow(60px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 412px * Ui.s; height: 832px * Ui.s;
-            first: Ui.section-list; count: Ui.section-count; capacity: 10; chosen: Ui.section-index;
-            for i in list.rows: Row {
-                property <SectionItem> item: Ui.sections[list.start + i];
-                y: i * 84px * Ui.s; height: 76px * Ui.s; size: 28;
-                icon: item.icon; has-icon: true; caption: item.title;
-                target: list.first + list.start + i; selected: Ui.section == item.section;
-                background: Ui.focus-id == self.target ? white : self.selected ? Ui.raised : transparent;
-            }
+    if !Ui.tiles: Rectangle {
+        x: Ui.flow(0px, parent.width - self.width); width: 520px * Ui.s; background: Ui.panel;
+        Heading { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 96px * Ui.s; height: 80px * Ui.s; size: 44; text: Ui.t("settings"); }
+        for section[i] in Ui.sections: Row {
+            property <SectionItem> item: Ui.pages[Ui.number(section)];
+            x: 32px * Ui.s; width: parent.width - 64px * Ui.s; y: (216px + i * 108px) * Ui.s; size: 30;
+            icon: item.icon; has-icon: true; caption: item.title; target: Ui.section-list + i;
+            background: Ui.focus-id == self.target ? white : Ui.top == section ? Ui.raised : transparent;
         }
     }
-    Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.sections[Ui.section-index].title; }
-    Label {
-        x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 140px * Ui.s; width: 1272px * Ui.s; height: 40px * Ui.s;
-        size: 26; weight: 400; color: Ui.muted; overflow: elide; text: Ui.sections[Ui.section-index].help;
+    if Ui.tiles && root.inner: Rectangle {
+        x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 216px * Ui.s; width: 432px * Ui.s; height: 728px * Ui.s;
+        Image { x: Ui.flow(0px, parent.width - self.width); y: 0; width: 112px * Ui.s; height: self.width; colorize: Ui.accent; source: Ui.here.icon; }
+        Note { y: 144px * Ui.s; width: parent.width; size: 28; text: Ui.here.help; }
+    }
+    Rectangle {
+        x: Ui.flow(Ui.tiles ? 96px * Ui.s : root.left, parent.width - self.width); y: 56px * Ui.s; width: 1100px * Ui.s; height: 130px * Ui.s;
+        if root.inner || (Ui.tiles && Ui.section != Section.start): Path { x: Ui.flow(0px, parent.width - self.width); y: 0; above: root.view ? [Ui.top, Ui.section] : Ui.here.path; }
+        Heading {
+            x: Ui.flow(0px, parent.width - self.width); y: 40px * Ui.s; height: 80px * Ui.s;
+            text: Ui.zone-view ? (Ui.zone-region == "" ? Ui.t("zone") : Ui.zone-region) : Ui.password-view ? Ui.t("setup.password") : Ui.sign-in-view ? Ui.t("signin") : Ui.here.title;
+        }
     }
     Clock {}
     Rectangle {
-        x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
+        x: Ui.flow(root.left, parent.width - self.width); y: 216px * Ui.s; width: root.across; height: 728px * Ui.s;
+        // The line about the page is beside it in the look with tiles. Here it is
+        // below, where it says more than the title does.
+        if !Ui.tiles && (Ui.section == Section.speed || Ui.section == Section.sound || Ui.section == Section.text || Ui.section == Section.layout || Ui.section == Section.size): Note { y: 652px * Ui.s; text: Ui.here.help; }
+        if Ui.section == Section.start: Start {}
+        if Ui.section == Section.connection: Connection {}
+        if Ui.section == Section.picture: Picture {}
+        if Ui.section == Section.look: Look {}
+        if Ui.section == Section.apps: Apps {}
+        if Ui.section == Section.power: Power {}
+        if Ui.section == Section.system: System {}
+        if Ui.section == Section.network: WifiPage {}
+        if Ui.section == Section.cable: CablePage {}
+        if Ui.section == Section.bluetooth: BluetoothPage {}
+        if Ui.section == Section.phones: Phones {}
+        if Ui.section == Section.speed: SpeedPage {}
+        if Ui.section == Section.display: Display {}
         if Ui.section == Section.sound: Sound {}
         if Ui.section == Section.appearance: Appearance {}
-        if Ui.section == Section.language && !Ui.zone-view: Language {}
-        if Ui.section == Section.language && Ui.zone-view: TimeZone {}
-        if Ui.section == Section.phones: Phones {}
-        if Ui.section == Section.network: Network {}
-        if Ui.section == Section.bluetooth: Bluetooth {}
-        if Ui.section == Section.apps: Apps {}
-        if Ui.section == Section.device: Monitor {}
+        if Ui.section == Section.text: Choices { x: 0; y: 0; width: parent.width; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")]; }
+        if Ui.section == Section.layout: LayoutChoice { x: 0; y: 0; width: parent.width; first: 10; }
+        if Ui.section == Section.language: Language {}
+        if Ui.section == Section.time && !Ui.zone-view: Time {}
+        if Ui.section == Section.time && Ui.zone-view: TimeZone {}
+        if Ui.section == Section.size: Choices { x: 0; y: 0; width: parent.width; chosen: Ui.chrome-size; items: ["100 %", "125 %", "150 %", "175 %"]; }
+        if Ui.section == Section.delay: Delay {}
         if Ui.section == Section.updates: Updates {}
-        if Ui.section == Section.power: Power {}
         if Ui.section == Section.security && !Ui.password-view && !Ui.sign-in-view: Security {}
         if Ui.section == Section.security && Ui.sign-in-view: SignInChoice {}
         if Ui.section == Section.security && Ui.password-view: ChangePassword {}
-        if Ui.section == Section.display: Display {}
+        if Ui.section == Section.device: Monitor {}
+        if Ui.section == Section.tasks: Tasks {}
         if Ui.section == Section.developer && Ui.developer: Developer {}
     }
-    Hints { x: Ui.flow(552px * Ui.s, parent.width - self.width); items: Ui.password-view || Ui.sign-in-view || Ui.zone-view
-        ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]
-        : [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.rtl ? "▶" : "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("change")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
+    property <string> arrows: "◀ ▲ ▼ ▶";
+    Hints { x: Ui.flow(Ui.tiles ? 96px * Ui.s : root.left, parent.width - self.width); items: root.inner
+        ? [{key: root.arrows, caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("page.back")}]
+        : Ui.tiles ? [{key: root.arrows, caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.section == Section.start ? Ui.t("settings.close") : Ui.t("settings.start")}]
+        : [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.rtl ? "▶" : "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
 }

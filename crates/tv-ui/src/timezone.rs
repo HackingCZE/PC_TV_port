@@ -1,4 +1,4 @@
-//! Settings → Language → Time zone: a list of regions, then of their cities.
+//! Settings → Date and time → Time zone: a list of regions, then of their cities.
 //! The wizard's step (setup/zone.rs) shows the same list and can search it.
 //! The system keeps the choice. image/system.sh lets the TV user change it.
 use crate::{MenuWindow, Ui, i18n::t};
@@ -119,14 +119,12 @@ pub fn open(ui: &Ui) {
     show(ui, "");
 }
 
-/// Where Language's own row for the zone is: after its other choices.
-pub fn row(ui: &Ui) -> i32 {
-    FIRST + (ui.get_languages().row_count() + ui.get_layouts().row_count()) as i32 + 2
-}
+/// The row for the zone in Date and time, below its two formats.
+const ROW: i32 = FIRST + 2;
 
 fn close(ui: &Ui) {
     ui.set_zone_view(false);
-    ui.set_focus_id(row(ui));
+    ui.set_focus_id(ROW);
 }
 
 pub fn activate(window: &MenuWindow, id: i32) {
@@ -223,9 +221,9 @@ fn back_leaves_the_zones_one_level_at_a_time() {
     let ui = menu.global::<Ui>();
     use crate::Section;
     ui.set_page(crate::Page::Settings);
-    ui.set_section(Section::Language);
+    ui.set_section(Section::Time);
     ui.set_zone("Europe/Prague".into());
-    ui.invoke_activate(row(&ui));
+    ui.invoke_activate(ROW);
     assert!(ui.get_zone_view());
     show(&ui, "Europe");
     let press = |k: Key| ui.invoke_key(SharedString::from(char::from(k)));
@@ -233,10 +231,10 @@ fn back_leaves_the_zones_one_level_at_a_time() {
     assert!(ui.get_zone_view() && ui.get_zone_region().is_empty());
     press(Key::Escape);
     assert!(!ui.get_zone_view());
-    assert_eq!(ui.get_focus_id(), row(&ui));
+    assert_eq!(ui.get_focus_id(), ROW);
     // A click on another section closes them, or they would take its keys.
-    ui.invoke_activate(row(&ui));
+    ui.invoke_activate(ROW);
     assert!(ui.get_zone_view());
     ui.invoke_activate(crate::navigation::row(&ui, Section::Sound));
-    assert!(!ui.get_zone_view() && ui.get_section() == Section::Sound);
+    assert!(!ui.get_zone_view() && ui.get_section() == Section::Picture);
 }
