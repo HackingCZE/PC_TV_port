@@ -60,8 +60,8 @@ struct Running {
     alive: bool,
     /// Its window was seen.
     shown: bool,
-    /// It was asked to close.
-    asked: bool,
+    /// When it was asked to close.
+    asked: Option<Instant>,
 }
 
 thread_local! {
@@ -381,7 +381,7 @@ fn run(menu: &MenuWindow, mut command: Command, name: &str, icon: Image) -> bool
             since: Instant::now(),
             alive: true,
             shown: false,
-            asked: false,
+            asked: None,
         });
     });
     count(menu);
@@ -442,7 +442,7 @@ fn ended(pid: Pid) -> Option<Ended> {
         app.alive = false;
         let ended = Ended {
             since: app.since,
-            asked: app.asked,
+            asked: app.asked.is_some(),
         };
         // Also those that ended before and have left nothing by now, as the
         // system gives their numbers to other programs again.
@@ -465,6 +465,9 @@ fn ask(pid: Pid) -> bool {
         > 0
 }
 
+/// How long an app has to close before PC TV says that it is still open.
+const CLOSES: Duration = Duration::from_secs(6);
+
 /// Close in Running apps. The second time it ends the app without asking.
 pub fn close(menu: &MenuWindow, index: usize) {
     let Some((pid, name)) = opened(index) else {
@@ -472,13 +475,13 @@ pub fn close(menu: &MenuWindow, index: usize) {
     };
     let again = RUNNING.with_borrow_mut(|running| {
         let app = running.iter_mut().find(|app| app.pid == pid);
-        app.is_some_and(|app| std::mem::replace(&mut app.asked, true))
+        app.is_some_and(|app| app.asked.replace(Instant::now()).is_some())
     });
     if again || !ask(pid) {
         let _ = kill_process_group(pid, Signal::TERM);
     }
     let weak = menu.as_weak();
-    Timer::single_shot(Duration::from_secs(6), move || {
+    Timer::single_shot(CLOSES, move || {
         let still =
             RUNNING.with_borrow(|running| running.iter().any(|app| app.pid == pid && app.alive));
         if let Some(menu) = weak.upgrade().filter(|_| still) {
@@ -499,7 +502,7 @@ pub fn end(menu: &MenuWindow) {
     behind(menu);
     RUNNING.with_borrow_mut(|running| {
         running.retain_mut(|app| {
-            app.asked = true;
+            app.asked = Some(Instant::now());
             if !app.alive || !ask(app.pid) {
                 return kill_process_group(app.pid, Signal::TERM).is_ok();
             }

@@ -111,6 +111,7 @@ impl Bar {
         ui.set_text_size(from.get_text_size());
         ui.set_accent_index(from.get_accent_index());
         ui.set_performance(from.get_performance());
+        self.say(window);
         // The menu behind the app always has the place and size of the screen.
         let (corner, screen) = (menu.window().position(), menu.window().size());
         if self.screen.replace(screen) != screen && window.get_open() {
@@ -211,12 +212,45 @@ impl Bar {
         match tile {
             -1 => self.unfold(),
             0 => self.back(),
-            _ => {
+            1 => {
                 if let Some(menu) = self.menu.upgrade() {
                     home(&menu);
                 }
             }
+            _ => self.close(),
         }
+    }
+
+    fn close(&self) {
+        let (Some(menu), Some(window), Some((pid, _))) =
+            (self.menu.upgrade(), self.window.get(), self.app.get())
+        else {
+            return;
+        };
+        let place = RUNNING.with_borrow(|running| {
+            let mut alive = running.iter().filter(|app| app.alive);
+            alive.position(|app| app.pid == pid)
+        });
+        // A double click must not end an app that has not had time to ask.
+        if let Some(place) = place.filter(|_| !window.get_busy()) {
+            close(&menu, place);
+            self.say(window);
+        }
+    }
+
+    /// What became of Close.
+    fn say(&self, window: &AppBar) {
+        let asked = RUNNING.with_borrow(|running| {
+            let app = running
+                .iter()
+                .find(|app| Some(app.pid) == self.app.get().map(|app| app.0))?;
+            Some((app.asked?.elapsed() < CLOSES, app.name.clone()))
+        });
+        window.set_busy(asked.as_ref().is_some_and(|(busy, _)| *busy));
+        let note = asked.map(|(busy, name)| {
+            t(if busy { "app.closing" } else { "app.still" }).replace("{app}", &name)
+        });
+        window.set_note(note.unwrap_or_default().into());
     }
 }
 
@@ -249,11 +283,11 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_leads_back_and_home() {
+    fn the_bar_leads_back_home_and_closes_the_app_in_two_steps() {
         i_slint_backend_testing::init_no_event_loop();
         let menu = crate::dashboard(false).unwrap();
         let ui = menu.global::<Ui>();
-        let pid = crate::apps::tests::waiting(&menu, "A");
+        let [other, pid] = ["A", "B"].map(|name| crate::apps::tests::waiting(&menu, name));
         let bar = bar(&menu);
         bar.app.set(Some((pid, 0)));
         let window = bar.window().unwrap();
@@ -262,11 +296,29 @@ mod tests {
             let text = key.into();
             window.window().dispatch_event(KeyPressed { text });
         };
+        let asked = |pid| {
+            RUNNING.with_borrow(|running| running.iter().find(|app| app.pid == pid).unwrap().asked)
+        };
         window.set_open(true);
         press(Key::Escape);
         assert!(!window.get_open() && ui.get_app_front());
 
+        // Left from Back goes round to Close, which waits, then may end it.
         window.set_open(true);
+        press(Key::LeftArrow);
+        press(Key::Return);
+        let first = asked(pid);
+        assert!(first.is_some() && asked(other).is_none());
+        assert!(window.get_open() && window.get_busy());
+        press(Key::Return);
+        assert_eq!(asked(pid), first);
+        let late = Instant::now().checked_sub(CLOSES);
+        RUNNING.with_borrow_mut(|running| running.iter_mut().for_each(|app| app.asked = late));
+        bar.say(window);
+        assert!(!window.get_busy() && window.get_note().contains('B'));
+        press(Key::Return);
+        assert!(asked(pid) > late && window.get_busy());
+
         press(Key::LeftArrow);
         press(Key::Return);
         assert_eq!((ui.get_app_front(), ui.get_page()), (false, Page::Home));

@@ -386,6 +386,7 @@
     "app.stopped": "Arrêté. Rien n’a été modifié.",
     "app.busy": "Une autre application est en cours d’installation ou de suppression. Attendez la fin.",
     "app.back": "Retour à l’appli",
+    "app.closing": "Fermeture de {app}…",
     "app.still": "{app} est toujours ouverte. Ouvrez-la pour voir si elle pose une question, ou choisissez de nouveau Fermer pour l’arrêter.",
     "app.low": "Mémoire insuffisante. Fermez les applications inutiles dans « Applis actives ».",
     "app.low.stays": "Reste ouverte jusqu’à ce que vous la fermiez",
