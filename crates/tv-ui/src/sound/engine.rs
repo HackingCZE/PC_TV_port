@@ -161,9 +161,11 @@ impl Sound {
         }
         match step(output, default) {
             Some(Step::Done) => {
+                // PipeWire makes the only sink of a profile the default by itself.
+                let moved = self.tries > 0;
                 self.tries = 0;
                 self.seen |= self.tv == Some(true) && output.kind == TV;
-                self.arrive(output, false, &mut orders);
+                self.arrive(output, moved, &mut orders);
                 self.unmute(dump, &mut orders);
             }
             Some(_) if self.tries >= TRIES => {}
@@ -353,7 +355,7 @@ impl Sound {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sound::outputs::{LAPTOP, OTHER};
+    use crate::sound::outputs::{LAPTOP, OTHER, SAMPLE};
 
     /// The parts of a laptop as `Dump` has them: one card with the speakers
     /// (sink 60) and HDMI (sink 61), of which only the profile in use has its
@@ -392,6 +394,19 @@ mod tests {
             sinks: [vec![now], if headphones { vec![blue] } else { vec![] }].concat(),
             default: Some(default.into()),
         }
+    }
+
+    fn read(sample: &str) -> Dump {
+        Dump::read(&serde_json::from_str::<Vec<Value>>(sample).unwrap())
+    }
+
+    /// `SAMPLE` with the card on the TV. The speakers have no sink then, and
+    /// PipeWire has made the TV's the default by itself.
+    fn sample_on_tv() -> String {
+        SAMPLE
+            .replace(r#""Profile": [{"index": 1"#, r#""Profile": [{"index": 3"#)
+            .replace(r#""card.profile.device": 6"#, r#""card.profile.device": 8"#)
+            .replace("alsa_output.pci-0000_00_1f.3.analog-stereo", "tv")
     }
 
     fn chosen(key: &str, kind: i32) -> Sound {
@@ -437,6 +452,68 @@ mod tests {
         sound.tv = Some(true);
         let plan = sound.plan(&laptop(true, true, false, "hdmi"), false);
         assert_eq!(plan, [Order::Volume(61, 35)]);
+    }
+
+    #[test]
+    fn a_first_tv_that_pipewire_switches_to_by_itself_gets_full_volume() {
+        let (speakers, on_tv) = (read(SAMPLE), read(&sample_on_tv()));
+        let mut sound = Sound {
+            tv: Some(true),
+            ..Sound::default()
+        };
+        assert_eq!(sound.plan(&speakers, false), [Order::Profile(47, 3)]);
+        // As `look` does, with the 40 % that PipeWire starts at.
+        let plan = sound.plan(&on_tv, false);
+        sound.keep(&on_tv, 40);
+        let full = [Order::Volume(51, 100), Order::Unmute(51, "tv".into())];
+        assert_eq!(plan, full);
+        assert_eq!(sound.saved.volumes.values().collect::<Vec<_>>(), [&100]);
+        // What the user sets then stays, also after the picture was elsewhere.
+        sound.volume(35);
+        assert_eq!(sound.plan(&on_tv, false), []);
+        sound.tv = Some(false);
+        assert_eq!(sound.plan(&on_tv, false), [Order::Profile(47, 1)]);
+        assert_eq!(sound.plan(&speakers, false), []);
+        sound.tv = Some(true);
+        assert_eq!(sound.plan(&speakers, false), [Order::Profile(47, 3)]);
+        assert_eq!(sound.plan(&on_tv, false), [Order::Volume(51, 35)]);
+    }
+
+    #[test]
+    fn without_the_tv_the_speakers_come_before_a_usb_headset() {
+        let headset = r#"[
+{"id": 95, "info": {
+  "props": {"device.api": "alsa", "device.bus": "usb", "device.description": "USB Headset", "device.name": "alsa_card.usb-headset", "media.class": "Audio/Device"},
+  "params": {
+    "EnumProfile": [{"index": 1, "name": "output:analog-stereo+input:mono-fallback", "priority": 6501, "available": "yes", "classes": [1, ["Audio/Sink", 1, "card.profile.devices", [2]]]}],
+    "Profile": [{"index": 1}],
+    "EnumRoute": [{"direction": "Output", "name": "analog-output", "priority": 9900, "available": "unknown", "info": [1, "port.type", "analog"], "profiles": [1], "devices": [2]}]}}},
+{"id": 96, "info": {"props": {"device.id": 95, "card.profile.device": 2, "media.class": "Audio/Sink", "node.name": "headset"}}},"#;
+        let plug = |sample: &str| sample.replacen('[', headset, 1);
+        let unplug = |sample: &str| {
+            let port = r#""priority": 5800, "available": "#;
+            sample.replace(&format!(r#"{port}"yes""#), &format!(r#"{port}"no""#))
+        };
+        let mut sound = Sound {
+            tv: Some(true),
+            ..Sound::default()
+        };
+        let on_tv = plug(&sample_on_tv());
+        assert_eq!(sound.plan(&read(&on_tv), false), []);
+        // The card is still on the TV's profile, so only the headset has a sink.
+        sound.tv = Some(false);
+        let gone = unplug(&on_tv);
+        assert_eq!(sound.plan(&read(&gone), false), [Order::Profile(47, 1)]);
+        let speakers = plug(SAMPLE);
+        assert_eq!(sound.plan(&read(&unplug(&speakers)), false), []);
+        // Without speakers, and nothing in the jack, the headset is used.
+        let port = r#""priority": 10000, "available": "#;
+        let none = gone.replace(&format!(r#"{port}"unknown""#), &format!(r#"{port}"no""#));
+        assert_eq!(sound.plan(&read(&none), false), [Order::Default(96)]);
+        // The TV is back.
+        sound.tv = Some(true);
+        let plan = sound.plan(&read(&speakers), false);
+        assert_eq!(plan, [Order::Profile(47, 3)]);
     }
 
     #[test]

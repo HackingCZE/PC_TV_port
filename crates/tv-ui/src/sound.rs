@@ -3,7 +3,7 @@
 //! PipeWire tells which outputs a computer has and which of them are plugged
 //! in, so nothing here depends on the model.
 use crate::indicators::{Change, send};
-use outputs::{Output, TV};
+use outputs::{LAPTOP, Output, TV};
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicI8, Ordering};
@@ -39,13 +39,14 @@ fn step(output: &Output, default: Option<&str>) -> Option<Step> {
 }
 
 /// The best output for the picture on the TV, or on the laptop. Bluetooth is
-/// used only when it is chosen.
+/// used only when it is chosen. The laptop's own output comes before USB, as
+/// its card may still be on the profile of a TV just unplugged.
 fn beside_picture(outputs: &[Output], tv: bool) -> Option<&Output> {
     let fits = |o: &&Output| o.profile.is_some() && (o.kind == TV) == tv;
     outputs
         .iter()
         .filter(fits)
-        .max_by_key(|o| (o.rank, o.profile))
+        .max_by_key(|o| (o.kind == LAPTOP, o.rank, o.profile))
 }
 
 /// Where the picture is: 0 not known, 1 on the laptop, 2 on the TV.
