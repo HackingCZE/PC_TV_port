@@ -59,6 +59,8 @@ const OVERLAY: Duration = Duration::from_secs(5);
 /// whether to leave a page with unsaved text, or it hangs. From then on Close
 /// in Running apps offers to force it.
 const ASKS: Duration = Duration::from_secs(4);
+/// Chrome that goes on this long after its question was answered stays open.
+const STAYS: Duration = Duration::from_secs(2);
 
 /// Whether Chrome is playing media. Chrome tells the desktop so for the media
 /// keys (MPRIS). Unlike the page script this also holds for a player in a
@@ -185,6 +187,20 @@ enum Event {
     Direct(Option<u32>),
     Stop,
 }
+
+impl Event {
+    /// OK, Space, Back or a click, one of which ends any question.
+    fn answers(&self) -> bool {
+        match self {
+            Self::Key(text, ..) => [Key::Return, Key::Space, Key::Escape]
+                .iter()
+                .any(|key| text.starts_with(char::from(*key))),
+            Self::Pointer(_, _, button, _) => *button < 0,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Output {
     frame: Option<Pixels>,
@@ -196,6 +212,7 @@ struct Output {
     playing: Option<bool>,
     downloading: Option<bool>,
     asks: bool,
+    stays: bool,
     link: Option<String>,
 }
 
@@ -335,6 +352,10 @@ fn run(
     let mut controls_hidden = false;
     // The last key or pointer event sent to the page.
     let mut touched = Instant::now();
+    // The last one that can answer a question of Chrome since it was asked to
+    // close. The question is drawn into its window, so nothing else tells.
+    let mut answered: Option<Instant> = None;
+    let mut drawn = Instant::now();
     // Asked once a second on a thread of its own, so the question never
     // holds up a frame. The thread ends when this function returns.
     let media = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -384,7 +405,9 @@ fn run(
             display.pin_changed(&windows.open, size)?;
         }
         let waiting = !started;
-        dirty |= display.changed(&mut started, &mut windows, size)?;
+        if display.changed(&mut started, &mut windows, size)? {
+            (dirty, drawn) = (true, Instant::now());
+        }
         if let Some(link) = display.link.take() {
             output.put(|out| out.link = Some(link));
         }
@@ -411,6 +434,13 @@ fn run(
         if quit.is_some_and(|since| since.elapsed() >= ASKS) && !windows.open.is_empty() {
             quit = None;
             output.put(|out| out.asks = true);
+        }
+        // A Chrome that hangs draws nothing after the key.
+        if answered.is_some_and(|at| drawn > at && at.elapsed() >= STAYS)
+            && !windows.open.is_empty()
+        {
+            answered = None;
+            output.put(|out| out.stays = true);
         }
         // Where the page script reads the player, its report decides. Elsewhere
         // the overlay is taken to leave a few seconds after the last input
@@ -546,6 +576,7 @@ fn run(
                 }
                 Ok(Event::Paste) => display.paste()?,
                 Ok(Event::Quit) => {
+                    answered = None;
                     windows.close(&display.connection)?;
                     quit = Some(Instant::now());
                 }
@@ -565,6 +596,9 @@ fn run(
                 }
                 Ok(event) if started && !blocked => {
                     touched = Instant::now();
+                    if event.answers() {
+                        answered = Some(touched);
+                    }
                     input.send(event, size)?
                 }
                 Ok(event @ Event::Pointer(_, _, -3..=-1, _)) => input.send(event, size)?,
@@ -615,7 +649,8 @@ impl PopupPolicy {
 pub struct Browser(
     Rc<RefCell<Option<Chrome>>>,
     PopupPolicy,
-    // What to open once the Chrome being downloaded is installed.
+    // What to open once the Chrome being downloaded is installed, or once the
+    // other Chrome has closed.
     Rc<RefCell<Option<(Option<String>, bool)>>>,
 );
 
@@ -646,15 +681,19 @@ impl Browser {
             return;
         }
         // The television page and the plain browser are two Chromes and only
-        // one runs at a time. Opening one closes a paused other.
+        // one runs at a time. The other closes as with Close and on the screen,
+        // as it may ask about typed text or a download. See `on_close`.
         let other = self
             .0
             .borrow()
             .as_ref()
             .is_some_and(|chrome| chrome.television != television);
         if other {
-            self.0.replace(None);
-            ui.set_chrome_paused(false);
+            if ui.get_chrome_paused() {
+                self.resume(window, None);
+            }
+            self.2.replace(Some((address.map(str::to_owned), television)));
+            return self.ask(window);
         }
         if ui.get_chrome_paused() {
             // The user goes on with it, so the next Close asks it again.
@@ -866,6 +905,8 @@ impl Browser {
             if !web.get_ready() {
                 return web.invoke_close();
             }
+            // Whoever leaves the question open no longer waits for the page.
+            state.2.take();
             // Woken up to close, it must not draw its fullscreen page over the
             // menu. The browser page asks for that again.
             if let Some(chrome) = state.0.borrow_mut().as_mut()
@@ -887,7 +928,12 @@ impl Browser {
         let weak = window.as_weak();
         web.on_close(move || {
             let window = weak.unwrap();
+            // Without a Chrome this is a page that waits for the download.
+            let next = state.0.borrow().as_ref().and_then(|_| state.2.take());
             state.gone(&window);
+            if let Some((address, television)) = next {
+                return state.open(&window, address.as_deref(), television);
+            }
             navigation::go(&window.global::<Ui>(), Page::Home, 3);
         });
         let state = browser.clone();
@@ -975,6 +1021,9 @@ impl Browser {
             }
             if out.asks {
                 web.set_closing(false);
+            }
+            if out.stays {
+                state.2.take();
             }
             if let Some(downloading) = out.downloading {
                 web.set_downloading(downloading);
@@ -1419,6 +1468,39 @@ fn only_a_question_forces_a_chrome_that_did_not_close() {
     navigation::go(&ui, Page::Switcher, 0);
     close();
     assert_eq!(ui.get_page(), Page::Switcher);
+}
+
+#[test]
+fn the_other_chrome_is_asked_before_it_makes_way() {
+    i_slint_backend_testing::init_no_event_loop();
+    let (menu, browser) = crate::build_dashboard(false).unwrap();
+    let (ui, web) = (menu.global::<Ui>(), menu.global::<Web>());
+    let wanted = || browser.2.borrow().clone();
+    let tv = Some((Some(TV_PAGE.to_owned()), true));
+    // From Home it comes to the front, where its question can be seen.
+    let (rx, output) = pretend(&menu, &browser, Page::Home);
+    browser.open(&menu, Some(TV_PAGE), true);
+    assert!(matches!(rx.try_recv(), Ok(Event::Resume(None))));
+    assert!(matches!(rx.try_recv(), Ok(Event::Quit)));
+    assert!(browser.0.borrow().is_some() && wanted() == tv);
+    assert_eq!((ui.get_page(), ui.get_chrome_paused()), (Page::Browser, false));
+    // The user stays, so closing it later opens nothing.
+    output.lock().unwrap().stays = true;
+    web.invoke_tick();
+    assert!(browser.0.borrow().is_some() && wanted().is_none());
+    // The bar on the screen asks again, and Home gives it up as well.
+    web.invoke_shortcut(10);
+    assert!(matches!(rx.try_recv(), Ok(Event::Quit)) && wanted() == tv);
+    web.invoke_home();
+    assert!(browser.0.borrow().is_some() && wanted().is_none());
+    // Once it has closed the page opens. The lock keeps a real Chrome out.
+    let (_rx, output) = pretend(&menu, &browser, Page::Browser);
+    web.invoke_shortcut(10);
+    ui.set_locked(true);
+    output.lock().unwrap().closed = true;
+    web.invoke_tick();
+    assert!(browser.0.borrow().is_none() && wanted().is_none());
+    assert_ne!(ui.get_page(), Page::Home);
 }
 
 #[test]
