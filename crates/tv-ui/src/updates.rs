@@ -113,12 +113,13 @@ pub fn activate(window: &MenuWindow) {
 
 fn restart(window: &MenuWindow) {
     let copying = !window.global::<Media>().get_task().is_empty();
-    if !copying && !window.global::<crate::Apps>().get_working() {
+    let ui = window.global::<Ui>();
+    let installing = window.global::<crate::Apps>().get_working();
+    if !copying && !installing && ui.get_extra_running() == 0 {
         return crate::sleep::request(window, "reboot", "power.failed");
     }
     // The question of the Restart button says that this would stop a copy or
-    // the installation of an app.
-    let ui = window.global::<Ui>();
+    // the installation of an app, or close those from My apps.
     // The notice can come over Files, whose own question about the copy must
     // not stay open behind this one.
     if crate::media::handles(&ui) {

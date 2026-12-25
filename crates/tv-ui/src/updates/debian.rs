@@ -18,7 +18,10 @@ pub fn activate(window: &MenuWindow) {
     let ui = window.global::<Ui>();
     ui.set_debian_last(true);
     match ui.get_debian_status().as_str() {
-        "debian.checking" | "debian.new" | "debian.installing" => {}
+        // The question waits while an app counts as in front, as one without a
+        // window does until Home. This button is only pressed on the menu.
+        "debian.new" => crate::apps::behind(window),
+        "debian.checking" | "debian.installing" => {}
         "debian.ready" => restart(window),
         // The check for updates of PC TV offers to bring an old system part up
         // to date, and that brings the helper.
@@ -224,6 +227,26 @@ mod tests {
         navigation::go(&ui, Page::Settings, 14);
         ui.invoke_activate(14);
         assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
+    }
+
+    #[test]
+    fn an_app_behind_the_menu_neither_hides_the_question_nor_ends_unasked() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(false).unwrap();
+        let ui = menu.global::<Ui>();
+        ui.set_section(7);
+        crate::apps::tests::waiting(&menu, "A");
+        navigation::go(&ui, Page::Settings, 14);
+        checked(&ui, Ok((1, 1)));
+        assert!(ui.get_app_front() && !ui.get_update_notice());
+        ui.invoke_activate(14);
+        assert!(ui.get_update_notice() && ui.get_extra_running() == 1);
+        // The restart would close the app, which the Power page says.
+        installed(&ui, Ok(()));
+        assert!(ui.get_update_notice());
+        notice::answer(&menu, 0);
+        assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
+        crate::apps::end(&menu);
     }
 
     #[test]

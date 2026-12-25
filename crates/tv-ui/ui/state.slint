@@ -269,7 +269,7 @@ export global Ui {
     // not interrupted.
     in-out property <bool> update-waiting;
     out property <bool> update-notice: update-waiting && !updating && Low.left == 0 && !locked && !asleep && countdown == 0 && !intro
-        && !terminal-open && extra-running == 0 && Screen.left == 0 && !password-view && !sign-in-view
+        && !terminal-open && !app-front && Screen.left == 0 && !password-view && !sign-in-view
         && (page == Page.home || page == Page.panel || page == Page.switcher || page == Page.settings
             || page == Page.sites || page == Page.apps || page == Page.about || page == Page.files || page == Page.list);
     out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];
