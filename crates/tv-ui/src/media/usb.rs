@@ -178,6 +178,29 @@ fn tell(window: &slint::Weak<MenuWindow>, id: &'static str, name: String) -> boo
     shown.is_ok()
 }
 
+/// Mounts what is new and returns whether that worked, with the names. udisks
+/// can be later than lsblk to know a drive, so only the last look gives up.
+fn mount_new(
+    found: Vec<Volume>,
+    last: bool,
+    tried: &mut BTreeSet<String>,
+    mount: impl Fn(&str) -> bool,
+) -> Vec<(bool, String)> {
+    let mut news = Vec::new();
+    for volume in found {
+        if volume.mount.is_some() {
+            tried.insert(volume.device);
+        } else if !tried.contains(&volume.device) {
+            let mounted = mount(&volume.device);
+            if mounted || last {
+                tried.insert(volume.device);
+                news.push((mounted, volume.name));
+            }
+        }
+    }
+    news
+}
+
 /// Mounts what is plugged in. Every two seconds it only lists a folder of the
 /// kernel, and asks for more once that list has changed.
 pub fn watch(window: &MenuWindow) {
@@ -188,6 +211,7 @@ pub fn watch(window: &MenuWindow) {
         // is plugged in anew.
         let mut tried = BTreeSet::new();
         let mut looks = 0;
+        let mut first = true;
         loop {
             let entries = std::fs::read_dir("/sys/class/block").into_iter();
             let now: BTreeSet<_> = entries
@@ -195,9 +219,9 @@ pub fn watch(window: &MenuWindow) {
                 .flatten()
                 .map(|entry| format!("/dev/{}", entry.file_name().to_string_lossy()))
                 .collect();
-            let first = blocks.is_none();
             if blocks.as_ref() != Some(&now) {
                 tried.retain(|device| now.contains(device));
+                first = blocks.is_none();
                 blocks = Some(now);
                 // udev reads the label and the kind a moment after the drive
                 // shows up.
@@ -205,14 +229,11 @@ pub fn watch(window: &MenuWindow) {
             }
             if looks > 0 {
                 looks -= 1;
-                for volume in read() {
-                    if !tried.insert(volume.device.clone()) || volume.mount.is_some() {
-                        continue;
-                    }
-                    let mounted = udisks("mount", &volume.device);
+                let mount = |device: &str| udisks("mount", device);
+                for (mounted, name) in mount_new(read(), looks == 0, &mut tried, mount) {
                     let id = if mounted { "usb.ready" } else { "usb.failed" };
                     // Nothing is new about a drive that was there at the start.
-                    if !(first && mounted) && !tell(&weak, id, volume.name) {
+                    if !(first && mounted) && !tell(&weak, id, name) {
                         return;
                     }
                 }
@@ -313,6 +334,32 @@ mod tests {
         assert_eq!(at("/media/tv/Filmy/2024"), Some("/dev/sdb2"));
         assert_eq!(at("/media/tv/Filmy 2"), None);
         assert_eq!(at("/home/tv"), None);
+    }
+
+    #[test]
+    fn a_drive_that_udisks_does_not_know_yet_is_tried_again() {
+        let volume = |device: &str, mount: Option<&str>| Volume {
+            device: device.into(),
+            disk: device.into(),
+            name: device.into(),
+            mount: mount.map(PathBuf::from),
+        };
+        let mut tried = BTreeSet::new();
+        // sdb is known from the third look on, sdc never, and sdd was mounted
+        // by something else and is ejected later.
+        let mut look = |number: u32| {
+            let sdd = (number == 1).then_some("/media/tv/sdd");
+            let found = vec![volume("sdb", None), volume("sdc", None), volume("sdd", sdd)];
+            mount_new(found, number == 5, &mut tried, |device| {
+                assert_ne!(device, "sdd");
+                device == "sdb" && number >= 3
+            })
+        };
+        assert_eq!([look(1), look(2)], [vec![], vec![]]);
+        assert_eq!(look(3), [(true, "sdb".into())]);
+        assert_eq!(look(4), []);
+        assert_eq!(look(5), [(false, "sdc".into())]);
+        assert_eq!(look(5), []);
     }
 
     /// What lsblk 2.41.5 printed on Debian 13, without the swap partition.

@@ -404,6 +404,100 @@ fn a_folder_is_not_replaced_by_a_link_that_is_in_it() {
 }
 
 #[test]
+fn what_a_link_leads_to_is_not_replaced_by_the_link() {
+    for name in ["Filmy", "Filmy/film.mkv"] {
+        for moves in [false, true] {
+            let place = place();
+            let film = write(&place.to.join("Filmy/film.mkv"), "the only copy");
+            let real = place.to.join(name);
+            let target = real.parent().unwrap();
+            let own = place.from.join(real.file_name().unwrap());
+            let around = place.from.join("around");
+            symlink(&place.to, &around).unwrap();
+            // A link to it, one through another link, one in a folder, one with
+            // other letters as FAT has them, and one to a file in it.
+            let folder = |link: &Path| {
+                fs::create_dir(&own).unwrap();
+                symlink(link, own.join("link")).unwrap();
+            };
+            let other = place.to.join("filmy");
+            let ways: [&dyn Fn(); 5] = [
+                &|| symlink(&real, &own).unwrap(),
+                &|| symlink(around.join(name), &own).unwrap(),
+                &|| folder(&real),
+                &|| {
+                    fs::create_dir(&other).unwrap();
+                    write(&other.join("film.mkv"), "other letters");
+                    symlink(place.to.join(name.to_lowercase()), &own).unwrap();
+                },
+                &|| symlink(&film, &own).unwrap(),
+            ];
+            for way in ways {
+                way();
+                let items = std::slice::from_ref(&own);
+                // The answer that was not offered.
+                let result = transfer(items, target, moves, Some(Choice::Replace));
+                assert_eq!(result, Err(Fault::Cancelled));
+                assert_eq!(text(&film), "the only copy");
+                assert!(!real.is_symlink() && own.symlink_metadata().is_ok());
+                remove(&own).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn what_the_drive_cannot_hold_is_told_before_anything_is_copied() {
+    // ext4 ends at 16 TB, where the memory takes a file of any size with a hole.
+    let place = two_drives();
+    let (from, to) = (&place.to, &place.from);
+    let song = write(&from.join("a.mp3"), "song");
+    let film = write(&from.join("Films/film.mkv"), "");
+    let file = OpenOptions::new().write(true).open(film).unwrap();
+    file.set_len(1 << 50).unwrap();
+    let mut step = |progress: &Progress| match progress.done {
+        0 => Ok(()),
+        _ => Err(ErrorKind::Interrupted.into()),
+    };
+    let items = [song, from.join("Films")];
+    let result = run(&items, to, false, &[], &mut |_| None, &mut step);
+    assert_eq!(result, Err(Fault::TooLarge("film.mkv".into())));
+    assert!(names(to).is_empty());
+}
+
+#[test]
+fn a_name_is_tried_without_touching_what_has_it() {
+    let place = place();
+    write(&place.to.join("film.mkv"), "old");
+    let node = |name: &str| Node {
+        path: name.into(),
+        kind: Kind::File,
+        stamp: Stamp {
+            len: 3,
+            modified: (0, 0),
+        },
+    };
+    let tried = |name: &str| {
+        let tree = Tree {
+            nodes: vec![node("film.mkv"), node(name)],
+            drive: false,
+        };
+        check(&place.from, &tree, &place.to)
+    };
+    assert_eq!(tried("Dune: Part Two.mkv"), Ok(()));
+    // One letter more than any drive takes, as there is no FAT here.
+    let long = "x".repeat(256);
+    assert_eq!(tried(&long), Err(Fault::Failed(long)));
+    assert_eq!(names(&place.to), ["film.mkv"]);
+    assert_eq!(text(place.to.join("film.mkv")), "old");
+    // An empty file left by a power cut is swept like an unfinished copy.
+    write(&place.to.join(part(u32::MAX)).join("film.mkv"), "");
+    let song = write(&place.from.join("song.mp3"), "song");
+    assert_eq!(copy(&[song], &place.to), done(1, 0));
+    assert_eq!(names(&place.to), ["film.mkv", "song.mp3"]);
+}
+
+#[test]
 fn what_changes_during_a_move_stays() {
     let place = two_drives();
     let folder = place.from.join("Trip");
