@@ -1,6 +1,7 @@
 //! My apps: Linux apps from Flathub, installed for this user through Flatpak,
 //! and the programs added with `pctv app add`. The page with their tiles, those
 //! that run, and the way from them back to the menu.
+pub mod bar;
 mod desk;
 mod flathub;
 pub mod store;
@@ -74,6 +75,7 @@ fn available() -> bool {
 }
 
 pub fn attach(menu: &MenuWindow) {
+    bar::attach(menu);
     if available() {
         show(&menu.global::<Ui>());
         refresh(menu);
@@ -231,6 +233,7 @@ fn front(menu: &MenuWindow, app: bool) {
         if let Some(Err(error)) = desk::get().map(|desk| desk.grab(app)) {
             eprintln!("The Home key does not lead back from an app: {error}");
         }
+        ui.invoke_app_tick();
     }
 }
 

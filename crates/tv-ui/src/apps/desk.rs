@@ -127,7 +127,7 @@ impl Desk {
 
     /// The process that opened a window, as the X server knows it. What the
     /// window says itself is the number inside the sandbox.
-    fn owner(&self, window: Window) -> Option<i32> {
+    pub fn owner(&self, window: Window) -> Option<i32> {
         let spec = ClientIdSpec {
             client: window,
             mask: ClientIdMask::LOCAL_CLIENT_PID,
@@ -145,6 +145,17 @@ impl Desk {
                 .is_some_and(|owner| descends(owner, pid))
         });
         windows
+    }
+
+    /// The window that has the keyboard, if it is one of the list.
+    pub fn active(&self) -> Option<Window> {
+        let active = self.values(self.root, self.active, AtomEnum::WINDOW);
+        active.first().copied().filter(|window| *window != 0)
+    }
+
+    pub fn pointer(&self) -> Option<(i16, i16)> {
+        let reply = self.c.query_pointer(self.root).ok()?.reply().ok()?;
+        Some((reply.root_x, reply.root_y))
     }
 
     fn send(&self, to: Window, mask: EventMask, message: ClientMessageEvent) -> Result<()> {

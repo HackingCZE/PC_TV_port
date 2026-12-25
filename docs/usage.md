@@ -141,6 +141,7 @@ With a mouse, hold the left button on a saved site for 0.6 seconds, let go and c
 **These apps are made by others. PC TV does not test them.** Some are made for a mouse, or for the touchpad of the phone. Flatpak runs them without administrator rights and apart from the system, but several of them, such as VLC, may read and change your files.
 
 - **Home** on the keyboard, the remote or the phone goes back to the menu and leaves the app open. A game that takes the whole keyboard for itself can keep the key. The phone's Home works there too.
+- With a mouse or the phone's touchpad, PC TV's button comes up at the top right of the app as the pointer moves, and goes after three seconds. A click on it does what Home does. A game that keeps the mouse or the whole screen for itself can keep the button from you.
 - The phone's arrows, text, touchpad and scrolling control the app in front. Text is limited to the characters of the laptop's keyboard layout, and **Live** editing does not work in apps.
 - **Running apps** lists the open ones. **Close** asks an app to close, so it can save or ask something. If it is still open, choose **Close** again to end it, which loses unsaved work.
 - When memory runs low, PC TV never closes these apps by itself. It says so, and you choose what to close.

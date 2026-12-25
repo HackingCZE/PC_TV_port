@@ -154,6 +154,7 @@ fn select_renderer() {
     }
     // Always attached, because the readout can be switched on in Settings later.
     selector = selector.with_winit_custom_application_handler(FrameMeter::default());
+    selector = selector.with_winit_window_attributes_hook(apps::bar::attributes);
     // Fails once a platform exists, as in tests and for later windows.
     let _ = selector.select();
 }

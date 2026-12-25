@@ -145,6 +145,8 @@ The menu starts the apps of **My apps** itself, so `tv-service` and its protocol
 
 `apps/desk.rs` talks to the X server. The X-Resource extension names the process behind each window, because an app in a sandbox only knows its number in there. A window belongs to an app if that process descends from the one PC TV started. While an app is in front (`Ui.app-front`), PC TV grabs Home on the root window and sends the phone's keys and pointer through XTEST. Close sends `WM_DELETE_WINDOW`. `flatpak run --die-with-parent` ends an app with the menu, so that none stays open without a way back.
 
+`apps/bar.rs` shows PC TV's button over an app in front. It is a second Slint window with X's override-redirect flag, so the window manager neither lists, focuses nor stacks it, and it lies above a full-screen window. While an app is in front, a timer asks X twice a second where the pointer is.
+
 ### Network and radio settings
 
 The Network page uses separate workers for passive byte counters, hardware discovery, and the optional speed test. A one-second timer reads Linux interface counters while the page is open. The first reading and a route change start a fresh measurement interval. **Test network** explicitly starts the ping and bounded HTTPS transfers. The automated test exercises both directions on loopback with synthetic data.

@@ -238,6 +238,8 @@ export global Ui {
     in-out property <int> extra-running;
     // One of them covers the menu, see src/apps/mod.rs.
     in-out property <bool> app-front;
+    // Looks after the button over it, see src/apps/bar.rs.
+    callback app-tick();
     callback control(string) -> string;
     callback check-ssh();
     in-out property <string> latest;

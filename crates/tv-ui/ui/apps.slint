@@ -1,5 +1,5 @@
 import { Ui, Page } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Hit, Meter } from "widgets.slint";
+import { Label, Clock, Heading, Button, Hints, Hit, Meter, TvButton } from "widgets.slint";
 import { Wallpaper } from "wallpaper.slint";
 
 // An app that PC TV offers. `state` is its size, or what goes on with it.
@@ -80,4 +80,17 @@ export component Store inherits Rectangle {
             }
         }
     }
+}
+
+// PC TV's own button over an app in front. It is a small window of its own, see
+// src/apps/bar.rs.
+export component AppBar inherits Window {
+    callback chosen();
+    // Between it and the edges of the screen.
+    out property <length> margin: 10px * Ui.s;
+    out property <length> reach: self.width + margin;
+    title: "PC TV"; background: Ui.panel;
+    width: 70px * Ui.s; height: self.width;
+    Rectangle { border-color: Ui.raised; border-width: 2px * Ui.s; }
+    TvButton { clicked => { root.chosen(); } }
 }
