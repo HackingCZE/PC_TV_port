@@ -273,6 +273,26 @@ fn deleting_asks_first_and_keeps_the_places() {
     assert_eq!(tv.names("a/Trip"), ["3.jpg"]);
 }
 
+/// The system part here lacks the helper.
+#[test]
+fn a_partition_that_does_not_open_says_why() {
+    let tv = Tv::new();
+    usb::pretend("sda3");
+    let path = Path::new(usb::PARTITIONS).join("sda3");
+    tv.session.borrow_mut().places.push(("NTFS".into(), path));
+    let steps = tv.session.borrow().history.len() + 1;
+    // Chosen again it is tried again, and Back still leads to `a`.
+    for _ in 0..2 {
+        tv.ui().set_focus_id(2);
+        tv.session.borrow_mut().activate(&tv.window, 2);
+        assert_eq!(tv.media().get_empty(), t("folder.loading"));
+        tv.wait("the reason", || {
+            tv.media().get_empty() == t("partition.old")
+        });
+    }
+    assert_eq!(tv.session.borrow().history.len(), steps);
+}
+
 #[test]
 fn picking_works_with_the_arrows_alone() {
     let tv = Tv::new();

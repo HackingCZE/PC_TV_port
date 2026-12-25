@@ -1,13 +1,14 @@
 //! USB drives and the partitions of the computer's own disks. udisks2 mounts a
 //! USB drive as it is plugged in, under /media, and lets go of it for Eject.
-//! image/system.sh allows both to the TV user. The partitions have a list of
-//! their own, so that Eject, which turns a drive off, never meets one.
+//! image/system.sh allows both to the TV user. A partition is opened when it is
+//! chosen, read only and by image/open-partition.sh. It has a list of its own, so
+//! that Eject, which turns a drive off, never meets one.
 use crate::{MenuWindow, Page, Ui, i18n::t};
 use serde::Deserialize;
 use slint::ComponentHandle;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{
     Mutex,
     atomic::{AtomicU32, Ordering},
@@ -258,6 +259,75 @@ pub fn own() -> Vec<Partition> {
         part.size = part.size.replace('.', t("decimal"));
     }
     own
+}
+
+/// Whether a folder is on one of them, where nothing can be changed.
+pub fn read_only(folder: &Path) -> bool {
+    folder.starts_with(PARTITIONS)
+}
+
+/// Opens the partition that `folder` is on, unless it is open, and returns the
+/// folder to show. Any other folder is returned as it is. An error is the id of
+/// its text.
+pub fn open(folder: &Path) -> Result<PathBuf, &'static str> {
+    static TURN: Mutex<()> = Mutex::new(());
+    if !read_only(folder) {
+        return Ok(folder.to_owned());
+    }
+    // Choosing it twice waits for the first.
+    let _turn = TURN.lock().unwrap();
+    let find = || {
+        let mut own = own().into_iter();
+        own.find(|part| folder.starts_with(part.root()))
+    };
+    match find() {
+        Some(part) if !part.open => mount(&part.id)?,
+        _ => return Ok(folder.to_owned()),
+    }
+    publish(&lsblk());
+    let opened = find().filter(|part| part.open);
+    opened.map(|part| part.start).ok_or("partition.failed")
+}
+
+#[cfg(test)]
+pub fn pretend(id: &str) {
+    *OWN.lock().unwrap() = vec![Partition {
+        id: id.into(),
+        name: "NTFS".into(),
+        size: "540 GB".into(),
+        start: Path::new(PARTITIONS).join(id),
+        open: false,
+    }];
+}
+
+fn mount(id: &str) -> Result<(), &'static str> {
+    const HELPER: &str = "/opt/pctv/open-partition.sh";
+    if !Path::new(HELPER).is_file() {
+        return Err("partition.old");
+    }
+    let sudo = Command::new("sudo")
+        .args(["-n", HELPER, id])
+        .stdin(Stdio::null())
+        .spawn();
+    let failed = |error| {
+        eprintln!("open-partition.sh: {error}");
+        "partition.failed"
+    };
+    let mut sudo = sudo.map_err(failed)?;
+    // A disk that does not answer would keep it for good, and it belongs to
+    // root, so it cannot be stopped from here.
+    for _ in 0..300 {
+        if let Some(status) = sudo.try_wait().map_err(failed)? {
+            return match status.code() {
+                Some(0) => Ok(()),
+                // sudo itself, as its rule for the helper is missing.
+                Some(1) => Err("partition.old"),
+                _ => Err("partition.failed"),
+            };
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Err("partition.slow")
 }
 
 fn udisks(verb: &str, device: &str) -> bool {

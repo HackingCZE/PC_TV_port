@@ -1,5 +1,5 @@
 import { Ui, Page } from "state.slint";
-import { Label, Clock, Heading, Button, Hints, Row, Hit, Meter, FocusList } from "widgets.slint";
+import { Label, Clock, Heading, Button, Hints, Row, Hit, Meter, FocusList, Spinner } from "widgets.slint";
 
 export struct FileItem { name: string, detail: string, kind: int, preview: image, loaded: bool, picked: bool }
 
@@ -169,7 +169,10 @@ export component Library inherits Rectangle {
         fill: root.list == (i == 1) ? Ui.raised : Ui.card;
     }
     if Media.files.length == 0: Label {
-        x: Ui.flow(504px * Ui.s, parent.width - self.width); width: 1320px * Ui.s; horizontal-alignment: center; text: Media.empty; color: Ui.muted;
+        x: Ui.flow(504px * Ui.s, parent.width - self.width); width: 1320px * Ui.s; horizontal-alignment: center; text: Media.empty; color: Ui.muted; wrap: word-wrap;
+    }
+    if Media.files.length == 0 && Media.empty == Ui.t("folder.loading"): Spinner {
+        x: Ui.flow(504px * Ui.s + (1320px * Ui.s - self.width) / 2, parent.width - self.width); y: parent.height / 2 - 100px * Ui.s; size: 64px * Ui.s;
     }
     for file[i] in Media.files: FileTile {
         x: Ui.flow(504px * Ui.s + (root.list ? 0px : mod(i,4) * 336px * Ui.s), parent.width - self.width);

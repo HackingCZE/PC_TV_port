@@ -11,6 +11,7 @@ use files::{Entry, Kind};
 use manage::{Job, PASTE, Question};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel, platform::Key};
 use std::collections::BTreeSet;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -23,7 +24,8 @@ const PAGE_SIZE: usize = 8;
 const FIRST_FILE: i32 = 20;
 
 enum Load {
-    Directory(std::io::Result<Vec<Entry>>),
+    /// With the folder they are in, or the id of the text why not.
+    Directory(Result<(PathBuf, Vec<Entry>), &'static str>),
     Photo(Result<Frame, String>),
     Thumbnail(usize, Frame),
 }
@@ -402,11 +404,13 @@ impl Session {
         {
             next.place = place as i32;
         }
-        if remember && self.location.path == next.path && self.location.place == next.place {
+        let same = self.location.path == next.path && self.location.place == next.place;
+        // What could not be opened is tried again.
+        if remember && same && !self.entries.is_empty() {
             return;
         }
         let old = std::mem::replace(&mut self.location, next);
-        if remember {
+        if remember && !same {
             self.history.push(old)
         }
         self.keep = None;
@@ -425,7 +429,12 @@ impl Session {
         let language = crate::i18n::current();
         thread::spawn(move || {
             crate::i18n::use_language(language);
-            let _ = tx.send(Load::Directory(files::read(&path)));
+            let result = usb::open(&path).and_then(|path| match files::read(&path) {
+                Ok(entries) => Ok((path, entries)),
+                Err(error) if error.kind() == ErrorKind::PermissionDenied => Err("folder.denied"),
+                Err(_) => Err("folder.error"),
+            });
+            let _ = tx.send(Load::Directory(result));
         });
     }
 
@@ -708,15 +717,21 @@ impl Session {
                 Load::Directory(result) => {
                     self.pending = None;
                     match result {
-                        Ok(items) => {
+                        Ok((path, items)) => {
                             self.entries = items;
+                            if path != self.location.path {
+                                // Windows was opened and starts at its users.
+                                self.location.path = path;
+                                self.show_places(window);
+                                self.show_location(window);
+                            }
                             media.set_empty(t("folder.empty").into());
                             self.show_page(window, self.location.index);
                             if let Some(id) = self.keep.take() {
                                 ui.set_focus_id(id);
                             }
                         }
-                        Err(_) => media.set_empty(t("folder.error").into()),
+                        Err(reason) => media.set_empty(t(reason).into()),
                     }
                 }
                 Load::Thumbnail(i, frame) => {

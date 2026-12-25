@@ -618,11 +618,13 @@ impl Session {
         let browsing = listing(&ui) || ui.get_page() == Page::Photos;
         if browsing && self.drives != usb::changes() {
             self.show_places(window);
-            // The folder of an unplugged drive can stay for a while.
+            // The folder of an unplugged drive can stay for a while. One of a
+            // partition is not there before it is open.
             let before = media.get_ejectable();
             let now = ejectable(&self.location.path);
             media.set_ejectable(now);
-            if before && !now || !self.location.path.exists() {
+            let path = &self.location.path;
+            if before && !now || !path.exists() && !usb::read_only(path) {
                 self.leave_drive(window);
             }
         }
