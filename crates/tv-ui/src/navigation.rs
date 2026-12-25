@@ -501,8 +501,12 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     }
     let language_rows: Vec<_>;
     let rows: &[i32] = match section {
-        // The volume with its − and +, above the outputs.
-        Section::Sound if id <= 12 && dy <= 0 => &[3],
+        // The volume with its − and +, above the outputs. The two stay in place
+        // in a mirrored menu, so + (12) comes before − (11) there.
+        Section::Sound if id <= 12 && dy <= 0 => {
+            let place = |id: i32| if ui.get_rtl() && id > 10 { 23 - id } else { id };
+            return place((place(id) + dx).clamp(10, 12));
+        }
         Section::Sound => return crate::sound::navigate(&ui, id, dx, dy),
         // When to sleep, the time of one's own and the power buttons.
         Section::Power => &[5, 6, 3],
