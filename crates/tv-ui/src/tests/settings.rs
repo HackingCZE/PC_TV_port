@@ -220,6 +220,28 @@ fn what_moved_still_works_where_it_is_now() {
 }
 
 #[test]
+fn the_volume_buttons_follow_the_arrows_in_a_mirrored_menu() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let ui = menu.global::<Ui>();
+    let list = navigation::row(&ui, Section::Sound);
+    // − (11) is on the left and + (12) on the right in both. Only the list of
+    // sections changes sides.
+    for (rtl, inward, back, order) in [
+        (false, Key::RightArrow, Key::LeftArrow, [11, 12]),
+        (true, Key::LeftArrow, Key::RightArrow, [12, 11]),
+    ] {
+        ui.set_rtl(rtl);
+        navigation::settings(&menu, Section::Sound);
+        let [near, far] = order;
+        let there = [(); 3].map(|()| key(&menu, inward));
+        assert_eq!(there, [near, far, far]);
+        let returned = [(); 3].map(|()| key(&menu, back));
+        assert_eq!(returned, [near, 10, list]);
+    }
+}
+
+#[test]
 fn security_holds_the_password_sign_in_and_ssh() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = sample(true, false);
