@@ -1003,6 +1003,162 @@ fn hold_places_edits_and_deletes_a_site() {
 }
 
 #[test]
+fn a_held_mouse_button_places_and_edits_a_site() {
+    use i_slint_backend_testing::mock_elapsed_time;
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.window().set_size(LogicalSize::new(1920., 1080.));
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let button = PointerEventButton::Left;
+    let send = |event| menu.window().dispatch_event(event);
+    let moved = |x, y| {
+        send(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        })
+    };
+    let down = |x, y| {
+        moved(x, y);
+        send(WindowEvent::PointerPressed {
+            position: LogicalPosition::new(x, y),
+            button,
+        });
+    };
+    let up = |x, y| {
+        send(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(x, y),
+            button,
+        });
+    };
+    let wait = |ms| mock_elapsed_time(Duration::from_millis(ms));
+    let state = || (ui.get_page(), ui.get_focus_id(), ui.get_moving());
+    let names = || -> Vec<String> { ui.get_home().iter().map(|s| s.name.into()).collect() };
+
+    // Held on the second place, it is picked up, and letting go puts it nowhere.
+    down(522., 798.);
+    wait(500);
+    assert_eq!(state(), (Page::Home, 8, -1));
+    wait(150);
+    assert_eq!(state(), (Page::Home, 8, 1));
+    up(522., 798.);
+    assert_eq!(state(), (Page::Home, 8, 1));
+    // The Settings button is dark now. A click on the first place swaps the two.
+    down(700., 100.);
+    up(700., 100.);
+    assert_eq!(state(), (Page::Home, 8, 1));
+    down(230., 798.);
+    up(230., 798.);
+    assert_eq!(state(), (Page::Home, 7, -1));
+    assert_eq!(names(), ["Netflix", "YouTube", "Disney+", "HBO Max", ""]);
+    // From "All sites" the page changes under the button.
+    crate::navigation::go(&ui, Page::Sites, 0);
+    down(814., 274.);
+    wait(650);
+    assert_eq!(state(), (Page::Home, 9, 2));
+    up(814., 274.);
+    assert_eq!(state(), (Page::Home, 9, 2));
+    // The right button gives up as Back does.
+    crate::sleep::back_button(&menu, true);
+    crate::sleep::back_button(&menu, false);
+    assert_eq!(state(), (Page::Home, 9, -1));
+
+    // Sliding off the tile, a free place and a click pick nothing up.
+    down(522., 798.);
+    moved(522., 600.);
+    wait(650);
+    up(522., 600.);
+    assert_eq!(state(), (Page::Home, 8, -1));
+    down(1398., 798.);
+    wait(650);
+    assert_eq!(state(), (Page::Home, 11, -1));
+    up(1398., 798.);
+    assert_eq!(state(), (Page::Sites, 0, -1));
+    // The phone clicks without a pause.
+    down(230., 274.);
+    up(230., 274.);
+    wait(650);
+    assert_eq!((ui.get_page(), ui.get_moving()), (Page::Browser, -1));
+
+    // The preview acts on keys at once, so the right button is tried without it.
+    crate::navigation::go(&ui, Page::Sites, 1);
+    ui.set_demo(false);
+    crate::sleep::back_button(&menu, true);
+    wait(300);
+    assert_eq!(ui.get_page(), Page::Sites);
+    crate::sleep::back_button(&menu, false);
+    assert_eq!(ui.get_page(), Page::Home);
+    crate::navigation::go(&ui, Page::Home, 7);
+    crate::sleep::back_button(&menu, true);
+    wait(650);
+    let form = || (ui.get_page(), ui.get_name().to_string());
+    assert_eq!(form(), (Page::Favorite, "Netflix".to_string()));
+    crate::sleep::back_button(&menu, false);
+    assert_eq!(form(), (Page::Favorite, "Netflix".to_string()));
+    menu.hide().unwrap();
+}
+
+#[test]
+fn a_mouse_button_held_while_something_comes_up_leaves_that_alone() {
+    use i_slint_backend_testing::mock_elapsed_time;
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = dashboard(true).unwrap();
+    menu.window().set_size(LogicalSize::new(1920., 1080.));
+    menu.show().unwrap();
+    let ui = menu.global::<Ui>();
+    let wait = |ms| mock_elapsed_time(Duration::from_millis(ms));
+    let state = || (ui.get_page(), ui.get_focus_id(), ui.get_moving());
+    let back = |down| crate::sleep::back_button(&menu, down);
+
+    // The left button on the second place, with the home screen still there
+    // under the Power question.
+    let position = LogicalPosition::new(522., 798.);
+    let button = PointerEventButton::Left;
+    let send = |event| menu.window().dispatch_event(event);
+    send(WindowEvent::PointerMoved { position });
+    send(WindowEvent::PointerPressed { position, button });
+    wait(300);
+    crate::navigation::go(&ui, Page::Power, 0);
+    // The event loop takes note of the page long before the time is up. One
+    // jump of the test's clock would fire the timer first.
+    wait(10);
+    assert_eq!(state(), (Page::Power, 0, -1));
+    wait(650);
+    assert_eq!(state(), (Page::Power, 0, -1));
+    send(WindowEvent::PointerReleased { position, button });
+    // The quick panel's focus ids are no places.
+    crate::navigation::go(&ui, Page::Panel, 8);
+    ui.invoke_hold(false);
+    assert_eq!(state(), (Page::Panel, 8, -1));
+
+    // The right button let go over a question does not answer it.
+    ui.set_demo(false);
+    crate::navigation::go(&ui, Page::Home, 7);
+    back(true);
+    crate::navigation::go(&ui, Page::Power, 0);
+    back(false);
+    assert_eq!(state(), (Page::Power, 0, -1));
+    crate::navigation::go(&ui, Page::Home, 7);
+    back(true);
+    ui.set_update_waiting(true);
+    assert!(ui.get_update_notice());
+    back(false);
+    assert!(ui.get_update_notice());
+    assert_eq!(state(), (Page::Home, 7, -1));
+    ui.set_update_waiting(false);
+    ui.set_demo(true);
+
+    // The low memory warning can lead away from a site being placed.
+    let names = || -> Vec<String> { ui.get_home().iter().map(|s| s.name.into()).collect() };
+    let before = names();
+    ui.set_moving(1);
+    crate::navigation::go(&ui, Page::Switcher, 0);
+    ui.invoke_activate(0);
+    assert_eq!((names(), ui.get_moving()), (before, -1));
+    assert_ne!(ui.get_page(), Page::Switcher);
+    menu.hide().unwrap();
+}
+
+#[test]
 fn edit_and_save_a_favorite_in_preview() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = dashboard(true).unwrap();

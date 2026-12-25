@@ -95,7 +95,7 @@ Built on 2026-12-16 and seen in the test machine: the home screen with five plac
 - Back held on a site opens the form filled in (`Ui.editing`, `sites::edit`). Save keeps the row and the place. Delete removes the site without asking again and leaves its place free (`sites::remove`).
 - While a site is being placed, the rest of the home screen is dimmed, the five places are outlined and the ring on the landing place is orange. A line above the row says which site it changes places with (`home.slint`). The hints for holding a key show only on a saved site.
 - An address typed without `http://` or `https://` is completed on save (`sites::complete_address`): https where the site answers on it, http where only that answers, https when nothing answers. Tried in the test machine with `127.0.0.1:8000`, which was saved as http.
-- A site tile acts when OK or Back comes up, so a short press and a held one can be told apart (`menu.slint`). Key repeats of a held key are dropped. A mouse has no way to place or edit yet.
+- A site tile acts when OK or Back comes up, so a short press and a held one can be told apart (`menu.slint`). Key repeats of a held key are dropped. The left mouse button held on a tile does what a held OK does (`SiteTile` in `home.slint`). The right one is pressed and let go as Esc (`sleep::back_button`), so holding it edits.
 
 ### Smaller items
 
