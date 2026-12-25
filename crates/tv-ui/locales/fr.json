@@ -645,6 +645,7 @@
     "fault.kept": "« {name} » a été copié, mais l’original n’a pas pu être entièrement supprimé.",
     "fault.failed": "« {name} » n’a pas pu être copié. L’original est inchangé.",
     "fault.delete": "« {name} » n’a pas pu être entièrement supprimé.",
+    "fault.readonly": "PC TV ne fait que lire ce disque. Vous pouvez en copier des fichiers, mais ne rien y modifier.",
     "usb.ready": "{name} : disque prêt. Ouvrez-le dans Fichiers.",
     "usb.failed": "Impossible d’ouvrir la clé USB.",
     "usb.ejecting": "Éjection… Ne débranchez pas encore le disque.",

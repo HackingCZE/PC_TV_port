@@ -671,6 +671,7 @@
     "fault.kept": "“{name}” was copied, but its original could not be deleted completely.",
     "fault.failed": "“{name}” could not be copied. The original is unchanged.",
     "fault.delete": "“{name}” could not be deleted completely.",
+    "fault.readonly": "PC TV only reads this drive. You can copy files from it, but change nothing here.",
     "usb.ready": "{name} is ready. Open it in Files.",
     "usb.failed": "The USB drive could not be opened.",
     "usb.ejecting": "Ejecting… Leave the drive plugged in for now.",

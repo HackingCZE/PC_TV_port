@@ -645,6 +645,7 @@
     "fault.kept": "“{name}”已复制，但未能完全删除原件。",
     "fault.failed": "无法复制“{name}”。原件未更改。",
     "fault.delete": "未能完全删除“{name}”。",
+    "fault.readonly": "PC TV 只读取此驱动器。您可以从中复制文件，但不能在此更改任何内容。",
     "usb.ready": "{name} 已就绪。请在“文件”中打开。",
     "usb.failed": "无法打开 USB 驱动器。",
     "usb.ejecting": "正在弹出…请暂时不要拔出驱动器。",

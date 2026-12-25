@@ -645,6 +645,7 @@
     "fault.kept": "«{name}» se copió, pero el original no se pudo eliminar por completo.",
     "fault.failed": "No se pudo copiar «{name}». El original no ha cambiado.",
     "fault.delete": "No se pudo eliminar por completo «{name}».",
+    "fault.readonly": "PC TV solo lee esta unidad. Puedes copiar archivos de ella, pero no cambiar nada aquí.",
     "usb.ready": "{name}: unidad lista. Ábrela en Archivos.",
     "usb.failed": "No se pudo abrir la unidad USB.",
     "usb.ejecting": "Expulsando… No desconectes la unidad todavía.",

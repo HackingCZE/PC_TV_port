@@ -671,6 +671,7 @@
     "fault.kept": "„{name}“ je zkopírováno, ale originál se nepodařilo úplně smazat.",
     "fault.failed": "„{name}“ se nepodařilo zkopírovat. Originál zůstal beze změny.",
     "fault.delete": "„{name}“ se nepodařilo úplně smazat.",
+    "fault.readonly": "PC TV z tohoto disku jen čte. Soubory z něj můžete kopírovat, ale nic tu nezměníte.",
     "usb.ready": "Připojeno: {name}. Obsah najdete v Souborech.",
     "usb.failed": "USB disk se nepodařilo otevřít.",
     "usb.ejecting": "Vysouvám… Disk zatím neodpojujte.",
