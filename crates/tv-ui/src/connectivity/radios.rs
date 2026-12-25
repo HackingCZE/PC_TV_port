@@ -2,6 +2,7 @@ use crate::{RadioItem, i18n::t};
 use serde::Deserialize;
 use std::{
     io::{Read, Write},
+    net::Ipv4Addr,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -317,12 +318,38 @@ fn ethernet() -> Option<Radio> {
     if devices.is_empty() {
         return None;
     }
+    let state = if devices.iter().any(|d| d.connected) {
+        "connected"
+    } else if devices.iter().any(|d| carrier(&d.id)) {
+        "net.none"
+    } else {
+        "net.cable"
+    };
     Some(Radio {
         label: "Ethernet".into(),
-        detail: t("net.dhcp").into(),
+        detail: t(state).into(),
         enabled: None,
         devices,
     })
+}
+
+/// The first IPv4 address in what nmcli or windows.ps1 says about a port.
+fn ipv4(text: &str) -> Option<String> {
+    let found = text
+        .split(['/', ' ', '\n'])
+        .find(|s| s.parse::<Ipv4Addr>().is_ok());
+    found.map(Into::into)
+}
+
+/// The address of a network port in use.
+pub(super) fn address(port: &RadioItem) -> Option<String> {
+    if wsl() {
+        return ipv4(&port.detail);
+    }
+    ipv4(&run(
+        "nmcli",
+        &["-g", "IP4.ADDRESS", "device", "show", &port.id],
+    )?)
 }
 
 pub(super) fn read(tab: i32, scan: bool) -> Option<Radio> {
@@ -474,6 +501,14 @@ fn network_join_failures_from_nmcli() {
         failure(Some(1), "Error: No Wi-Fi device found."),
         Failure::Other
     );
+}
+
+#[test]
+fn network_port_address() {
+    let found = |text| ipv4(text).unwrap_or_default();
+    assert_eq!(found("192.0.2.7/24 | 10.0.0.2/8"), "192.0.2.7");
+    assert_eq!(found("1 Gbps  192.0.2.7"), "192.0.2.7");
+    assert_eq!(found("1 Gbps  "), "");
 }
 
 #[test]

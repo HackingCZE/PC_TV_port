@@ -1,6 +1,6 @@
 //! The state behind the icons beside the clock and the quick panel: the volume
-//! as PipeWire has it, the network and Bluetooth. `sound` looks after the
-//! outputs on the same thread as the volume.
+//! as PipeWire has it and the network. `sound` looks after the outputs on the
+//! same thread as the volume.
 use crate::sound::{self, Choice, Sound};
 use crate::{MenuWindow, Ui, i18n::t};
 use slint::ComponentHandle;
@@ -79,25 +79,6 @@ fn bars(wireless: &str) -> i32 {
         25..45 => 2,
         _ => 3,
     }
-}
-
-/// The names in `Device 00:11:22:33:44:55 Headphones`, one line for each.
-fn bluetooth(devices: &str) -> String {
-    let names = devices
-        .lines()
-        .filter_map(|line| line.strip_prefix("Device ")?.split_once(' '));
-    names.map(|(_, name)| name).collect::<Vec<_>>().join(", ")
-}
-
-/// The Bluetooth devices connected. bluetoothctl waits for a service that is
-/// not there, so it runs only with an adapter and for two seconds at most.
-fn bluetooth_devices() -> String {
-    let adapters = std::fs::read_dir("/sys/class/bluetooth");
-    if !adapters.is_ok_and(|mut found| found.next().is_some()) {
-        return String::new();
-    }
-    let list = ["2", "bluetoothctl", "devices", "Connected"];
-    bluetooth(&run("timeout", &list).unwrap_or_default())
 }
 
 /// Changes the sound of the whole system. Without a running reader, such as in
@@ -195,24 +176,6 @@ pub fn watch(window: &MenuWindow) {
             }
         }
     });
-    // Only the open quick panel asks for these. They have a thread of their
-    // own, as a change of the volume must not wait for bluetoothctl.
-    let (ask, asked) = mpsc::sync_channel(1);
-    window.global::<Ui>().on_check_bluetooth(move || {
-        let _ = ask.try_send(());
-    });
-    let weak = window.as_weak();
-    thread::spawn(move || {
-        while asked.recv().is_ok() {
-            let names = bluetooth_devices();
-            let shown = weak.upgrade_in_event_loop(move |window| {
-                window.global::<Ui>().set_bluetooth(names.into());
-            });
-            if shown.is_err() {
-                return;
-            }
-        }
-    });
 }
 
 #[test]
@@ -220,13 +183,6 @@ fn volume_from_wpctl() {
     assert_eq!(volume("Volume: 0.45\n"), Some((45, false)));
     assert_eq!(volume("Volume: 1.20 [MUTED]\n"), Some((100, true)));
     assert_eq!(volume(""), None);
-}
-
-#[test]
-fn connected_devices_from_bluetoothctl() {
-    let two = "Device AA:BB:CC:DD:EE:FF JBL Flip 5\n[CHG] Controller\nDevice 11:22:33:44:55:66 Pad\n";
-    assert_eq!(bluetooth(two), "JBL Flip 5, Pad");
-    assert_eq!(bluetooth(""), "");
 }
 
 #[test]

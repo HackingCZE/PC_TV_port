@@ -9,12 +9,13 @@ mod zone;
 
 // The steps' numbers in `Ui.setup-step`, 0 for Language, and the order they
 // are shown in, which setup.slint repeats.
-const ORDER: [i32; 6] = [0, ZONE, NETWORK, CHROME, PASSWORD, SITES];
+const ORDER: [i32; 7] = [0, ZONE, NETWORK, CHROME, PASSWORD, SITES, LAYOUT];
 const NETWORK: i32 = 1;
 const CHROME: i32 = 2;
 const PASSWORD: i32 = 3;
 const SITES: i32 = 4;
 const ZONE: i32 = 5;
+const LAYOUT: i32 = 6;
 // Language rows 0 and 1 are English and Czech. Further rows skip the buttons 2–4.
 pub const BACK: i32 = 2;
 const SKIP: i32 = 3;
@@ -24,6 +25,7 @@ pub const CONTINUE: i32 = 4;
 const ACTION: i32 = 5;
 // The Favourite sites step's rows: the default sites, then none. The
 // Password step's rows have the same ids: the default password, then an own one.
+// So have the two looks of Settings, side by side: tiles, then the menu at the side.
 const DEFAULTS: i32 = 6;
 const OWN_ROW: i32 = DEFAULTS + 1;
 // The Password step's views in `Ui.setup-view`: the choice, and the fields
@@ -296,6 +298,11 @@ pub fn activate(window: &MenuWindow, id: i32) {
             ui.set_setup_chrome(chrome_now());
             return ui.set_focus_id(CONTINUE);
         }
+        // Saved with the rest once the wizard is done.
+        DEFAULTS | OWN_ROW if step == LAYOUT => {
+            ui.set_tiles(id == DEFAULTS);
+            return ui.set_focus_id(CONTINUE);
+        }
         ACTION if ui.get_setup_wifi() == 2 => return crate::connectivity::wifi_on(window),
         // The Wi-Fi views do not leave the step, see `wifi`.
         BACK if ui.get_setup_view() != wifi::OVERVIEW => return wifi::back(&ui),
@@ -329,7 +336,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
 }
 
 /// Up and down go through the step's rows to the buttons, left and right
-/// between the buttons. Only OK on a language or sites row chooses it.
+/// between the buttons. Only OK on a language or sites row chooses it. The two
+/// looks of Settings are side by side, with the buttons below both.
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let step = ui.get_setup_step();
     if ui.get_setup_view() == wifi::PASSWORD {
@@ -361,11 +369,19 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     if step == ZONE && id >= wifi::ROWS && dx != 0 {
         return CONTINUE;
     }
+    if step == LAYOUT && id >= DEFAULTS {
+        return if dy > 0 {
+            CONTINUE
+        } else {
+            (id + dx).clamp(DEFAULTS, OWN_ROW)
+        };
+    }
     // The first of the step's rows, how many there are and which is marked.
     let (top, rows, marked) = match step {
         SITES => (DEFAULTS, 2, (ui.get_sites().row_count() == 0) as i32),
         // Continue already keeps the default, so Up offers the other choice.
         PASSWORD => (DEFAULTS, 2, 1),
+        LAYOUT => (DEFAULTS, 2, !ui.get_tiles() as i32),
         ZONE => zone::rows(ui),
         NETWORK if ui.get_setup_view() == wifi::LIST => {
             (wifi::ROWS, ui.get_setup_networks().row_count() as i32, 0)
@@ -383,7 +399,7 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
             CONTINUE
         }
     } else if dy < 0 && rows > 0 {
-        // Return to the chosen sites or zone, an own password or the first network.
+        // Return to the chosen sites, look or zone, an own password or the first network.
         top + marked
     } else {
         (id + dx).clamp(BACK, CONTINUE)
@@ -397,8 +413,8 @@ mod tests {
     #[test]
     fn skipping_the_network_passes_the_chrome_step() {
         assert_eq!(skip(NETWORK), Some(PASSWORD));
-        assert_eq!((skip(0), skip(2), skip(4)), (Some(ZONE), Some(3), None));
-        assert_eq!((next(NETWORK), next(4), previous(0)), (Some(2), None, 0));
+        assert_eq!((skip(0), skip(2), skip(6)), (Some(ZONE), Some(3), None));
+        assert_eq!((next(NETWORK), next(6), previous(0)), (Some(2), None, 0));
     }
 
     #[test]

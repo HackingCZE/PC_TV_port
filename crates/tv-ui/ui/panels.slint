@@ -1,40 +1,71 @@
 import { Ui } from "state.slint";
-import { Label, Clock, Heading, Button, KeyButton, Hints, Row, Volume, Hit, Field } from "widgets.slint";
-import { PowerActions } from "settings.slint";
+import { Label, Clock, Heading, Button, KeyButton, Hints, Card, Tile, Mark, Volume, Field } from "widgets.slint";
 import { SiteTile } from "home.slint";
 import { Wallpaper } from "wallpaper.slint";
 
+// Dims the page underneath and keeps the mouse from it.
 export component Scrim inherits Rectangle {
+    callback clicked <=> area.clicked;
     background: #060D10A8;
-    TouchArea {}
+    area := TouchArea {}
 }
 
+// The focus ids are in src/panel.rs. From 8 on they are those of the choice
+// between Sleep, Restart and Shut down, which the panel then shows.
 export component Panel inherits Rectangle {
-    init => { Ui.check-bluetooth(); }
-    Timer { interval: 4s; running: !Ui.asleep; triggered => { Ui.check-bluetooth(); } }
-    Scrim {}
-    Rectangle { width: 700px * Ui.s; x: Ui.flow(1220px * Ui.s, parent.width - self.width); background: Ui.panel; }
-    Heading { x: Ui.flow(1276px * Ui.s, parent.width - self.width); size: 38; text: Ui.t("panel"); }
+    property <bool> choosing: Ui.focus-id >= 8;
+    property <bool> offline: Ui.network == "" || !Ui.internet;
+    property <[{caption: string, detail: string, icon: image, tint: color}]> items: [
+        {caption: Ui.t("sound.output"), icon: @image-url("art/volume.svg"), tint: Ui.accent,
+            detail: Ui.sounds[Ui.sound-now].gone ? Ui.t("sound.gone") : Ui.sounds[Ui.sound-now].kind == 1 ? Ui.t("laptop") : Ui.sound-name(Ui.sounds[Ui.sound-now])},
+        {caption: Ui.t("section.connection"), tint: offline ? Ui.accents[3] : Ui.accent,
+            icon: Ui.internet || Ui.cable ? Ui.network-icon : @image-url("art/wifi-off.svg"),
+            detail: Ui.network == "" ? Ui.t("net.none") : Ui.internet ? Ui.network : Ui.t("net.offline")},
+        {caption: Ui.t("phones"), icon: @image-url("art/phone.svg"), tint: Ui.accent,
+            detail: Ui.fill(Ui.fill(Ui.t("phones.count"), "{here}", Ui.phones-here), "{all}", Ui.demo ? 2 : Ui.phones.length)},
+        {caption: Ui.t("settings"), icon: @image-url("art/settings.svg"), tint: Ui.accent, detail: Ui.t("settings.sections")},
+    ];
+    // As Back closes the panel, but from the choice too.
+    Scrim { clicked => { Ui.activate(-1); } }
+    Rectangle {
+        width: 700px * Ui.s; x: Ui.flow(1220px * Ui.s, parent.width - self.width); background: Ui.panel;
+        // A click between the items does not reach the Scrim.
+        TouchArea {}
+    }
     Clock {}
     Rectangle {
         x: Ui.flow(1276px * Ui.s, parent.width - self.width); width: 548px * Ui.s;
-        Volume { y: 190px * Ui.s; target: 0; }
-        for item[i] in [Ui.t("sound.output"), Ui.t("network"), Ui.t("phones"), "Bluetooth", Ui.t("sleep.after"), Ui.t("settings.all")]: Rectangle {
-            property <bool> active: Ui.focus-id == 3 + i;
-            y: 376px * Ui.s + 73px * Ui.s * i; height: 64px * Ui.s; background: active ? white : Ui.card; border-radius: Ui.r * (28px * Ui.s);
-            Image { x: Ui.flow(22px * Ui.s, parent.width - self.width); source: [@image-url("art/monitor.svg"), Ui.network-icon, @image-url("art/phone.svg"), @image-url("art/bluetooth.svg"), @image-url("art/moon.svg"), @image-url("art/settings.svg")][i]; colorize: parent.active ? Ui.dark : white; width: 38px * Ui.s; height: self.width; }
-            name := Label { x: Ui.flow(80px * Ui.s, parent.width - self.width); text: item; size: 27; color: parent.active ? Ui.dark : white; }
-            Label {
-                width: min(self.preferred-width, parent.width - name.width - 120px * Ui.s); overflow: elide;
-                x: Ui.flow(parent.width - self.width - 22px * Ui.s, parent.width - self.width); size: 23; weight: 400;
-                color: parent.active ? Ui.dark : Ui.muted;
-                text: [Ui.sounds[Ui.sound-now].gone ? Ui.t("sound.gone") : Ui.sounds[Ui.sound-now].kind == 1 ? Ui.t("laptop") : Ui.sound-name(Ui.sounds[Ui.sound-now]), Ui.network == "" ? Ui.t("net.none") : Ui.network + (Ui.internet ? "" : " · " + Ui.t("net.no_internet")),
-                    Ui.demo ? Ui.t("phones.two") : Ui.phones-here + " / " + Ui.phones.length, Ui.bluetooth == "" ? Ui.t("net.none") : Ui.bluetooth, Ui.delays[Ui.sleep-index], ""][i];
+        if !root.choosing: Rectangle {
+            Volume { y: 190px * Ui.s; target: 0; }
+            for item[i] in Ui.tiles ? root.items : []: Tile {
+                x: Ui.flow(mod(i, 2) * 282px * Ui.s, parent.width - self.width); y: (370px + floor(i / 2) * 224px) * Ui.s;
+                width: 266px * Ui.s; height: 208px * Ui.s; inset: 20px * Ui.s; glyph: 52px * Ui.s; size: 27; detail-size: 21;
+                target: 3 + i; caption: item.caption; detail: item.detail; icon: item.icon; tint: item.tint;
             }
-            Hit { target: 3 + i; }
+            for item[i] in Ui.tiles ? [] : root.items: Card {
+                y: (370px + i * 110px) * Ui.s; height: 100px * Ui.s; inset: 28px * Ui.s; glyph: 48px * Ui.s; size: 29; mark: Mark.open;
+                target: 3 + i; caption: item.caption; detail: item.detail; icon: item.icon; tint: item.tint;
+            }
+            Card { y: 848px * Ui.s; height: 96px * Ui.s; inset: 28px * Ui.s; glyph: 48px * Ui.s; size: 29; mark: Mark.open; target: 7; caption: Ui.t("power.choose"); icon: @image-url("art/power.svg"); }
         }
-        PowerActions { y: 826px * Ui.s; height: 124px * Ui.s; first: 9; compact: true; }
-        Hints { x: Ui.flow(0px, parent.width - self.width); items: Ui.focus-id < 3 ? [{key: "◀ ▶", caption: Ui.t("volume")}, {key: "OK", caption: Ui.t(Ui.silent ? "volume.unmute" : "volume.mute")}] : [{key: Ui.t("back"), caption: Ui.t("panel.close")}]; }
+        if root.choosing: Rectangle {
+            Label { x: Ui.flow(0px, parent.width - self.width); y: 190px * Ui.s; height: 48px * Ui.s; text: Ui.t("power.choose"); }
+            for item[i] in [
+                {caption: Ui.t("power.suspend"), detail: Ui.t("power.keep"), icon: @image-url("art/moon.svg")},
+                {caption: Ui.t("power.restart"), detail: Ui.t("power.close"), icon: @image-url("art/restart.svg")},
+                {caption: Ui.t("power.off"), detail: Ui.t("power.depends"), icon: @image-url("art/power.svg")},
+            ]: Card {
+                y: (250px + i * 164px) * Ui.s; height: 148px * Ui.s; inset: 32px * Ui.s; glyph: 56px * Ui.s; size: 30; detail-wrap: word-wrap; fill: Ui.raised;
+                target: 8 + i; caption: item.caption; detail: item.detail; icon: item.icon;
+            }
+            Button { y: 848px * Ui.s; width: parent.width; height: 96px * Ui.s; size: 29; radius: 32px * Ui.s; target: 11; caption: Ui.t("cancel"); }
+        }
+        Hints {
+            x: Ui.flow(0px, parent.width - self.width);
+            items: root.choosing ? [{key: "OK", caption: Ui.t("bar.select")}, {key: Ui.t("back"), caption: Ui.t("panel.back")}]
+                : Ui.focus-id < 3 ? [{key: "◀ ▶", caption: Ui.t("volume")}, {key: "OK", caption: Ui.t(Ui.silent ? "volume.unmute" : "volume.mute")}]
+                : [{key: Ui.t("back"), caption: Ui.t("panel.close")}];
+        }
     }
 }
 

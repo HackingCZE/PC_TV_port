@@ -184,8 +184,9 @@ mod tests {
         menu.show().unwrap();
         let ui = menu.global::<Ui>();
         let phone = |url: &str, text: &str| crate::remote::input(&menu, url, text);
-        ui.set_section(Section::Sound);
-        let row = navigation::row(&ui, Section::Sound);
+        ui.set_tiles(false);
+        ui.set_section(Section::Connection);
+        let row = navigation::row(&ui, Section::Connection);
         navigation::go(&ui, Page::Settings, row);
         phone("/key/down", "");
         phone("/pointer/move?x=9&y=0", "");

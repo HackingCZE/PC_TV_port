@@ -16,7 +16,6 @@ const HELPER: &str = "/opt/pctv/update-debian.sh";
 /// "debian.installing" or "debian.ready" for the restart.
 pub fn activate(window: &MenuWindow) {
     let ui = window.global::<Ui>();
-    ui.set_debian_last(true);
     match ui.get_debian_status().as_str() {
         // The question waits while an app counts as in front, as one without a
         // window does until Home. This button is only pressed on the menu.
@@ -175,9 +174,9 @@ mod tests {
         let menu = crate::dashboard(false).unwrap();
         let ui = menu.global::<Ui>();
         ui.set_section(Section::Updates);
-        navigation::go(&ui, Page::Settings, 14);
+        navigation::go(&ui, Page::Settings, 11);
         // Without the helper of an installed system the page says so.
-        ui.invoke_activate(14);
+        ui.invoke_activate(11);
         assert_eq!(ui.get_debian_status(), "debian.missing");
         checked(&ui, Ok((0, 0)));
         assert_eq!(ui.get_debian_status(), "debian.current");
@@ -216,16 +215,15 @@ mod tests {
         assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
 
         // After Later the button still restarts, also once PC TV has looked for
-        // its own update, about which the page then speaks.
+        // its own update.
         installed(&ui, Ok(()));
         notice::answer(&menu, 1);
-        assert!(!ui.get_update_notice() && ui.get_debian_last());
+        assert!(!ui.get_update_notice());
         ui.set_update_status("updates.checking".into());
         crate::updates::activate(&menu);
-        assert!(!ui.get_debian_last());
         assert_eq!(ui.get_debian_status(), "debian.ready");
-        navigation::go(&ui, Page::Settings, 14);
-        ui.invoke_activate(14);
+        navigation::go(&ui, Page::Settings, 11);
+        ui.invoke_activate(11);
         assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
     }
 
@@ -236,10 +234,10 @@ mod tests {
         let ui = menu.global::<Ui>();
         ui.set_section(Section::Updates);
         crate::apps::tests::waiting(&menu, "A");
-        navigation::go(&ui, Page::Settings, 14);
+        navigation::go(&ui, Page::Settings, 11);
         checked(&ui, Ok((1, 1)));
         assert!(ui.get_app_front() && !ui.get_update_notice());
-        ui.invoke_activate(14);
+        ui.invoke_activate(11);
         assert!(ui.get_update_notice() && ui.get_extra_running() == 1);
         // The restart would close the app, which the Power page says.
         installed(&ui, Ok(()));
@@ -261,29 +259,6 @@ mod tests {
             assert_eq!(ui.get_update_status(), "updates.current");
             assert_eq!(ui.get_debian_status(), status);
         }
-    }
-
-    #[test]
-    fn system_updates_are_right_of_the_check() {
-        i_slint_backend_testing::init_no_event_loop();
-        let menu = crate::dashboard(false).unwrap();
-        let ui = menu.global::<Ui>();
-        ui.set_section(Section::Updates);
-        let press = |from: i32, key: Key| {
-            navigation::go(&ui, Page::Settings, from);
-            navigation::key(&menu, &slint::SharedString::from(key));
-            ui.get_focus_id()
-        };
-        for (developer, below) in [(false, 11), (true, 12)] {
-            ui.set_developer(developer);
-            assert_eq!(press(10, Key::RightArrow), 14);
-            assert_eq!(press(14, Key::LeftArrow), 10);
-            // The first row, so Up leads to the list of sections.
-            let list = navigation::row(&ui, Section::Updates);
-            assert_eq!(press(14, Key::UpArrow), list);
-            assert_eq!(press(14, Key::DownArrow), below);
-        }
-        assert_eq!(press(12, Key::UpArrow), 14);
     }
 
     /// Runs image/update-debian.sh without root. The programs it calls are

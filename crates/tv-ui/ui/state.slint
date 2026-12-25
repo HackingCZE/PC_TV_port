@@ -1,8 +1,14 @@
 export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, sleep, power, mobile, recovery, apps, store, force }
 
-// The sections of Settings, and a row of the list of them in the sidebar.
-export enum Section { network, bluetooth, display, sound, power, appearance, language, phones, security, apps, device, updates, developer }
-export struct SectionItem { section: Section, title: string, help: string, icon: image }
+// The pages of Settings. `start` holds the tiles of the six sections, which
+// are connection, picture, look, apps, power and system. The others open from
+// one of these. `network` is Wi-Fi alone, `size` is Chrome's and `delay` the
+// time to sleep after of one's own.
+export enum Section { network, bluetooth, display, sound, power, appearance, language, phones, security, apps, device, updates, developer,
+    connection, picture, look, system, cable, speed, text, layout, time, size, start, delay, tasks }
+// A page with the pages it opens from, the section first, and the focus id of
+// what opens it on the last of them. A section has none.
+export struct SectionItem { section: Section, path: [Section], id: int, title: string, help: string, icon: image }
 
 // One line of "About this device": the group it belongs to, what it is and its value.
 export struct Spec { group: string, caption: string, detail: string }
@@ -187,9 +193,6 @@ export global Ui {
     in-out property <int> bars: 3;
     out property <image> network-icon: network == "" ? @image-url("art/wifi-off.svg") : cable ? @image-url("art/cable.svg")
         : bars == 1 ? @image-url("art/wifi-1.svg") : bars == 2 ? @image-url("art/wifi-2.svg") : @image-url("art/wifi.svg");
-    // Names of the Bluetooth devices connected, empty without one.
-    in-out property <string> bluetooth;
-    callback check-bluetooth();
     // Phones connected now, out of those paired.
     in-out property <int> phones-here: demo ? 2 : 0;
     // The list in Settings → Sound, its row chosen and the one that plays, see src/sound.rs.
@@ -207,6 +210,8 @@ export global Ui {
         ? [Ui.t("keyboard.cs"), Ui.t("keyboard.en")]
         : [Ui.t("keyboard.cs"), Ui.t("keyboard.en"), Ui.t("keyboard.auto")];
     in-out property <int> format;
+    // How Settings and the quick panel look: large tiles, or a menu at the side with rows.
+    in-out property <bool> tiles: true;
     in-out property <int> text-size: 1;
     out property <float> text-scale: [0.88, 1.0, 1.12][text-size];
     // Square corners and no wallpaper keep slow CPUs responsive.
@@ -248,12 +253,10 @@ export global Ui {
     out property <bool> updating: update-status == "updates.installing" || debian-status == "debian.installing";
     // The button for Debian's packages and Chrome, see src/updates/debian.rs:
     // what it does or what became of it, the question with their number and
-    // size, and whether the notice and the line in Settings, which tells what
-    // became of the button pressed last, are about them and not about PC TV.
+    // size, and whether the notice is about them and not about PC TV.
     in-out property <string> debian-status;
     in-out property <string> debian-text;
     in-out property <bool> debian-asks;
-    in-out property <bool> debian-last;
     out property <string> debian-note: debian-status == "debian.new" ? debian-text : Ui.t(debian-status);
     // What the button for updates does next, in Settings and in the notice.
     out property <string> update-action: update-status == "updates.checking" || updating ? update-status
@@ -336,32 +339,46 @@ export global Ui {
     out property <[color]> accents: [#FFB37A, #81BFFF, #7CDAB3, #FFDC73];
     out property <color> accent: accents[accent-index];
     out property <[color]> colors: [#A32A2A, #1E5FA8, #9A3412, #0F6A7A, #5B6B1C];
-    out property <[color]> tiles: [#1F4FA8, #8C2E1F, #8A5A12, #0E5B50];
+    out property <[color]> app-colors: [#1F4FA8, #8C2E1F, #8A5A12, #0E5B50];
     out property <[image]> art: [@image-url("art/globe.svg"), @image-url("art/movie.svg"), @image-url("art/photo.svg"), @image-url("art/folder.svg")];
-    // The list of sections. Its rows have the focus ids from `section-list` on,
-    // below zero, so that however many there are, the content of each starts at
-    // 10. Developer, the last one, is there once it is unlocked.
-    out property <int> section-list: -100;
-    out property <int> section-count: developer ? sections.length : sections.length - 1;
-    out property <[SectionItem]> sections: [
-        {section: Section.network, title: Ui.t("network"), help: Ui.t("help.network"), icon: @image-url("art/wifi.svg")},
-        {section: Section.bluetooth, title: "Bluetooth", help: Ui.t("help.bluetooth"), icon: @image-url("art/bluetooth.svg")},
-        {section: Section.display, title: Ui.t("display"), help: Ui.t("help.display"), icon: @image-url("art/display.svg")},
-        {section: Section.sound, title: Ui.t("sound"), help: Ui.t("help.sound"), icon: @image-url("art/volume.svg")},
-        {section: Section.power, title: Ui.t("section.power"), help: Ui.t("help.power"), icon: @image-url("art/power.svg")},
-        {section: Section.appearance, title: Ui.t("appearance"), help: Ui.t("help.appearance"), icon: @image-url("art/palette.svg")},
-        {section: Section.language, title: Ui.t("language"), help: Ui.t("help.language"), icon: @image-url("art/language.svg")},
-        {section: Section.phones, title: Ui.t("phones"), help: Ui.t("help.phones"), icon: @image-url("art/phone.svg")},
-        {section: Section.security, title: Ui.t("security"), help: Ui.t("help.security"), icon: @image-url("art/lock.svg")},
-        {section: Section.apps, title: Ui.t("apps"), help: Ui.t("help.apps"), icon: @image-url("art/grid.svg")},
-        {section: Section.device, title: Ui.t("device"), help: Ui.t("help.device"), icon: @image-url("art/memory.svg")},
-        {section: Section.updates, title: Ui.t("updates"), help: Ui.t("help.updates"), icon: @image-url("art/updates.svg")},
-        {section: Section.developer, title: Ui.t("dev.title"), help: Ui.t("help.developer"), icon: @image-url("art/settings.svg")},
+    // Every page of Settings, in the order of `Section`.
+    pure callback number(Section) -> int;
+    out property <[SectionItem]> pages: [
+        {section: Section.network, path: [Section.connection], id: 10, title: "Wi-Fi", help: Ui.t("net.wifi.help"), icon: @image-url("art/wifi.svg")},
+        {section: Section.bluetooth, path: [Section.connection], id: 12, title: "Bluetooth", help: Ui.t("help.bluetooth"), icon: @image-url("art/bluetooth.svg")},
+        {section: Section.display, path: [Section.picture], id: 13, title: Ui.t("display.output"), help: Ui.t("help.display"), icon: @image-url("art/display.svg")},
+        {section: Section.sound, path: [Section.picture], id: 14, title: Ui.t("sound.output"), help: Ui.t("help.sound"), icon: @image-url("art/volume.svg")},
+        {section: Section.power, path: [], id: 0, title: Ui.t("power"), help: Ui.t("section.power.detail"), icon: @image-url("art/power.svg")},
+        {section: Section.appearance, path: [Section.look], id: 10, title: Ui.t("colors"), help: Ui.t("colors.help"), icon: @image-url("art/palette.svg")},
+        {section: Section.language, path: [Section.look], id: 13, title: Ui.t("language.keyboard"), help: Ui.t("language.keyboard.help"), icon: @image-url("art/language.svg")},
+        {section: Section.phones, path: [Section.connection], id: 13, title: Ui.t("phones"), help: Ui.t("help.phones"), icon: @image-url("art/phone.svg")},
+        {section: Section.security, path: [Section.system], id: 11, title: Ui.t("security"), help: Ui.t("help.security"), icon: @image-url("art/lock.svg")},
+        {section: Section.apps, path: [], id: 0, title: Ui.t("apps"), help: Ui.t("section.apps.detail"), icon: @image-url("art/apps.svg")},
+        {section: Section.device, path: [Section.system], id: 12, title: Ui.t("usage"), help: Ui.t("help.device"), icon: @image-url("art/memory.svg")},
+        {section: Section.updates, path: [Section.system], id: 10, title: Ui.t("updates"), help: Ui.t("help.updates"), icon: @image-url("art/updates.svg")},
+        {section: Section.developer, path: [Section.system], id: 14, title: Ui.t("dev.title"), help: Ui.t("help.developer"), icon: @image-url("art/settings.svg")},
+        {section: Section.connection, path: [], id: 0, title: Ui.t("section.connection"), help: Ui.t("section.connection.detail"), icon: @image-url("art/wifi.svg")},
+        {section: Section.picture, path: [], id: 0, title: Ui.t("section.picture"), help: Ui.t("section.picture.detail"), icon: @image-url("art/display.svg")},
+        {section: Section.look, path: [], id: 0, title: Ui.t("section.look"), help: Ui.t("section.look.detail"), icon: @image-url("art/palette.svg")},
+        {section: Section.system, path: [], id: 0, title: Ui.t("section.system"), help: Ui.t("section.system.detail"), icon: @image-url("art/laptop.svg")},
+        {section: Section.cable, path: [Section.connection], id: 11, title: Ui.t("net.cable.title"), help: Ui.t("net.cable.help"), icon: @image-url("art/cable.svg")},
+        {section: Section.speed, path: [Section.connection], id: 14, title: Ui.t("speed"), help: Ui.t("speed.help"), icon: @image-url("art/speed.svg")},
+        {section: Section.text, path: [Section.look], id: 11, title: Ui.t("text.size"), help: Ui.t("text.help"), icon: @image-url("art/text.svg")},
+        {section: Section.layout, path: [Section.look], id: 12, title: Ui.t("layout"), help: Ui.t("layout.help"), icon: @image-url("art/grid.svg")},
+        {section: Section.time, path: [Section.look], id: 14, title: Ui.t("clock"), help: Ui.t("clock.help"), icon: @image-url("art/clock.svg")},
+        {section: Section.size, path: [Section.apps], id: 12, title: Ui.t("chrome.size"), help: Ui.t("chrome.size.next"), icon: @image-url("art/zoom-in.svg")},
+        {section: Section.start, path: [], id: 0, title: Ui.t("settings"), help: "", icon: @image-url("art/settings.svg")},
+        {section: Section.delay, path: [Section.power], id: 15, title: Ui.t("sleep.custom"), help: Ui.t("sleep.after"), icon: @image-url("art/moon.svg")},
+        {section: Section.tasks, path: [Section.system, Section.device], id: 10, title: Ui.t("processes.title"), help: Ui.t("help.device"), icon: @image-url("art/list.svg")},
     ];
-    // Where the one shown is in the list.
-    out property <int> section-index: section == Section.network ? 0 : section == Section.bluetooth ? 1 : section == Section.display ? 2 : section == Section.sound ? 3
-        : section == Section.power ? 4 : section == Section.appearance ? 5 : section == Section.language ? 6 : section == Section.phones ? 7
-        : section == Section.security ? 8 : section == Section.apps ? 9 : section == Section.device ? 10 : section == Section.updates ? 11 : 12;
+    out property <SectionItem> here: pages[Ui.number(section)];
+    // The section it is in. The menu at the side has the focus ids from
+    // `section-list` on, below zero, and the content of a page starts at 10.
+    out property <Section> top: here.path.length > 0 ? here.path[0] : section;
+    out property <int> section-list: -100;
+    out property <[Section]> sections: [Section.connection, Section.picture, Section.look, Section.apps, Section.power, Section.system];
+    // A click on a part of the path over the title.
+    callback visit(Section);
     callback pointer-activity();
     callback activate(int);
     callback key(string);

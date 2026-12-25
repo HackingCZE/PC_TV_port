@@ -31,9 +31,9 @@ export component SignInChoice inherits Rectangle {
     SecretField { x: 0; y: 116px * Ui.s; width: parent.width; height: 112px * Ui.s; slot: 0; caption: Ui.t("password.current"); }
     EntryKeys { x: 0; y: 252px * Ui.s; height: 212px * Ui.s; }
     for caption[i] in [Ui.t("off"), Ui.t("signin.start"), Ui.t("signin.both")]: Button {
-        x: Ui.flow([0px, 300px, 660px][i] * Ui.s, parent.width - self.width); y: 488px * Ui.s; width: [280px, 340px, 612px][i] * Ui.s;
+        x: Ui.flow([0px, 300px, 660px][i] * Ui.s, parent.width - self.width); y: 488px * Ui.s; width: [280px, 340px, 572px][i] * Ui.s;
         target: 57 + i; caption: caption; size: 28; icon: @image-url("art/check.svg"); has-icon: Ui.sign-in == i;
     }
     // Said before it is chosen, as what sleep closes cannot be brought back.
-    Label { x: 0; y: 592px * Ui.s; width: parent.width; height: 160px * Ui.s; text: Ui.t("signin.closes"); size: 28; wrap: word-wrap; vertical-alignment: top; }
+    Label { x: 0; y: 592px * Ui.s; width: parent.width; height: 136px * Ui.s; text: Ui.t("signin.closes"); size: 28; wrap: word-wrap; vertical-alignment: top; }
 }

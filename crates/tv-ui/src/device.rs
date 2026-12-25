@@ -336,7 +336,8 @@ pub fn attach(window: &MenuWindow) {
             if weak
                 .upgrade_in_event_loop(move |window| {
                     let ui = window.global::<Ui>();
-                    if ui.get_page() == crate::Page::Settings && ui.get_section() == Section::Device
+                    if ui.get_page() == crate::Page::Settings
+                        && matches!(ui.get_section(), Section::Device | Section::Tasks)
                     {
                         let last = 11 + data.tasks.len() as i32;
                         display(&window.global::<Device>(), data);
