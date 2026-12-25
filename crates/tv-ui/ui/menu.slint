@@ -60,8 +60,9 @@ export component MenuWindow inherits Window {
             if Ui.locked { Ui.key(event.text); return accept; }
             if Ui.updating { return accept; }
             if Low.left > 0 { if !event.repeat { Low.key(event.text); } return accept; }
-            // A held OK answers one question about files and not the next one too.
-            if Media.ask != "" && event.repeat && (event.text == Key.Return || event.text == " ") { return accept; }
+            // A held OK answers one question about files and not the next one too,
+            // and opens nothing in the list behind it.
+            if (Media.ask != "" || Ui.page == Page.files || Ui.page == Page.list) && event.repeat && (event.text == Key.Return || event.text == " ") { return accept; }
             if Ui.page == Page.browser && !Ui.demo {
                 if Web.pending != 0 {
                     if event.text == Key.Escape || event.text == Key.Backspace { Web.answer(false); }

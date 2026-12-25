@@ -403,11 +403,14 @@ fn a_held_ok_does_not_answer_the_next_question() {
     let ui = window.global::<Ui>();
     // OK here shows the files as a list, so it can be seen whether it arrives.
     go(&ui, Page::Files, 13);
-    window.global::<Media>().set_ask("?".into());
     let text: slint::SharedString = Key::Return.into();
-    let repeated = WindowEvent::KeyPressRepeated { text: text.clone() };
-    window.window().dispatch_event(repeated);
-    assert_eq!(ui.get_page(), Page::Files);
+    // Nor does it open a file once the last question is answered.
+    for ask in ["?", ""] {
+        window.global::<Media>().set_ask(ask.into());
+        let repeated = WindowEvent::KeyPressRepeated { text: text.clone() };
+        window.window().dispatch_event(repeated);
+        assert_eq!(ui.get_page(), Page::Files);
+    }
     window
         .window()
         .dispatch_event(WindowEvent::KeyPressed { text });

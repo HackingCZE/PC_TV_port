@@ -7,9 +7,10 @@
 //! - The source of a move goes last, after the copy was compared by size, and
 //!   only what was copied goes. A file added or changed meanwhile stays.
 //! - Links are carried as links and never followed.
+use rustix::fs::{AtFlags, CWD, Mode, OFlags, StatxAttributes, StatxFlags};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions, Permissions};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -172,7 +173,11 @@ fn scan(item: &Path) -> io::Result<Tree> {
             } else {
                 device
             };
-            drive |= meta.dev() != around;
+            // A folder can also be mounted in another one of the same drive.
+            let flags = (AtFlags::SYMLINK_NOFOLLOW, StatxFlags::empty());
+            let mount = rustix::fs::statx(CWD, &whole, flags.0, flags.1)
+                .is_ok_and(|stat| stat.stx_attributes.contains(StatxAttributes::MOUNT_ROOT));
+            drive |= mount || meta.dev() != around;
         }
         nodes.push(node);
     }
@@ -202,6 +207,20 @@ fn inside(path: &Path, folder: &Path) -> bool {
         (Ok(path), Ok(folder)) => path.ancestors().any(|above| same(above, &folder)),
         _ => true,
     }
+}
+
+/// Whether one of `leads`, the real paths that links lead to, is `to` or in it.
+/// Replacing `to` would delete what they stand for and leave links to nothing.
+fn holds_lead(to: &Path, leads: &[PathBuf]) -> bool {
+    let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+    let Ok(to) = to.canonicalize() else {
+        // A link to nothing.
+        return false;
+    };
+    leads.iter().any(|lead| {
+        // A link can spell the path in other letters, see `same_name`.
+        lower(lead).starts_with(lower(&to)) || lead.ancestors().any(|above| same(above, &to))
+    })
 }
 
 /// Whether one of the folders that have to stay is `item` or in it.
@@ -244,7 +263,7 @@ fn free(path: &Path) -> io::Result<PathBuf> {
 
 /// Renames without ever replacing what has the name `to`.
 fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    use rustix::fs::{RenameFlags, renameat_with};
     let result = renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE);
     match result.map_err(io::Error::from) {
         // A file system without that flag. PC TV is the only one writing here,
@@ -368,6 +387,40 @@ fn sweep(target: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Tries the names and sizes in an item on the target drive. FAT has no "a:b" and
+/// no 4 GB, and would say so only after hours of copying. The empty files for that
+/// are in a folder that `sweep` knows, so they never meet or become one of the user.
+fn check(item: &Path, tree: &Tree, target: &Path) -> Result<(), Fault> {
+    let folder = target.join(part(std::process::id()));
+    if DirBuilder::new().mode(0o700).create(&folder).is_err() {
+        // The copy itself tells why, unless everything is skipped.
+        return Ok(());
+    }
+    let refused = tree.nodes.iter().find_map(|node| {
+        let from = node.of(item);
+        let path = folder.join(from.file_name()?);
+        // FAT takes a while to close a file that was open for writing.
+        let flags = OFlags::CREATE | OFlags::EXCL | OFlags::RDONLY | OFlags::CLOEXEC;
+        let file = rustix::fs::open(&path, flags, Mode::RUSR | Mode::WUSR);
+        let fault = match file.map_err(io::Error::from) {
+            Ok(file) => {
+                // No drive goes to a place beyond its largest file.
+                let end = File::from(file).seek(SeekFrom::Start(node.stamp.len));
+                end.is_err().then(|| Fault::TooLarge(shown(&from)))
+            }
+            Err(error) => matches!(
+                error.kind(),
+                ErrorKind::InvalidInput | ErrorKind::InvalidFilename
+            )
+            .then(|| Fault::Failed(shown(&from))),
+        };
+        let _ = fs::remove_file(&path);
+        fault
+    });
+    let _ = remove(&folder);
+    refused.map_or(Ok(()), Err)
 }
 
 fn shown(path: &Path) -> String {
@@ -575,6 +628,8 @@ pub fn run(
     sweep(target).map_err(failed)?;
     // Everything is read and checked before the first file is touched.
     let mut trees = Vec::new();
+    let mut leads = Vec::new();
+    let device = |path: &Path| fs::symlink_metadata(path).ok().map(|meta| meta.dev());
     for item in items {
         let name = shown(item);
         let tree = scan(item).map_err(|error| fault(&error, &name))?;
@@ -584,6 +639,11 @@ pub fn run(
         if item.file_name().is_none() || moves && (tree.drive || holds_fixed(item, fixed)) {
             return Err(Fault::Fixed(name));
         }
+        if device(item) != device(target) {
+            check(item, &tree, target)?;
+        }
+        let links = tree.nodes.iter().filter(|node| node.kind == Kind::Link);
+        leads.extend(links.filter_map(|link| link.of(item).canonicalize().ok()));
         trees.push(tree);
     }
     let mut run = Run {
@@ -616,6 +676,7 @@ pub fn run(
                 // the second.
                 let brought = |placed: &PathBuf| same(placed, &to) || same_name(placed, &to);
                 let replaceable = !placed.iter().any(brought)
+                    && !holds_lead(&to, &leads)
                     && (!old.is_dir()
                         || !inside(around, &to) && !holds_fixed(&to, fixed) && one_drive());
                 match always {
