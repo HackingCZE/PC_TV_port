@@ -1,6 +1,6 @@
 # Using PC TV
 
-[Install](#install) · [Phone remote](#pair-a-phone) · [Chrome](#chrome) · [Local media](#local-media) · [Display and sound](#display-and-sound) · [Network](#network-and-bluetooth) · [Updates](#updates)
+[Install](#install) · [Phone remote](#pair-a-phone) · [TV remote](#tv-remote) · [Chrome](#chrome) · [Local media](#local-media) · [Display and sound](#display-and-sound) · [Network](#network-and-bluetooth) · [Updates](#updates)
 
 ## Install
 
@@ -92,6 +92,14 @@ If you close or reload the old page after the address changes, restart PC TV bef
 
 For a development build, see [pairing in WSL](development.md#phone-remote-in-wsl).
 
+## TV remote
+
+With HDMI-CEC the TV passes the buttons of its own remote to PC TV: the arrows, OK, Back, Home and Play/Pause. The volume stays with the TV. Turning the TV off does not put the laptop to sleep.
+
+**This is untested on a real TV**, see [#12](https://github.com/HackingCZE/PC_TV_port/issues/12). It also needs a CEC adapter that Linux supports, which most laptops lack. Many TVs have CEC off or under a name of their own, such as Anynet+, Bravia Sync or SimpLink.
+
+**HDMI-CEC** in **Settings → Updates → About this device** shows the adapter in use, **Waiting for the TV** when the TV gives no address, **No access** when the user may not open the adapter, or **No adapter**.
+
 ## Chrome
 
 The Chrome tile and saved links open Google Chrome inside the PC TV window. Chrome supplies the tabs, address bar, three-dot menu, settings and profile. PC TV keeps its own profile separate from your regular desktop profile in `$XDG_DATA_HOME/pc-tv-port/chrome` (usually `~/.local/share/pc-tv-port/chrome`).
@@ -175,7 +183,8 @@ Sleep is a standby: the screen goes off and the laptop keeps running with its ne
 
 - the phone with **Turn on**, or any of its buttons
 - the mouse or a key
-- a TV that connects again, because it was switched on or over to this input. Some TVs never let go of the cable and give no sign. They need CEC, see [#12](https://github.com/HackingCZE/PC_TV_port/issues/12).
+- a TV that connects again, because it was switched on or over to this input. Some TVs never let go of the cable and give no sign.
+- the TV's remote, or choosing this input on the TV, if the laptop has [HDMI-CEC](#tv-remote). In the first 10 seconds after the screen goes off only a button of the remote counts.
 
 Standby uses more power than suspend. To suspend instead, set `PC_TV_SLEEP=suspend` in `~/pctv.env` and restart the laptop. Then only a click or a key press wakes it, in seconds.
 
