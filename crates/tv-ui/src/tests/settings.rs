@@ -152,7 +152,11 @@ fn the_list_shows_every_section_and_scrolls() {
         .dispatch_event(WindowEvent::PointerPressed { position, button });
     menu.window()
         .dispatch_event(WindowEvent::PointerReleased { position, button });
-    assert_eq!((ui.get_section(), ui.get_focus_id()), (all[3], 10));
+    // The list stays where it is, so the row is still under the pointer, which
+    // keeps the focus there. Right then enters the section.
+    let clicked = navigation::row(&ui, all[3]);
+    assert_eq!((ui.get_section(), ui.get_focus_id()), (all[3], clicked));
+    assert_eq!(key(&menu, Key::RightArrow), 10);
     // Locked again, Developer is no longer below Updates.
     ui.set_developer(false);
     navigation::settings(&menu, Section::Updates);
