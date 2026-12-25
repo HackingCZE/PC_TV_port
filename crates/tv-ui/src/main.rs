@@ -1,4 +1,5 @@
 mod about;
+mod cec;
 mod chrome;
 mod clicks;
 mod connectivity;
@@ -470,6 +471,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     if !demo {
         developer::listen(&window);
+        cec::start(&window);
         if !window.global::<Net>().get_host() {
             indicators::watch(&window);
         }

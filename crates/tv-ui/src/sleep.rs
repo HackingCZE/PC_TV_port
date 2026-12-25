@@ -251,8 +251,8 @@ fn standby(menu: &MenuWindow) {
 
 /// After a cable or a TV was switched, which turns the screen in use on. A TV
 /// that has come back, switched on or over to this input, ends standby.
-// ponytail: a TV that never drops its side of the cable gives no sign. That
-// needs CEC, see #12.
+// ponytail: a TV that never drops its side of the cable gives no sign here.
+// Over CEC it may, see `selected`.
 pub fn replugged(menu: &MenuWindow, tv_back: bool) {
     let Some(since) = dark() else { return };
     if tv_back && since.elapsed() > SETTLE {
@@ -261,6 +261,14 @@ pub fn replugged(menu: &MenuWindow, tv_back: bool) {
         // The mode just set reports as a change of its own.
         settle();
         screen("off");
+    }
+}
+
+/// The TV switched to our input and said so over CEC. Right after the screen
+/// went off that may be its answer to the lost picture, as in `replugged`.
+pub fn selected(menu: &MenuWindow) {
+    if dark().is_none_or(|since| since.elapsed() > SETTLE) {
+        menu.global::<Ui>().invoke_activity();
     }
 }
 
@@ -344,6 +352,16 @@ fn a_tv_that_returns_ends_standby_but_not_right_after_the_screen_goes_off() {
     assert!(after(60, false));
     assert!(after(2, true));
     assert!(!after(60, true));
+    assert!(dark().is_none());
+    // The same when the TV says over CEC that it shows this input.
+    let after = |seconds| {
+        ui.set_asleep(true);
+        *DARK.lock().unwrap() = Instant::now().checked_sub(Duration::from_secs(seconds));
+        selected(&menu);
+        ui.get_asleep()
+    };
+    assert!(after(2));
+    assert!(!after(60));
     assert!(dark().is_none());
 }
 

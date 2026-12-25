@@ -59,7 +59,7 @@ fn read(path: &str) -> Option<String> {
     Some(text.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-fn names(dir: &str) -> Vec<String> {
+pub fn names(dir: &str) -> Vec<String> {
     let entries = fs::read_dir(dir).into_iter().flatten().flatten();
     let mut names: Vec<_> = entries
         .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -155,8 +155,8 @@ pub fn collect() -> Vec<Row> {
         flag(plugged)
     };
     add("about.display", t("about.hdmi"), hdmi);
-    let cec = names("/dev").iter().any(|name| name.starts_with("cec"));
-    add("about.display", "HDMI-CEC", flag(cec));
+    let cec = Some(crate::cec::state()).filter(|state| !state.is_empty());
+    add("about.display", "HDMI-CEC", cec);
     rows
 }
 
