@@ -454,7 +454,8 @@ impl Remote {
                 if let Some(cookie) = reply.cookie {
                     response.add_header(Header::from_bytes("Set-Cookie", cookie).unwrap());
                 }
-                let _ = req.respond(response);
+                // Not here, where a phone that does not read would hold up all others.
+                std::thread::spawn(move || req.respond(response));
             }
             release(port);
         });
@@ -792,6 +793,75 @@ fn phone_port_is_free_while_another_thread_still_accepts() {
     release(listener);
     assert!(thread.join().unwrap());
     assert!(TcpListener::bind(address).is_ok());
+}
+
+/// Whoever is in the network can send this without having paired. With
+/// tiny_http as published it ends the program, leaves nobody to answer the
+/// phones, or takes more memory, threads or files each time.
+#[test]
+fn no_stranger_ends_or_blocks_the_phone_server() {
+    use std::io::Write;
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(true).unwrap();
+    let network = lan(true).unwrap();
+    let remote = Remote::listen(menu.as_weak(), false, Default::default(), network).unwrap();
+    let host = authority(&remote.addr.ip().to_string(), remote.addr.port());
+    let connect = || {
+        let stream = TcpStream::connect(remote.addr).unwrap();
+        let limit = Some(Duration::from_secs(5));
+        stream.set_read_timeout(limit).unwrap();
+        stream.set_write_timeout(limit).unwrap();
+        stream
+    };
+    let get = format!("GET / HTTP/1.1\r\nHost: {host}\r\n\r\n");
+    let answer = |mut stream: &TcpStream| {
+        let mut code = [0; 12];
+        let _ = stream.read_exact(&mut code);
+        String::from_utf8_lossy(&code[9..]).into_owned()
+    };
+    // The connections stay open, so that nothing frees the server but itself.
+    let mut open = Vec::new();
+    let line = "x".repeat(20_000);
+    for (version, header, code) in [
+        ("1.1", "Content-Length: 999999999999999", "400"),
+        ("1.1", "Content-Length: 5000", "400"),
+        ("1.1", "Content-Length: 5", ""),
+        ("1.1", "Expect: 100-continue", "400"),
+        ("1.1", "Transfer-Encoding: chunked", "400"),
+        ("2.0", "Content-Length: 0", "400"),
+        ("1.1", &line, ""),
+    ] {
+        let sent = format!("POST / HTTP/{version}\r\n{header}\r\n\r\n");
+        let mut stream = connect();
+        stream.write_all(sent.as_bytes()).unwrap();
+        if !code.is_empty() {
+            assert_eq!(answer(&stream), code, "{sent}");
+        }
+        open.push(stream);
+        let mut phone = connect();
+        phone.write_all(get.as_bytes()).unwrap();
+        assert_eq!(answer(&phone), "200", "{sent}");
+    }
+    // One that asks for the page over and over and never reads it.
+    let mut deaf = connect();
+    let soon = Some(Duration::from_secs(1));
+    deaf.set_write_timeout(soon).unwrap();
+    for _ in 0..2000 {
+        if deaf.write_all(get.as_bytes()).is_err() {
+            break;
+        }
+    }
+    let mut phone = connect();
+    phone.write_all(get.as_bytes()).unwrap();
+    assert_eq!(answer(&phone), "200", "unread pages");
+    // The rest of many connections is closed at once.
+    open.extend((0..200).map(|_| connect()));
+    assert_eq!(answer(&open[open.len() - 1]), "\0\0\0");
+    drop((open, deaf));
+    std::thread::sleep(Duration::from_millis(500));
+    let mut phone = connect();
+    phone.write_all(get.as_bytes()).unwrap();
+    assert_eq!(answer(&phone), "200", "after many connections");
 }
 
 #[test]
