@@ -106,8 +106,10 @@ fn in_use(json: &str, disk: &str) -> bool {
     disks.any(|device| device.path == disk && !device.mounts().is_empty())
 }
 
+/// NAME is not read. Without it lsblk lists partitions beside their drive
+/// instead of in it.
 fn lsblk() -> String {
-    let columns = "PATH,LABEL,FSTYPE,TRAN,PARTTYPE,MOUNTPOINTS";
+    let columns = "NAME,PATH,LABEL,FSTYPE,TRAN,PARTTYPE,MOUNTPOINTS";
     let output = Command::new("lsblk")
         .args(["--json", "-o", columns])
         .output();
@@ -311,5 +313,43 @@ mod tests {
         assert_eq!(at("/media/tv/Filmy/2024"), Some("/dev/sdb2"));
         assert_eq!(at("/media/tv/Filmy 2"), None);
         assert_eq!(at("/home/tv"), None);
+    }
+
+    /// What lsblk 2.41.5 printed on Debian 13, without the swap partition.
+    #[test]
+    fn a_real_drive_with_two_partitions() {
+        let json = r#"{"blockdevices": [
+            {"name": "sda", "path": "/dev/sda", "label": null, "fstype": null, "tran": "sata",
+             "parttype": null, "mountpoints": [], "children": [
+                {"name": "sda1", "path": "/dev/sda1", "label": null, "fstype": "vfat", "tran": null,
+                 "parttype": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "mountpoints": ["/boot/efi"]},
+                {"name": "sda2", "path": "/dev/sda2", "label": null, "fstype": "ext4", "tran": null,
+                 "parttype": "0fc63daf-8483-4772-8e79-3d69d8477de4", "mountpoints": ["/"]}]},
+            {"name": "sdb", "path": "/dev/sdb", "label": null, "fstype": null, "tran": "usb",
+             "parttype": null, "mountpoints": [], "children": [
+                {"name": "sdb1", "path": "/dev/sdb1", "label": "FILMY", "fstype": "exfat", "tran": null,
+                 "parttype": "0fc63daf-8483-4772-8e79-3d69d8477de4", "mountpoints": ["/media/tv/FILMY"]},
+                {"name": "sdb2", "path": "/dev/sdb2", "label": "FOTKY", "fstype": "vfat", "tran": null,
+                 "parttype": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", "mountpoints": ["/media/tv/FOTKY"]}]},
+            {"name": "sr0", "path": "/dev/sr0", "label": null, "fstype": null, "tran": "sata",
+             "parttype": null, "mountpoints": []}]}"#;
+        let found = volumes(json);
+        let found: Vec<_> = found.iter().map(|v| (&*v.disk, &*v.name)).collect();
+        assert_eq!(found, [("/dev/sdb", "FILMY"), ("/dev/sdb", "FOTKY")]);
+        assert!(in_use(json, "/dev/sdb"));
+    }
+
+    /// The columns decide whether partitions come in their drive or beside it.
+    #[test]
+    fn lsblk_puts_partitions_in_their_drive() {
+        let entries = std::fs::read_dir("/sys/class/block").into_iter();
+        let mut entries = entries.flatten().flatten();
+        let partitions = entries.any(|entry| entry.path().join("partition").exists());
+        if !partitions || Command::new("lsblk").arg("--version").output().is_err() {
+            return;
+        }
+        let devices: Devices = serde_json::from_str(&lsblk()).unwrap();
+        let mut disks = devices.blockdevices.iter();
+        assert!(disks.any(|disk| !disk.children.is_empty()));
     }
 }
