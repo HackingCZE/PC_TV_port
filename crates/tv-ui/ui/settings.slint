@@ -1,7 +1,7 @@
 import { Wallpaper } from "wallpaper.slint";
 import { Connections, Net } from "connectivity.slint";
 import { Monitor } from "device.slint";
-import { Ui, Screen, ScreenOutput, ScreenSize, SoundOutput } from "state.slint";
+import { Ui, Section, SectionItem, Screen, ScreenOutput, ScreenSize, SoundOutput } from "state.slint";
 import { Label, Clock, Heading, Button, Hints, Row, Volume, Meter, Ring, Hit, FocusList, SecretField, EntryKeys, PasswordOutcome, Outcome } from "widgets.slint";
 import { SignInChoice } from "signin.slint";
 
@@ -39,7 +39,7 @@ component Sound inherits Rectangle {
     Volume { y: 0; target: 10; }
     Subtitle { y: 182px * Ui.s; text: Ui.t("sound.output"); }
     outputs := FocusList {
-        y: 238px * Ui.s; width: parent.width; height: 324px * Ui.s;
+        y: 230px * Ui.s; width: parent.width; height: 312px * Ui.s;
         first: 13; count: Ui.sounds.length; capacity: 3; chosen: Ui.output;
         for i in outputs.rows: Row {
             property <SoundOutput> item: Ui.sounds[outputs.start + i];
@@ -51,31 +51,9 @@ component Sound inherits Rectangle {
             checked: outputs.start + i == Ui.output;
         }
     }
-    Row { y: 580px * Ui.s; caption: Ui.t("sound.clicks"); target: 40; checked: Ui.clicks > 0;
+    Row { y: 558px * Ui.s; caption: Ui.t("sound.clicks"); target: 40; checked: Ui.clicks > 0;
         detail: [Ui.t("off"), Ui.t("sound.quiet"), Ui.t("sound.normal"), Ui.t("sound.loud")][Ui.clicks]; }
-    Note { y: 694px * Ui.s; text: Ui.t("sound.hint"); }
-}
-
-component Sleep inherits Rectangle {
-    Subtitle { y: 0; text: Ui.t("sleep.after"); }
-    Choices { y: 64px * Ui.s; items: Ui.delays; first: 10; chosen: Ui.sleep-index; }
-    Subtitle { y: 202px * Ui.s; text: Ui.t("sleep.custom"); }
-    for unit[i] in [Ui.t("hours"), Ui.t("minutes"), Ui.t("seconds")]: Rectangle {
-        x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 266px * Ui.s; width: 412px * Ui.s; height: 148px * Ui.s;
-        background: Ui.card; border-radius: Ui.r * (28px * Ui.s);
-        Label { x: Ui.flow(30px * Ui.s, parent.width - self.width); text: [floor(Ui.seconds / 3600), mod(floor(Ui.seconds / 60), 60), mod(Ui.seconds, 60)][i]; size: 58; }
-        Label { x: Ui.flow(140px * Ui.s, parent.width - self.width); text: unit; color: Ui.muted; size: 26; }
-        for symbol[j] in [@image-url("art/up.svg"), @image-url("art/down.svg")]: Button {
-            x: Ui.flow(320px * Ui.s, parent.width - self.width); y: 10px * Ui.s + 68px * Ui.s * j; width: 80px * Ui.s; height: 60px * Ui.s;
-            icon: symbol; has-icon: true; radius: 16px * Ui.s; fill: Ui.raised; target: 15 + i * 2 + j;
-        }
-    }
-    Note { y: 450px * Ui.s; text: Ui.t(Net.host ? "sleep.wsl" : "sleep.native"); }
-    Subtitle { y: 518px * Ui.s; text: Ui.t("sleep.wait"); }
-    for name[i] in [Ui.t("sleep.video"), Ui.t("sleep.photos"), Ui.t("sleep.files")]: Row {
-        width: 412px * Ui.s; x: Ui.flow(430px * Ui.s * i, parent.width - self.width); y: 584px * Ui.s; target: -1;
-        caption: name; icon: @image-url("art/check.svg"); has-icon: true;
-    }
+    ToggleRow { y: 666px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 41; }
 }
 
 component Appearance inherits Rectangle {
@@ -102,14 +80,15 @@ component Appearance inherits Rectangle {
         x: Ui.flow(340px * Ui.s, parent.width - self.width); width: 932px * Ui.s; y: 360px * Ui.s;
         first: 18; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")];
     }
-    ToggleRow { y: 462px * Ui.s; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 21; }
-    ToggleRow { y: 568px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 22; }
-    Subtitle { y: 670px * Ui.s; text: Ui.t("chrome.size"); }
-    Note { x: Ui.flow(0px, parent.width - self.width); y: 712px * Ui.s; width: 326px * Ui.s; height: 58px * Ui.s; size: 22; text: Ui.t("chrome.size.next"); }
-    Choices {
-        x: Ui.flow(340px * Ui.s, parent.width - self.width); width: 932px * Ui.s; y: 674px * Ui.s;
-        first: 23; chosen: Ui.chrome-size; items: ["100%", "125%", "150%", "175%"];
-    }
+    ToggleRow { y: 476px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 21; }
+}
+
+component Apps inherits Rectangle {
+    ToggleRow { y: 0; caption: Ui.t("clock.media"); value: Ui.media-clock; target: 10; }
+    ToggleRow { y: 108px * Ui.s; caption: Ui.t("clock.chrome"); value: Ui.chrome-clock; target: 11; }
+    Subtitle { y: 232px * Ui.s; text: Ui.t("chrome.size"); }
+    Choices { y: 288px * Ui.s; first: 12; chosen: Ui.chrome-size; items: ["100%", "125%", "150%", "175%"]; }
+    Note { y: 396px * Ui.s; text: Ui.t("chrome.size.next"); }
 }
 
 component Language inherits Rectangle {
@@ -195,6 +174,16 @@ component Network inherits Rectangle {
     }
 }
 
+component Bluetooth inherits Rectangle {
+    if !Ui.demo: Connections {}
+    if Ui.demo: Rectangle {
+        for name[i] in ["Soundbar", "Logitech K400"]: Row {
+            y: i * 108px * Ui.s; caption: name; target: 13 + i; checked: i == 0;
+            detail: i == 0 ? Ui.t("connected") : Ui.t("saved"); icon: @image-url("art/bluetooth.svg"); has-icon: true;
+        }
+    }
+}
+
 component Updates inherits Rectangle {
     if !Ui.demo: Rectangle {
         Rectangle {
@@ -214,6 +203,8 @@ component Updates inherits Rectangle {
         if Ui.update-status != "updates.checking" && Ui.debian-status != "debian.checking": Note { y: 544px * Ui.s;
             text: Ui.debian-last && Ui.debian-status != "" ? Ui.debian-note : Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }
         if Ui.latest != "": Row { y: 672px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
+        // In the place of the line above, whose words a button has meanwhile.
+        if Ui.update-status == "updates.checking" || Ui.debian-status == "debian.checking": Outcome { x: 0; y: 544px * Ui.s; busy: true; }
     }
     if Ui.demo: Rectangle {
         Rectangle {
@@ -267,32 +258,45 @@ export component PowerActions inherits Rectangle {
 }
 
 component Power inherits Rectangle {
-    PowerActions { y: 0; height: 258px * Ui.s; first: 10; }
-    // Opens ChangePassword, see src/password.rs.
-    Row { y: 282px * Ui.s; caption: Ui.t("setup.password"); detail: Ui.t("password.detail"); target: 13; }
-    if Ui.demo: Subtitle { y: 400px * Ui.s; text: Ui.t("power.laptop"); }
-    if Ui.demo: Rectangle {
-        for item[i] in [Ui.t("power.lid"), Ui.t("power.wake"), Ui.t("power.ac")]: Row {
-            y: 452px * Ui.s + i * 104px * Ui.s; caption: item; target: -1;
-            detail: [Ui.t("power.tv"), Ui.t("power.mouse"), Ui.t("power.bios")][i];
+    Subtitle { y: 0; text: Ui.t("sleep.after"); }
+    Choices { y: 52px * Ui.s; items: Ui.delays; first: 10; chosen: Ui.sleep-index; }
+    Subtitle { y: 160px * Ui.s; text: Ui.t("sleep.custom"); }
+    for unit[i] in [Ui.t("hours"), Ui.t("minutes"), Ui.t("seconds")]: Rectangle {
+        x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 212px * Ui.s; width: 412px * Ui.s; height: 148px * Ui.s;
+        background: Ui.card; border-radius: Ui.r * (28px * Ui.s);
+        Label { x: Ui.flow(30px * Ui.s, parent.width - self.width); text: [floor(Ui.seconds / 3600), mod(floor(Ui.seconds / 60), 60), mod(Ui.seconds, 60)][i]; size: 58; }
+        Label { x: Ui.flow(140px * Ui.s, parent.width - self.width); text: unit; color: Ui.muted; size: 26; }
+        for symbol[j] in [@image-url("art/up.svg"), @image-url("art/down.svg")]: Button {
+            x: Ui.flow(320px * Ui.s, parent.width - self.width); y: 10px * Ui.s + 68px * Ui.s * j; width: 80px * Ui.s; height: 60px * Ui.s;
+            icon: symbol; has-icon: true; radius: 16px * Ui.s; fill: Ui.raised; target: 15 + i * 2 + j;
         }
     }
-    if !Ui.demo: ToggleRow { y: 392px * Ui.s; caption: Ui.t("wrap"); value: Ui.wrap; target: 14; }
-    if !Ui.demo: ToggleRow { y: 502px * Ui.s; caption: Ui.t("intro.sound"); value: Ui.intro-sound; target: 15; }
+    Note {
+        y: 376px * Ui.s; size: 24;
+        text: Ui.t(Net.host ? "sleep.wsl" : "sleep.native") + "\n" + Ui.t("sleep.wait") + "   " + Ui.t("sleep.video") + "  ·  " + Ui.t("sleep.photos") + "  ·  " + Ui.t("sleep.files");
+    }
+    PowerActions { y: 510px * Ui.s; height: 258px * Ui.s; first: 21; }
+}
+
+component Security inherits Rectangle {
+    // SSH is for those who unlocked Developer, see src/developer/ssh.rs.
+    init => { if Ui.developer { Ui.check-ssh(); } }
+    // Opens ChangePassword, see src/password.rs.
+    Row { y: 0; caption: Ui.t("setup.password"); detail: Ui.t("password.detail"); target: 10; }
     // Opens SignInChoice, see src/signin.rs.
-    if !Ui.demo: Row { y: 612px * Ui.s; caption: Ui.t("signin"); detail: Ui.t(["off", "signin.start", "signin.both"][Ui.sign-in]); target: 16; }
+    Row { y: 108px * Ui.s; caption: Ui.t("signin"); detail: Ui.t(["off", "signin.start", "signin.both"][Ui.sign-in]); target: 11; }
+    if Ui.developer: ToggleRow { y: 216px * Ui.s; caption: Ui.t("dev.ssh"); value: Ui.ssh-on; target: 12; }
+    if Ui.developer: Note { y: 332px * Ui.s; text: Ui.ssh-address; color: Ui.accent; }
+    if Ui.developer: Outcome { x: 0; y: 382px * Ui.s; width: parent.width; height: 110px * Ui.s; busy: Ui.ssh-busy;
+        text: Ui.ssh-message == "" ? "" : Ui.t(Ui.ssh-message); }
 }
 
 component Developer inherits Rectangle {
-    init => { Ui.check-ssh(); }
-    ToggleRow { y: 0; target: 10; caption: Ui.t("dev.ssh"); value: Ui.ssh-on; }
-    Note { y: 116px * Ui.s; text: Ui.ssh-address; color: Ui.accent; }
-    Note { y: 166px * Ui.s; text: Ui.ssh-message == "" ? "" : Ui.t(Ui.ssh-message); }
-    Row { y: 280px * Ui.s; target: 11; caption: Ui.t("dev.terminal"); }
-    ToggleRow { y: 400px * Ui.s; target: 12; caption: Ui.t("fps.show"); value: Ui.fps-on; }
+    Row { y: 0; target: 10; caption: Ui.t("dev.terminal"); }
+    ToggleRow { y: 108px * Ui.s; target: 11; caption: Ui.t("fps.show"); value: Ui.fps-on; }
 }
 
-// Shown in place of Power from its Password row, see src/password.rs: the
+// Shown in place of Security from its Password row, see src/password.rs: the
 // current password and the new one typed twice, focus ids 10 to 12, the keys
 // and Change password, focus id 57, under them.
 component ChangePassword inherits Rectangle {
@@ -364,31 +368,42 @@ export component Settings inherits Rectangle {
     Rectangle {
         x: Ui.flow(0px, parent.width - self.width); width: 480px * Ui.s; background: Ui.panel;
         Heading { x: Ui.flow(96px * Ui.s, parent.width - self.width); size: 48; text: Ui.t("settings"); }
-        for item[i] in Ui.sections: Row {
-            x: Ui.flow(72px * Ui.s, parent.width - self.width); y: 186px * Ui.s + 84px * Ui.s * i; width: 376px * Ui.s; height: 76px * Ui.s;
-            icon: Ui.symbols[i]; has-icon: true; caption: item;
-            target: i; selected: Ui.section == i;
-            background: Ui.focus-id == i ? white : Ui.section == i ? Ui.raised : transparent;
+        list := FocusList {
+            x: Ui.flow(60px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 412px * Ui.s; height: 832px * Ui.s;
+            first: Ui.section-list; count: Ui.section-count; capacity: 10; chosen: Ui.section-index;
+            for i in list.rows: Row {
+                property <SectionItem> item: Ui.sections[list.start + i];
+                y: i * 84px * Ui.s; height: 76px * Ui.s; size: 28;
+                icon: item.icon; has-icon: true; caption: item.title;
+                target: list.first + list.start + i; selected: Ui.section == item.section;
+                background: Ui.focus-id == self.target ? white : self.selected ? Ui.raised : transparent;
+            }
         }
     }
-    Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.section == 10 ? Ui.t("dev.title") : Ui.sections[Ui.section]; }
+    Heading { x: Ui.flow(552px * Ui.s, parent.width - self.width); text: Ui.sections[Ui.section-index].title; }
+    Label {
+        x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 140px * Ui.s; width: 1272px * Ui.s; height: 40px * Ui.s;
+        size: 26; weight: 400; color: Ui.muted; overflow: elide; text: Ui.sections[Ui.section-index].help;
+    }
     Clock {}
     Rectangle {
         x: Ui.flow(552px * Ui.s, parent.width - self.width); y: 186px * Ui.s; width: 1272px * Ui.s; height: 768px * Ui.s;
-        if Ui.section == 0: Sound {}
-        if Ui.section == 1: Sleep {}
-        if Ui.section == 2: Appearance {}
-        if Ui.section == 3 && !Ui.zone-view: Language {}
-        if Ui.section == 3 && Ui.zone-view: TimeZone {}
-        if Ui.section == 4: Phones {}
-        if Ui.section == 5: Network {}
-        if Ui.section == 6: Monitor {}
-        if Ui.section == 7: Updates {}
-        if Ui.section == 8 && !Ui.password-view && !Ui.sign-in-view: Power {}
-        if Ui.section == 8 && Ui.sign-in-view: SignInChoice {}
-        if Ui.section == 8 && Ui.password-view: ChangePassword {}
-        if Ui.section == 9: Display {}
-        if Ui.section == 10 && Ui.developer: Developer {}
+        if Ui.section == Section.sound: Sound {}
+        if Ui.section == Section.appearance: Appearance {}
+        if Ui.section == Section.language && !Ui.zone-view: Language {}
+        if Ui.section == Section.language && Ui.zone-view: TimeZone {}
+        if Ui.section == Section.phones: Phones {}
+        if Ui.section == Section.network: Network {}
+        if Ui.section == Section.bluetooth: Bluetooth {}
+        if Ui.section == Section.apps: Apps {}
+        if Ui.section == Section.device: Monitor {}
+        if Ui.section == Section.updates: Updates {}
+        if Ui.section == Section.power: Power {}
+        if Ui.section == Section.security && !Ui.password-view && !Ui.sign-in-view: Security {}
+        if Ui.section == Section.security && Ui.sign-in-view: SignInChoice {}
+        if Ui.section == Section.security && Ui.password-view: ChangePassword {}
+        if Ui.section == Section.display: Display {}
+        if Ui.section == Section.developer && Ui.developer: Developer {}
     }
     Hints { x: Ui.flow(552px * Ui.s, parent.width - self.width); items: Ui.password-view || Ui.sign-in-view || Ui.zone-view
         ? [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]

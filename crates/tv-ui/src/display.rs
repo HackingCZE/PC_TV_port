@@ -1,7 +1,7 @@
 //! Screens and their modes as xrandr lists them, the mode set at the start and
 //! when a cable is plugged in or out, and Settings → Display.
 use crate::i18n::t;
-use crate::{MenuWindow, Net, Page, Screen, ScreenOutput, ScreenSize, Ui};
+use crate::{MenuWindow, Net, Page, Screen, ScreenOutput, ScreenSize, Section, Ui};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::process::{Command, Stdio};
@@ -542,9 +542,9 @@ pub fn attach(window: &MenuWindow) {
 /// resolutions and the rates, onto the row shown or in use.
 pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let screen = window.global::<Screen>();
-    // Keep and Go back while asked, Display (9) left of them.
+    // Keep and Go back while asked.
     if screen.get_left() > 0 {
-        return (id + dx).clamp(9, OUTPUTS + 1);
+        return (id + dx).clamp(OUTPUTS, OUTPUTS + 1);
     }
     let (outputs, shown) = (screen.get_outputs(), screen.get_output());
     let output = outputs.row_data(shown as usize).unwrap_or_default();
@@ -558,7 +558,7 @@ pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     ];
     let column = i32::from(id >= SIZES) + i32::from(id >= RATES);
     let next = match columns.get((column + dx) as usize) {
-        _ if column + dx < 0 => return 9,
+        _ if column + dx < 0 => return id,
         Some(&(first, count, row)) if dx != 0 && count > 0 => first + row,
         _ => {
             let (first, count, _) = columns[column as usize];
@@ -651,7 +651,10 @@ fn answer(window: &MenuWindow, keep: bool) {
 /// left the section.
 fn refocus(window: &MenuWindow) {
     let ui = window.global::<Ui>();
-    if ui.get_page() == Page::Settings && ui.get_section() == 9 && ui.get_focus_id() >= OUTPUTS {
+    if ui.get_page() == Page::Settings
+        && ui.get_section() == Section::Display
+        && ui.get_focus_id() >= OUTPUTS
+    {
         let asked = window.global::<Screen>().get_left() > 0;
         ui.set_focus_id(OUTPUTS + i32::from(asked));
         select(window, OUTPUTS);

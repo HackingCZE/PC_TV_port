@@ -72,11 +72,16 @@ pub fn tap(menu: &MenuWindow, id: i32) {
     menu.set_message(t("dev.unlocked").into());
 }
 
+/// OK on SSH access in Security.
+pub fn toggle_ssh(menu: &MenuWindow) {
+    let on = menu.global::<Ui>().get_ssh_on();
+    ssh(menu, if on { "disable" } else { "enable" });
+}
+
 pub fn activate(menu: &MenuWindow, option: i32) {
     let ui = menu.global::<Ui>();
     match option {
-        0 => ssh(menu, if ui.get_ssh_on() { "disable" } else { "enable" }),
-        1 if !ui.get_terminal_open() => {
+        0 if !ui.get_terminal_open() => {
             let path = "/opt/pctv/terminal.py";
             let mut command = Command::new("/usr/bin/python3");
             if std::path::Path::new(path).is_file() {
@@ -86,7 +91,7 @@ pub fn activate(menu: &MenuWindow, option: i32) {
             }
             open_terminal(menu, command);
         }
-        2 => {
+        1 => {
             crate::show_fps(&ui, !ui.get_fps_on());
             preferences::changed(menu);
         }
@@ -140,7 +145,7 @@ pub fn close_programs(menu: &MenuWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Spec;
+    use crate::{Section, Spec};
     use slint::ModelRc;
 
     #[test]
@@ -179,13 +184,14 @@ mod tests {
         menu.show().unwrap();
         let ui = menu.global::<Ui>();
         let phone = |url: &str, text: &str| crate::remote::input(&menu, url, text);
-        ui.set_section(0);
-        navigation::go(&ui, Page::Settings, 0);
+        ui.set_section(Section::Sound);
+        let row = navigation::row(&ui, Section::Sound);
+        navigation::go(&ui, Page::Settings, row);
         phone("/key/down", "");
         phone("/pointer/move?x=9&y=0", "");
         let state = || (ui.get_page(), ui.get_focus_id(), ui.get_cursor_x());
         let before = state();
-        assert!(before.1 == 1 && before.2 > 0.5);
+        assert!(before.1 == row + 1 && before.2 > 0.5);
 
         let mut sleep = Command::new("sleep");
         sleep.arg("60");

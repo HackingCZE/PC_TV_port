@@ -7,6 +7,8 @@ import { Files, Player, Browser } from "media.slint";
 import { Panel, Switcher, Favorite, Sites } from "panels.slint";
 import { Net, Connection } from "connectivity.slint";
 import { Settings, About } from "settings.slint";
+import { Section, SectionItem } from "state.slint";
+export { Section, SectionItem }
 import { Setup } from "setup.slint";
 import { SignIn } from "signin.slint";
 import "fonts/Inter.ttf";
@@ -45,7 +47,7 @@ export component MenuWindow inherits Window {
         interval: Ui.page == Page.pairing ? 250ms : 2s;
         triggered => { Ui.phone-tick(); }
     }
-    Timer { running: Ui.pressed-id >= 0; interval: 150ms; triggered => { Ui.pressed-id = -1; } }
+    Timer { running: Ui.pressed-id != -1; interval: 150ms; triggered => { Ui.pressed-id = -1; } }
     forward-focus: keys;
     keys := FocusScope {
         property <bool> live-browser: Ui.page == Page.browser && !Ui.demo;

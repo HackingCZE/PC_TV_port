@@ -166,7 +166,7 @@ fn installed(ui: &Ui, done: Result<(), Option<i32>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Media, Page, navigation};
+    use crate::{Media, Page, Section, navigation};
     use slint::platform::Key;
 
     #[test]
@@ -174,7 +174,7 @@ mod tests {
         i_slint_backend_testing::init_no_event_loop();
         let menu = crate::dashboard(false).unwrap();
         let ui = menu.global::<Ui>();
-        ui.set_section(7);
+        ui.set_section(Section::Updates);
         navigation::go(&ui, Page::Settings, 14);
         // Without the helper of an installed system the page says so.
         ui.invoke_activate(14);
@@ -234,7 +234,7 @@ mod tests {
         i_slint_backend_testing::init_no_event_loop();
         let menu = crate::dashboard(false).unwrap();
         let ui = menu.global::<Ui>();
-        ui.set_section(7);
+        ui.set_section(Section::Updates);
         crate::apps::tests::waiting(&menu, "A");
         navigation::go(&ui, Page::Settings, 14);
         checked(&ui, Ok((1, 1)));
@@ -268,7 +268,7 @@ mod tests {
         i_slint_backend_testing::init_no_event_loop();
         let menu = crate::dashboard(false).unwrap();
         let ui = menu.global::<Ui>();
-        ui.set_section(7);
+        ui.set_section(Section::Updates);
         let press = |from: i32, key: Key| {
             navigation::go(&ui, Page::Settings, from);
             navigation::key(&menu, &slint::SharedString::from(key));
@@ -278,7 +278,9 @@ mod tests {
             ui.set_developer(developer);
             assert_eq!(press(10, Key::RightArrow), 14);
             assert_eq!(press(14, Key::LeftArrow), 10);
-            assert_eq!(press(14, Key::UpArrow), 14);
+            // The first row, so Up leads to the list of sections.
+            let list = navigation::row(&ui, Section::Updates);
+            assert_eq!(press(14, Key::UpArrow), list);
             assert_eq!(press(14, Key::DownArrow), below);
         }
         assert_eq!(press(12, Key::UpArrow), 14);

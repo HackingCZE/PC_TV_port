@@ -131,12 +131,6 @@ fn close(ui: &Ui) {
 
 pub fn activate(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
-    // A click on a section leaves the list.
-    if id < FIRST {
-        ui.set_zone_view(false);
-        ui.set_section(id);
-        return ui.set_focus_id(id);
-    }
     let Some(name) = name(&ui, id - FIRST) else {
         return;
     };
@@ -227,8 +221,9 @@ fn back_leaves_the_zones_one_level_at_a_time() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = crate::dashboard(true).unwrap();
     let ui = menu.global::<Ui>();
+    use crate::Section;
     ui.set_page(crate::Page::Settings);
-    ui.set_section(3);
+    ui.set_section(Section::Language);
     ui.set_zone("Europe/Prague".into());
     ui.invoke_activate(row(&ui));
     assert!(ui.get_zone_view());
@@ -242,6 +237,6 @@ fn back_leaves_the_zones_one_level_at_a_time() {
     // A click on another section closes them, or they would take its keys.
     ui.invoke_activate(row(&ui));
     assert!(ui.get_zone_view());
-    ui.invoke_activate(0);
-    assert!(!ui.get_zone_view() && ui.get_section() == 0);
+    ui.invoke_activate(crate::navigation::row(&ui, Section::Sound));
+    assert!(!ui.get_zone_view() && ui.get_section() == Section::Sound);
 }

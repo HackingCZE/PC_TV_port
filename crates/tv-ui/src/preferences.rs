@@ -123,7 +123,7 @@ pub fn changed(window: &MenuWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Page, dashboard, navigation, time_text};
+    use crate::{Page, Section, dashboard, navigation, time_text};
     use chrono::NaiveTime;
     use slint::Model;
 
@@ -133,36 +133,39 @@ mod tests {
         let menu = dashboard(true).unwrap();
         let ui = menu.global::<Ui>();
         assert_eq!(Preferences::from_ui(&ui), Preferences::default());
+        let open = |section| ui.invoke_activate(navigation::row(&ui, section));
         ui.invoke_activate(1);
-        ui.invoke_activate(2);
+        open(Section::Appearance);
         ui.invoke_activate(18);
         assert!(ui.get_text_scale() < 1.);
         ui.invoke_activate(19);
         assert_eq!(ui.get_text_scale(), 1.);
-        for id in [11, 15, 20, 21] {
+        for id in [11, 15, 20] {
             ui.invoke_activate(id);
         }
+        open(Section::Apps);
+        ui.invoke_activate(10);
         assert_eq!(ui.get_wallpaper(), 1);
         assert_eq!(ui.get_accent_index(), 1);
         assert_eq!(ui.get_text_size(), 2);
         assert!(ui.get_media_clock() && !ui.get_chrome_clock());
-        ui.invoke_activate(22);
-        ui.invoke_activate(21);
+        ui.invoke_activate(11);
+        ui.invoke_activate(10);
         assert!(ui.get_chrome_clock() && !ui.get_media_clock());
-        ui.invoke_activate(26);
+        ui.invoke_activate(15);
         assert_eq!(ui.get_chrome_size(), 3);
-        ui.invoke_activate(3);
+        open(Section::Language);
         let first = 10 + ui.get_languages().row_count() as i32;
         ui.invoke_activate(first + 1);
         ui.invoke_activate(first + 3);
         assert_eq!(ui.get_time(), "7:42 PM");
-        ui.invoke_activate(1);
+        open(Section::Power);
         ui.invoke_activate(14);
         assert_eq!(ui.get_seconds(), 0);
         ui.invoke_activate(19);
         assert_eq!(ui.get_seconds(), 1);
         assert_eq!(ui.get_sleep_index(), -1);
-        ui.set_section(7);
+        ui.set_section(Section::Updates);
         navigation::go(&ui, Page::Settings, 12);
         ui.invoke_activate(12);
         assert!(!ui.get_auto_update());
@@ -203,7 +206,7 @@ mod tests {
             ui.get_clicks()
         };
         // OK on the row goes from normal over loud and off to quiet.
-        ui.set_section(0);
+        ui.set_section(Section::Sound);
         navigation::go(&ui, Page::Settings, crate::sound::CLICKS);
         let levels = [(); 4].map(|()| {
             ui.invoke_activate(crate::sound::CLICKS);
@@ -217,6 +220,35 @@ mod tests {
                 .apply(&ui);
             assert_eq!(ui.get_clicks(), level);
         }
+    }
+
+    #[test]
+    fn preferences_from_before_the_new_sections_still_count() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = dashboard(true).unwrap();
+        let ui = menu.global::<Ui>();
+        // Everything that has moved to another section since, each different
+        // from what a file without it means.
+        let file = r#"{"media_clock":true,"chrome_clock":true,"chrome_size":2,
+            "stop_at_row_end":true,"intro_silent":true,"sleep_seconds":1800}"#;
+        let old: Preferences = serde_json::from_str(file).unwrap();
+        old.apply(&ui);
+        assert_eq!(Preferences::from_ui(&ui), old);
+        assert!(!ui.get_wrap() && !ui.get_intro_sound());
+        assert_eq!((ui.get_chrome_size(), ui.get_seconds()), (2, 1800));
+        // The controls in their new places change these same fields back.
+        for (section, id) in [
+            (Section::Apps, 10),
+            (Section::Apps, 11),
+            (Section::Apps, 12),
+            (Section::Appearance, 21),
+            (Section::Sound, crate::sound::INTRO),
+            (Section::Power, 11),
+        ] {
+            navigation::settings(&menu, section);
+            ui.invoke_activate(id);
+        }
+        assert_eq!(Preferences::from_ui(&ui), Preferences::default());
     }
 
     #[test]

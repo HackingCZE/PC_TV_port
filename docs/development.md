@@ -48,7 +48,7 @@ A fresh profile starts with the setup wizard. Run `PC_TV_INTRO=0 PC_TV_SETUP=0 b
 
 ## Developer tools
 
-In the running menu, open **Settings → Updates → About this device** and activate **Linux kernel** seven times. The [developer guide](developer-mode.md) covers the terminal, SSH setup and every `pctv` command. The unlock also reveals the frame rate switch.
+In the running menu, open **Settings → Updates → About this device** and activate **Linux kernel** seven times. The [developer guide](developer-mode.md) covers the terminal, SSH setup and every `pctv` command. The unlock also reveals the frame rate switch and, in **Security**, SSH.
 
 ## Design preview
 

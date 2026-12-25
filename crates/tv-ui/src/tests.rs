@@ -5,6 +5,8 @@ use slint::{
 };
 use std::cell::Cell;
 
+mod settings;
+
 fn press(menu: &MenuWindow, key: Key) {
     menu.window()
         .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
@@ -363,12 +365,13 @@ fn language_switch_updates_existing_ui_and_navigation() {
     let ui = menu.global::<Ui>();
     assert_eq!(ui.get_apps().row_data(2).unwrap(), "Fotky");
     ui.invoke_activate(1);
-    ui.invoke_activate(3);
+    ui.invoke_activate(navigation::row(&ui, Section::Language));
     press(&menu, Key::RightArrow);
     press(&menu, Key::Return);
     assert_eq!(ui.get_language(), 1);
     assert_eq!(ui.get_apps().row_data(2).unwrap(), "Photos");
-    assert_eq!(ui.get_sections().row_data(3).unwrap(), "Language");
+    let shown = ui.get_sections().row_data(ui.get_section_index() as usize);
+    assert_eq!(shown.unwrap().title, "Language");
     assert_eq!(t("no"), "No");
     assert!(MemoryView::from_sample(None).details.starts_with("Waiting"));
     for _ in 0..ui.get_languages().row_count().div_ceil(3) {
@@ -621,7 +624,7 @@ fn about_page_opens_from_updates_and_back_returns_there() {
     let menu = dashboard(false).unwrap();
     menu.show().unwrap();
     let ui = menu.global::<Ui>();
-    ui.set_section(7);
+    ui.set_section(Section::Updates);
     navigation::go(&ui, Page::Settings, 10);
     press(&menu, Key::DownArrow);
     assert_eq!(ui.get_focus_id(), 11);
@@ -633,7 +636,7 @@ fn about_page_opens_from_updates_and_back_returns_there() {
     press(&menu, Key::Escape);
     assert_eq!(
         (ui.get_page(), ui.get_section(), ui.get_focus_id()),
-        (Page::Settings, 7, 11)
+        (Page::Settings, Section::Updates, 11)
     );
     menu.hide().unwrap();
 }
@@ -644,13 +647,10 @@ fn settings_changes_the_password_in_its_own_view() {
     let menu = dashboard(true).unwrap();
     menu.show().unwrap();
     let ui = menu.global::<Ui>();
-    ui.set_section(8);
+    ui.set_section(Section::Security);
     navigation::go(&ui, Page::Settings, 10);
-    // The Password row under the power buttons opens the view on the current
-    // password.
-    for key in [Key::DownArrow, Key::Return] {
-        press(&menu, key);
-    }
+    // The Password row opens the view on the current password.
+    press(&menu, Key::Return);
     assert_eq!((ui.get_password_view(), ui.get_focus_id()), (true, 10));
     // The current and the new password typed on the keyboard, Tab moving on,
     // and the repeated one with the first key on the screen.
@@ -686,7 +686,7 @@ fn settings_changes_the_password_in_its_own_view() {
     press(&menu, Key::Escape);
     assert_eq!(
         (ui.get_page(), ui.get_password_view(), ui.get_focus_id()),
-        (Page::Settings, false, 13)
+        (Page::Settings, false, crate::password::ROW)
     );
     press(&menu, Key::Return);
     menu.window()
@@ -714,10 +714,11 @@ fn display_section_moves_through_the_sample_lists() {
         let text = format!("{} {} {}", output.name, size.caption, rates.join(" "));
         (ui.get_focus_id(), text, size.slow, size.current)
     };
-    // Display is the last section. The preview lists the sample: the TV
-    // first, at its largest resolution, then the laptop panel in use.
-    navigation::go(&ui, Page::Settings, 8);
-    keys(&[Key::DownArrow, Key::DownArrow, Key::RightArrow]);
+    // The preview lists the sample: the TV first, at its largest resolution,
+    // then the laptop panel in use.
+    let row = navigation::row(&ui, Section::Display);
+    navigation::go(&ui, Page::Settings, row - 1);
+    keys(&[Key::DownArrow, Key::RightArrow]);
     let tv = "HDMI-1 3840x2160 60.00 50.00 30.00 25.00 24.00";
     assert_eq!(shown(), (10, tv.into(), true, -1));
     press(&menu, Key::DownArrow);
@@ -734,7 +735,10 @@ fn display_section_moves_through_the_sample_lists() {
     assert_eq!(shown(), (33, small.into(), false, -1));
     keys(&[Key::RightArrow, Key::LeftArrow, Key::LeftArrow]);
     press(&menu, Key::LeftArrow);
-    assert_eq!((ui.get_section(), ui.get_focus_id()), (9, 9));
+    assert_eq!(
+        (ui.get_section(), ui.get_focus_id()),
+        (Section::Display, row)
+    );
 }
 
 #[test]
@@ -752,7 +756,7 @@ fn display_asks_to_keep_the_mode_and_goes_back() {
     // OK on a rate asks, with the focus on Go back, so that a blind OK on a
     // screen that shows nothing goes back. Keep is left of it and ends it.
     // The preview only pretends to set the mode.
-    ui.set_section(9);
+    ui.set_section(Section::Display);
     navigation::go(&ui, Page::Settings, 100);
     press(&menu, Key::Return);
     assert_eq!(asked(), (15, 11, none.clone()));
@@ -788,15 +792,15 @@ fn display_question_after_quick_restarts() {
     for key in [Key::Return, Key::Escape] {
         navigation::go(&ui, Page::Recovery, 0);
         press(&menu, key);
-        assert_eq!(place(), (Page::Home, 0, 3));
+        assert_eq!(place(), (Page::Home, Section::Network, 3));
     }
     // No opens Settings → Display on the first screen, where Down moves on.
     navigation::go(&ui, Page::Recovery, 0);
     press(&menu, Key::RightArrow);
     press(&menu, Key::Return);
-    assert_eq!(place(), (Page::Settings, 9, 10));
+    assert_eq!(place(), (Page::Settings, Section::Display, 10));
     press(&menu, Key::DownArrow);
-    assert_eq!(place(), (Page::Settings, 9, 11));
+    assert_eq!(place(), (Page::Settings, Section::Display, 11));
 }
 
 #[test]
@@ -809,19 +813,28 @@ fn dashboard_sections_and_shared_volume() {
     press(&menu, Key::RightArrow);
     press(&menu, Key::Return);
     assert_eq!(ui.get_page(), Page::Settings);
-    press(&menu, Key::RightArrow);
-    assert_eq!(ui.get_volume(), 65);
-    press(&menu, Key::UpArrow);
-    press(&menu, Key::DownArrow);
-    press(&menu, Key::DownArrow);
-    press(&menu, Key::RightArrow);
-    press(&menu, Key::RightArrow);
-    press(&menu, Key::Return);
-    assert_eq!(ui.get_wallpaper(), 1);
-    for _ in 0..5 {
-        press(&menu, Key::DownArrow);
+    ui.invoke_activate(navigation::row(&ui, Section::Sound));
+    // Right of the volume are − and +. OK on one changes it.
+    for key in [Key::RightArrow, Key::RightArrow, Key::Return] {
+        press(&menu, key);
     }
-    assert_eq!(ui.get_focus_id(), 23);
+    assert_eq!((ui.get_volume(), ui.get_focus_id()), (65, 12));
+    press(&menu, Key::UpArrow);
+    assert_eq!(ui.get_focus_id(), navigation::row(&ui, Section::Sound));
+    navigation::go(
+        &ui,
+        Page::Settings,
+        navigation::row(&ui, Section::Appearance),
+    );
+    for key in [Key::RightArrow, Key::RightArrow, Key::Return] {
+        press(&menu, key);
+    }
+    assert_eq!(ui.get_wallpaper(), 1);
+    navigation::settings(&menu, Section::Apps);
+    for key in [Key::DownArrow, Key::DownArrow] {
+        press(&menu, key);
+    }
+    assert_eq!(ui.get_focus_id(), 12);
     for key in [Key::RightArrow, Key::RightArrow, Key::Return] {
         press(&menu, key);
     }
@@ -852,10 +865,10 @@ fn quick_panel_opens_what_its_rows_show() {
         let tab = menu.global::<Net>().get_tab();
         (ui.get_section(), ui.get_focus_id(), tab)
     };
-    assert_eq!(opened(6), (5, 11, 1));
-    assert_eq!(opened(4), (5, 10, 0));
-    assert_eq!(opened(5).0, 4);
-    assert_eq!(opened(7).0, 1);
+    assert_eq!(opened(6), (Section::Bluetooth, 13, 1));
+    assert_eq!(opened(4), (Section::Network, 10, 0));
+    assert_eq!(opened(5).0, Section::Phones);
+    assert_eq!(opened(7).0, Section::Power);
     // The buttons under the rows: Restart asks first.
     navigation::go(&ui, Page::Panel, 8);
     press(&menu, Key::DownArrow);
@@ -908,7 +921,7 @@ fn removing_the_last_phone_clears_the_count() {
     let ui = menu.global::<Ui>();
     ui.set_phones(ModelRc::from([slint::SharedString::from("Phone")].as_slice()));
     ui.set_phones_here(1);
-    ui.set_section(4);
+    ui.set_section(Section::Phones);
     navigation::go(&ui, Page::Settings, 11);
     ui.invoke_activate(11);
     assert_eq!((ui.get_phones().row_count(), ui.get_phones_here()), (0, 0));
@@ -920,7 +933,7 @@ fn sound_section_moves_through_the_outputs() {
     let menu = dashboard(true).unwrap();
     menu.show().unwrap();
     let ui = menu.global::<Ui>();
-    ui.set_section(0);
+    ui.set_section(Section::Sound);
     navigation::go(&ui, Page::Settings, 10);
     // Where the picture is, the TV, the laptop and Bluetooth, then the switch.
     assert_eq!(ui.get_sounds().row_count(), 4);
@@ -944,7 +957,10 @@ fn sound_section_moves_through_the_outputs() {
     assert_eq!(state(), (10, 2, 2));
     press(&menu, Key::DownArrow);
     press(&menu, Key::LeftArrow);
-    assert_eq!((ui.get_section(), ui.get_focus_id()), (0, 0));
+    assert_eq!(
+        (ui.get_section(), ui.get_focus_id()),
+        (Section::Sound, navigation::row(&ui, Section::Sound))
+    );
 }
 
 #[test]
@@ -1757,7 +1773,7 @@ fn render_device_and_timeline() {
     let menu = dashboard(false).unwrap();
     menu.show().unwrap();
     let ui = menu.global::<Ui>();
-    ui.set_section(6);
+    ui.set_section(Section::Device);
     navigation::go(&ui, Page::Settings, 10);
     let weak = menu.as_weak();
     slint::Timer::single_shot(Duration::from_secs(3), move || {
@@ -1794,39 +1810,22 @@ fn render_design() {
     slint::Timer::single_shot(Duration::from_millis(650), move || {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
-        for (page, id, section, name) in [
-            (Page::Home, 3, 0, "home"),
-            (Page::Settings, 10, 0, "sound"),
-            (Page::Settings, 10, 2, "appearance"),
-            (Page::Panel, 0, 0, "panel"),
-            (Page::Favorite, 0, 0, "favorite"),
-            (Page::Switcher, 0, 0, "apps"),
-            (Page::Video, 0, 0, "video"),
-            (Page::Files, 0, 0, "files"),
-            (Page::Browser, 0, 0, "browser"),
-            (Page::Settings, 11, 1, "sleep"),
-            (Page::Settings, 10, 3, "language"),
-            (Page::Settings, 10, 4, "phones"),
-            (Page::Settings, 10, 5, "network"),
-            (Page::Settings, 10, 6, "memory"),
-            (Page::Settings, 10, 7, "updates"),
-            (Page::Settings, 10, 8, "power"),
-            (Page::Settings, 30, 9, "display"),
-            (Page::List, 1, 0, "list"),
-            (Page::Photos, 0, 0, "photos"),
-            (Page::Power, 0, 0, "shutdown"),
-            (Page::Recovery, 0, 0, "recovery"),
-            (Page::Force, 0, 0, "force-close"),
-            (Page::Sleep, 0, 0, "countdown"),
-            (Page::Pairing, 0, 0, "pair"),
-            (Page::Mobile, 0, 1, "phone"),
-            (Page::Mobile, 0, 0, "pin"),
-            (Page::Mobile, 0, 2, "pad"),
-            (Page::Mobile, 0, 3, "keyboard"),
-            (Page::Mobile, 0, 4, "wake"),
+        for (page, id, name) in [
+            (Page::Home, 3, "home"),
+            (Page::Panel, 0, "panel"),
+            (Page::Favorite, 0, "favorite"),
+            (Page::Switcher, 0, "apps"),
+            (Page::Video, 0, "video"),
+            (Page::Files, 0, "files"),
+            (Page::Browser, 0, "browser"),
+            (Page::List, 1, "list"),
+            (Page::Photos, 0, "photos"),
+            (Page::Power, 0, "shutdown"),
+            (Page::Recovery, 0, "recovery"),
+            (Page::Force, 0, "force-close"),
+            (Page::Sleep, 0, "countdown"),
+            (Page::Pairing, 0, "pair"),
         ] {
-            ui.set_section(section);
-            ui.set_mobile(section);
             if page == Page::Favorite {
                 navigation::go(&ui, Page::Home, 12);
                 ui.invoke_activate(12);
@@ -1834,11 +1833,37 @@ fn render_design() {
             navigation::go(&ui, page, id);
             snapshot(&menu, name);
         }
-        ui.set_section(9);
+        for (section, id, name) in [
+            (Section::Sound, 10, "sound"),
+            (Section::Appearance, 10, "appearance"),
+            (Section::Language, 10, "language"),
+            (Section::Phones, 10, "phones"),
+            (Section::Network, 10, "network"),
+            (Section::Bluetooth, 13, "bluetooth"),
+            (Section::Device, 10, "memory"),
+            (Section::Updates, 10, "updates"),
+            (Section::Power, 11, "power"),
+            (Section::Apps, 10, "settings-apps"),
+            (Section::Security, 10, "security"),
+            (Section::Display, 30, "display"),
+        ] {
+            ui.set_section(section);
+            navigation::go(&ui, Page::Settings, id);
+            snapshot(&menu, name);
+        }
+        for (mobile, name) in ["pin", "phone", "pad", "keyboard", "wake"]
+            .into_iter()
+            .enumerate()
+        {
+            ui.set_mobile(mobile as i32);
+            navigation::go(&ui, Page::Mobile, 0);
+            snapshot(&menu, name);
+        }
+        ui.set_section(Section::Display);
         navigation::go(&ui, Page::Settings, 100);
         ui.invoke_activate(100);
         snapshot(&menu, "display-keep");
-        ui.set_section(3);
+        ui.set_section(Section::Language);
         navigation::go(&ui, Page::Settings, 11);
         ui.invoke_activate(11);
         snapshot(&menu, "language-en");
@@ -2523,14 +2548,19 @@ fn render_preferences() {
         let ui = menu.global::<Ui>();
         navigation::go(&ui, Page::Home, 3);
         ui.invoke_activate(1);
-        ui.invoke_activate(3);
+        ui.invoke_activate(navigation::row(&ui, Section::Language));
         ui.invoke_activate(11);
         ui.invoke_activate(13);
         ui.invoke_activate(15);
-        ui.invoke_activate(2);
-        for id in [11, 15, 20, 21, 22] {
+        ui.invoke_activate(navigation::row(&ui, Section::Appearance));
+        for id in [11, 15, 20] {
             ui.invoke_activate(id);
         }
+        ui.invoke_activate(navigation::row(&ui, Section::Apps));
+        for id in [10, 11] {
+            ui.invoke_activate(id);
+        }
+        ui.set_section(Section::Appearance);
         ui.set_focus_id(20);
         snapshot(&menu, "appearance-large");
         navigation::go(&ui, Page::Home, 3);
@@ -2568,10 +2598,10 @@ fn network_navigation_and_password_cleanup() {
     ));
     assert_eq!(connectivity::navigate(&menu, 10, 0, -1), 15);
     assert_eq!(connectivity::navigate(&menu, 15, 0, 1), 10);
-    assert_eq!(connectivity::navigate(&menu, 10, 1, 0), 11);
-    assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 14);
+    assert_eq!(connectivity::navigate(&menu, 10, 1, 0), 12);
+    assert_eq!(connectivity::navigate(&menu, 12, 0, 1), 14);
     assert_eq!(connectivity::navigate(&menu, 13, 0, 1), 16);
-    ui.set_section(5);
+    ui.set_section(Section::Network);
     connectivity::activate(&menu, 16);
     assert_eq!(ui.get_page(), Page::Connection);
     assert_eq!(ui.get_focus_id(), 0);
@@ -2609,7 +2639,7 @@ fn network_navigation_and_password_cleanup() {
     assert_eq!(net.get_passphrase(), "");
     assert!(!net.get_reveal());
     net.set_host(true);
-    assert_eq!(connectivity::navigate(&menu, 11, 0, 1), 13);
+    assert_eq!(connectivity::navigate(&menu, 12, 0, 1), 13);
     net.set_host(false);
     assert_eq!(net.get_mask(), "");
     net.set_tab(1);
@@ -2639,7 +2669,7 @@ fn network_wsl_adapters() {
     crate::i18n::use_language(1);
     ui.set_language(1);
     clock(&ui);
-    ui.set_section(5);
+    ui.set_section(Section::Network);
     ui.set_text_size(2);
     navigation::go(&ui, Page::Settings, 10);
     let timer = slint::Timer::default();
@@ -2708,9 +2738,11 @@ fn network_wsl_adapters() {
                 &menu,
                 ["network-wifi", "network-bluetooth", "network-lan"][tab],
             );
-            if tab < 2 {
-                press(&menu, Key::RightArrow);
-                press(&menu, Key::Return);
+            if tab == 0 {
+                navigation::settings(&menu, Section::Bluetooth);
+            } else if tab == 1 {
+                navigation::settings(&menu, Section::Network);
+                menu.global::<Ui>().invoke_activate(12);
             } else {
                 done.set(true);
                 slint::quit_event_loop().unwrap();
@@ -2816,7 +2848,7 @@ fn keyboard_highlights_follow_input_without_moving_focus() {
     assert_eq!(ui.get_held().row_data(13), Some(false));
     // The entry of Change password and of the wizard has the same keys
     // eleven focus ids on, up to Space at its end.
-    navigation::go(&ui, Page::Settings, 0);
+    navigation::go(&ui, Page::Settings, 10);
     crate::password::open(&ui);
     down("q");
     down(" ");
@@ -2858,7 +2890,7 @@ fn settings_scroll_and_sleep_preview() {
             })
             .collect::<Vec<_>>(),
     )));
-    ui.set_section(5);
+    ui.set_section(Section::Network);
     navigation::go(&ui, Page::Settings, 13);
     menu.show().unwrap();
     let weak = menu.as_weak();
@@ -2875,13 +2907,13 @@ fn settings_scroll_and_sleep_preview() {
                 5 => {
                     assert_eq!(ui.get_focus_id(), 19);
                     snapshot(&menu, "network-scroll");
-                    ui.set_section(6);
+                    ui.set_section(Section::Device);
                     ui.set_focus_id(10);
                 }
                 12 => {
                     assert_eq!(ui.get_focus_id(), 17);
                     snapshot(&menu, "device-scroll");
-                    ui.set_section(7);
+                    ui.set_section(Section::Updates);
                     ui.set_focus_id(10);
                 }
                 13 => {
@@ -2930,7 +2962,7 @@ fn pairing_loopback_preview() {
     let menu = dashboard(false).unwrap();
     let ui = menu.global::<Ui>();
     crate::i18n::select(&menu, 1);
-    ui.set_section(4);
+    ui.set_section(Section::Phones);
     navigation::go(&ui, Page::Settings, 10);
     menu.show().unwrap();
     ui.invoke_activate(10);
@@ -3022,7 +3054,7 @@ fn the_wheel_tells_whether_it_moved_the_focus() {
     )));
     menu.window().set_size(LogicalSize::new(1920., 1080.));
     menu.show().unwrap();
-    ui.set_section(4);
+    ui.set_section(Section::Phones);
     navigation::go(&ui, Page::Settings, 11);
     let wheel = |delta_y| {
         menu.window().dispatch_event(WindowEvent::PointerScrolled {
@@ -3072,9 +3104,9 @@ fn settings_mouse_wheel_track_and_drag() {
     let send = |event| menu.window().dispatch_event(event);
     let button = PointerEventButton::Left;
     for (section, first, top, height, rows) in [
-        (5, 16, 714., 236., 3),
-        (6, 12, 680., 258., 4),
-        (4, 11, 392., 430., 4),
+        (Section::Network, 16, 714., 236., 3),
+        (Section::Device, 12, 680., 258., 4),
+        (Section::Phones, 11, 392., 430., 4),
     ] {
         ui.set_section(section);
         navigation::go(&ui, Page::Settings, first);
@@ -3093,11 +3125,11 @@ fn settings_mouse_wheel_track_and_drag() {
         assert_eq!(
             ui.get_focus_id(),
             first + 1,
-            "wheel down in section {section}"
+            "wheel down in section {section:?}"
         );
         wheel(60.);
         send(WindowEvent::PointerMoved { position: row });
-        assert_eq!(ui.get_focus_id(), first, "wheel up in section {section}");
+        assert_eq!(ui.get_focus_id(), first, "wheel up in section {section:?}");
         send(WindowEvent::PointerPressed {
             position: track,
             button,
@@ -3109,7 +3141,7 @@ fn settings_mouse_wheel_track_and_drag() {
         assert_eq!(
             ui.get_focus_id(),
             first + 12 - rows,
-            "track click in section {section}"
+            "track click in section {section:?}"
         );
         send(WindowEvent::PointerPressed {
             position: track,
@@ -3121,7 +3153,7 @@ fn settings_mouse_wheel_track_and_drag() {
             position: end,
             button,
         });
-        assert_eq!(ui.get_focus_id(), first, "drag in section {section}");
+        assert_eq!(ui.get_focus_id(), first, "drag in section {section:?}");
         press(&menu, Key::DownArrow);
         assert_eq!(ui.get_focus_id(), first + 1);
     }

@@ -95,14 +95,16 @@ fn wallpaper_survives_restart() {
     conn.set_input_focus(InputFocus::PARENT, window, 0u32)
         .unwrap();
     // Xvfb's default evdev map. Open Settings, Appearance, then select Sea.
-    let (up, right, enter, down, escape) = (111, 114, 36, 116, 9);
+    let (up, left, right, enter, down, escape) = (111, 113, 114, 36, 116, 9);
     let press = |key| {
         for kind in [KEY_PRESS_EVENT, KEY_RELEASE_EVENT] {
             conn.xtest_fake_input(kind, key, 0, root, 0, 0, 0).unwrap();
         }
         conn.flush().unwrap();
     };
-    for key in [up, right, enter, up, down, down, right, right, enter] {
+    for key in [
+        up, right, enter, left, down, down, down, down, down, right, right, enter,
+    ] {
         press(key);
     }
     wait_for("saved Sea wallpaper", || {

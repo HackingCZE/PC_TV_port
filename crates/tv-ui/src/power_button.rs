@@ -168,7 +168,7 @@ fn follow(menu: &Weak<MenuWindow>) -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Media, Net, Page, Web, entry};
+    use crate::{Media, Net, Page, Section, Web, entry};
     use slint::{Model, platform::Key};
 
     fn later() {
@@ -437,9 +437,9 @@ mod tests {
         navigation::go(&ui, Page::Setup, 4);
         later();
         press(&menu);
-        navigation::go(&ui, Page::Settings, 12);
-        ui.set_section(8);
-        ui.invoke_activate(12);
+        ui.set_section(Section::Power);
+        navigation::go(&ui, Page::Settings, 23);
+        ui.invoke_activate(23);
         assert_eq!(ui.get_page(), Page::Power);
         ui.invoke_key(back);
         assert_eq!(ui.get_page(), Page::Home);

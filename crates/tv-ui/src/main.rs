@@ -530,7 +530,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     if !demo && std::env::args().any(|a| a == "--pair-phone") {
         let ui = window.global::<Ui>();
-        ui.set_section(4);
+        ui.set_section(Section::Phones);
         navigation::go(&ui, Page::Settings, 10);
         ui.invoke_activate(10);
     } else if setup::pending(&window.global::<Ui>()) {

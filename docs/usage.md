@@ -64,9 +64,9 @@ After the restart PC TV starts its setup: language, time zone, network, Google C
 
 The time zone step shows the zone in use, which the installer set from the country. Continue keeps it. To change it, choose a region and a city, or search for the city by its English name. If your city is not found, use a larger one in the same zone.
 
-The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Power → Password**.
+The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Security → Password**.
 
-Use the arrow keys to select a menu item and press Enter or Space, or click the item. Select the clock in the upper-right corner to open the quick panel. In Settings, press Left to return to the sidebar. From the volume control, press Up.
+Use the arrow keys to select a menu item and press Enter or Space, or click the item. Select the clock in the upper-right corner to open the quick panel. Settings has a list of sections on the left: Network, Bluetooth, Display, Sound, Sleep and power, Appearance, Language, Phones, Security, Apps, Device and Updates. It scrolls when it does not fit. Left from the first column and Up from the first row lead back to it.
 
 With a mouse alone, the right button or a back button on its side goes back, as Esc does, also when held. On a page in Chrome, the right button opens Chrome's own menu instead.
 
@@ -186,7 +186,7 @@ Controls fade out after three seconds without input. Move the mouse, click or pr
 
 ## Display and sound
 
-PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. The first time PC TV moves the sound to a TV it is at full volume, so set the volume on the TV. A TV that already plays keeps its volume. After that PC TV remembers the volume of each output. **Settings → Sound** lists the outputs that are connected: the TV, the laptop, and Bluetooth or USB ones by name. The one you choose is used from then on. When it disconnects, PC TV stays silent instead of using the laptop speakers, until it is back, you choose another one or you turn the sound on yourself. **Where the picture is** goes back to following the screen. The same page sets how loud the sounds that follow the focus in the menu are, or turns them off. The quick panel changes the volume of the whole system.
+PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. The first time PC TV moves the sound to a TV it is at full volume, so set the volume on the TV. A TV that already plays keeps its volume. After that PC TV remembers the volume of each output. **Settings → Sound** lists the outputs that are connected: the TV, the laptop, and Bluetooth or USB ones by name. The one you choose is used from then on. When it disconnects, PC TV stays silent instead of using the laptop speakers, until it is back, you choose another one or you turn the sound on yourself. **Where the picture is** goes back to following the screen. The same page sets how loud the sounds that follow the focus in the menu are, or turns them off, and switches the sound of the logo at the start. Its volume and the one in the quick panel are the volume of the whole system. In Settings, move right to − or + and press OK. In the quick panel, Left and Right change it at once.
 
 In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. PC TV remembers the mode for each screen. In WSL the Windows desktop sets the resolution.
 
@@ -194,11 +194,11 @@ If the TV stays black after a change, turn the laptop off and on three times in 
 
 For tests, `RES=1920x1080` in `~/pctv.env` sets that size on the first connected screen at every start. PC TV then ignores the screen and mode chosen in Settings at the start and does not follow the cable.
 
-## Appearance and language
+## Appearance, apps and language
 
-In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest or No image), an accent color (Apricot, Blue, Green or Yellow) and a text size (Small, Normal or Large). Normal is the default.
+In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest or No image), an accent color (Apricot, Blue, Green or Yellow) and a text size (Small, Normal or Large). Normal is the default. **Go round at the end of a row** lets Left and Right continue on the other end of a row outside Settings.
 
-Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time in fullscreen mode. During video playback it follows visible player controls. For players that hide their controls from the page, PC TV uses the cursor and a three-second idle timeout. Both clocks are off by default.
+**Settings → Apps** has what concerns Chrome, videos and photos. Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time in fullscreen mode. During video playback it follows visible player controls. For players that hide their controls from the page, PC TV uses the cursor and a three-second idle timeout. Both clocks are off by default.
 
 **Size of Chrome** makes the whole browser larger: tabs, address bar, buttons, menus and pages together. Choose 100%, 125%, 150% or 175%. The new size is used the next time Chrome starts, so open tabs stay as they are. To use it at once, close Chrome in **Running apps** and open it again. The zoom buttons on the toolbar still change only the page, on top of this size. YouTube in TV mode keeps its own size.
 
@@ -208,7 +208,7 @@ PC TV saves appearance, time format and keyboard preferences in `$XDG_CONFIG_HOM
 
 ## Sleep
 
-Set a preset, a custom interval or **Never**. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress.
+In **Settings → Sleep and power**, set a preset, a custom interval or **Never**. Sleep, Restart and Shut down are below. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress.
 
 Sleep is a standby: the screen goes off and the laptop keeps running with its network. These wake it:
 
@@ -254,7 +254,7 @@ A sudden end can lose about the last minute. If the last line of sleep is `Sleep
 
 ## Sign-in
 
-PC TV starts without asking for anything. To make it ask for the password first, set your own one in **Settings → Power → Password**, then open **Sign in at start** below it, type the current password and choose **At start** or **At start and after waking**. Turning it off asks for the password too. It is off by default, and refused while the password is still the one from the installation.
+PC TV starts without asking for anything. To make it ask for the password first, set your own one in **Settings → Security → Password**, then open **Sign in at start** below it, type the current password and choose **At start** or **At start and after waking**. Turning it off asks for the password too. It is off by default, and refused while the password is still the one from the installation.
 
 Until someone has signed in, the TV shows only the password screen:
 
@@ -280,12 +280,12 @@ If you have forgotten the password, start the laptop from a Debian installer on 
 
 ## Network and Bluetooth
 
-Open **Settings → Network** for live download and upload rates on the default IPv4 interface. In WSL these figures cover Linux traffic. They show current use and can be near zero when the network is idle.
+**Settings → Network** has the tabs Wi-Fi and Ethernet, and Bluetooth has a section of its own. Open **Settings → Network** for live download and upload rates on the default IPv4 interface. In WSL these figures cover Linux traffic. They show current use and can be near zero when the network is idle.
 
 Press **Test network** to measure latency and estimate download and upload speeds. From a network tab, press Up to reach the button. Only this action sends a ping to 1.1.1.1 and transfers 8 MB down and 2 MB of generated data up through [Cloudflare’s speed test endpoints](https://github.com/cloudflare/speedtest). No personal files are uploaded. Results stay in the top cards while live traffic continues below. A dash means no reading is available. Short transfers can underestimate the capacity of fast connections.
 
 - **Wi-Fi** lists nearby networks and their advertised security. Select a network and move up to **Security**. Press OK and use Up and Down to choose between Automatic, Open, WPA-PSK, WPA2-PSK and WPA3-SAE. The selection checks compatibility with the network. The operating system negotiates the connection. Enter the password with the physical or on-screen keyboard, or leave it blank for an open or saved network. Select **Connect** to see progress and the result.
-- **Bluetooth** lists paired and discoverable devices. Put the device into pairing mode and select **Scan again**. Choose a device, then select **Pair device**. If the system requests a PIN or confirmation, respond in its prompt. Windows manages connections to previously paired devices. Linux uses BlueZ for connection and disconnection. The quick panel names the connected devices, and its Bluetooth row opens this list. The image carries it since version 0.2.2.
+- **Settings → Bluetooth** lists paired and discoverable devices. Put the device into pairing mode and select **Scan again**. Choose a device, then select **Pair device**. If the system requests a PIN or confirmation, respond in its prompt. Windows manages connections to previously paired devices. Linux uses BlueZ for connection and disconnection. The quick panel names the connected devices, and its Bluetooth row opens this section. The image carries it since version 0.2.2.
 - **Ethernet** shows physical ports and link status. On Windows select the port to open Ethernet settings. On Linux select a disconnected port to activate its NetworkManager connection. Link speed describes the cable connection, not internet throughput.
 
 Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover devices, request Wi-Fi connections and initiate pairing. Windows can require [location consent for Wi-Fi access](https://learn.microsoft.com/en-us/uwp/api/windows.devices.wifi.wifiadapter.connectasync). Use Up, Down or the mouse wheel to scroll through networks, devices and running processes. Passwords start hidden and can be revealed before connecting. Native Linux uses [NetworkManager](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html) and BlueZ. Availability depends on drivers, adapter capabilities and session permissions.

@@ -1,6 +1,6 @@
 //! The listener runs while a phone is paired or being paired. No requests are
 //! forwarded to a shell.
-use crate::{MenuWindow, Page, Ui, chrome::PopupPolicy, t};
+use crate::{MenuWindow, Page, Section, Ui, chrome::PopupPolicy, t};
 use slint::{
     ComponentHandle,
     platform::{Key, WindowEvent},
@@ -608,7 +608,7 @@ fn handle(
                             .as_slice(),
                     ));
                     if ui.get_page() == Page::Pairing {
-                        ui.set_section(4);
+                        ui.set_section(Section::Phones);
                         crate::navigation::go(&ui, Page::Settings, 10);
                     }
                     window.set_message(t("paired").into());

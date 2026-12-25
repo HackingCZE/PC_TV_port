@@ -1,5 +1,5 @@
 use crate::i18n::t;
-use crate::{Device, MenuWindow, Task, Ui};
+use crate::{Device, MenuWindow, Section, Task, Ui};
 use nvml_wrapper::Nvml;
 use slint::{ComponentHandle, Model, ModelRc};
 use std::path::{Path, PathBuf};
@@ -300,7 +300,7 @@ pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let view = window.global::<Device>();
     let last = 11 + view.get_tasks().row_count() as i32;
     match (id, dx, dy) {
-        (10 | 12.., -1, _) => 6,
+        (12.., -1, _) => id,
         (10 | 11, _, 1) if last >= 12 => 12,
         (10 | 11, _, _) => (id + dx).clamp(10, 11),
         (12, _, -1) => 10 + i32::from(view.get_by_cpu()),
@@ -336,7 +336,8 @@ pub fn attach(window: &MenuWindow) {
             if weak
                 .upgrade_in_event_loop(move |window| {
                     let ui = window.global::<Ui>();
-                    if ui.get_page() == crate::Page::Settings && ui.get_section() == 6 {
+                    if ui.get_page() == crate::Page::Settings && ui.get_section() == Section::Device
+                    {
                         let last = 11 + data.tasks.len() as i32;
                         display(&window.global::<Device>(), data);
                         if ui.get_focus_id() > last {
