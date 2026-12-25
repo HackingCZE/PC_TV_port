@@ -142,7 +142,7 @@ export component Library inherits Rectangle {
                 property <bool> partition: i >= Media.partitions && i < Media.usb;
                 x: Ui.flow(56px * Ui.s, parent.width - self.width); width: 352px * Ui.s; y: 182px * Ui.s + i * 92px * Ui.s; height: 80px * Ui.s;
                 background: Ui.focus-id == i ? white : Media.place == i ? Ui.raised : transparent;
-                caption: place; target: i; size: partition ? 26 : 32; overflow: partition ? elide : clip;
+                caption: place; target: i; size: partition ? 26 : 32;
                 icon: i >= Media.usb ? @image-url("art/usb.svg")
                     : [@image-url("art/videos.svg"), @image-url("art/photos.svg"), @image-url("art/download.svg"), @image-url("art/document.svg"), @image-url("art/home.svg"), @image-url("art/disk.svg"), @image-url("art/disk.svg"), @image-url("art/disk.svg")][i];
                 has-icon: true;

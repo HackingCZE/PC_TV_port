@@ -660,7 +660,7 @@
     "folder.empty": "Ce dossier est vide.",
     "folder.error": "Impossible de charger le dossier. Essayez un autre emplacement.",
     "folder.denied": "Ce dossier appartient à un autre utilisateur et ne peut pas être ouvert ici.",
-    "partition.old": "La partie système de PC TV est plus ancienne que cette version. Mettez-la à jour dans Paramètres → Mises à jour pour ouvrir ce disque.",
+    "partition.old": "La partie système de PC TV est plus ancienne que cette version. Mettez-la à jour dans Paramètres → Système → Mises à jour pour ouvrir ce disque.",
     "partition.slow": "Ce disque ne répond pas. Réessayez plus tard.",
     "partition.failed": "Impossible d’ouvrir ce disque. Il est peut-être endommagé.",
     "photo.error": "Impossible de charger la photo.",

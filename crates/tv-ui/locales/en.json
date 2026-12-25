@@ -686,7 +686,7 @@
     "folder.empty": "This folder is empty.",
     "folder.error": "Could not load folder. Try another location.",
     "folder.denied": "This folder belongs to another user and cannot be opened here.",
-    "partition.old": "The system part of PC TV is older than this version. Update it in Settings → Updates to open this drive.",
+    "partition.old": "The system part of PC TV is older than this version. Update it in Settings → System → Updates to open this drive.",
     "partition.slow": "This drive does not respond. Try again later.",
     "partition.failed": "This drive could not be opened. It may be damaged.",
     "photo.error": "Could not load photo.",
