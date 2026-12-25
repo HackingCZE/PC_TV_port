@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
+use tv_core::protocol::Website;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Size {
@@ -172,6 +173,8 @@ enum Event {
     Pointer(f32, f32, i32, f32),
     Key(String, bool, bool, bool),
     Answer(u32, bool),
+    /// Open the address in the clipboard, if it holds one.
+    Paste,
     Pause,
     Resume(Option<String>),
     /// Close as a window's own button does, so that pages can object.
@@ -193,6 +196,18 @@ struct Output {
     playing: Option<bool>,
     downloading: Option<bool>,
     asks: bool,
+    link: Option<String>,
+}
+
+/// The clipboard as an address for a new tab. Only a complete one counts, as
+/// any word could pass for `example.org`. `Website` would drop line breaks and
+/// escape spaces, so text with either is turned away before.
+fn link(text: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(text).ok()?.trim();
+    if text.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    Some(Website::parse(text)?.address().to_owned())
 }
 
 /// The worker's end of `Output`. What it puts in wakes the UI thread, once until
@@ -370,6 +385,9 @@ fn run(
         }
         let waiting = !started;
         dirty |= display.changed(&mut started, &mut windows, size)?;
+        if let Some(link) = display.link.take() {
+            output.put(|out| out.link = Some(link));
+        }
         if waiting && started {
             eprintln!("Chrome window after {:.1} s", start.elapsed().as_secs_f32());
         }
@@ -524,6 +542,7 @@ fn run(
                     dirty = true;
                     break;
                 }
+                Ok(Event::Paste) => display.paste()?,
                 Ok(Event::Quit) => {
                     windows.close(&display.connection)?;
                     quit = Some(Instant::now());
@@ -998,6 +1017,13 @@ impl Browser {
                 web.set_fullscreen(false);
                 web.set_status(e.into());
             }
+            if let Some(link) = out.link {
+                // As for "New tab", see on_shortcut.
+                if web.get_television() {
+                    return state.open(&window, Some(&link), false);
+                }
+                state.send(Event::Resume(Some(link)));
+            }
             let direct = web.get_uncovered();
             if let Some(chrome) = state.0.borrow_mut().as_mut()
                 && chrome.direct != direct
@@ -1035,12 +1061,13 @@ impl Browser {
                 2 => Event::Key("l".into(), true, false, false),
                 3 | 4 => switch_tab(id == 3),
                 5 => Event::Key("t".into(), true, false, false),
-                6 => Event::Key("w".into(), true, false, false),
-                7 => Event::Key("m".into(), true, true, false),
-                8 => Event::Key("f".into(), false, false, true),
+                6 => Event::Paste,
+                7 => Event::Key("w".into(), true, false, false),
+                8 => Event::Key("m".into(), true, true, false),
+                9 => Event::Key("f".into(), false, false, true),
                 // Switch between the television page and the plain site. Each
                 // is a Chrome of its own, so this closes one and starts the other.
-                9 => {
+                10 => {
                     let television = !web.get_television();
                     let next = if television {
                         TV_PAGE
@@ -1050,11 +1077,11 @@ impl Browser {
                     return state.open(&window, Some(next), television);
                 }
                 // Chrome's own fullscreen, for players without a button for it.
-                10 => Event::Key(char::from(Key::F11).into(), false, false, false),
+                11 => Event::Key(char::from(Key::F11).into(), false, false, false),
                 // The bar stays, as one step is rarely enough.
-                11 | 12 => {
+                12 | 13 => {
                     web.set_area(WebArea::Toolbar);
-                    let key = if id == 11 { "=" } else { "-" };
+                    let key = if id == 12 { "=" } else { "-" };
                     Event::Key(key.into(), true, false, false)
                 }
                 _ => return,
@@ -1084,7 +1111,7 @@ impl Browser {
                 if is(Key::UpArrow) {
                     web.set_area(WebArea::Tabs);
                 } else if is(Key::LeftArrow) || is(Key::RightArrow) {
-                    web.set_selected((i + if is(Key::LeftArrow) { 12 } else { 1 }) % 13);
+                    web.set_selected((i + if is(Key::LeftArrow) { 13 } else { 1 }) % 14);
                 } else if is(Key::Return) || text == " " {
                     web.invoke_shortcut(i);
                 } else if is(Key::DownArrow) || is(Key::Escape) {
@@ -1177,6 +1204,30 @@ fn chrome_news_wakes_the_page_once_and_waits_for_it() {
     ui.set_cursor_visible(true);
     web.invoke_tick();
     assert!(!direct() && matches!(rx.try_recv(), Ok(Event::Direct(None))));
+}
+
+#[test]
+fn only_one_complete_web_address_is_a_link() {
+    let open = |text: &str| link(text.as_bytes());
+    for text in ["https://example.org/a?b=c#d", "http://127.0.0.1:8096/"] {
+        assert_eq!(open(&format!(" {text}\r\n")).as_deref(), Some(text));
+    }
+    for text in [
+        "",
+        "word",
+        "example.org/page",
+        "https://example.org/a b",
+        "https://example.org/\nhttps://example.com/",
+        "https://exam\tple.org/",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "chrome://settings/",
+        "https://user:word@example.org/",
+        &format!("https://example.org/{}", "a".repeat(2048)),
+    ] {
+        assert_eq!(open(text), None, "{text}");
+    }
+    assert_eq!(link(b"https://example.org/\xff"), None);
 }
 
 #[test]

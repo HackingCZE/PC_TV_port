@@ -1460,7 +1460,7 @@ fn chrome_in_window() {
                 }
                 4 if !typed && web.get_area() == WebArea::Tabs => {
                     press(&menu, Key::DownArrow);
-                    for _ in 0..3 {
+                    for _ in 0..4 {
                         press(&menu, Key::RightArrow);
                     }
                     press(&menu, Key::Return);
@@ -1475,7 +1475,7 @@ fn chrome_in_window() {
                     press(&menu, Key::Return);
                 }
                 8 if typed => {
-                    for _ in 0..3 {
+                    for _ in 0..7 {
                         press(&menu, Key::RightArrow);
                     }
                     press(&menu, Key::Return);
@@ -2016,7 +2016,7 @@ fn chrome_blank_target_confirmation() {
                     popups.set_blocked(false);
                     web.invoke_shortcut(5);
                 }
-                (2, r, false, _) if r != 50 => web.invoke_shortcut(6),
+                (2, r, false, _) if r != 50 => web.invoke_shortcut(7),
                 (3, 50, false, _) => press(&menu, Key::Return),
                 (4, _, true, false) if web.get_tab_prompt() => {
                     snapshot(&menu, "chrome-tab-confirm");
@@ -2025,7 +2025,7 @@ fn chrome_blank_target_confirmation() {
                 (5, 50, false, _) => press(&menu, Key::Return),
                 (6, _, true, false) => press(&menu, Key::RightArrow),
                 (7, _, true, true) => press(&menu, Key::Return),
-                (8, 180, false, _) if requests == 1 => web.invoke_shortcut(6),
+                (8, 180, false, _) if requests == 1 => web.invoke_shortcut(7),
                 (9, 50, false, _) => press(&menu, Key::Tab),
                 (10, 50, false, _) => press(&menu, Key::Return),
                 (11, _, true, false) => popups.set_blocked(true),
@@ -2034,7 +2034,7 @@ fn chrome_blank_target_confirmation() {
                 (13, 50, false, _) => {
                     web.invoke_shortcut(5);
                 }
-                (14, r, false, _) if r != 50 => web.invoke_shortcut(6),
+                (14, r, false, _) if r != 50 => web.invoke_shortcut(7),
                 (15, 50, false, _) => press(&menu, Key::Tab),
                 (16, 50, false, _) => press(&menu, Key::Return),
                 (17, 100, false, _) => {

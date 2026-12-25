@@ -50,6 +50,7 @@ pub(super) fn launch(command: &mut Command, quiet: &[String]) -> io::Result<(Chi
         writer,
         id: 0,
         known: HashSet::new(),
+        own: HashSet::new(),
         checking: HashMap::new(),
         pending: None,
         hidden_controls: None,
@@ -81,6 +82,8 @@ pub(super) struct Pages {
     writer: io::PipeWriter,
     id: u64,
     known: HashSet<i64>,
+    /// Tabs that `open` made. The user chose them, so they need no question.
+    own: HashSet<String>,
     checking: HashMap<u64, Target>,
     pending: Option<Pending>,
     hidden_controls: Option<Instant>,
@@ -162,7 +165,8 @@ impl Pages {
             return self.cancel(&target, true);
         };
         let tab = self.known.contains(&window);
-        if self.known.is_empty() || (tab && target.blank) {
+        let own = target.id.as_str().is_some_and(|id| self.own.remove(id));
+        if self.known.is_empty() || own || (tab && target.blank) {
             self.known.insert(window);
             self.resume(&target.session)
         } else if self.pending.is_some() {
@@ -263,6 +267,10 @@ impl Pages {
                 {
                     self.pending = None;
                 }
+            } else if let Some(id) = message["result"]["targetId"].as_str() {
+                // Only Target.createTarget answers with one, and Chrome does so
+                // before it says which window the tab is in.
+                self.own.insert(id.into());
             } else if let Some(frame) = message["result"]["frameTree"]["frame"]["id"].as_str() {
                 self.send(
                     json!({"sessionId":session,"method":"Page.createIsolatedWorld",
@@ -281,4 +289,46 @@ impl Pages {
         }
         Ok(())
     }
+}
+
+#[test]
+fn only_tabs_that_the_menu_did_not_open_ask() {
+    let (tx, rx) = mpsc::channel();
+    let (_reader, writer) = io::pipe().unwrap();
+    let mut pages = Pages {
+        rx,
+        writer,
+        id: 0,
+        known: HashSet::new(),
+        own: HashSet::new(),
+        checking: HashMap::new(),
+        pending: None,
+        hidden_controls: None,
+        script: String::new(),
+        playback: None,
+        downloads: HashSet::new(),
+    };
+    // Whether a new tab waits for the user's answer.
+    let mut asks = |id: &str, own: bool| {
+        tx.send(
+            json!({"method":"Target.attachedToTarget", "params":{"sessionId":id,
+            "targetInfo":{"type":"page", "targetId":id, "url":""}}}),
+        )
+        .unwrap();
+        if own {
+            tx.send(json!({"id":0, "result":{"targetId":id}})).unwrap();
+        }
+        pages.poll().unwrap();
+        let ticket = *pages.checking.keys().next().unwrap();
+        tx.send(json!({"id":ticket, "result":{"windowId":1}}))
+            .unwrap();
+        pages.poll().unwrap();
+        let asks = pages.waiting();
+        pages.answer(false).unwrap();
+        asks
+    };
+    assert!(!asks("start page", false));
+    assert!(!asks("favorite", true));
+    assert!(asks("popup", false));
+    assert!(!asks("another favorite", true));
 }
