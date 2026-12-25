@@ -125,7 +125,7 @@ fn volumes(json: &str) -> Vec<Volume> {
 
 /// Partitions that only serve a system: EFI, reserved by Microsoft, Windows
 /// recovery, swap and the root of Linux, then EFI and Windows recovery on a disk
-/// with an MBR.
+/// with an MBR. image/open-partition.sh has the same rules.
 const SYSTEM: [&str; 7] = [
     EFI,
     "e3c9e316-0b5c-4db8-817d-f92df00215ae",
@@ -517,6 +517,87 @@ mod tests {
         let drives = volumes(LAPTOP);
         assert_eq!(drives.len(), 1);
         assert_eq!(drives[0].disk, "/dev/sdc");
+    }
+
+    /// Runs image/open-partition.sh without root on what `LAPTOP` describes. The
+    /// programs that it calls are fakes, which note what would be mounted.
+    #[test]
+    fn the_helper_opens_only_what_is_listed_and_read_only() {
+        const FAKES: &str = r#"
+            printf '#!/bin/sh\ngrep "^$3 $2 " "$DIR/table" | cut -d" " -f3-\n' > lsblk
+            printf '#!/bin/sh\ntest -e "$2/open"\n' > mountpoint
+            for name in blockdev mount; do
+                printf '#!/bin/sh\necho "%s $*" >> "$DIR/calls"\n' $name > $name
+            done
+            chmod +x lsblk mountpoint blockdev mount"#;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_str().unwrap();
+        let mut table = String::new();
+        let devices: Devices = serde_json::from_str(LAPTOP).unwrap();
+        for disk in &devices.blockdevices {
+            for part in std::iter::once(disk).chain(&disk.children) {
+                let text = |value: &Option<String>| value.clone().unwrap_or_default();
+                for (column, value) in [
+                    ("TYPE", text(&part.kind)),
+                    ("TRAN", text(&disk.tran)),
+                    ("FSTYPE", text(&part.fstype)),
+                    ("PARTTYPE", text(&part.parttype)),
+                    ("MOUNTPOINTS", part.mounts().join(" ")),
+                ] {
+                    table += &format!("{} {column} {value}\n", part.path);
+                }
+            }
+        }
+        std::fs::write(dir.path().join("table"), table).unwrap();
+        let script = include_str!("../../../../image/open-partition.sh")
+            .replace("PATH=/usr/sbin:", &format!("PATH={path}:/usr/sbin:"))
+            .replace("/run/pctv", &format!("{path}/run"));
+        let run = |code: &str, args: &[&str]| {
+            let mut bash = Command::new("bash");
+            bash.args(["-c", code, "open-partition.sh"]).args(args);
+            bash.current_dir(path).env("DIR", path);
+            bash.stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .code()
+        };
+        assert_eq!(run(FAKES, &[]), Some(0));
+        let calls = || std::fs::read_to_string(dir.path().join("calls")).unwrap_or_default();
+
+        let refused = "sda sda1 sda2 sda4 sda5 sda6 sda7 sdb2 sdc1 md126 sdz9 \
+            nvme0n1 nvme0n1p2 nvme0n1p3 nvme0n1p4 /dev/sda3 ../dev/sda3 sda3;id SDA3 -o";
+        let odd = ["", "sda3 ", "sda3\nsda6", "sda3,rw"];
+        for name in refused.split(' ').chain(odd) {
+            assert_eq!(run(&script, &[name]), Some(2), "{name:?}");
+        }
+        for args in [&[][..], &["sda3", "rw"], &["-o", "rw", "sda3"]] {
+            assert_eq!(run(&script, args), Some(2), "{args:?}");
+        }
+        assert_eq!(calls(), "");
+
+        let safe = "ro,nosuid,nodev,noexec";
+        for (name, kind, more) in [
+            ("sda3", "ntfs3", ""),
+            ("nvme0n1p1", "ntfs3", ""),
+            ("sdb1", "vfat", ",utf8=1"),
+        ] {
+            assert_eq!(run(&script, &[name]), Some(0));
+            let device = format!("/dev/{name}");
+            assert_eq!(
+                calls(),
+                format!(
+                    "blockdev --setro {device}\n\
+                     mount -t {kind} -o {safe}{more} {device} {path}/run/{name}\n"
+                )
+            );
+            std::fs::remove_file(dir.path().join("calls")).unwrap();
+        }
+        // What is open already is left as it is.
+        std::fs::write(dir.path().join("run/sda3/open"), "").unwrap();
+        assert_eq!((run(&script, &["sda3"]), calls()), (Some(0), String::new()));
+        let listed = partitions(LAPTOP, Path::new(PARTITIONS));
+        let listed: Vec<_> = listed.iter().map(|part| &*part.id).collect();
+        assert_eq!(listed, ["sda3", "nvme0n1p1", "sdb1"]);
     }
 
     /// The columns decide whether partitions come in their drive or beside it.

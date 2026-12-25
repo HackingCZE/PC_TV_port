@@ -27,13 +27,19 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const ROOT: &str = "/opt/pctv";
 
 /// Systems installed before 0.2.2 do not have that copy yet, and older ones
-/// than this version lack the helper for Debian's updates. The run that brings
-/// them has to come from here and needs the password. It writes system-version
-/// last, so without that it stopped halfway, before sudo allows the others.
+/// than this version lack the helper for Debian's updates or the one that opens
+/// partitions for Files. The run that brings them has to come from here and
+/// needs the password. It writes system-version last, so without that it stopped
+/// halfway, before sudo allows the others.
 /// Without session.sh it is no system that PC TV's installer set up.
 fn system_old(root: &str) -> bool {
     let has = |file: &str| Path::new(root).join(file).exists();
-    let parts = ["update-system.sh", "update-debian.sh", "system-version"];
+    let parts = [
+        "update-system.sh",
+        "update-debian.sh",
+        "open-partition.sh",
+        "system-version",
+    ];
     has("session.sh") && !parts.into_iter().all(has)
 }
 
@@ -285,6 +291,8 @@ fn an_old_system_part_is_told_from_no_installed_system() {
     add("update-system.sh");
     assert!(old());
     add("update-debian.sh");
+    assert!(old());
+    add("open-partition.sh");
     // The packages could not be downloaded, so it stopped halfway.
     assert!(old());
     add("system-version");
