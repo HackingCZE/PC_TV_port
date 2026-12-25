@@ -52,7 +52,8 @@ last. Restart the menu to read changes.
    around text joined to numbers, plus any intentional line breaks.
 3. From the repository root, run `python3 scripts/check-locales.py`.
    This checks bundled files for invalid metadata, missing or extra IDs,
-   duplicate keys, blank text and placeholder mismatches.
+   duplicate keys, blank text and placeholder mismatches. GitHub does not
+   run it for a pull request.
 4. Review the menu at the largest text setting. Check setup, Settings,
    Files, the phone remote and a password field. Try short and long names.
 
@@ -72,8 +73,8 @@ QWERTZ or English QWERTY in Settings to override the automatic layout.
 Add new layouts in [keyboard.rs](../crates/tv-ui/src/keyboard.rs).
 Each page holds four rows of ten Unicode characters.
 
-The Debian network installer downloads `fonts-noto-core` for Arabic,
-Devanagari and Bengali, and `fonts-noto-cjk` for Chinese. These packages
-are installed on the TV and take no font-file space on the installer ISO.
+The installer image carries `fonts-noto-core` for Arabic, Devanagari and
+Bengali, and `fonts-noto-cjk` for Chinese, so installing them needs no
+network. An update adds them to a TV that lacks them.
 For Debian or Ubuntu development, install them with
 `sudo apt install fonts-noto-core fonts-noto-cjk` and restart the menu.

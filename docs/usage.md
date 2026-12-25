@@ -1,6 +1,6 @@
 # Using PC TV
 
-[Install](#install) · [Phone remote](#pair-a-phone) · [Chrome](#chrome) · [Local media](#local-media) · [Display and sound](#display-and-sound) · [Network](#network-and-bluetooth) · [Updates](#updates)
+[Install](#install) · [First start](#first-start) · [Phone remote](#pair-a-phone) · [Chrome](#chrome) · [My apps](#my-apps) · [Local media](#local-media) · [Display and sound](#display-and-sound) · [Appearance and language](#appearance-apps-and-language) · [Sleep](#sleep) · [Sign-in](#sign-in) · [Network](#network-and-bluetooth) · [Updates](#updates)
 
 ## Install
 
@@ -60,7 +60,7 @@ Keep this order. If you delete the PC TV partitions first, the laptop may still 
 
 ## First start
 
-After the restart PC TV starts its setup: language, time zone, network, Google Chrome, password and favorite sites. Each step can be skipped. PC TV starts in the language chosen in the installer if it has it, English or Czech, and in English otherwise.
+After the restart PC TV starts its setup: language, time zone, network, Google Chrome, password and favorite sites. Each step can be skipped. PC TV starts in the language chosen in the installer if that is one of its 11 languages, and in English otherwise.
 
 The time zone step shows the zone in use, which the installer set from the country. Continue keeps it. To change it, choose a region and a city, or search for the city by its English name. If your city is not found, use a larger one in the same zone.
 
@@ -246,7 +246,7 @@ The first command shows when each start began and ended, the second PC TV's own 
 | Ends in the middle, and the temperature rose | Overheating. The firmware can cut the power without a line in the log. |
 | Ends in the middle, with nothing unusual in PC TV's lines | A freeze, a crash or a power cut. Look for `kernel` lines near the end. |
 | `Power key pressed` near the end | The power button was pressed. It turns the laptop off by itself only while the menu does not run or hangs, see [Sleep](#sleep). |
-| `PC TV asks systemd for poweroff` | **Power off** was chosen in the menu. |
+| `PC TV asks systemd for poweroff` | **Shut down** was chosen in the menu. |
 | `Sleep starts: suspend` or `hibernate` | The laptop slept deeper than standby, which looks off. `PC_TV_SLEEP` in `~/pctv.env` asks for it. |
 | `critical temperature` | Linux turned the laptop off because of the heat. |
 
@@ -280,7 +280,7 @@ If you have forgotten the password, start the laptop from a Debian installer on 
 
 ## Network and Bluetooth
 
-**Settings → Network** has the tabs Wi-Fi and Ethernet, and Bluetooth has a section of its own. Open **Settings → Network** for live download and upload rates on the default IPv4 interface. In WSL these figures cover Linux traffic. They show current use and can be near zero when the network is idle.
+**Settings → Network** has the tabs Wi-Fi and Ethernet, and **Settings → Bluetooth** is a section of its own. Network shows live download and upload rates on the default IPv4 interface. In WSL these figures cover Linux traffic. They show current use and can be near zero when the network is idle.
 
 Press **Test network** to measure latency and estimate download and upload speeds. From a network tab, press Up to reach the button. Only this action sends a ping to 1.1.1.1 and transfers 8 MB down and 2 MB of generated data up through [Cloudflare’s speed test endpoints](https://github.com/cloudflare/speedtest). No personal files are uploaded. Results stay in the top cards while live traffic continues below. A dash means no reading is available. Short transfers can underestimate the capacity of fast connections.
 

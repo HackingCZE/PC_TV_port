@@ -52,7 +52,7 @@ Check arrow navigation, Left and Up back to the list, clicks, large text and a r
 | 13 | My apps, visible where Flatpak is installed or after adding a launcher with `pctv app add` |
 
 1. Keep the labels, colors and images in `Ui.apps`, `Ui.tiles` and `Ui.art` aligned. [home.slint](../crates/tv-ui/ui/home.slint) repeats `AppTile` with target `3 + i`. Resize or reflow the row for another tile.
-2. A fifth app would collide with the first favorite at ID 7. Move the site range and **All sites** together. Update Home’s `[3, 4, 6]` row widths, activation and return targets in [navigation.rs](../crates/tv-ui/src/navigation.rs), the site offsets in [main.rs](../crates/tv-ui/src/main.rs) and the hold checks in [menu.slint](../crates/tv-ui/ui/menu.slint) and Home.
+2. A fifth app would collide with the first favorite at ID 7. Move the site range and **All sites** together. Update Home’s row widths, `[3, 4, 6]` and with My apps `[4, 4, 6]`, activation and return targets in [navigation.rs](../crates/tv-ui/src/navigation.rs), the site offsets in [main.rs](../crates/tv-ui/src/main.rs) and the hold checks in [menu.slint](../crates/tv-ui/ui/menu.slint) and Home.
 3. Add a page to `Page` and render it in `menu.slint`. Wire the preview in `navigation::app` and the real launch in `window.on_launch`. Follow [media](../crates/tv-ui/src/media/mod.rs) for handling Back, Home and cleanup.
 4. Extend the four-element status arrays, active app loop and preview close logic in `main.rs` and `navigation.rs`. For a built-in app, supply its status locally. The service’s four-byte reply has a fixed layout.
 
