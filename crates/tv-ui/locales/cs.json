@@ -409,6 +409,7 @@
     "app.failed": "U aplikace {app} se to nepovedlo. Zkuste to později.",
     "app.stopped": "Zastaveno. Nic se nezměnilo.",
     "app.busy": "Právě se instaluje nebo odebírá jiná aplikace. Počkejte, až to skončí.",
+    "app.back": "Zpět do aplikace",
     "app.still": "Aplikace {app} je stále otevřená. Otevřete ji a podívejte se, zda se na něco neptá, nebo ji ukončete další volbou Zavřít.",
     "app.low": "Dochází paměť. Nepotřebné aplikace zavřete ve Spuštěných aplikacích.",
     "app.low.stays": "Zůstane otevřená, dokud ji nezavřete",

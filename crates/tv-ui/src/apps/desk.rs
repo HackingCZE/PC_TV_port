@@ -158,6 +158,13 @@ impl Desk {
         Some((reply.root_x, reply.root_y))
     }
 
+    /// Gives the keyboard to a window that the window manager does not handle.
+    pub fn focus(&self, window: Window) {
+        let (back, now) = (InputFocus::POINTER_ROOT, x11rb::CURRENT_TIME);
+        let _ = self.c.set_input_focus(back, window, now);
+        let _ = self.c.flush();
+    }
+
     fn send(&self, to: Window, mask: EventMask, message: ClientMessageEvent) -> Result<()> {
         self.c.send_event(false, to, mask, message)?;
         Ok(self.c.flush()?)

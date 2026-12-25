@@ -409,6 +409,7 @@
     "app.failed": "This did not work for {app}. Try again later.",
     "app.stopped": "Stopped. Nothing was changed.",
     "app.busy": "Another app is being installed or removed. Wait until that is done.",
+    "app.back": "Back to the app",
     "app.still": "{app} is still open. Open it to see whether it asks something, or choose Close again to end it.",
     "app.low": "Low memory. Close apps you do not need in Running apps.",
     "app.low.stays": "Stays open until you close it",
