@@ -40,6 +40,12 @@ pub struct Partition {
 /// Where the partitions are opened. Nothing in it can be changed.
 pub const PARTITIONS: &str = "/run/pctv";
 
+impl Partition {
+    pub fn root(&self) -> PathBuf {
+        Path::new(PARTITIONS).join(&self.id)
+    }
+}
+
 static VOLUMES: Mutex<Vec<Volume>> = Mutex::new(Vec::new());
 static OWN: Mutex<Vec<Partition>> = Mutex::new(Vec::new());
 /// Counts the changes of `VOLUMES` and `OWN`, for a list that is open.
@@ -155,10 +161,14 @@ pub(super) fn partitions(json: &str, folder: &Path) -> Vec<Partition> {
         {
             continue;
         }
+        // Only an open one shows whether it has Windows on it.
+        let windows = root.join("Windows/System32").is_dir();
+        let users = root.join("Users");
         found.push(Partition {
             id: id.to_owned(),
             name: match &part.label {
                 Some(label) => label.clone(),
+                None if windows => "Windows".into(),
                 None => files.trim_start_matches('v').to_uppercase(),
             },
             // "540G" becomes "540 GB".
@@ -166,9 +176,20 @@ pub(super) fn partitions(json: &str, folder: &Path) -> Vec<Partition> {
                 let number = size.trim_end_matches(char::is_alphabetic);
                 format!("{number} {}B", &size[number.len()..])
             }),
-            start: root,
+            start: if windows && users.is_dir() {
+                users
+            } else {
+                root
+            },
             open: !mounts.is_empty(),
         });
+    }
+    let all = found.clone();
+    for part in &mut found {
+        let twin = |other: &&Partition| (&other.name, &other.size) == (&part.name, &part.size);
+        if all.iter().filter(twin).count() > 1 {
+            part.size += &format!(" · {}", part.id);
+        }
     }
     found
 }
@@ -469,12 +490,13 @@ mod tests {
             (name.to_owned(), size.to_owned(), start.to_owned(), open)
         };
         let twins = [
-            part("Data", "1.5 TB", "nvme0n1p1", false),
-            part("Data", "1.5 TB", "sdb1", false),
+            part("Data", "1.5 TB · nvme0n1p1", "nvme0n1p1", false),
+            part("Data", "1.5 TB · sdb1", "sdb1", false),
         ];
         let mut expected = vec![part("NTFS", "540 GB", "sda3", false)];
         expected.extend(twins);
         assert_eq!(found(LAPTOP), expected);
+        // Open, it shows what is on it.
         let closed = r#""ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", "mountpoints": []"#;
         let root = dir.path().join("sda3");
         let mounted = |at: &str| {
@@ -482,7 +504,12 @@ mod tests {
             found(&LAPTOP.replacen(closed, &open, 1)).remove(0)
         };
         let at = root.to_str().unwrap();
+        std::fs::create_dir_all(root.join("Users")).unwrap();
         assert_eq!(mounted(at), part("NTFS", "540 GB", "sda3", true));
+        std::fs::create_dir_all(root.join("Windows/System32")).unwrap();
+        assert_eq!(mounted(at), part("Windows", "540 GB", "sda3/Users", true));
+        std::fs::remove_dir(root.join("Users")).unwrap();
+        assert_eq!(mounted(at), part("Windows", "540 GB", "sda3", true));
         // Mounted elsewhere, it is in use by the system.
         assert_eq!(mounted("/srv").0, "Data");
         assert!(found("lsblk: failed").is_empty());

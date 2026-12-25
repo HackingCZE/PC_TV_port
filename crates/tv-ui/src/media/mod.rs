@@ -438,6 +438,12 @@ impl Session {
             .get(self.location.place as usize)
             .filter(|(_, p)| p == &self.location.path)
             .map(|(name, _)| name.replace('\n', " · "))
+            .or_else(|| {
+                let path = &self.location.path;
+                let mut own = usb::own().into_iter();
+                let part = own.find(|part| part.root() == *path || part.start == *path)?;
+                Some(part.name)
+            })
             .unwrap_or_else(|| {
                 self.location
                     .path

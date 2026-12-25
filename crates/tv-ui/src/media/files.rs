@@ -1,4 +1,4 @@
-use super::usb::Partition;
+use super::usb::{self, Partition};
 use crate::i18n::t;
 use image::{ImageDecoder, ImageReader};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
@@ -62,28 +62,44 @@ pub fn places(own: Vec<Partition>, drives: Places) -> (Places, usize, usize) {
             places.push((name.into(), PathBuf::from(path)))
         }
     };
-    // One row stays for USB.
-    let own: Vec<_> = own.into_iter().take(room - 1).collect();
-    let room = room - own.len();
+    // One row stays for USB. Without room for all partitions one row has them
+    // all, see `read`.
+    let together = own.len() >= room;
+    let room = room - if together { 1 } else { own.len() };
     // The drives go first when there is not room for all.
-    if drives.len() < room {
+    if drives.len() < room && !together {
         add(&mut places, t("disks"), "/mnt");
     }
     let first = places.len();
-    places.extend(own.into_iter().map(|part| {
-        let name = format!("{}\n{}", part.name, part.size);
-        (name, part.start)
-    }));
+    if together {
+        places.push((t("disks").into(), usb::PARTITIONS.into()));
+    } else {
+        places.extend(own.into_iter().map(|part| {
+            let name = format!("{}\n{}", part.name, part.size);
+            (name, part.start)
+        }));
+    }
     let usb = places.len();
     if drives.is_empty() || drives.len() > room {
         add(&mut places, "USB", "/media");
     } else {
         places.extend(drives);
     }
-    (places, first, usb)
+    (places, if together { usb } else { first }, usb)
 }
 
 pub fn read(path: &Path) -> io::Result<Vec<Entry>> {
+    if path == Path::new(usb::PARTITIONS) {
+        // Also those that are not open yet and have no folder there.
+        let own = usb::own().into_iter().map(|part| Entry {
+            path: part.start,
+            name: part.name,
+            detail: part.size,
+            kind: Kind::Directory,
+            size: 0,
+        });
+        return Ok(own.collect());
+    }
     let mut entries = Vec::new();
     for item in fs::read_dir(path)?.flatten() {
         let name = item.file_name().to_string_lossy().into_owned();
@@ -155,7 +171,6 @@ pub fn photo(path: &Path, w: u32, h: u32) -> image::ImageResult<SharedPixelBuffe
 
 #[cfg(test)]
 mod tests {
-    use super::super::usb;
     use super::*;
 
     #[test]
@@ -171,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn partitions_come_before_usb() {
+    fn partitions_come_before_usb_and_share_a_row_without_room() {
         let own = |count: usize| {
             let part = r#"{"path": "/dev/sda1", "type": "part", "size": "9G", "fstype": "ntfs"}"#;
             let parts = vec![part; count].join(",");
@@ -183,6 +198,9 @@ mod tests {
         assert_eq!(places[first].0, "NTFS\n9 GB");
         assert_eq!(places[first].1, Path::new("/run/pctv/sda1"));
         assert_eq!((usb, &*places[usb].0), (first + 1, "Stick"));
+        let (places, first, usb) = super::places(own(4), stick());
+        assert_eq!((first, places.len()), (usb, usb + 1));
+        assert_eq!(places[usb - 1].1, Path::new(usb::PARTITIONS));
     }
 
     #[test]
