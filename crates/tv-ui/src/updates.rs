@@ -28,11 +28,13 @@ const ROOT: &str = "/opt/pctv";
 
 /// Systems installed before 0.2.2 do not have that copy yet, and older ones
 /// than this version lack the helper for Debian's updates. The run that brings
-/// them has to come from here and needs the password. Without session.sh it is
-/// no system that PC TV's installer set up.
+/// them has to come from here and needs the password. It writes system-version
+/// last, so without that it stopped halfway, before sudo allows the others.
+/// Without session.sh it is no system that PC TV's installer set up.
 fn system_old(root: &str) -> bool {
     let has = |file: &str| Path::new(root).join(file).exists();
-    has("session.sh") && !(has("update-system.sh") && has("update-debian.sh"))
+    let parts = ["update-system.sh", "update-debian.sh", "system-version"];
+    has("session.sh") && !parts.into_iter().all(has)
 }
 
 /// `sudo tv-ui --system`, for a system whose password was changed.
@@ -197,6 +199,9 @@ fn system(window: &MenuWindow) {
                 sudo.wait()
             })
             .is_ok_and(|status| status.success());
+        // A release without these files must not ask for one restart after
+        // another.
+        let done = done && !system_old(ROOT);
         let _ = weak.upgrade_in_event_loop(move |window| {
             let status = if done {
                 "updates.ready"
@@ -279,6 +284,9 @@ fn an_old_system_part_is_told_from_no_installed_system() {
     add("update-system.sh");
     assert!(old());
     add("update-debian.sh");
+    // The packages could not be downloaded, so it stopped halfway.
+    assert!(old());
+    add("system-version");
     assert!(!old());
 }
 

@@ -57,7 +57,9 @@ packages=$(grep -hv '^#' packages.txt firmware.txt)
 if dpkg-query -W -f '${db:Status-Status}\n' $packages 2>&1 | grep -qvx installed; then
     # apt refuses to install anything while an interrupted run is unfinished.
     DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a || true
-    apt-get update -qq
+    # A server that is not Debian's, such as Chrome's, does not hold back the
+    # rest. Without Debian's the installation fails.
+    apt-get update -qq || true
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=120 $packages
 fi
 
