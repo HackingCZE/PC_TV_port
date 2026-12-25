@@ -10,6 +10,12 @@ publish = false
 [workspace.dependencies]
 tv-core = { path = "crates/tv-core" }
 
+# tiny_http 0.12.0, the last release, with limits for what a client may send and
+# hold open. Without them anyone in the network could end or freeze the menu's
+# phone server. The changes are marked with "PC TV:".
+[patch.crates-io]
+tiny_http = { path = "vendor/tiny_http" }
+
 [profile.dev]
 debug = 1
 

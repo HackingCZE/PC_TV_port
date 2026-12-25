@@ -138,7 +138,7 @@ pub(super) fn upgrade(
         || header(&req, "Sec-WebSocket-Version") != "13"
         || key.len() != 24
     {
-        let _ = req.respond(Response::empty(403));
+        std::thread::spawn(move || req.respond(Response::empty(403)));
         return;
     }
     let response = Response::empty(101).with_header(
