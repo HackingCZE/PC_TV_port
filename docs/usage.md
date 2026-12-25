@@ -294,7 +294,7 @@ Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover 
 
 **Check for updates** reads `v`-prefixed semantic version tags from the project on GitHub, including prereleases. The installed version comes from Cargo. Private repository access uses your Git credential helper, with Git for Windows as a fallback in WSL. No token is stored in PC TV.
 
-PC TV also checks by itself at start and after waking. Turn that off with **Automatically check for updates**. Once a new version can be installed, a notice over the menu says what changed. It does not appear over videos, Chrome or a form you are filling in, but waits until you are back in the menu. **Later** hides that version until the next start.
+PC TV also checks by itself at start and after waking. Turn that off with **Automatically check for updates**. Once a new full release is out, a notice over the menu says what changed. It never offers a prerelease, which only **Check for updates** finds. The notice does not appear over videos, Chrome or a form you are filling in, but waits until you are back in the menu. **Later** hides that version until the next start.
 
 When there is a newer version, the same button downloads and installs it, then restarts the computer into it. Each step waits for you. While it installs, a screen with the progress covers the menu and the computer does not go to sleep. Installing works from version 0.2.0-rc.3 on. Older versions only check. The button runs [update.sh](../scripts/update.sh), which compares the checksum and starts the new version once to see that it works here. Otherwise the version in use stays.
 
