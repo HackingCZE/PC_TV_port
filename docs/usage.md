@@ -8,7 +8,7 @@ Back up everything on the laptop first, and see [what you need](../README.md#ins
 
 1. Write the ISO to the USB stick, for example with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) on Windows, in either of its modes. On Linux use `sudo dd if=pc-tv-<version>.iso of=/dev/sdX bs=4M status=progress conv=fsync`, where `/dev/sdX` is the whole stick. Everything on the stick is erased.
 2. Plug the stick into the laptop and start it from the stick. Most laptops show a boot menu on F12, F11, F9 or Esc right after power-on. Otherwise move USB to the top of the boot order in the BIOS or UEFI settings.
-3. Choose **Install PC TV**. The installer first asks for the language, the country and the keyboard layout. The time zone follows the country. With English, the list starts on United States, so choose your own. You can change the time zone later in **Settings → Language**.
+3. Choose **Install PC TV**. The installer first asks for the language, the country and the keyboard layout. The time zone follows the country. With English, the list starts on United States, so choose your own. You can change the time zone later in **Settings → Look and language → Date and time**.
 4. Under **Partitioning method**, choose where to install:
    - **Guided - use the largest continuous free space** installs into unallocated space and leaves the other partitions alone. The installer offers it on a full disk too, where it fails. See [Next to Windows](#next-to-windows).
    - **Guided - use entire disk** erases a whole disk. It asks which disk, listed with its size and model, and the partitioning scheme. Keep the default, **All files in one partition**.
@@ -60,21 +60,27 @@ Keep this order. If you delete the PC TV partitions first, the laptop may still 
 
 ## First start
 
-After the restart PC TV starts its setup: language, time zone, network, Google Chrome, password and favorite sites. Each step can be skipped. PC TV starts in the language chosen in the installer if that is one of its 11 languages, and in English otherwise.
+After the restart PC TV starts its setup: language, time zone, network, Google Chrome, password, favorite sites and the look of Settings. Each step can be skipped. PC TV starts in the language chosen in the installer if that is one of its 11 languages, and in English otherwise.
 
 The time zone step shows the zone in use, which the installer set from the country. Continue keeps it. To change it, choose a region and a city, or search for the city by its English name. If your city is not found, use a larger one in the same zone.
 
-The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → Security → Password**.
+The system has one account, `tv`, with the password `pctv`. The setup offers to set your own, and you can change it later in **Settings → System → Security → Password**.
 
-Use the arrow keys to select a menu item and press Enter or Space, or click the item. Select the clock in the upper-right corner to open the quick panel. Settings has a list of sections on the left: Network, Bluetooth, Display, Sound, Sleep and power, Appearance, Language, Phones, Security, Apps, Device and Updates. It scrolls when it does not fit. Left from the first column and Up from the first row lead back to it.
+Use the arrow keys to select a menu item and press Enter or Space, or click the item.
+
+Settings has six sections: Connection, Picture and sound, Look and language, Apps, Power and System. Most of them open further pages. Back goes up one page. The path above the title names the pages above, and a click on one of them opens it.
+
+There are two looks. **Tiles**, the default, starts with six large tiles. **Menu on the left** keeps the sections in sight beside every page, and Left from the first column and Up from the first row lead back to them. In Arabic and Urdu the menu is on the right. The setup asks for the look in its last step, and **Settings → Look and language → Layout of Settings** changes it later. The quick panel has the same look.
+
+Select the clock in the upper-right corner to open the quick panel. It has the volume, the audio output, the connection, the phones, Settings and **Sleep or shut down**, which lets you choose between Sleep, Restart and Shut down. Back closes the panel, and so does a click beside it.
 
 With a mouse alone, the right button or a back button on its side goes back, as Esc does, also when held. On a page in Chrome, the right button opens Chrome's own menu instead.
 
 ## Pair a phone
 
-Choose **Settings → Phones → Pair phone** on the TV. Connect the phone to the same trusted Wi-Fi or Ethernet network. Scan the QR and enter the PIN. The QR and the address on screen both use the TV's private IPv4 address.
+Choose **Settings → Connection → Phones → Pair phone** on the TV. Connect the phone to the same trusted Wi-Fi or Ethernet network. Scan the QR and enter the PIN. The QR and the address on screen both use the TV's private IPv4 address.
 
-The installed system also shows `http://pctv.local/`, which leads to the same page and stays right when the router gives the TV another address. iPhones, computers and newer Android phones find it, older ones need the address. Use one of the two: to the browser they are different sites, so a phone paired at one has to pair again at the other. **Settings → Phones** then lists it twice, and it stays paired until both are revoked. A phone paired at the name stays paired when the address changes within the same /24 network. With two PC TVs at home the name leads to only one of them.
+The installed system also shows `http://pctv.local/`, which leads to the same page and stays right when the router gives the TV another address. iPhones, computers and newer Android phones find it, older ones need the address. Use one of the two: to the browser they are different sites, so a phone paired at one has to pair again at the other. **Settings → Connection → Phones** then lists it twice, and it stays paired until both are revoked. A phone paired at the name stays paired when the address changes within the same /24 network. With two PC TVs at home the name leads to only one of them.
 
 **Standalone Debian image.** Scan the QR or open `http://<LAN-IP>/`. HTTP leaves the PIN, session cookie and typed text unencrypted. Use only on a trusted LAN.
 
@@ -84,7 +90,7 @@ Each browser has a separate session, which lasts until you remove it in Phones, 
 
 With a fixed address or HTTPS a phone stays paired as long as the address and the port stay the same.
 
-Open **Phone name** on the remote to rename this phone. **Settings → Phones** on the TV lists the name and connection status or last activity. Remove a phone there to revoke its access.
+Open **Phone name** on the remote to rename this phone. **Settings → Connection → Phones** on the TV lists the name and connection status or last activity. Remove a phone there to revoke its access.
 
 **Live** sends cursor movement, insertions and deletions as you edit. The phone shows only what you type on it. If another phone is typing in the same field, confirm before taking over. **Full text** keeps a draft until you press **Send**. Your browser remembers the mode for this address.
 
@@ -141,6 +147,7 @@ With a mouse, hold the left button on a saved site for 0.6 seconds, let go and c
 **These apps are made by others. PC TV does not test them.** Some are made for a mouse, or for the touchpad of the phone. Flatpak runs them without administrator rights and apart from the system, but several of them, such as VLC, may read and change your files.
 
 - **Home** on the keyboard, the remote or the phone goes back to the menu and leaves the app open. A game that takes the whole keyboard for itself can keep the key. The phone's Home works there too.
+- With a mouse or the phone's touchpad, PC TV's button comes up at the top right of the app as the pointer moves, and goes after three seconds. It opens a small bar with **Back to the app**, **Home** and **Close**, which does the same as in Running apps. A game that keeps the mouse or the whole screen for itself can keep the button from you.
 - The phone's arrows, text, touchpad and scrolling control the app in front. Text is limited to the characters of the laptop's keyboard layout, and **Live** editing does not work in apps.
 - **Running apps** lists the open ones. **Close** asks an app to close, so it can save or ask something. If it is still open, choose **Close** again to end it, which loses unsaved work.
 - When memory runs low, PC TV never closes these apps by itself. It says so, and you choose what to close.
@@ -188,9 +195,9 @@ Controls fade out after three seconds without input. Move the mouse, click or pr
 
 ## Display and sound
 
-PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. The first time PC TV moves the sound to a TV it is at full volume, so set the volume on the TV. A TV that already plays keeps its volume. After that PC TV remembers the volume of each output. **Settings → Sound** lists the outputs that are connected: the TV, the laptop, and Bluetooth or USB ones by name. The one you choose is used from then on. When it disconnects, PC TV stays silent instead of using the laptop speakers, until it is back, you choose another one or you turn the sound on yourself. **Where the picture is** goes back to following the screen. The same page sets how loud the sounds that follow the focus in the menu are, or turns them off, and switches the sound of the logo at the start. Its volume and the one in the quick panel are the volume of the whole system. In Settings, move right to − or + and press OK. In the quick panel, Left and Right change it at once.
+PC TV shows its picture on the TV rather than the laptop screen, at most in Full HD. The sound goes with it. Unplug the HDMI cable and both move to the laptop, plug it in and they go back to the TV. The first time PC TV moves the sound to a TV it is at full volume, so set the volume on the TV. A TV that already plays keeps its volume. After that PC TV remembers the volume of each output. **Settings → Picture and sound → Audio output** lists the outputs that are connected: the TV, the laptop, and Bluetooth or USB ones by name. The one you choose is used from then on. When it disconnects, PC TV stays silent instead of using the laptop speakers, until it is back, you choose another one or you turn the sound on yourself. **Where the picture is** goes back to following the screen. **Settings → Picture and sound** also sets how loud the sounds that follow the focus in the menu are, or turns them off, and switches the sound of the logo at the start. The volume there and the one in the quick panel are the volume of the whole system. In Settings, move right to − or + and press OK. In the quick panel, Left and Right change it at once.
 
-In **Settings → Display**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. PC TV remembers the mode for each screen. In WSL the Windows desktop sets the resolution.
+In **Settings → Picture and sound → Screen**, choose the screen, the resolution and the refresh rate from the TV's own list. Resolutions above Full HD are marked **May be slow**, because a weak laptop can draw them slowly. A new mode stays only if you choose **Keep** within 15 seconds. Otherwise the previous one comes back. PC TV remembers the mode for each screen. In WSL the Windows desktop sets the resolution.
 
 If the TV stays black after a change, turn the laptop off and on three times in a row, each within three minutes of the last start. Hold its power button until it goes off, as a short press only opens a question that the screen does not show. If PC TV had already been running for longer, the first time does not count. PC TV then starts in Full HD, or in the best mode of a smaller screen, and asks whether to keep it.
 
@@ -198,19 +205,19 @@ For tests, `RES=1920x1080` in `~/pctv.env` sets that size on the first connected
 
 ## Appearance, apps and language
 
-In **Settings → Appearance**, choose a background (Hills at night, Sea, Forest or No image), an accent color (Apricot, Blue, Green or Yellow) and a text size (Small, Normal or Large). Normal is the default. **Go round at the end of a row** lets Left and Right continue on the other end of a row outside Settings.
+In **Settings → Look and language → Background and colors**, choose a background (Hills at night, Sea, Forest or No image) and an accent color (Apricot, Blue, Green or Yellow). **Text size** in the same section is Small, Normal or Large. Normal is the default. **Go round at the end of a row** lets Left and Right continue on the other end of a row outside Settings.
 
 **Settings → Apps** has what concerns Chrome, videos and photos. Two clock settings work independently. **Clock over videos and photos** keeps the time visible even after the playback controls fade out. **Clock in fullscreen Chrome** shows the time in fullscreen mode. During video playback it follows visible player controls. For players that hide their controls from the page, PC TV uses the cursor and a three-second idle timeout. Both clocks are off by default.
 
 **Size of Chrome** makes the whole browser larger: tabs, address bar, buttons, menus and pages together. Choose 100%, 125%, 150% or 175%. The new size is used the next time Chrome starts, so open tabs stay as they are. To use it at once, close Chrome in **Running apps** and open it again. The zoom buttons on the toolbar still change only the page, on top of this size. YouTube in TV mode keeps its own size.
 
-In **Settings → Language**, scroll through the 11 built-in languages or [import a personal translation through Files](languages.md#add-a-personal-translation). Arabic and Urdu use a right-to-left layout. Choose the time zone and a 12-hour or 24-hour clock. The on-screen keyboard follows your language unless you select QWERTZ or QWERTY. Use **More keys** for additional characters. The physical keyboard layout stays unchanged. PC TV applies the language immediately and passes it to Chrome at launch. Web pages, file names and saved bookmark titles retain their own content.
+In **Settings → Look and language → Language and keyboard**, choose one of the 11 built-in languages or [import a personal translation through Files](languages.md#add-a-personal-translation). Arabic and Urdu use a right-to-left layout. **Date and time** in the same section has the time zone and a 12-hour or 24-hour clock. The on-screen keyboard follows your language unless you select QWERTZ or QWERTY. Use **More keys** for additional characters. The physical keyboard layout stays unchanged. PC TV applies the language immediately and passes it to Chrome at launch. Web pages, file names and saved bookmark titles retain their own content.
 
 PC TV saves appearance, time format and keyboard preferences in `$XDG_CONFIG_HOME/pc-tv-port/preferences.json` (usually `~/.config/pc-tv-port/preferences.json`). It saves the language separately in `$XDG_CONFIG_HOME/pc-tv-port/language` (usually `~/.config/pc-tv-port/language`). Design preview (`--design`) saves neither.
 
 ## Sleep
 
-In **Settings → Sleep and power**, set a preset, a custom interval or **Never**. Sleep, Restart and Shut down are below. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress.
+In **Settings → Power**, set a preset, a **Custom time** or **Never**. Sleep, Restart and Shut down are beside them, and also in the quick panel. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress.
 
 Sleep is a standby: the screen goes off and the laptop keeps running with its network. These wake it:
 
@@ -256,7 +263,7 @@ A sudden end can lose about the last minute. If the last line of sleep is `Sleep
 
 ## Sign-in
 
-PC TV starts without asking for anything. To make it ask for the password first, set your own one in **Settings → Security → Password**, then open **Sign in at start** below it, type the current password and choose **At start** or **At start and after waking**. Turning it off asks for the password too. It is off by default, and refused while the password is still the one from the installation.
+PC TV starts without asking for anything. To make it ask for the password first, set your own one in **Settings → System → Security → Password**, then open **Sign in at start** below it, type the current password and choose **At start** or **At start and after waking**. Turning it off asks for the password too. It is off by default, and refused while the password is still the one from the installation.
 
 Until someone has signed in, the TV shows only the password screen:
 
@@ -278,17 +285,17 @@ If you have forgotten the password, start the laptop from a Debian installer on 
 
 ## Device
 
-**Settings → Device** refreshes the color-coded RAM breakdown, CPU and GPU load, disk usage and process list every second. Sort processes by memory or CPU usage. In WSL, RAM, processes, CPU and disk figures describe the Linux environment. GPU load may include Windows activity on the same graphics card. A dash means the reading is unavailable.
+**Settings → System → Device usage** refreshes the color-coded RAM breakdown, CPU and GPU load and disk usage every second. **Processes** below them opens the list of processes. Sort it by memory or CPU usage. In WSL, RAM, processes, CPU and disk figures describe the Linux environment. GPU load may include Windows activity on the same graphics card. A dash means the reading is unavailable.
 
 ## Network and Bluetooth
 
-**Settings → Network** has the tabs Wi-Fi and Ethernet, and **Settings → Bluetooth** is a section of its own. Network shows live download and upload rates on the default IPv4 interface. In WSL these figures cover Linux traffic. They show current use and can be near zero when the network is idle.
+**Settings → Connection** has pages for Wi-Fi, the cable, Bluetooth, phones and the speed test. **Speed test** also shows live download and upload rates on the default IPv4 interface. In WSL these figures cover Linux traffic. They show current use and can be near zero when the network is idle.
 
-Press **Test network** to measure latency and estimate download and upload speeds. From a network tab, press Up to reach the button. Only this action sends a ping to 1.1.1.1 and transfers 8 MB down and 2 MB of generated data up through [Cloudflare’s speed test endpoints](https://github.com/cloudflare/speedtest). No personal files are uploaded. Results stay in the top cards while live traffic continues below. A dash means no reading is available. Short transfers can underestimate the capacity of fast connections.
+Press **Test network** there to measure latency and estimate download and upload speeds. Only this action sends a ping to 1.1.1.1 and transfers 8 MB down and 2 MB of generated data up through [Cloudflare’s speed test endpoints](https://github.com/cloudflare/speedtest). No personal files are uploaded. Results stay in the top cards while live traffic continues below. A dash means no reading is available. Short transfers can underestimate the capacity of fast connections.
 
 - **Wi-Fi** lists nearby networks and their advertised security. Select a network and move up to **Security**. Press OK and use Up and Down to choose between Automatic, Open, WPA-PSK, WPA2-PSK and WPA3-SAE. The selection checks compatibility with the network. The operating system negotiates the connection. Enter the password with the physical or on-screen keyboard, or leave it blank for an open or saved network. Select **Connect** to see progress and the result.
-- **Settings → Bluetooth** lists paired and discoverable devices. Put the device into pairing mode and select **Scan again**. Choose a device, then select **Pair device**. If the system requests a PIN or confirmation, respond in its prompt. Windows manages connections to previously paired devices. Linux uses BlueZ for connection and disconnection. The quick panel names the connected devices, and its Bluetooth row opens this section. The image carries it since version 0.2.2.
-- **Ethernet** shows physical ports and link status. On Windows select the port to open Ethernet settings. On Linux select a disconnected port to activate its NetworkManager connection. Link speed describes the cable connection, not internet throughput.
+- **Bluetooth** lists paired and discoverable devices. Put the device into pairing mode and select **Scan again**. Choose a device, then select **Pair device**. If the system requests a PIN or confirmation, respond in its prompt. Windows manages connections to previously paired devices. Linux uses BlueZ for connection and disconnection. The image carries BlueZ since version 0.2.2.
+- **Cable** shows the physical ports, link status and address. On Windows select the port to open Ethernet settings. On Linux select a disconnected port to activate its NetworkManager connection. Link speed describes the cable connection, not internet throughput.
 
 Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover devices, request Wi-Fi connections and initiate pairing. Windows can require [location consent for Wi-Fi access](https://learn.microsoft.com/en-us/uwp/api/windows.devices.wifi.wifiadapter.connectasync). Use Up, Down or the mouse wheel to scroll through networks, devices and running processes. Passwords start hidden and can be revealed before connecting. Native Linux uses [NetworkManager](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html) and BlueZ. Availability depends on drivers, adapter capabilities and session permissions.
 
@@ -296,7 +303,7 @@ Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover 
 
 **Check for updates** reads `v`-prefixed semantic version tags from the project on GitHub, including prereleases. The installed version comes from Cargo. Private repository access uses your Git credential helper, with Git for Windows as a fallback in WSL. No token is stored in PC TV.
 
-PC TV also checks by itself at start and after waking. Turn that off with **Automatically check for updates**. Once a new version can be installed, a notice over the menu says what changed. It does not appear over videos, Chrome or a form you are filling in, but waits until you are back in the menu. **Later** hides that version until the next start.
+PC TV also checks by itself at start and after waking. Turn that off with **Automatically check for updates**. Once a new full release is out, a notice over the menu says what changed. It never offers a prerelease, which only **Check for updates** finds. The notice does not appear over videos, Chrome or a form you are filling in, but waits until you are back in the menu. **Later** hides that version until the next start.
 
 When there is a newer version, the same button downloads and installs it, then restarts the computer into it. Each step waits for you. While it installs, a screen with the progress covers the menu and the computer does not go to sleep. Installing works from version 0.2.0-rc.3 on. Older versions only check. The button runs [update.sh](../scripts/update.sh), which compares the checksum and starts the new version once to see that it works here. Otherwise the version in use stays.
 

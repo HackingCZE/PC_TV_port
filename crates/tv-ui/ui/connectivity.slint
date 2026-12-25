@@ -1,5 +1,5 @@
 import { Ui, RadioItem } from "state.slint";
-import { Label, Button, KeyButton, Row, FocusList, Heading, Hints, Outcome } from "widgets.slint";
+import { Label, Button, KeyButton, Mark, Row, FocusList, Heading, Hints, Outcome, Spinner } from "widgets.slint";
 
 export global Net {
     in-out property <bool> host;
@@ -20,7 +20,10 @@ export global Net {
     in-out property <bool> powered;
     in-out property <string> adapter;
     in-out property <string> detail;
+    // Of the network port in use.
+    in-out property <string> address: "—";
     in-out property <[RadioItem]> devices;
+    // The traffic down and up, a dash and the address in use.
     in-out property <[string]> values: ["—","—","—","—"];
     in-out property <string> passphrase;
     in-out property <string> mask;
@@ -29,58 +32,10 @@ export global Net {
     callback refresh();
 }
 
-// Settings → Network, and Settings → Bluetooth while `Net.tab` is 1: the
-// adapter and its devices alone, without the traffic, the test and the tabs.
-export component Connections inherits Rectangle {
-    property <bool> bluetooth: Net.tab == 1;
-    // What the devices move up by without what is above them.
-    property <length> up: bluetooth ? 314px * Ui.s : 0px;
-    init => { Net.results = []; Net.sample(true); Net.refresh(); }
-    Timer { interval: 1s; running: !root.bluetooth; triggered => { Net.sample(false); } }
-    Timer { interval: 12s; running: !Net.host || Net.devices.length == 0 || Net.tab == 2; triggered => { Net.refresh(); } }
-    if !root.bluetooth: Rectangle {
-        for title[i] in [Ui.t("net.down"),Ui.t("net.up"),Ui.t("net.ping")]: Rectangle {
-            x: Ui.flow(i * 430px * Ui.s, parent.width - self.width); y: 0; width: 412px * Ui.s; height: 136px * Ui.s;
-            background: Ui.card; border-radius: Ui.r * (26px * Ui.s);
-            Label { x: Ui.flow(26px * Ui.s, parent.width - self.width); y: 16px * Ui.s; text: title; size: 26; color: Ui.muted; }
-            Label { x: Ui.flow(26px * Ui.s, parent.width - self.width); y: 59px * Ui.s; text: Net.results.length == 3 ? Net.results[i] : Net.values[i]; size: 38; weight: 700;
-                color: [#81BFFF,#7CDAB3,#FFDC73][i]; }
-        }
-        Label { x: Ui.flow(0px, parent.width - self.width); y: 145px * Ui.s; width: 850px * Ui.s; height: 40px * Ui.s; size: 25;
-            text: Net.values[3] + (Net.results.length == 3 ? "   ↓ " + Net.values[0] + "   ↑ " + Net.values[1] : ""); }
-        Label { x: Ui.flow(0px, parent.width - self.width); y: 185px * Ui.s; height: 34px * Ui.s; size: 22; color: Ui.muted;
-            text: Net.results.length == 3 ? Ui.t("net.last") : (Net.host ? Ui.t("net.wsl") : Ui.t("net.traffic")) + "  ·  " + Ui.t("net.cost"); }
-        Button { x: Ui.flow(862px * Ui.s, parent.width - self.width); y: 148px * Ui.s; width: 410px * Ui.s; height: 74px * Ui.s; target: 15;
-            caption: Net.testing ? Ui.t("net.testing") : Ui.t("net.test"); fill: #0E5B50; }
-        for title[i] in ["Wi-Fi", "Ethernet"]: Button {
-            x: Ui.flow(i * 646px * Ui.s, parent.width - self.width); y: 240px * Ui.s; width: 626px * Ui.s; height: 66px * Ui.s;
-            caption: title; target: i * 2 + 10; has-icon: Net.tab == i * 2; icon: @image-url("art/check.svg");
-            fill: Net.tab == i * 2 ? Ui.raised : Ui.card;
-        }
-    }
-    Label { x: Ui.flow(0px, parent.width - self.width); y: 314px * Ui.s - root.up; width: parent.width; height: 46px * Ui.s; size: 31;
-        overflow: elide; text: Net.adapter == "" ? Ui.t("loading") : Net.adapter; }
-    Label { x: Ui.flow(0px, parent.width - self.width); y: 364px * Ui.s - root.up; width: parent.width; height: 42px * Ui.s; size: 26;
-        overflow: elide; color: Ui.muted; text: Net.detail; }
-    Button { x: Ui.flow(0px, parent.width - self.width); y: 426px * Ui.s - root.up; width: (!Net.host && Net.available ? 626px : 1272px) * Ui.s; target: 13;
-        caption: Net.busy ? Ui.t("loading") : Net.tab == 2 ? Ui.t("net.refresh") : Ui.t("net.scan"); }
-    if !Net.host && Net.available: Button {
-        x: Ui.flow(646px * Ui.s, parent.width - self.width); y: 426px * Ui.s - root.up; width: 626px * Ui.s; target: 14;
-        caption: Net.powered ? Ui.t("net.off") : Ui.t("net.on");
-    }
-    results := FocusList {
-        x: Ui.flow(0px, parent.width - self.width); y: 528px * Ui.s - root.up; height: (root.bluetooth ? 482px : 236px) * Ui.s; width: parent.width;
-        first: 16; count: Net.devices.length; capacity: root.bluetooth ? 6 : 3;
-        for i in results.rows: Row {
-            property <RadioItem> device: Net.devices[results.start + i];
-            y: i * 82px * Ui.s; height: 72px * Ui.s; target: 16 + results.start + i;
-            caption: device.name; detail: device.detail; checked: device.connected;
-        }
-    }
-    if Net.devices.length == 0: Outcome {
-        x: 0; y: 554px * Ui.s - root.up; width: parent.width; height: 160px * Ui.s; busy: Net.busy;
-        text: Net.busy ? "" : Net.adapter == [Ui.t("net.no_wifi"), Ui.t("net.no_bt"), Ui.t("net.no_lan")][Net.tab] ? Ui.t("net.plug") : Net.tab == 2 ? Ui.t("net.lan_hint") : Net.tab == 1 ? Ui.t("net.bt_hint") : Ui.t("net.wifi_hint");
-    }
+// A row that only says something.
+component Fact inherits Row {
+    target: -1; height: 88px * Ui.s;
+    background: transparent; border-width: 2px * Ui.s; border-color: Ui.raised;
 }
 
 // Wi-Fi networks, one row each with its name, signal and security, a lock on
@@ -90,16 +45,102 @@ export component WifiList inherits Rectangle {
     in property <[RadioItem]> networks;
     in property <int> first;
     in property <int> capacity: 3;
+    // `Net.tab` in Settings, where Bluetooth devices and network ports are
+    // listed too and the detail also says which network is in use.
+    in property <int> tab: -1;
     list := FocusList {
         width: root.width; height: root.height;
         first: root.first; count: root.networks.length; capacity: root.capacity;
         for i in list.rows: Row {
             property <RadioItem> network: root.networks[list.start + i];
             y: i * 108px * Ui.s; target: root.first + list.start + i;
-            caption: network.name; detail: network.detail; checked: network.connected; has-icon: true;
-            icon: network.security == "" ? @image-url("art/wifi.svg") : @image-url("art/lock.svg");
+            caption: network.name; checked: network.connected; has-icon: true;
+            detail: (root.tab == 0 && network.connected ? Ui.t("connected") + "  ·  " : "") + network.detail;
+            icon: root.tab == 1 ? @image-url("art/bluetooth.svg") : root.tab == 2 ? @image-url("art/cable.svg")
+                : network.security == "" ? @image-url("art/wifi.svg") : @image-url("art/lock.svg");
         }
     }
+}
+
+// What `Net.tab` has found, under a line with a title and the button to look
+// again (10). The rows have the focus ids from 12 on.
+component Found inherits Rectangle {
+    in property <string> title;
+    in property <int> capacity;
+    init => { Net.refresh(); }
+    Timer { interval: 12s; running: !Net.host || Net.devices.length == 0 || Net.tab == 2; triggered => { Net.refresh(); } }
+    Label {
+        x: Ui.flow(0px, parent.width - self.width); y: 0; height: 72px * Ui.s; text: root.title; overflow: elide;
+        width: parent.width - again.width - 86px * Ui.s;
+    }
+    if Net.busy: Spinner {
+        x: Ui.flow(parent.width - again.width - 62px * Ui.s, parent.width - self.width); y: 17px * Ui.s; size: 38px * Ui.s;
+    }
+    again := Button {
+        x: Ui.flow(parent.width - self.width, parent.width - self.width); y: 0; height: 72px * Ui.s; radius: 24px * Ui.s; size: 27;
+        target: 10; fill: Ui.raised; has-icon: true; icon: @image-url("art/restart.svg");
+        caption: Net.tab == 2 ? Ui.t("net.refresh") : Ui.t("net.scan");
+    }
+    WifiList {
+        y: 96px * Ui.s; height: (root.capacity * 108px - 12px) * Ui.s;
+        first: 12; networks: Net.devices; capacity: root.capacity; tab: Net.tab;
+    }
+    if Net.devices.length == 0 && Net.adapter != "": Outcome {
+        y: 96px * Ui.s; height: 200px * Ui.s;
+        text: Net.adapter == [Ui.t("net.no_wifi"), Ui.t("net.no_bt"), Ui.t("net.no_lan")][Net.tab]
+            // The other pages have the detail above.
+            ? (Net.tab == 2 ? Net.detail + "\n" : "") + Ui.t("net.plug") : [Ui.t("net.wifi_hint"), Ui.t("net.bt_hint"), Ui.t("net.lan_hint")][Net.tab];
+    }
+}
+
+// Settings → Wi-Fi or Bluetooth, whichever `Net.tab` is: the adapter with its
+// switch (11) and what it has found. Under WSL, where Windows has the switch,
+// without an adapter and before the first answer only a box about it.
+component RadioPage inherits Rectangle {
+    if Net.available: Row {
+        y: 0; target: 11; caption: Net.adapter; mark: Mark.toggle; checked: Net.powered;
+        detail: Net.powered ? Ui.t("on") : Ui.t("off");
+    }
+    if !Net.available: Rectangle {
+        y: 0; height: 96px * Ui.s; border-radius: Ui.r * (28px * Ui.s); border-width: 2px * Ui.s; border-color: Ui.raised;
+        Label { x: 28px * Ui.s; y: 8px * Ui.s; width: parent.width - 56px * Ui.s; height: (Net.detail == "" ? 80px : 44px) * Ui.s; overflow: elide;
+            text: Net.adapter == "" ? Ui.t("loading") : Net.adapter; }
+        Label { x: 28px * Ui.s; y: 50px * Ui.s; width: parent.width - 56px * Ui.s; height: 38px * Ui.s; overflow: elide;
+            size: 26; weight: 400; color: Ui.muted; text: Net.detail; }
+    }
+    Found { y: 120px * Ui.s; height: parent.height - self.y; capacity: 4; title: Net.tab == 1 ? Ui.t("net.devices") : Ui.t("net.networks"); }
+}
+
+export component WifiPage inherits RadioPage {}
+export component BluetoothPage inherits RadioPage {}
+
+// Settings → Cable: whether one is connected, its address and the ports.
+export component CablePage inherits Rectangle {
+    property <bool> port: Net.devices.length > 0;
+    Fact { y: 0; caption: Ui.t("net.state"); detail: Net.adapter == "" ? Ui.t("loading") : port ? Net.detail : Net.adapter; }
+    Fact { y: 112px * Ui.s; caption: Ui.t("address"); detail: Net.address; }
+    Found { y: 224px * Ui.s; height: parent.height - self.y; capacity: 3; title: port ? Net.adapter : ""; }
+}
+
+// Settings → Speed test: the results of the last test, its button (10) and the
+// traffic now.
+export component SpeedPage inherits Rectangle {
+    init => { Net.results = []; Net.sample(true); }
+    Timer { interval: 1s; running: true; triggered => { Net.sample(false); } }
+    for title[i] in [Ui.t("net.down"), Ui.t("net.up"), Ui.t("net.ping")]: Rectangle {
+        width: (root.width - 48px * Ui.s) / 3; x: Ui.flow(i * (self.width + 24px * Ui.s), parent.width - self.width); y: 0; height: 172px * Ui.s;
+        background: Ui.card; border-radius: Ui.r * (32px * Ui.s);
+        Label { x: Ui.flow(32px * Ui.s, parent.width - self.width); y: 28px * Ui.s; height: 44px * Ui.s; text: title; size: 26; weight: 400; color: Ui.muted; }
+        if Net.testing: Spinner { x: Ui.flow(32px * Ui.s, parent.width - self.width); y: 92px * Ui.s; size: 44px * Ui.s; }
+        if !Net.testing: Label { x: Ui.flow(32px * Ui.s, parent.width - self.width); y: 84px * Ui.s; height: 60px * Ui.s; size: 43; weight: 700;
+            text: Net.results.length == 3 ? Net.results[i] : "—"; color: [#81BFFF, #7CDAB3, #FFDC73][i]; }
+    }
+    Button {
+        x: 0; y: 196px * Ui.s; width: parent.width; height: 112px * Ui.s; target: 10; enabled: !Net.testing;
+        has-icon: !Net.testing; icon: @image-url("art/play.svg"); caption: Net.testing ? Ui.t("net.testing") : Ui.t("net.test");
+    }
+    Fact { y: 332px * Ui.s; caption: Net.host && !Ui.demo ? Ui.t("net.wsl") : Ui.t("net.traffic"); detail: "↓ " + Net.values[0] + "   ↑ " + Net.values[1]; }
+    Fact { y: 444px * Ui.s; caption: Ui.t("address"); detail: Net.values[3]; }
 }
 
 export component Connection inherits Rectangle {
@@ -151,7 +192,7 @@ export component Connection inherits Rectangle {
                 text: Ui.t("net.security") + "   ·   " + (Net.selected-device.security == "" ? Ui.t("net.open") : Net.selected-device.security); }
             for mode[i] in Net.modes: Row {
                 x: Ui.flow(24px * Ui.s, parent.width - self.width); y: (110px + 108px * i) * Ui.s; width: 640px * Ui.s;
-                caption: mode; target: 48 + i; checked: i == Net.security;
+                caption: mode; target: 48 + i; mark: Mark.choice; checked: i == Net.security;
             }
         }
     }

@@ -48,7 +48,7 @@ A fresh profile starts with the setup wizard. Run `PC_TV_INTRO=0 PC_TV_SETUP=0 b
 
 ## Developer tools
 
-In the running menu, open **Settings → Updates → About this device** and activate **Linux kernel** seven times. The [developer guide](developer-mode.md) covers the terminal, SSH setup and every `pctv` command. The unlock also reveals the frame rate switch and, in **Security**, SSH.
+In the running menu, open **Settings → System → About this device** and activate **Linux kernel** seven times. The [developer guide](developer-mode.md) covers the terminal, SSH setup and every `pctv` command. The unlock also reveals the frame rate switch and, in **Security**, SSH.
 
 ## Design preview
 
@@ -115,7 +115,7 @@ For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server
 
 With a connection the installation also downloads Google Chrome, and without one the setup offers Chrome later. The installed system has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in [preseed.cfg](../image/preseed.cfg), the steps after the installation in [install.sh](../image/install.sh) and the session in [session.sh](../image/session.sh).
 
-The time zone follows the country chosen in the installer. The setup and **Settings → Language** change it with `timedatectl`, which [system.sh](../image/system.sh) allows the TV user.
+The time zone follows the country chosen in the installer. The setup and **Settings → Look and language → Date and time** change it with `timedatectl`, which [system.sh](../image/system.sh) allows the TV user.
 
 To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The Debian installer hangs at 13% with two cores. Raise the count after the installation.
 
@@ -126,11 +126,11 @@ A pushed tag `v<version>` makes GitHub test, build and publish a test release, s
 1. Run `bash scripts/release.sh <version>` on the release branch. It sets the version in [Cargo.toml](../Cargo.toml) and `Cargo.lock`, starts `docs/releases/<version>.md` from the commits since the last tag and stops. If that file is already there, as the draft for 0.3.0 is, it goes on with step 3.
 2. Edit that file, such as [0.2.4.md](releases/0.2.4.md). The workflow uses it as the release notes. The notice on the TV shows the first sentence of the first six items in its first list.
 3. Run the script again if it stopped. It runs the tests and builds the update package and [the image](#build-the-installer-image) with their checksums into `target`. Install the image in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
-4. Type the tag where the script asks for it. Only then does it commit the version, tag the commit and push both. Anything else stops it, and it can be run again. **Check for updates** finds a tag as soon as it is pushed, so confirm only when ready. The notice on the TV waits until the release is published.
+4. Type the tag where the script asks for it. Only then does it commit the version, tag the commit and push both. Anything else stops it, and it can be run again. **Check for updates** finds a tag as soon as it is pushed, so confirm only when ready. The notice on the TV waits for step 6.
 5. The workflow checks that the tag and `Cargo.toml` name the same version. It runs the tests and builds the update package and the ISO at the same time, and publishes them with their checksums and `update.sh` as a prerelease when both have passed. A TV can install the version only from then on.
-6. Try the update and the ISO from the release. To make it the latest stable release, remove the prerelease mark in [GitHub Releases](https://github.com/HackingCZE/PC_TV_port/releases).
+6. Try the update and the ISO from the release. To make it the latest stable release, remove the prerelease mark in [GitHub Releases](https://github.com/HackingCZE/PC_TV_port/releases). Only then does the notice on every TV offer it, and never a tag such as `v0.3.0-rc.1`.
 
-`bash scripts/package.sh` builds the two files that **Settings → Updates** needs on a release: `target/pc-tv-<version>-amd64.tar.gz` with `tv-ui`, `tv-service` and the system part, and its `.sha256`. Build them by hand only to test.
+`bash scripts/package.sh` builds the two files that **Settings → System → Updates** needs on a release: `target/pc-tv-<version>-amd64.tar.gz` with `tv-ui`, `tv-service` and the system part, and its `.sha256`. Build them by hand only to test.
 
 ## Test an update
 

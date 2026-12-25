@@ -243,7 +243,7 @@ fn of_card(card: &Value, sinks: &[Sink]) -> Vec<Output> {
 /// A laptop with a TV in its second HDMI port, the sound still on its speakers,
 /// and Bluetooth headphones. Shortened to what is read, and what is beside it.
 #[cfg(test)]
-const SAMPLE: &str = r#"[
+pub const SAMPLE: &str = r#"[
 {"id": 34, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"}, "metadata": [
   {"subject": 0, "key": "default.audio.source", "type": "Spa:String:JSON", "value": {"name": "alsa_input.pci-0000_00_1f.3.analog-stereo"}},
   {"subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON", "value": {"name": "alsa_output.pci-0000_00_1f.3.analog-stereo"}}]},

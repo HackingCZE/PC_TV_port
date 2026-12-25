@@ -1,5 +1,5 @@
-//! Settings as a whole: every section can be reached and left with the arrows,
-//! and what moved from one section to another still does its job there.
+//! Settings as a whole: every page can be reached and left, in the look with
+//! tiles and in the one with a menu at the side, and does its job.
 use super::*;
 use std::collections::BTreeSet;
 
@@ -24,79 +24,117 @@ fn key(menu: &MenuWindow, key: Key) -> i32 {
     menu.global::<Ui>().get_focus_id()
 }
 
-/// Every section in the order of the list, with Developer unlocked.
-fn sections(ui: &Ui) -> Vec<Section> {
-    ui.get_sections().iter().map(|item| item.section).collect()
+/// The page shown and the control in focus.
+fn place(menu: &MenuWindow) -> (Section, i32) {
+    let ui = menu.global::<Ui>();
+    (ui.get_section(), ui.get_focus_id())
 }
 
-/// The focus ids of the controls that settings.slint draws in a section.
-/// Display is left out, as its lists follow the screen in focus.
+/// Every page but the start and those that `developer` has to unlock.
+fn pages(ui: &Ui, developer: bool) -> Vec<SectionItem> {
+    let shown = |page: &SectionItem| {
+        page.section != Section::Start && (developer || page.section != Section::Developer)
+    };
+    ui.get_pages().iter().filter(shown).collect()
+}
+
+/// The focus ids of the controls that settings.slint draws on a page.
+/// Display is left out, as its lists follow the screen in focus, and the pages
+/// of the connections have a test of their own.
 fn controls(menu: &MenuWindow, section: Section) -> Option<Vec<i32>> {
     let ui = menu.global::<Ui>();
-    let demo = ui.get_demo();
     let count = |rows: usize| rows as i32;
-    Some(match section {
-        Section::Network if demo => (10..=13).collect(),
-        // Wi-Fi, Ethernet, Scan again, Turn off, Test network, two networks.
-        Section::Network => vec![10, 12, 13, 14, 15, 16, 17],
-        Section::Bluetooth if demo => vec![13, 14],
-        Section::Bluetooth => vec![13, 14, 16, 17],
-        Section::Display => return None,
-        Section::Sound => (10..13 + count(ui.get_sounds().row_count()))
-            .chain([crate::sound::CLICKS, crate::sound::INTRO])
-            .collect(),
-        // The delays, the time of one's own and Sleep, Restart, Shut down.
-        Section::Power => (10..=23).collect(),
-        Section::Appearance => (10..=21).collect(),
-        Section::Language => (10..=crate::timezone::row(&ui)).collect(),
-        Section::Phones if demo => (10..=16).collect(),
-        Section::Phones => (10..=10 + count(ui.get_phones().row_count())).collect(),
-        Section::Security if ui.get_developer() => vec![10, 11, 12],
-        Section::Security => vec![10, 11],
-        Section::Apps => (10..=15).collect(),
-        Section::Device => (10..=17).collect(),
-        Section::Updates if demo => (10..=12).collect(),
-        // The system updates have 14, whether Developer has 12 or not.
-        Section::Updates if ui.get_developer() => (10..=14).collect(),
-        Section::Updates => vec![10, 11, 12, 14],
-        Section::Developer => vec![10, 11],
-    })
+    let last =
+        match section {
+            Section::Network | Section::Cable | Section::Bluetooth | Section::Speed => return None,
+            Section::Display => return None,
+            Section::Start | Section::Look | Section::Delay => 15,
+            Section::Connection => 14,
+            // The volume, − and +, and four entries.
+            Section::Picture => 16,
+            // The delays, the time of one's own and Sleep, Restart, Shut down.
+            Section::Power => 18,
+            Section::System | Section::Security if ui.get_developer() => {
+                if section == Section::System { 14 } else { 12 }
+            }
+            Section::System => 13,
+            Section::Security | Section::Developer | Section::Layout => 11,
+            Section::Apps | Section::Text | Section::Time | Section::Updates => 12,
+            Section::Appearance => 17,
+            Section::Language => {
+                9 + count(ui.get_languages().row_count() + ui.get_layouts().row_count())
+            }
+            Section::Phones => 10 + count(ui.get_phones().row_count()),
+            Section::Sound => 9 + count(ui.get_sounds().row_count()),
+            Section::Size => 13,
+            Section::Device => 10,
+            // The two orders and the processes.
+            Section::Tasks => 17,
+        };
+    Some((10..=last).collect())
 }
 
 #[test]
-fn arrows_reach_every_control_and_always_lead_back_to_the_list() {
+fn every_page_is_described_and_opens_from_the_one_above() {
     i_slint_backend_testing::init_no_event_loop();
-    for (demo, developer) in [(true, false), (false, false), (false, true)] {
+    let menu = sample(true, true);
+    let ui = menu.global::<Ui>();
+    for (index, page) in ui.get_pages().iter().enumerate() {
+        assert_eq!(page.section as usize, index);
+        assert!(page.title != "?" && page.help != "?", "{:?}", page.section);
+        let Some(above) = page.path.iter().last() else {
+            continue;
+        };
+        navigation::settings(&menu, above);
+        ui.invoke_activate(page.id);
+        assert_eq!(ui.get_section(), page.section);
+        // Back returns to what opened it, in both looks.
+        for tiles in [true, false] {
+            ui.set_tiles(tiles);
+            navigation::settings(&menu, page.section);
+            key(&menu, Key::Escape);
+            assert_eq!(place(&menu), (above, page.id));
+        }
+    }
+    // Developer opens from nowhere while it is locked.
+    ui.set_developer(false);
+    navigation::settings(&menu, Section::System);
+    ui.invoke_activate(14);
+    assert_eq!(ui.get_section(), Section::System);
+}
+
+#[test]
+fn arrows_reach_every_control_and_lead_back_to_the_menu_at_the_side() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ways = [
+        Key::UpArrow,
+        Key::DownArrow,
+        Key::LeftArrow,
+        Key::RightArrow,
+    ];
+    for (demo, developer, tiles) in [
+        (true, false, true),
+        (true, true, false),
+        (false, false, false),
+        (false, true, true),
+    ] {
         let menu = sample(demo, developer);
         let ui = menu.global::<Ui>();
-        let net = menu.global::<Net>();
-        for section in sections(&ui) {
-            if section == Section::Developer && !developer {
-                continue;
-            }
+        ui.set_tiles(tiles);
+        for page in pages(&ui, developer) {
+            let section = page.section;
             navigation::settings(&menu, section);
-            if !demo {
-                let found = vec![RadioItem::default(); 2];
-                net.set_devices(ModelRc::from(found.as_slice()));
-                net.set_available(true);
-                net.set_host(false);
-            }
             let list = navigation::row(&ui, section);
             let first = ui.get_focus_id();
             let mut reached = BTreeSet::from([first]);
             let mut left = vec![first];
             while let Some(id) = left.pop() {
-                for arrow in [
-                    Key::UpArrow,
-                    Key::DownArrow,
-                    Key::LeftArrow,
-                    Key::RightArrow,
-                ] {
+                for arrow in ways {
                     ui.set_focus_id(id);
                     let next = key(&menu, arrow);
                     assert_eq!(ui.get_section(), section);
                     if next < 0 {
-                        assert_eq!(next, list, "{section:?} from {id}");
+                        assert!(!tiles && next == list, "{section:?} from {id}");
                     } else if reached.insert(next) {
                         left.push(next);
                     }
@@ -105,117 +143,139 @@ fn arrows_reach_every_control_and_always_lead_back_to_the_list() {
                 for arrow in [Key::UpArrow, Key::LeftArrow] {
                     ui.set_focus_id(id);
                     let back = (0..100).any(|_| key(&menu, arrow) == list);
-                    assert!(back, "{section:?}: {id} does not lead back");
+                    assert_eq!(back, !tiles, "{section:?} from {id}");
                 }
             }
             if let Some(controls) = controls(&menu, section) {
                 let controls = BTreeSet::from_iter(controls);
-                assert_eq!(reached, controls, "{section:?}, preview {demo}");
+                assert_eq!(reached, controls, "{section:?}, tiles {tiles}");
             }
         }
     }
 }
 
 #[test]
-fn the_list_shows_every_section_and_scrolls() {
+fn the_menu_at_the_side_shows_what_is_in_focus() {
     i_slint_backend_testing::init_no_event_loop();
-    let menu = sample(true, true);
+    let menu = sample(true, false);
     let ui = menu.global::<Ui>();
-    menu.window().set_size(LogicalSize::new(1920., 1080.));
-    menu.show().unwrap();
-    let all = sections(&ui);
-    assert_eq!(all.len(), 13);
-    for (index, item) in ui.get_sections().iter().enumerate() {
-        ui.set_section(item.section);
-        assert_eq!(ui.get_section_index(), index as i32);
-        assert!(!item.title.is_empty() && !item.help.starts_with("help."));
-    }
-    navigation::settings(&menu, all[0]);
-    let first = navigation::row(&ui, all[0]);
-    assert_eq!(key(&menu, Key::LeftArrow), first);
+    ui.set_tiles(false);
+    navigation::go(&ui, Page::Home, 1);
+    key(&menu, Key::Return);
+    let all: Vec<_> = ui.get_sections().iter().collect();
+    let row = |section| navigation::row(&ui, section);
+    assert_eq!(place(&menu), (all[0], row(all[0])));
     // Up stops at the first section and Down at the last one.
-    assert_eq!(key(&menu, Key::UpArrow), first);
-    for section in &all[1..] {
-        press(&menu, Key::DownArrow);
-        assert_eq!(ui.get_section(), *section);
-        assert_eq!(ui.get_focus_id(), navigation::row(&ui, *section));
+    key(&menu, Key::UpArrow);
+    for section in &all {
+        assert_eq!(place(&menu), (*section, row(*section)));
+        key(&menu, Key::DownArrow);
     }
-    press(&menu, Key::DownArrow);
-    assert_eq!(ui.get_section(), Section::Developer);
-    // Ten rows fit, so the row on top is now that of the fourth section.
-    slint::platform::update_timers_and_animations();
-    let position = LogicalPosition::new(200., 224.);
-    let button = PointerEventButton::Left;
-    menu.window()
-        .dispatch_event(WindowEvent::PointerMoved { position });
-    menu.window()
-        .dispatch_event(WindowEvent::PointerPressed { position, button });
-    menu.window()
-        .dispatch_event(WindowEvent::PointerReleased { position, button });
-    // The list stays where it is, so the row is still under the pointer, which
-    // keeps the focus there. Right then enters the section.
-    let clicked = navigation::row(&ui, all[3]);
-    assert_eq!((ui.get_section(), ui.get_focus_id()), (all[3], clicked));
+    assert_eq!(place(&menu), (Section::System, row(Section::System)));
+    // Right enters, a page in it keeps the row, and Back leaves in the end.
     assert_eq!(key(&menu, Key::RightArrow), 10);
-    // Locked again, Developer is no longer below Updates.
-    ui.set_developer(false);
-    navigation::settings(&menu, Section::Updates);
-    let updates = key(&menu, Key::LeftArrow);
-    assert_eq!(key(&menu, Key::DownArrow), updates);
-    menu.hide().unwrap();
+    key(&menu, Key::Return);
+    assert_eq!(place(&menu), (Section::Updates, 10));
+    assert_eq!(key(&menu, Key::LeftArrow), row(Section::System));
+    key(&menu, Key::Escape);
+    key(&menu, Key::Escape);
+    assert_eq!(ui.get_page(), Page::Home);
+    // Settings opens on the section last used.
+    key(&menu, Key::UpArrow);
+    ui.invoke_activate(1);
+    assert_eq!(place(&menu), (Section::System, row(Section::System)));
 }
 
 #[test]
-fn what_moved_still_works_where_it_is_now() {
+fn the_tiles_lead_in_and_back_out() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let ui = menu.global::<Ui>();
+    navigation::go(&ui, Page::Home, 1);
+    key(&menu, Key::Return);
+    assert_eq!(place(&menu), (Section::Start, 10));
+    for arrow in [Key::RightArrow, Key::RightArrow, Key::DownArrow] {
+        key(&menu, arrow);
+    }
+    key(&menu, Key::Return);
+    assert_eq!(place(&menu), (Section::System, 10));
+    key(&menu, Key::Return);
+    assert_eq!(place(&menu), (Section::Updates, 10));
+    // A click on the path goes up as far as it says.
+    ui.invoke_visit(Section::System);
+    assert_eq!(place(&menu), (Section::System, 10));
+    key(&menu, Key::Backspace);
+    assert_eq!(place(&menu), (Section::Start, 15));
+    key(&menu, Key::Escape);
+    assert_eq!(ui.get_page(), Page::Home);
+    navigation::settings(&menu, Section::Updates);
+    ui.invoke_visit(Section::Start);
+    assert_eq!(place(&menu), (Section::Start, 15));
+    // Home leaves from anywhere.
+    navigation::settings(&menu, Section::Updates);
+    key(&menu, Key::Home);
+    assert_eq!(ui.get_page(), Page::Home);
+}
+
+#[test]
+fn another_look_starts_settings_over() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let ui = menu.global::<Ui>();
+    navigation::settings(&menu, Section::Layout);
+    ui.invoke_activate(11);
+    assert!(!ui.get_tiles());
+    let row = navigation::row(&ui, Section::Look);
+    assert_eq!(place(&menu), (Section::Look, row));
+    navigation::settings(&menu, Section::Layout);
+    ui.invoke_activate(10);
+    assert!(ui.get_tiles());
+    assert_eq!(place(&menu), (Section::Start, 12));
+}
+
+#[test]
+fn switches_and_choices_do_their_job() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = sample(true, true);
     let ui = menu.global::<Ui>();
-    // OK on the control `down` rows below the first one of a section.
-    let choose = |section, down| {
+    let choose = |section, id| {
         navigation::settings(&menu, section);
-        for _ in 0..down {
-            key(&menu, Key::DownArrow);
-        }
-        ui.invoke_activate(ui.get_focus_id());
+        ui.invoke_activate(id);
     };
-    // Row wrap-around, from Power to Appearance.
-    choose(Section::Appearance, 3);
+    choose(Section::Look, 15);
     assert!(!ui.get_wrap());
-    choose(Section::Appearance, 3);
+    choose(Section::Look, 15);
     assert!(ui.get_wrap());
-    // The sound of the logo, from Power to Sound.
-    choose(Section::Sound, 2 + ui.get_sounds().row_count());
-    assert!(!ui.get_intro_sound());
-    // The clocks and the size of Chrome, from Appearance to Apps.
-    choose(Section::Apps, 0);
-    choose(Section::Apps, 1);
+    choose(Section::Picture, 15);
+    choose(Section::Picture, 16);
+    assert!(ui.get_clicks() == 3 && !ui.get_intro_sound());
+    choose(Section::Apps, 10);
+    choose(Section::Apps, 11);
     assert!(ui.get_media_clock() && ui.get_chrome_clock());
-    ui.set_chrome_size(3);
-    choose(Section::Apps, 2);
-    assert_eq!(ui.get_chrome_size(), 0);
-    // Sleep, Restart and Shut down, now below when to sleep.
-    choose(Section::Power, 0);
+    choose(Section::Size, 13);
+    choose(Section::Text, 12);
+    assert_eq!((ui.get_chrome_size(), ui.get_text_size()), (3, 2));
+    choose(Section::Time, 11);
+    assert_eq!(ui.get_time(), "7:42 PM");
+    choose(Section::Updates, 12);
+    assert!(!ui.get_auto_update());
+    choose(Section::Power, 10);
     assert_eq!(ui.get_seconds(), crate::sleep::DELAYS[0]);
-    choose(Section::Power, 2);
+    choose(Section::Delay, 12);
+    assert_eq!(ui.get_seconds(), crate::sleep::DELAYS[0] + 60);
+    choose(Section::Power, 16);
     assert_eq!(ui.get_page(), Page::Sleep);
-    for (right, answer) in [(1, 2), (2, 0)] {
-        navigation::settings(&menu, Section::Power);
-        for arrow in [Key::DownArrow, Key::DownArrow] {
-            key(&menu, arrow);
-        }
-        for _ in 0..right {
-            key(&menu, Key::RightArrow);
-        }
-        ui.invoke_activate(ui.get_focus_id());
+    // Restart and Shut down ask first.
+    for (id, answer) in [(17, 2), (18, 0)] {
+        choose(Section::Power, id);
         assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, answer));
     }
-    // The frame rate stays in Developer, below the terminal.
-    choose(Section::Developer, 1);
+    choose(Section::Developer, 11);
     assert!(ui.get_fps_on());
-    choose(Section::Developer, 1);
+    choose(Section::Developer, 11);
     assert!(!ui.get_fps_on());
-    // The preview has no networks to change and says so.
-    choose(Section::Network, 0);
+    // The preview has nothing to update and says so.
+    choose(Section::Updates, 10);
     assert_eq!(menu.get_message(), t("settings.demo"));
 }
 
@@ -224,15 +284,16 @@ fn the_volume_buttons_follow_the_arrows_in_a_mirrored_menu() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = sample(true, false);
     let ui = menu.global::<Ui>();
-    let list = navigation::row(&ui, Section::Sound);
-    // − (11) is on the left and + (12) on the right in both. Only the list of
-    // sections changes sides.
+    ui.set_tiles(false);
+    let list = navigation::row(&ui, Section::Picture);
+    // − (11) is on the left and + (12) on the right in both. Only the menu
+    // changes sides.
     for (rtl, inward, back, order) in [
         (false, Key::RightArrow, Key::LeftArrow, [11, 12]),
         (true, Key::LeftArrow, Key::RightArrow, [12, 11]),
     ] {
         ui.set_rtl(rtl);
-        navigation::settings(&menu, Section::Sound);
+        navigation::settings(&menu, Section::Picture);
         let [near, far] = order;
         let there = [(); 3].map(|()| key(&menu, inward));
         assert_eq!(there, [near, far, far]);
@@ -255,10 +316,17 @@ fn security_holds_the_password_sign_in_and_ssh() {
     assert_eq!(key(&menu, Key::DownArrow), crate::signin::ROW);
     ui.invoke_activate(ui.get_focus_id());
     assert!(ui.get_sign_in_view());
-    // A click on another section leaves the view.
-    ui.invoke_activate(navigation::row(&ui, Section::Updates));
+    // A click on another section leaves the view, and so does the path.
+    ui.invoke_activate(navigation::row(&ui, Section::Look));
     assert!(!ui.get_sign_in_view());
-    assert_eq!(ui.get_section(), Section::Updates);
+    assert_eq!(ui.get_section(), Section::Look);
+    navigation::settings(&menu, Section::Security);
+    ui.invoke_activate(crate::signin::ROW);
+    ui.invoke_visit(Section::Security);
+    assert_eq!(
+        (ui.get_sign_in_view(), place(&menu)),
+        (false, (Section::Security, 10))
+    );
     // Without Developer there is no SSH, neither a row nor an answer to OK.
     navigation::settings(&menu, Section::Security);
     let last = (0..5).map(|_| key(&menu, Key::DownArrow)).last().unwrap();
@@ -272,50 +340,57 @@ fn security_holds_the_password_sign_in_and_ssh() {
     assert_eq!(ui.get_ssh_message(), "dev.unavailable");
 }
 
-#[test]
-fn bluetooth_is_apart_from_the_network() {
-    i_slint_backend_testing::init_no_event_loop();
-    let menu = sample(false, false);
+/// Draws every page of a look in Czech with large text, and those whose texts
+/// are the longest in Russian and mirrored in Arabic.
+fn render(tiles: bool) {
+    let menu = sample(true, true);
     let ui = menu.global::<Ui>();
-    let net = menu.global::<Net>();
-    net.on_refresh(|| {});
-    let found = |name: &str| {
-        let item = RadioItem {
-            name: name.into(),
-            ..Default::default()
-        };
-        net.set_devices(ModelRc::from([item].as_slice()));
-        net.set_adapter("Adapter".into());
-    };
-    navigation::settings(&menu, Section::Network);
-    ui.invoke_activate(12);
-    assert_eq!(net.get_tab(), 2);
-    found("Port");
-    // Down the list to Bluetooth, which shows nothing of the network.
-    assert_eq!(
-        key(&menu, Key::LeftArrow),
-        navigation::row(&ui, Section::Network)
-    );
-    key(&menu, Key::DownArrow);
-    assert_eq!((ui.get_section(), net.get_tab()), (Section::Bluetooth, 1));
-    assert_eq!(
-        (net.get_devices().row_count(), net.get_adapter()),
-        (0, "".into())
-    );
-    assert_eq!(key(&menu, Key::RightArrow), 13);
-    // A device opens on a page of its own, and Back returns to Bluetooth.
-    found("Headphones");
-    assert_eq!(key(&menu, Key::DownArrow), 16);
-    ui.invoke_activate(16);
-    assert_eq!(ui.get_page(), Page::Connection);
-    assert_eq!(key(&menu, Key::Escape), 13);
-    assert_eq!(
-        (ui.get_page(), ui.get_section()),
-        (Page::Settings, Section::Bluetooth)
-    );
-    // Up in the list Network starts with Wi-Fi, and is left the way it was.
-    key(&menu, Key::LeftArrow);
-    key(&menu, Key::UpArrow);
-    assert_eq!((ui.get_section(), net.get_tab()), (Section::Network, 0));
-    assert_eq!(key(&menu, Key::RightArrow), 10);
+    ui.set_tiles(tiles);
+    ui.set_text_size(2);
+    menu.window().set_size(LogicalSize::new(1920., 1080.));
+    menu.show().unwrap();
+    let weak = menu.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(450), move || {
+        let menu = weak.unwrap();
+        let ui = menu.global::<Ui>();
+        let look = if tiles { "tiles" } else { "menu" };
+        for code in ["cs", "ru", "ar"] {
+            let languages = ui.get_languages();
+            let mut names = languages.iter();
+            let start = code.to_uppercase();
+            let index = names.position(|name| name.starts_with(&start)).unwrap();
+            crate::i18n::select(&menu, index as i32);
+            for page in ui.get_pages().iter() {
+                let long = [
+                    Section::Look,
+                    Section::Power,
+                    Section::System,
+                    Section::Updates,
+                ];
+                if code != "cs" && !long.contains(&page.section) {
+                    continue;
+                }
+                if page.section == Section::Start {
+                    navigation::start(&menu);
+                } else {
+                    navigation::settings(&menu, page.section);
+                }
+                snapshot(&menu, &format!("settings-{look}-{code}-{:?}", page.section));
+            }
+        }
+        slint::quit_event_loop().unwrap();
+    });
+    slint::run_event_loop().unwrap();
+}
+
+#[test]
+#[ignore = "Requires a graphical session"]
+fn render_settings_with_tiles() {
+    render(true);
+}
+
+#[test]
+#[ignore = "Requires a graphical session"]
+fn render_settings_with_the_menu() {
+    render(false);
 }

@@ -9,7 +9,7 @@ export component AppTile inherits Rectangle {
     property <float> zoom: focused ? 1.05 : 1;
     animate zoom { duration: 150ms; easing: ease-out; }
     property <float> scale: Ui.s * zoom;
-    property <color> fill: Ui.missing[index] ? #435054 : Ui.tiles[index];
+    property <color> fill: Ui.missing[index] ? #435054 : Ui.app-colors[index];
     width: 408px * scale; height: 340px * scale;
     if focused: Ring { radius: 32px * root.scale; }
     Rectangle {

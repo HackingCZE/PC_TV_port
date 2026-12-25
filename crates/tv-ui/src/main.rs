@@ -9,6 +9,7 @@ mod display;
 mod entry;
 mod i18n;
 mod keyboard;
+mod panel;
 mod icons;
 mod intro;
 mod media;
@@ -154,6 +155,7 @@ fn select_renderer() {
     }
     // Always attached, because the readout can be switched on in Settings later.
     selector = selector.with_winit_custom_application_handler(FrameMeter::default());
+    selector = selector.with_winit_window_attributes_hook(apps::bar::attributes);
     // Fails once a platform exists, as in tests and for later windows.
     let _ = selector.select();
 }
@@ -269,6 +271,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         ui.get_fps_on() || std::env::var_os("PC_TV_FPS").is_some_and(|v| v == "1"),
     );
     i18n::attach(&ui);
+    navigation::attach(&window);
     wallpaper::attach(&window);
     let bookmarks = if demo {
         Ok(sites::defaults())

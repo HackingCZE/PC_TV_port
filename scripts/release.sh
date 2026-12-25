@@ -56,7 +56,7 @@ if [[ ! -f "$notes" ]]; then
     {
         printf 'TODO: one sentence about this version.\n\n**New since %s**\n' "${last#v}"
         git log --reverse --no-merges --format='- %s.' ${last:+"$last..HEAD"}
-        printf '\n**Update**\n- Settings → Updates.\n\n**Known problems**\n- TODO\n'
+        printf '\n**Update**\n- Settings → System → Updates.\n\n**Known problems**\n- TODO\n'
     } > "$notes"
 fi
 # The TV shows the first list, each item up to its first full stop.

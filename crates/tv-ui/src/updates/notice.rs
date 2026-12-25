@@ -46,15 +46,15 @@ pub fn check(window: &MenuWindow) {
     std::thread::spawn(move || {
         let found = TRIES.iter().find_map(|wait| {
             std::thread::sleep(Duration::from_secs(*wait));
-            super::available()
+            published()
         });
         CHECKING.store(false, Ordering::Relaxed);
-        let Some(version) = found.flatten().filter(|v| *v > installed()) else {
+        let Some((version, notes)) = found.and_then(|json| full(&json)) else {
             return;
         };
-        let Some(notes) = published(&version) else {
+        if version <= installed() {
             return;
-        };
+        }
         let _ = weak.upgrade_in_event_loop(move |window| {
             offer(&window.global::<Ui>(), &version.to_string(), &notes);
         });
@@ -73,20 +73,28 @@ fn wanted(ui: &Ui) -> bool {
         )
 }
 
-/// The notes of a release, None before it can be installed. Its tag is there
-/// first, and GitHub needs a while to build and publish the files.
-fn published(version: &Version) -> Option<String> {
-    let releases = "https://api.github.com/repos/HackingCZE/PC_TV_port/releases/tags";
+/// GitHub's latest release, None when it could not be asked. That is never a
+/// draft or a prerelease, which only the button in Settings finds, nor a tag
+/// whose files are not built yet.
+fn published() -> Option<Vec<u8>> {
+    let latest = "https://api.github.com/repos/HackingCZE/PC_TV_port/releases/latest";
     let output = Command::new("wget")
-        .args(["-q", "-T", "15", "-t", "1", "-O", "-", "--"])
-        .arg(format!("{releases}/v{version}"))
+        .args(["-q", "-T", "15", "-t", "1", "-O", "-", "--", latest])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
         .ok()
         .filter(|output| output.status.success())?;
-    let release: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
-    Some(release["body"].as_str().unwrap_or_default().to_owned())
+    Some(output.stdout)
+}
+
+/// The version and the notes of a full release. A tag such as v0.3.0-rc.1 is
+/// none, whatever it is marked as.
+fn full(json: &[u8]) -> Option<(Version, String)> {
+    let release: serde_json::Value = serde_json::from_slice(json).ok()?;
+    let version = Version::parse(release["tag_name"].as_str()?.strip_prefix('v')?).ok()?;
+    let notes = release["body"].as_str().unwrap_or_default().to_owned();
+    (release["prerelease"] == false && version.pre.is_empty()).then_some((version, notes))
 }
 
 fn offer(ui: &Ui, version: &str, notes: &str) {
@@ -226,6 +234,18 @@ fn notes_become_a_short_list_of_changes() {
 }
 
 #[test]
+fn only_a_full_release_is_offered_by_itself() {
+    let found = |tag: &str, prerelease: bool| {
+        let release = serde_json::json!({"tag_name": tag, "prerelease": prerelease, "body": "- a"});
+        full(release.to_string().as_bytes()).map(|(version, notes)| (version.to_string(), notes))
+    };
+    assert_eq!(found("v0.3.0", false), Some(("0.3.0".into(), "- a".into())));
+    assert_eq!(found("v0.3.0", true), None);
+    assert_eq!(found("v0.3.0-rc.1", false), None);
+    assert_eq!(full(b"{}"), None);
+}
+
+#[test]
 fn notice_waits_for_the_menu_and_installs_nothing_by_itself() {
     use crate::Page;
     i_slint_backend_testing::init_no_event_loop();
@@ -271,20 +291,4 @@ fn notice_waits_for_the_menu_and_installs_nothing_by_itself() {
     ui.set_auto_update(false);
     offer(&ui, "99.0.2", "");
     assert_eq!(ui.get_latest(), "99.0.1");
-}
-
-#[test]
-fn switch_is_the_last_row_with_and_without_developer() {
-    use crate::{Page, Section, navigation};
-    i_slint_backend_testing::init_no_event_loop();
-    let menu = crate::dashboard(false).unwrap();
-    let ui = menu.global::<Ui>();
-    ui.set_section(Section::Updates);
-    let down: slint::SharedString = Key::DownArrow.into();
-    for (developer, row) in [(false, 12), (true, 13)] {
-        ui.set_developer(developer);
-        navigation::go(&ui, Page::Settings, 11);
-        navigation::key(&menu, &down);
-        assert_eq!(ui.get_focus_id(), row);
-    }
 }

@@ -38,7 +38,7 @@ You need a 64-bit (amd64) laptop or PC with at least 16 GB of disk space, ideall
 1. Download `pc-tv-<version>.iso` from [Releases](https://github.com/HackingCZE/PC_TV_port/releases). These steps are for version 0.2 and later. Version 0.1.0 can only erase a whole disk.
 2. Write it to the USB stick with [balenaEtcher](https://etcher.balena.io/) or with [Rufus](https://rufus.ie/) in either of its modes.
 3. Start the laptop from the stick and choose **Install PC TV**. Install into free space, for example [next to Windows](docs/usage.md#next-to-windows), or on a whole disk. The installer lists the changes and asks before it erases anything. Then it takes 10–30 minutes.
-4. After the restart, follow the setup screens. Change the default password (`tv` / `pctv`) there or later in **Settings → Security → Password**.
+4. After the restart, follow the setup screens. Change the default password (`tv` / `pctv`) there or later in **Settings → System → Security → Password**.
 
 [Installation in detail](docs/usage.md#install) covers the boot menu keys, every partitioning choice, other systems on the disk and [removing PC TV again](docs/usage.md#remove-pc-tv-again).
 

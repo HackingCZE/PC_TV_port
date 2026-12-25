@@ -1,5 +1,5 @@
 import { Ui, Low } from "state.slint";
-import { Label, Hints } from "widgets.slint";
+import { Label, Hints, TvButton, BarTile } from "widgets.slint";
 
 export enum WebArea { page, toolbar, tabs }
 
@@ -69,26 +69,11 @@ component TvBar inherits Rectangle {
         {name:Ui.t("fullscreen"), icon:@image-url("art/expand.svg")},
         {name:Ui.t("zoom.in"), icon:@image-url("art/zoom-in.svg")},
         {name:Ui.t("zoom.out"), icon:@image-url("art/zoom-out.svg")}
-    ]: Rectangle {
-        property <bool> active: Web.selected == i;
+    ]: BarTile {
         x: (16 + i * 132) * 1px * Ui.s; y: 24px * Ui.s;
-        width: 126px * Ui.s; height: 124px * Ui.s;
-        border-radius: Ui.r * (20px * Ui.s); background: active ? white : Ui.card;
-        Image {
-            y: 10px * Ui.s; width: 44px * Ui.s; height: self.width;
-            source: action.icon; colorize: parent.active ? Ui.dark : white;
-        }
-        Label {
-            // Two lines for a name that is wider than the tile.
-            x: 1px * Ui.s; y: 58px * Ui.s; width: parent.width - 2px * Ui.s; height: 62px * Ui.s;
-            text: action.name; size: 21; wrap: word-wrap; horizontal-alignment: center;
-            color: parent.active ? Ui.dark : white;
-        }
-        TouchArea {
-            mouse-cursor: pointer;
-            pointer-event(event) => { if event.kind == PointerEventKind.move { Web.selected = i; } }
-            clicked => { Web.shortcut(i); }
-        }
+        caption: action.name; icon: action.icon; active: Web.selected == i;
+        hovered => { Web.selected = i; }
+        clicked => { Web.shortcut(i); }
     }
     Hints {
         x: (parent.width - self.width) / 2; y: 158px * Ui.s;
@@ -160,13 +145,11 @@ export component WebPage inherits Rectangle {
         }
         scroll-event(event) => { Web.after-escape = false; Web.pointer(self.px,self.py,0,-event.delta-y / 1px); return accept; }
     }
-    if Web.ready && !Web.fullscreen: Rectangle {
-        property <length> u: 1px * Ui.s * Web.growth;
+    if Web.ready && !Web.fullscreen: TvButton {
+        u: 1px * Ui.s * Web.growth;
         x: parent.width - 64 * self.u; y: 6 * self.u;
-        width: 54 * self.u; height: self.width; border-radius: Ui.r * (17 * self.u);
-        background: toggle.has-hover || Web.area != WebArea.page ? Ui.accent : Ui.raised;
-        Image { width: 32 * parent.u; height: self.width; source: @image-url("art/monitor.svg"); colorize: toggle.has-hover || Web.area != WebArea.page ? Ui.dark : white; }
-        toggle := TouchArea { mouse-cursor: pointer; clicked => { Web.area = Web.area == WebArea.toolbar ? WebArea.page : WebArea.toolbar; } }
+        active: Web.area != WebArea.page;
+        clicked => { Web.area = Web.area == WebArea.toolbar ? WebArea.page : WebArea.toolbar; }
     }
     if Web.ready && !Web.fullscreen && Web.television: Rectangle {
         x: parent.width - 74px * Ui.s - self.width; y: 6px * Ui.s;

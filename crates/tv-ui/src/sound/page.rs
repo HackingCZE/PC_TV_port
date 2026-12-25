@@ -16,11 +16,8 @@ pub struct View {
 /// The kind of the row that follows the picture, after those in `outputs`.
 pub const PICTURE_ROW: i32 = 3;
 
-/// Focus ids in Settings → Sound: the outputs, and under them the sounds of
-/// the menu and of the logo.
-const OUTPUTS: i32 = 13;
-pub const CLICKS: i32 = 40;
-pub const INTRO: i32 = 41;
+/// The focus id of the first output.
+const OUTPUTS: i32 = 10;
 
 impl View {
     pub fn show(self, window: &MenuWindow) {
@@ -31,7 +28,7 @@ impl View {
         ui.set_sound_now(self.playing);
         // The row in focus may have gone.
         let here = ui.get_page() == Page::Settings && ui.get_section() == Section::Sound;
-        if here && (last + 1..CLICKS).contains(&ui.get_focus_id()) {
+        if here && ui.get_focus_id() > last {
             ui.set_focus_id(last);
         }
     }
@@ -72,17 +69,4 @@ pub fn choose(ui: &Ui, id: i32) {
         kind: item.kind,
         name: item.name.into(),
     })));
-}
-
-/// The arrows on the outputs and the two rows under them.
-pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
-    let last = OUTPUTS + ui.get_sounds().row_count() as i32 - 1;
-    match dy {
-        _ if dx != 0 => id,
-        1 if id < OUTPUTS => OUTPUTS,
-        -1 if id == OUTPUTS => 10,
-        -1 if id == CLICKS => last,
-        1 if id == last => CLICKS,
-        _ => (id + dy).min(INTRO),
-    }
 }

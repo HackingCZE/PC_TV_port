@@ -1,21 +1,23 @@
 import { Ui, Page } from "state.slint";
 import { Label, Button, Row, FocusList, Heading, Clock, Hints, Outcome, SecretField, EntryKeys, PasswordOutcome } from "widgets.slint";
 import { WifiList } from "connectivity.slint";
+import { LayoutChoice } from "layout.slint";
 
-// The first-run wizard. All six steps share this frame, see src/setup.rs.
+// The first-run wizard. All seven steps share this frame, see src/setup.rs.
 export component Setup inherits Rectangle {
-    property <string> key: "setup." + ["language", "network", "chrome", "password", "sites", "zone"][Ui.setup-step];
+    property <string> key: "setup." + ["language", "network", "chrome", "password", "sites", "zone", "layout"][Ui.setup-step];
     // Where the step comes, `ORDER` in src/setup.rs seen from the step.
-    property <int> place: [0, 2, 3, 4, 5, 1][Ui.setup-step];
+    property <int> place: [0, 2, 3, 4, 5, 1, 6][Ui.setup-step];
+    property <int> steps: 7;
     // The Time zone step's own line: that nothing was found, or the region.
     property <string> zone-line: Ui.setup-step != 5 ? "" : Ui.setup-note != "" ? Ui.setup-note : Ui.setup-view == 2 ? Ui.zone-region : "";
     Heading { text: Ui.t("setup.title"); }
     Clock {}
     Label {
         x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 190px * Ui.s; height: 40px * Ui.s; size: 28; color: Ui.muted;
-        text: Ui.t("setup.step") + " " + (root.place + 1) + " " + Ui.t("setup.of") + " 6";
+        text: Ui.t("setup.step") + " " + (root.place + 1) + " " + Ui.t("setup.of") + " " + root.steps;
     }
-    for i in 6: Rectangle {
+    for i in root.steps: Rectangle {
         x: Ui.flow(96px * Ui.s + i * 76px * Ui.s, parent.width - self.width); y: 250px * Ui.s; width: 60px * Ui.s; height: 10px * Ui.s;
         border-radius: Ui.r * (5px * Ui.s); background: i == root.place ? Ui.accent : Ui.raised;
     }
@@ -181,12 +183,17 @@ export component Setup inherits Rectangle {
             selected: (Ui.sites.length == 0) == (i == 1); checked: self.selected;
         }
     }
+    // Step 7, the look of Settings: tiles or the menu at the side, focus ids 6 and 7.
+    if Ui.setup-step == 6: LayoutChoice {
+        x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 440px * Ui.s; width: 1256px * Ui.s; first: 6;
+    }
     // Continue sets an own password.
     for item[i] in [Ui.t("back"), Ui.t("setup.skip"), Ui.t(Ui.setup-step == 3 && Ui.setup-view == 3 ? "password.set" : "setup.continue")]: Button {
         // There is nothing to go back to from the first step.
         visible: i > 0 || Ui.setup-step > 0;
-        // Lower under the keys of an own password, a Wi-Fi password and a search.
-        x: Ui.flow(96px * Ui.s + i * 340px * Ui.s, parent.width - self.width); y: (Ui.setup-view == 3 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
+        // Lower under the keys of an own password, a Wi-Fi password and a search,
+        // and under the drawings of Settings.
+        x: Ui.flow(96px * Ui.s + i * 340px * Ui.s, parent.width - self.width); y: (Ui.setup-view == 3 || Ui.setup-step == 6 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
         target: 2 + i; caption: item; enabled: i < 2 || !Ui.setup-busy;
     }
     Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]; }

@@ -105,9 +105,6 @@ pub fn activate(window: &MenuWindow) {
     if debian::busy(&ui) {
         return;
     }
-    // The page says what became of the button pressed last. The one of the
-    // system updates keeps the restart that waits.
-    ui.set_debian_last(false);
     match ui.get_update_status().as_str() {
         "updates.checking" | "updates.installing" => {}
         "updates.new" | "updates.failed" => install(window),
@@ -247,8 +244,8 @@ fn installed() -> Version {
 
 /// The newest version published, None when GitHub could not be asked.
 pub fn available() -> Option<Option<Version>> {
-    let refs = fetch("git")
-        .or_else(|| std::env::var_os("WSL_DISTRO_NAME").and_then(|_| fetch("git.exe")));
+    let refs =
+        fetch("git").or_else(|| std::env::var_os("WSL_DISTRO_NAME").and_then(|_| fetch("git.exe")));
     refs.map(|s| latest(&s))
 }
 

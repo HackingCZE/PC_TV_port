@@ -143,7 +143,7 @@ fn running_apps_shows_apps_and_closes_each_only_when_told() {
     assert_eq!((low.get_left(), rows), (30, vec![0, 4, 5, 6]));
     ui.set_chrome_paused(false);
     assert_eq!(
-        RUNNING.with_borrow(|running| running.iter().filter(|app| app.asked).count()),
+        RUNNING.with_borrow(|running| running.iter().filter(|app| app.asked.is_some()).count()),
         0
     );
 

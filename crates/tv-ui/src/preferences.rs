@@ -21,6 +21,8 @@ struct Preferences {
     developer: bool,
     // Stored the other way round, so that a file without it means "go round".
     stop_at_row_end: bool,
+    // As above: a file without it, as from an older version, means tiles.
+    settings_menu: bool,
     // Stored the other way round too: a file without it means "with sound".
     intro_silent: bool,
     // As above.
@@ -51,6 +53,7 @@ impl Preferences {
             fps: ui.get_fps_on(),
             developer: ui.get_developer(),
             stop_at_row_end: !ui.get_wrap(),
+            settings_menu: !ui.get_tiles(),
             intro_silent: !ui.get_intro_sound(),
             clicks_off: ui.get_clicks() == 0,
             clicks_loudness: match ui.get_clicks() {
@@ -78,6 +81,7 @@ impl Preferences {
         ui.set_fps_on(self.fps);
         ui.set_developer(self.developer);
         ui.set_wrap(!self.stop_at_row_end);
+        ui.set_tiles(!self.settings_menu);
         ui.set_intro_sound(!self.intro_silent);
         ui.set_clicks(if self.clicks_off {
             0
@@ -133,14 +137,15 @@ mod tests {
         let menu = dashboard(true).unwrap();
         let ui = menu.global::<Ui>();
         assert_eq!(Preferences::from_ui(&ui), Preferences::default());
-        let open = |section| ui.invoke_activate(navigation::row(&ui, section));
-        ui.invoke_activate(1);
-        open(Section::Appearance);
-        ui.invoke_activate(18);
+        let open = |section| navigation::settings(&menu, section);
+        open(Section::Text);
+        ui.invoke_activate(10);
         assert!(ui.get_text_scale() < 1.);
-        ui.invoke_activate(19);
+        ui.invoke_activate(11);
         assert_eq!(ui.get_text_scale(), 1.);
-        for id in [11, 15, 20] {
+        ui.invoke_activate(12);
+        open(Section::Appearance);
+        for id in [11, 15] {
             ui.invoke_activate(id);
         }
         open(Section::Apps);
@@ -152,21 +157,23 @@ mod tests {
         ui.invoke_activate(11);
         ui.invoke_activate(10);
         assert!(ui.get_chrome_clock() && !ui.get_media_clock());
-        ui.invoke_activate(15);
+        open(Section::Size);
+        ui.invoke_activate(13);
         assert_eq!(ui.get_chrome_size(), 3);
         open(Section::Language);
         let first = 10 + ui.get_languages().row_count() as i32;
         ui.invoke_activate(first + 1);
-        ui.invoke_activate(first + 3);
+        open(Section::Time);
+        ui.invoke_activate(11);
         assert_eq!(ui.get_time(), "7:42 PM");
         open(Section::Power);
         ui.invoke_activate(14);
         assert_eq!(ui.get_seconds(), 0);
-        ui.invoke_activate(19);
+        open(Section::Delay);
+        ui.invoke_activate(14);
         assert_eq!(ui.get_seconds(), 1);
         assert_eq!(ui.get_sleep_index(), -1);
-        ui.set_section(Section::Updates);
-        navigation::go(&ui, Page::Settings, 12);
+        open(Section::Updates);
         ui.invoke_activate(12);
         assert!(!ui.get_auto_update());
         // The preview's slideshow: ten seconds, shuffled.
@@ -174,7 +181,9 @@ mod tests {
         for id in [4, 5] {
             ui.invoke_activate(id);
         }
+        ui.set_tiles(false);
         let settings = Preferences::from_ui(&ui);
+        assert!(settings.settings_menu);
         assert_eq!((settings.slide_seconds, settings.shuffle), (Some(10), true));
         let dir = tempfile::tempdir().unwrap();
         settings.save(dir.path()).unwrap();
@@ -182,7 +191,7 @@ mod tests {
             serde_json::from_slice(&fs::read(dir.path().join("preferences.json")).unwrap())
                 .unwrap();
         Preferences::default().apply(&ui);
-        assert_eq!(ui.get_chrome_size(), 0);
+        assert_eq!((ui.get_chrome_size(), ui.get_tiles()), (0, true));
         navigation::new_favorite(&ui, "", "", 0);
         assert_eq!(ui.get_letters().row_data(15).unwrap(), "z");
         loaded.apply(&ui);
@@ -206,10 +215,9 @@ mod tests {
             ui.get_clicks()
         };
         // OK on the row goes from normal over loud and off to quiet.
-        ui.set_section(Section::Sound);
-        navigation::go(&ui, Page::Settings, crate::sound::CLICKS);
+        navigation::settings(&menu, Section::Picture);
         let levels = [(); 4].map(|()| {
-            ui.invoke_activate(crate::sound::CLICKS);
+            ui.invoke_activate(15);
             restart(&ui)
         });
         assert_eq!(levels, [3, 0, 1, 2]);
@@ -235,14 +243,16 @@ mod tests {
         old.apply(&ui);
         assert_eq!(Preferences::from_ui(&ui), old);
         assert!(!ui.get_wrap() && !ui.get_intro_sound());
+        // An update from before the two looks of Settings gives tiles.
+        assert!(ui.get_tiles());
         assert_eq!((ui.get_chrome_size(), ui.get_seconds()), (2, 1800));
         // The controls in their new places change these same fields back.
         for (section, id) in [
             (Section::Apps, 10),
             (Section::Apps, 11),
-            (Section::Apps, 12),
-            (Section::Appearance, 21),
-            (Section::Sound, crate::sound::INTRO),
+            (Section::Size, 10),
+            (Section::Look, 15),
+            (Section::Picture, 16),
             (Section::Power, 11),
         ] {
             navigation::settings(&menu, section);

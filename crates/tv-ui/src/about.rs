@@ -1,4 +1,4 @@
-//! The rows of Settings → Updates → About this device.
+//! The rows of Settings → System → About this device.
 //! Whatever cannot be read is shown as a dash, never as a guess.
 use crate::i18n::t;
 use crate::{MenuWindow, Page, Spec, Ui};
@@ -126,7 +126,11 @@ pub fn collect() -> Vec<Row> {
     let ram = (ram > 0).then(|| format!("{} GiB", crate::device::gib(ram)));
     add("about.memory", t("about.total"), ram);
 
-    add("about.graphics", t("about.model"), crate::device::gpu_name());
+    add(
+        "about.graphics",
+        t("about.model"),
+        crate::device::gpu_name(),
+    );
 
     // ponytail: the first disk with a model. Look up the disk under / when
     // a machine with several disks shows the wrong one.
