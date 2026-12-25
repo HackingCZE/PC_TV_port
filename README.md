@@ -18,14 +18,15 @@
 ## What you can do
 
 - Open favorite sites from Home, browse Chrome with the TV toolbar and return to your tabs later.
-- Play local videos, start a photo slideshow or browse files on mounted drives.
+- Play local videos and photo slideshows. Copy, move and delete files, also on USB drives.
 - Pair a phone by QR code and PIN for a touchpad, arrow keys and text entry.
 - Install a few free apps, such as VLC, Kodi or RetroArch, from [Flathub](https://flathub.org) and [leave them with Home](docs/usage.md#my-apps). They are made by others and PC TV does not test them.
-- Let the picture and the sound follow the HDMI cable, and choose the resolution in Settings.
+- Let the picture and the sound follow the HDMI cable, or choose the screen, the resolution and the sound output in Settings.
 - Choose from 11 languages or [import your own translation](docs/languages.md). Adjust text size, background and sleep timer.
-- Install new versions from Settings. Nothing is installed until you confirm it.
+- Get a notice when a new version is out, and update Debian and Chrome with a button. Nothing is installed until you confirm it.
+- Ask for a password at start if you like. [Sign-in](docs/usage.md#sign-in) is off by default.
 
-Closed-lid operation, wake and TV remote support still need [hardware testing](docs/plan.md#why-start-with-the-tv).
+Closed-lid operation and waking still need [testing on real hardware](docs/testing-0.3.md). TV remotes that work through HDMI-CEC are [not supported yet](docs/plan.md#why-start-with-the-tv).
 
 ## Install
 
@@ -34,7 +35,7 @@ Closed-lid operation, wake and TV remote support still need [hardware testing](d
 
 You need a 64-bit (amd64) laptop or PC with at least 16 GB of disk space, ideally 8 GB of RAM, and a USB stick of 2 GB or more. The installation needs no internet connection. Only Google Chrome is downloaded, by the installer over a network cable or later by the setup.
 
-1. Download `pc-tv-<version>.iso` from [Releases](https://github.com/HackingCZE/PC_TV_port/releases). These steps are for version 0.2. Version 0.1.0 can only erase a whole disk.
+1. Download `pc-tv-<version>.iso` from [Releases](https://github.com/HackingCZE/PC_TV_port/releases). These steps are for version 0.2 and later. Version 0.1.0 can only erase a whole disk.
 2. Write it to the USB stick with [balenaEtcher](https://etcher.balena.io/) or with [Rufus](https://rufus.ie/) in either of its modes.
 3. Start the laptop from the stick and choose **Install PC TV**. Install into free space, for example [next to Windows](docs/usage.md#next-to-windows), or on a whole disk. The installer lists the changes and asks before it erases anything. Then it takes 10–30 minutes.
 4. After the restart, follow the setup screens. Change the default password (`tv` / `pctv`) there or later in **Settings → Security → Password**.
@@ -45,7 +46,7 @@ You need a 64-bit (amd64) laptop or PC with at least 16 GB of disk space, ideall
 
 [Using PC TV](docs/usage.md) · [Development and releases](docs/development.md) · [Extending PC TV](docs/extending.md) · [Contributing](CONTRIBUTING.md)
 
-[Architecture](docs/architecture.md) · [Requirements and decisions](docs/requirements.md) · [Project plan](docs/plan.md)
+[Developer mode](docs/developer-mode.md) · [Translations](docs/languages.md) · [Architecture](docs/architecture.md) · [Requirements and decisions](docs/requirements.md) · [Project plan](docs/plan.md)
 
 ## License
 

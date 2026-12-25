@@ -6,9 +6,9 @@ The installed system runs a menu and a service that share a Rust library. The [d
 
 ## Three development and test environments
 
-1. **VS Code and WSL 2.** The editor runs on Windows. The [WSL extension](https://code.visualstudio.com/docs/remote/wsl) runs Linux tools in the selected distribution, which also needs Rust and Cargo. [WSLg](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps) displays the Slint window on the Windows desktop. When built with both protocols, Slint uses X11 through XWayland under WSL because Weston can crash during window operations over Wayland. Develop the rules, service, menu and communication between them here. The VM will cover automatic login and management of the entire graphical session.
-2. **Debian in VirtualBox.** Once the WSL tests pass, install from an ISO onto a blank virtual disk. Test startup without the installation media, the entire session and memory management. Keep the installation and a baseline snapshot for repeat tests.
-3. **Laptop and TV.** Start by booting from USB, leaving Windows untouched. This is where we can assess HDMI, the TV remote, wake behavior, power and video performance on the target hardware.
+1. **VS Code and WSL 2.** The editor runs on Windows. The [WSL extension](https://code.visualstudio.com/docs/remote/wsl) runs Linux tools in the selected distribution, which also needs Rust and Cargo. [WSLg](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps) displays the Slint window on the Windows desktop. When built with both protocols, Slint uses X11 through XWayland under WSL because Weston can crash during window operations over Wayland. Develop the rules, service, menu and communication between them here. The VM covers automatic login and the entire graphical session.
+2. **Debian in VirtualBox.** Once the WSL tests pass, install from an ISO, once onto a blank virtual disk and once next to another system. Test startup without the installation media, the entire session and memory management. Keep the installation and a baseline snapshot for repeat tests.
+3. **Laptop and TV.** Install next to Windows or on a whole disk. The image has no live system, so nothing can be tried without installing. This is where we can assess HDMI, the TV remote, wake behavior, power and video performance on the target hardware.
 
 ## How to test a change
 
@@ -58,20 +58,29 @@ crates/
   tv-service/                Linux service for memory and app requests
     src/linux.rs             read /proc/meminfo
     src/apps.rs              launch allowed programs
+    src/splash.rs            the logo on the screen until the menu's window is there
     src/main.rs              handle local connections
   tv-ui/                     app shown on the TV
     src/view_model.rs        screen state and actions independent of Slint types
     locales/*.json           strings by ID and language names
     src/i18n.rs              load translations and select a language
     src/preferences.rs       load and save PC TV preferences
+    src/navigation.rs        what each key and focus ID does on every page
+    src/setup.rs, src/setup/ the steps of the first setup
     src/signin.rs            optional sign-in at start and after waking
+    src/sleep.rs             the idle timer, standby and what holds it back
     src/display.rs           screen modes from xrandr, kept only after Keep, per screen
     src/power.rs             battery and temperature during sleep, in the system's journal
     src/power_button.rs      the laptop's power button, held back from systemd-logind
     src/wallpaper.rs         the wallpapers scaled once per size
     src/sound.rs             follow the picture with the sound and notice changes in PipeWire
     src/sound/               the outputs, the one to use, its volume and mute, and their list
+    src/indicators.rs        volume, network and Bluetooth beside the clock
+    src/clicks.rs            the sounds that follow the focus
     src/chrome.rs            Chrome process, display capture and input
+    src/remote.rs, src/remote/ the phone's page, pairing, taps and typing
+    src/updates.rs, src/updates/ new versions, their notice and trial, and Debian's packages
+    src/developer/           SSH, the terminal and the pctv command
     src/running.rs           apps left open with Home and the low memory warning
     src/apps/                My apps: Flatpak, the store page and the windows of apps under X11
     src/device.rs            resource usage and process list
@@ -114,7 +123,7 @@ The menu communicates with the service over a local Unix socket named `pc-tv-por
 
 ### Local media and localization
 
-The `tv-ui/src/media` module tracks folder history, selection and playback. The file browser and player share the same `MenuWindow`. Directory reads and image decoding run off the Slint thread. libmpv decodes video with software rendering. At most one RGB frame waits for redraw. A worker thread copies, moves and deletes files. `media/transfer.rs` has the rules that keep them safe and knows nothing of the screen. `media/usb.rs` asks udisks2 to mount and eject USB drives. Leaving the player closes the control channel. The worker releases the rendering context and then the player. Performance on the target laptop still needs measurement.
+The `tv-ui/src/media` module tracks folder history, selection and playback. The file browser and player share the same `MenuWindow`. Directory reads and image decoding run off the Slint thread. libmpv decodes video on the graphics chip that has the screen where it can (`hwdec`), and draws each frame in memory. At most one RGB frame waits for redraw. A worker thread copies, moves and deletes files. `media/transfer.rs` has the rules that keep them safe and knows nothing of the screen. `media/usb.rs` asks udisks2 to mount and eject USB drives. Leaving the player closes the control channel. The worker releases the rendering context and then the player. Performance on the target laptop still needs measurement.
 
 Slint retrieves strings through `Ui.t(id)`. A binding to the language index refreshes the open screen on a language change. Rust uses the same keys through `i18n::t`. Workers receive the language when an app opens or requests data. Storing the language code preserves the user's choice if the list order changes.
 

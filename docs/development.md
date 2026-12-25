@@ -19,7 +19,7 @@ rustup component add clippy rustfmt
 
 Install [Google Chrome for Linux](https://www.google.com/chrome/) separately using its Ubuntu or Debian DEB package. The menu reports missing apps when you try to launch them. Xvfb hosts Chrome inside the TV window. Native Linux network controls also need NetworkManager and BlueZ running.
 
-For Chinese, Arabic, Urdu, Hindi and Bengali text, install `fonts-noto-cjk` and `fonts-noto-core`. The Debian network installer requests these packages during installation.
+For Chinese, Arabic, Urdu, Hindi and Bengali text, install `fonts-noto-cjk` and `fonts-noto-core`. The installer image carries both packages.
 
 ## Run in VS Code and WSL 2
 
@@ -60,7 +60,7 @@ Slint loads shared components from [widgets.slint](../crates/tv-ui/ui/widgets.sl
 
 ## Tests
 
-The workspace command above runs the default suite. GitHub runs it for every pull request and release branch, with a syntax check of the shell scripts. Use `cargo test --locked -p tv-core` for headless rules and protocol tests. The following graphical checks are opt-in. See [Contributing](../CONTRIBUTING.md#testing) for which environment to use.
+The workspace command above runs the default suite. GitHub runs it for every pull request and release branch, with a syntax check of the shell scripts. It builds the update package and the image only for a version tag. Use `cargo test --locked -p tv-core` for headless rules and protocol tests. The following graphical checks are opt-in. See [Contributing](../CONTRIBUTING.md#testing) for which environment to use.
 
 ### Appearance
 
@@ -80,11 +80,15 @@ The **PC TV: testovací média** (test media) task uses the local `target/test-m
 PC_TV_MEDIA_ROOT="$PWD/target/test-media" cargo test --locked -p tv-ui play_local_media_in_one_window -- --ignored
 ```
 
+### Phone page
+
+`node crates/tv-ui/tests/phone-taps.cjs` checks how the phone page times and orders taps. It needs only Node.js. GitHub does not run it.
+
 ## Phone remote in WSL
 
 Start with `bash scripts/dev.sh --pair-phone`. Follow the [pairing steps](usage.md#pair-a-phone) after configuring the connection below.
 
-WSL NAT requires Windows Rust with MSVC and the Windows SDK. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443. With HTTPS or a fixed address, pair the phone again after each restart.
+WSL NAT requires Windows Rust with MSVC and the Windows SDK. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443. A phone stays paired across restarts. With HTTPS or a fixed address that ends when the address or the port changes.
 
 **HTTPS** is the default when there is no `phone-http-ip` file. Transfer the public `pc-tv-root.crt` from the PC to your phone over a trusted channel and enable trust for it. WSL development exports it to `target/pc-tv-root.crt`. Never transfer `phone-identity.pem`. If the LAN IP changes, remove the old trust and repeat with the new certificate. The default WSL address is `https://<LAN-IP>/`. Allow only the helper on TCP 443 from your trusted local subnet for this mode.
 
@@ -103,7 +107,7 @@ sudo apt install xorriso apt-utils wget   # once
 bash scripts/build-iso.sh
 ```
 
-Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies, about 330 MB before Flatpak was added, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
+Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies and puts them on the image, so that the installation needs no network. The image of 0.2.4 is 1.3 GB. The packages added since then, such as Flatpak and the drivers for video decoding, make it larger. By how much is not measured yet.
 
 The image starts with **Install PC TV**, which asks for the language, the country and the keyboard layout, and then how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. [room.sh](../image/room.sh) explains how to make room when no disk has 16 GB free.
 
@@ -119,9 +123,9 @@ To install in VirtualBox, attach the image to a machine with a blank disk and on
 
 A pushed tag `v<version>` makes GitHub test, build and publish a test release, see [build.yml](../.github/workflows/build.yml).
 
-1. Run `bash scripts/release.sh <version>` on the release branch. It sets the version in [Cargo.toml](../Cargo.toml) and `Cargo.lock`, starts `docs/releases/<version>.md` from the commits since the last tag and stops.
+1. Run `bash scripts/release.sh <version>` on the release branch. It sets the version in [Cargo.toml](../Cargo.toml) and `Cargo.lock`, starts `docs/releases/<version>.md` from the commits since the last tag and stops. If that file is already there, as the draft for 0.3.0 is, it goes on with step 3.
 2. Edit that file, such as [0.2.4.md](releases/0.2.4.md). The workflow uses it as the release notes. The notice on the TV shows the first sentence of the first six items in its first list.
-3. Run the script again. It runs the tests and builds the update package and [the image](#build-the-installer-image) with their checksums into `target`. Install the image in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
+3. Run the script again if it stopped. It runs the tests and builds the update package and [the image](#build-the-installer-image) with their checksums into `target`. Install the image in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
 4. Type the tag where the script asks for it. Only then does it commit the version, tag the commit and push both. Anything else stops it, and it can be run again. **Check for updates** finds a tag as soon as it is pushed, so confirm only when ready. The notice on the TV waits until the release is published.
 5. The workflow checks that the tag and `Cargo.toml` name the same version. It runs the tests and builds the update package and the ISO at the same time, and publishes them with their checksums and `update.sh` as a prerelease when both have passed. A TV can install the version only from then on.
 6. Try the update and the ISO from the release. To make it the latest stable release, remove the prerelease mark in [GitHub Releases](https://github.com/HackingCZE/PC_TV_port/releases).
