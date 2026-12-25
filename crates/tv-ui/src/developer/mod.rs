@@ -112,19 +112,25 @@ fn open_terminal(menu: &MenuWindow, mut command: Command) {
     let weak = menu.as_weak();
     std::thread::spawn(move || {
         let status = child.wait();
-        let _ = weak.upgrade_in_event_loop(move |menu| {
-            TERMINAL.set(None);
-            let ui = menu.global::<Ui>();
-            ui.set_terminal_open(false);
-            ui.invoke_activity();
-            navigation::go(&ui, Page::Home, 3);
-            // `close_terminal` ends it with a signal, which is no failure.
-            let closed = |s: std::process::ExitStatus| s.signal() == Some(Signal::TERM.as_raw());
-            if !status.is_ok_and(|s| s.success() || closed(s)) {
-                menu.set_message(t("dev.failed").into());
-            }
-        });
+        // `close_terminal` ends it with a signal, which is no failure.
+        let closed = |s: std::process::ExitStatus| s.signal() == Some(Signal::TERM.as_raw());
+        let failed = !status.is_ok_and(|s| s.success() || closed(s));
+        let _ = weak.upgrade_in_event_loop(move |menu| terminal_ended(&menu, failed));
     });
+}
+
+fn terminal_ended(menu: &MenuWindow, failed: bool) {
+    TERMINAL.set(None);
+    let ui = menu.global::<Ui>();
+    ui.set_terminal_open(false);
+    // Going to sleep ends it too, which must not wake the TV.
+    if !ui.get_asleep() {
+        ui.invoke_activity();
+    }
+    navigation::go(&ui, Page::Home, 3);
+    if failed {
+        menu.set_message(t("dev.failed").into());
+    }
 }
 
 /// Home on the phone. The terminal is a program of its own, which the phone's
@@ -175,6 +181,39 @@ mod tests {
             assert_eq!(menu.get_message(), t("dev.unlocked"));
             assert!(!ui.get_ssh_busy() && ui.get_ssh_message().is_empty());
         }
+    }
+
+    #[test]
+    fn a_terminal_that_sleep_ends_does_not_wake_the_tv() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(false).unwrap();
+        let ui = menu.global::<Ui>();
+        // As the terminal leaves it: asked for at start and after waking, or off.
+        for sign_in in [2, 0] {
+            ui.set_sign_in(sign_in);
+            navigation::go(&ui, Page::Settings, 10);
+            ui.set_terminal_open(true);
+            crate::sleep::start(&menu);
+            terminal_ended(&menu, false);
+            assert!(ui.get_asleep() && !ui.get_terminal_open());
+            ui.invoke_activity();
+            assert!(!ui.get_asleep());
+            assert_eq!(ui.get_locked(), sign_in == 2);
+            assert_eq!(
+                (ui.get_page(), menu.get_message().as_str()),
+                (Page::Home, "")
+            );
+            crate::signin::LOCKED.store(false, std::sync::atomic::Ordering::Relaxed);
+            ui.set_locked(false);
+        }
+        // One that ends while the TV is awake counts as use.
+        ui.set_terminal_open(true);
+        ui.set_countdown(9);
+        terminal_ended(&menu, true);
+        assert_eq!(
+            (ui.get_countdown(), menu.get_message()),
+            (0, t("dev.failed").into())
+        );
     }
 
     #[test]
