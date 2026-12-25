@@ -9,7 +9,7 @@ export component AppTile inherits Rectangle {
     property <float> zoom: focused ? 1.05 : 1;
     animate zoom { duration: 150ms; easing: ease-out; }
     property <float> scale: Ui.s * zoom;
-    property <color> fill: Ui.missing[index] ? #435054 : Ui.tiles[index];
+    property <color> fill: Ui.missing[index] ? #435054 : Ui.app-colors[index];
     width: 408px * scale; height: 340px * scale;
     if focused: Ring { radius: 32px * root.scale; }
     Rectangle {
@@ -29,7 +29,7 @@ export component AppTile inherits Rectangle {
             }
             badge := Label {
                 x: Ui.flow((Ui.missing[root.index] ? 18px : 44px) * root.scale, parent.width - self.width);
-                text: Ui.missing[root.index] ? Ui.t("missing") : Ui.chrome-paused && root.index == 0 ? Ui.t("paused") : Ui.t("running");
+                text: Ui.missing[root.index] ? Ui.t("missing") : Ui.app-state(root.index);
                 size: 24 * root.zoom; color: Ui.accent;
             }
         }
@@ -68,7 +68,19 @@ export component SiteTile inherits Rectangle {
         text: root.add ? root.label : root.site.name;
         overflow: elide;
     }
-    if target >= 0: Hit { target: root.target; }
+    if target >= 0: hit := Hit {
+        target: root.target;
+        // Pressing a saved site for as long as a held OK, see menu.slint,
+        // picks it up too. Sliding off the tile calls it off, as with a click.
+        Timer {
+            interval: 600ms;
+            // The home screen also stays under the quick panel and the Power question.
+            running: hit.pressed && !hit.spent && !root.add && Ui.moving < 0 && !Ui.locked
+                && (Ui.page == Page.home || Ui.page == Page.sites)
+                && hit.mouse-x >= 0 && hit.mouse-x <= hit.width && hit.mouse-y >= 0 && hit.mouse-y <= hit.height;
+            triggered => { hit.spent = true; Ui.focus-id = root.target; Ui.hold(true); }
+        }
+    }
 }
 
 export component Home inherits Rectangle {
@@ -107,10 +119,11 @@ export component Home inherits Rectangle {
         add: true; glyph: @image-url("art/grid.svg"); label: Ui.t("sites.more");
         target: 12;
     }
-    // While a site is being placed, everything but the five places goes dark.
+    // While a site is being placed, everything but the five places goes dark
+    // and takes no click.
     property <bool> placing: Ui.moving >= 0 && Ui.moving < Ui.sites.length;
     property <string> landing: placing && Ui.focus-id >= 7 && Ui.focus-id < 12 ? Ui.home[Ui.focus-id - 7].name : "";
-    if placing: Rectangle { width: 1920px * Ui.s; height: 1080px * Ui.s; background: #000000c0; }
+    if placing: Rectangle { width: 1920px * Ui.s; height: 1080px * Ui.s; background: #000000c0; TouchArea {} }
     Label {
         x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 646px * Ui.s; height: 40px * Ui.s; size: 32;
         text: placing ? Ui.t("slot.choose") + ": " + Ui.sites[Ui.moving].name : Ui.t("sites");
@@ -143,10 +156,12 @@ export component ExtraApps inherits Rectangle {
     Wallpaper { scene: Ui.performance ? 3 : Ui.wallpaper; }
     Heading { text: Ui.t("dev.apps"); }
     Clock {}
-    for title[i] in Ui.extra-apps: SiteTile {
+    for app[i] in Ui.extra-apps: SiteTile {
         property <int> line: floor(i / 6) - Ui.offset;
         visible: line >= 0 && line < 4;
-        target: i; label: title; glyph: @image-url("art/apps.svg"); add: true;
+        target: i; label: app.add ? Ui.t("app.store") : app.name; add: app.icon.width == 0;
+        glyph: app.add ? @image-url("art/plus.svg") : @image-url("art/apps.svg");
+        site: {name: app.name, initials: "", tint: Ui.card, icon: app.icon};
         x: Ui.flow((96px + mod(i, 6) * 292px) * Ui.s, parent.width - self.width); y: (186px + line * 200px) * Ui.s;
     }
     Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("home")}]; }

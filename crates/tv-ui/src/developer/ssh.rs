@@ -1,4 +1,4 @@
-use crate::{MenuWindow, Page, Ui, navigation::DEVELOPER, password, t};
+use crate::{MenuWindow, Page, Section, Ui, password, t};
 use slint::ComponentHandle;
 use std::process::{Command, Stdio};
 
@@ -61,9 +61,13 @@ fn show(menu: &MenuWindow, action: &str, status: Option<&str>, addresses: &str) 
         ""
     };
     ui.set_ssh_message(message.into());
-    // Not once the user has left Developer (9) while the helper was running.
-    if action == "enable" && default && ui.get_page() == Page::Settings && ui.get_section() == DEVELOPER {
-        ui.set_section(8);
+    // Not once the user has left the row for another view or section while the
+    // helper was running.
+    let here = ui.get_page() == Page::Settings
+        && ui.get_section() == Section::Security
+        && !ui.get_password_view()
+        && !ui.get_sign_in_view();
+    if action == "enable" && default && here {
         password::open(&ui);
         password::refuse(&ui, t(message));
     }
@@ -78,18 +82,24 @@ mod tests {
         i_slint_backend_testing::init_no_event_loop();
         let menu = crate::dashboard(true).unwrap();
         let ui = menu.global::<Ui>();
-        let developer = || {
-            ui.set_section(DEVELOPER);
+        let security = || {
+            ui.set_section(Section::Security);
             crate::navigation::go(&ui, Page::Settings, 10);
         };
-        developer();
-        // Opening Developer only reads the state.
+        security();
+        // Opening Security only reads the state.
         show(&menu, "status", Some("off default\n"), "");
-        assert_eq!((ui.get_section(), ui.get_password_view()), (DEVELOPER, false));
+        assert_eq!(
+            (ui.get_section(), ui.get_password_view()),
+            (Section::Security, false)
+        );
         assert_eq!(ui.get_ssh_message(), "dev.password");
         show(&menu, "enable", Some("off default\n"), "");
         assert!(ui.get_password_view() && !ui.get_ssh_on());
-        assert_eq!((ui.get_section(), ui.get_focus_id()), (8, 10));
+        assert_eq!(
+            (ui.get_section(), ui.get_focus_id()),
+            (Section::Security, 10)
+        );
         assert_eq!(
             (ui.get_setup_password(), ui.get_setup_note()),
             (3, t("dev.password").into())
@@ -98,10 +108,13 @@ mod tests {
         crate::navigation::go(&ui, Page::Home, 3);
         show(&menu, "enable", Some("off default\n"), "");
         assert_eq!((ui.get_page(), ui.get_password_view()), (Page::Home, false));
-        developer();
+        security();
         show(&menu, "enable", Some("on changed\n"), "ssh tv@192.168.1.5");
         assert!(ui.get_ssh_on() && ui.get_ssh_message().is_empty());
-        assert_eq!((ui.get_section(), ui.get_password_view()), (DEVELOPER, false));
+        assert_eq!(
+            (ui.get_section(), ui.get_password_view()),
+            (Section::Security, false)
+        );
     }
 
     /// Runs image/ssh.sh without root. The programs it calls are fakes in

@@ -1,4 +1,4 @@
-use crate::{MenuWindow, Net, Page, Ui, Web, t};
+use crate::{Media, MenuWindow, Net, Page, Ui, Web, t};
 use slint::{
     ComponentHandle,
     winit_030::{WinitWindowAccessor, winit::event::WindowEvent},
@@ -82,7 +82,18 @@ fn resumed(before: (Option<f64>, Instant), now: (Option<f64>, Instant)) -> bool 
 pub(crate) fn blocked(menu: &MenuWindow) -> bool {
     let ui = menu.global::<Ui>();
     let net = menu.global::<Net>();
-    if ui.get_terminal_open() || ui.get_extra_running() > 0 || ui.get_ssh_busy() {
+    // Files are being copied, moved or deleted, on whatever page.
+    if menu.global::<Media>().get_busy() {
+        return true;
+    }
+    if ui.get_terminal_open() || ui.get_ssh_busy() || ui.get_updating() {
+        return true;
+    }
+    // A program that never opens a window leaves the menu in front.
+    if ui.get_app_front() && !crate::apps::menu_in_front(menu) {
+        return true;
+    }
+    if menu.global::<crate::Apps>().get_working() {
         return true;
     }
     match ui.get_page() {
@@ -102,6 +113,9 @@ pub fn attach(menu: &MenuWindow) {
         clock.set(Instant::now());
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
+        if ui.get_asleep() || ui.get_countdown() > 0 {
+            crate::power_button::woke();
+        }
         ui.set_countdown(0);
         // Every wake passes here: a refused hibernate and the first input
         // after a real one. vmwgfx drops the host pointer image when a refused
@@ -122,14 +136,21 @@ pub fn attach(menu: &MenuWindow) {
             screen("on");
         }
         if woke {
+            crate::power::ended();
+            crate::updates::notice::check(&menu);
             ui.invoke_intro_start();
         }
     });
     let weak = menu.as_weak();
+    // The mouse button that is down as Back.
+    let back = Cell::new(None);
     menu.window().on_winit_window_event(move |_, event| {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
         use slint::winit_030::winit::event::{ElementState, TouchPhase};
+        if let WindowEvent::Focused(focused) = event {
+            crate::apps::focused(&menu, *focused);
+        }
         if matches!(event, WindowEvent::CursorMoved { .. }) {
             crate::phone::mouse_moved(&menu);
         }
@@ -158,27 +179,28 @@ pub fn attach(menu: &MenuWindow) {
                 return slint::winit_030::EventResult::PreventDefault;
             }
         }
-        // With a mouse alone the right button, or one on its side, goes back.
-        // A page in Chrome gets its own clicks.
+        // With a mouse alone the right button, or one on its side, is Back, also
+        // held. A page in Chrome gets its own clicks.
         use slint::winit_030::winit::event::MouseButton;
         let in_chrome = ui.get_page() == Page::Browser && menu.global::<Web>().get_ready();
         if let WindowEvent::MouseInput {
-            state: ElementState::Pressed,
-            button: MouseButton::Right | MouseButton::Back,
+            state,
+            button: button @ (MouseButton::Right | MouseButton::Back),
             ..
         } = event
-            && !in_chrome
+            && match state {
+                ElementState::Pressed => !in_chrome,
+                // Only the end of a press that was Back, not of one that woke the TV.
+                ElementState::Released => back.get() == Some(*button),
+            }
         {
-            let weak = menu.as_weak();
-            // Not from within the event that is being handled.
-            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-                let Some(menu) = weak.upgrade() else { return };
-                let text: slint::SharedString = slint::platform::Key::Escape.into();
-                use slint::platform::WindowEvent::{KeyPressed, KeyReleased};
-                menu.window()
-                    .dispatch_event(KeyPressed { text: text.clone() });
-                menu.window().dispatch_event(KeyReleased { text });
-            });
+            let down = *state == ElementState::Pressed;
+            back.set(down.then_some(*button));
+            // Not from within the event that is being handled. The event loop
+            // keeps the order, which two timers due at once do not.
+            let _ = menu
+                .as_weak()
+                .upgrade_in_event_loop(move |menu| back_button(&menu, down));
             return slint::winit_030::EventResult::PreventDefault;
         }
         slint::winit_030::EventResult::Propagate
@@ -194,6 +216,9 @@ pub fn attach(menu: &MenuWindow) {
         let now = (uptime(), Instant::now());
         let sleeps = !cfg!(test) && !menu.global::<Net>().get_host();
         if resumed(tick.replace(now), now) && sleeps {
+            crate::power_button::woke();
+            // The system can have slept without `start`, by a key of its own.
+            crate::signin::slept(&menu);
             ui.invoke_activity();
             return;
         }
@@ -208,6 +233,21 @@ pub fn attach(menu: &MenuWindow) {
             Some(0) => start(&menu),
             n => ui.set_countdown(n.unwrap_or(0)),
         }
+    });
+}
+
+/// A mouse button pressed or let go as the Back key, so holding it does what
+/// holding the key does.
+pub fn back_button(menu: &MenuWindow, down: bool) {
+    use slint::platform::{
+        Key,
+        WindowEvent::{KeyPressed, KeyReleased},
+    };
+    let text = Key::Escape.into();
+    menu.window().dispatch_event(if down {
+        KeyPressed { text }
+    } else {
+        KeyReleased { text }
     });
 }
 
@@ -242,7 +282,10 @@ fn screen(state: &'static str) {
 fn standby(menu: &MenuWindow) {
     let weak = menu.as_weak();
     slint::Timer::single_shot(Duration::from_secs(3), move || {
-        if weak.upgrade().is_some_and(|menu| menu.global::<Ui>().get_asleep()) {
+        if weak
+            .upgrade()
+            .is_some_and(|menu| menu.global::<Ui>().get_asleep())
+        {
             *DARK.lock().unwrap() = Some(Instant::now());
             screen("off");
         }
@@ -270,9 +313,16 @@ pub fn start(menu: &MenuWindow) {
     ui.set_asleep(true);
     ASLEEP.store(true, Ordering::Relaxed);
     menu.global::<Net>().set_reveal(false);
-    match mode(std::env::var("PC_TV_SLEEP").ok().as_deref()) {
-        // WSL and tests keep their screen, the menu is black there.
-        "standby" if cfg!(test) || menu.global::<Net>().get_host() => {}
+    // Before the box sleeps, so that no wake shows what was open.
+    crate::signin::slept(menu);
+    let mode = mode(std::env::var("PC_TV_SLEEP").ok().as_deref());
+    // WSL and tests keep their screen, the menu is black there.
+    let covers = cfg!(test) || menu.global::<Net>().get_host();
+    if !covers {
+        crate::power::started(mode);
+    }
+    match mode {
+        "standby" if covers => {}
         "standby" => standby(menu),
         verb => request(menu, verb, "sleep.failed"),
     }
@@ -285,8 +335,13 @@ pub fn request(menu: &MenuWindow, verb: &'static str, failed: &'static str) {
     if cfg!(test) || menu.global::<Ui>().get_demo() || menu.global::<Net>().get_host() {
         return;
     }
+    if matches!(verb, "reboot" | "poweroff") {
+        crate::updates::trial::end();
+    }
     let weak = menu.as_weak();
     std::thread::spawn(move || {
+        // Tells it apart from the power key, which logind acts on by itself.
+        crate::power::log(&format!("PC TV asks systemd for {verb}"));
         let ok = Command::new("systemctl")
             .args(["--no-ask-password", verb])
             .status()
@@ -294,7 +349,13 @@ pub fn request(menu: &MenuWindow, verb: &'static str, failed: &'static str) {
         if !ok {
             let _ = weak.upgrade_in_event_loop(move |menu| {
                 menu.global::<Ui>().invoke_activity();
-                menu.set_message(t(failed).into());
+                let ui = menu.global::<Ui>();
+                if ui.get_locked() {
+                    // The sign-in screen covers the message.
+                    ui.set_sign_in_note(t(failed).into());
+                } else {
+                    menu.set_message(t(failed).into());
+                }
             });
         }
     });
@@ -357,15 +418,27 @@ fn sleep_overlay_preserves_page_and_blocks_during_playback() {
     assert!(blocked(&menu));
     ui.set_playing(false);
     assert!(!blocked(&menu));
+    // A copy goes on behind any page.
+    menu.global::<Media>().set_busy(true);
+    for page in [Page::Home, Page::Files, Page::Video] {
+        ui.set_page(page);
+        assert!(blocked(&menu));
+    }
+    menu.global::<Media>().set_busy(false);
+    assert!(!blocked(&menu));
     ui.set_terminal_open(true);
     assert!(blocked(&menu));
     ui.set_terminal_open(false);
+    ui.set_update_status("updates.installing".into());
+    assert!(blocked(&menu));
+    ui.set_update_status("updates.ready".into());
+    assert!(!blocked(&menu));
     ui.set_page(Page::Browser);
     menu.global::<Web>().set_playing(true);
     assert!(blocked(&menu));
     ui.set_page(Page::Settings);
-    ui.set_section(8);
-    ui.invoke_activate(10);
+    ui.set_section(crate::Section::Power);
+    ui.invoke_activate(16);
     assert!(ui.get_asleep());
     ui.invoke_activity();
     assert!(!ui.get_asleep());
@@ -378,14 +451,14 @@ fn power_off_and_restart_ask_first() {
     let menu = crate::dashboard(false).unwrap();
     let ui = menu.global::<Ui>();
     ui.set_page(Page::Settings);
-    ui.set_section(8);
+    ui.set_section(crate::Section::Power);
     // Power off opens on Sleep instead, Restart on Restart. Cancel goes Home.
-    ui.invoke_activate(12);
+    ui.invoke_activate(18);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 0));
     ui.invoke_activate(3);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 3));
-    crate::navigation::go(&ui, Page::Settings, 11);
-    ui.invoke_activate(11);
+    crate::navigation::go(&ui, Page::Settings, 17);
+    ui.invoke_activate(17);
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Power, 2));
     ui.invoke_activate(0);
     assert_eq!(ui.get_page(), Page::Home);

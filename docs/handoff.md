@@ -8,11 +8,11 @@ Notes from 2026-12-15 to 2026-12-17, before version 0.1.0. The work is merged. T
 
 Measured on 2026-12-16 with `scripts/bench-vm.sh`, see "Core count benchmark" below. Menu and local video are smooth on one core. Chrome is the only slow part, and two things limit it:
 
-- **Windowed Chrome stops at about 35 frames per second** with four and with six cores, while the processor is 40 to 55 % busy. The limit is in the path that carries Chrome's picture through Slint (`display.capture` in `chrome.rs`), not in the CPU. Not investigated yet.
+- **Windowed Chrome stops at about 35 frames per second** with four and with six cores, while the processor is 40 to 55 % busy. The likely limit, read from the code: the page fetched frames with a timer of 25 ms, so at most 40 per second. Now the worker wakes the page for each frame (`Outbox` in `chrome.rs`). Not measured again yet.
 - **Fullscreen Chrome reaches about 50 of 60 frames per second** with four or six cores and drops to about 28 with one. Two cores gave 50 with H.264 and between 28 and 49 with VP9 in two runs.
 - **YouTube never played 1080p in the test.** The player chose 480p with one and two cores and 720p with four and six, although the page asks for 1080p. So the YouTube rows below understate the cost of 1080p. The local VP9 clip is the closer stand-in.
 
-Next step, not decided: find the windowed limit, or hand web video to the local player (see "Things that did not work").
+Next step: repeat the benchmark for the windowed rate. Not decided: hand web video to the local player (see "Things that did not work").
 
 ### 2. The whole menu window shrinks after Chrome leaves fullscreen: fix not confirmed
 
@@ -24,7 +24,7 @@ Seen in the VirtualBox machine on YouTube: after an exit from fullscreen the pic
 
 ### 3. Frame readout: switch in Settings
 
-- The readout is switched in Settings under [Developer](developer-mode.md) (`fps.show`, id 12 in section 10) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
+- The readout is switched in Settings under [Developer](developer-mode.md) (`fps.show`, id 11 in `Section::Developer`) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
 - Over fullscreen Chrome the page from before fullscreen showed around the text, because the hole left in the native surface was larger than the box. The box now fills the hole exactly (`menu.slint`, `chrome/surface.rs`). The surface is made again when the switch changes.
 - The user tried the switch, the readout over fullscreen Chrome and the rows going round, and reports that they work (2026-12-17).
 
@@ -42,7 +42,7 @@ In place since then, and confirmed by the user on that site: Chrome announces it
 
 ### 3d. Rows go round
 
-Left and right go round to the other end of a row on Home, "All sites", "My apps", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch under Settings, Power turns it off (`wrap`, saved as `stop_at_row_end`).
+Left and right go round to the other end of a row on Home, "All sites", "My apps", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch under Settings, Appearance turns it off (`wrap`, saved as `stop_at_row_end`).
 
 ### 3c. Key hints
 
@@ -95,14 +95,14 @@ Built on 2026-12-16 and seen in the test machine: the home screen with five plac
 - Back held on a site opens the form filled in (`Ui.editing`, `sites::edit`). Save keeps the row and the place. Delete removes the site without asking again and leaves its place free (`sites::remove`).
 - While a site is being placed, the rest of the home screen is dimmed, the five places are outlined and the ring on the landing place is orange. A line above the row says which site it changes places with (`home.slint`). The hints for holding a key show only on a saved site.
 - An address typed without `http://` or `https://` is completed on save (`sites::complete_address`): https where the site answers on it, http where only that answers, https when nothing answers. Tried in the test machine with `127.0.0.1:8000`, which was saved as http.
-- A site tile acts when OK or Back comes up, so a short press and a held one can be told apart (`menu.slint`). Key repeats of a held key are dropped. A mouse has no way to place or edit yet.
+- A site tile acts when OK or Back comes up, so a short press and a held one can be told apart (`menu.slint`). Key repeats of a held key are dropped. The left mouse button held on a tile does what a held OK does (`SiteTile` in `home.slint`). The right one is pressed and let go as Esc (`sleep::back_button`), so holding it edits.
 
 ### Smaller items
 
 - The orange focus ring now hides together with a fullscreen player's controls (`pcTvRing` in `chrome/focus.js`, called from `player.js`). Checked by the existing tests only, not on YouTube.
 
 - The square-corner flag (commit `94f57b2`) measured no gain and has no Settings switch. Revert it unless it is wanted as a style.
-- The wallpaper bitmaps are 1920x1080. Other window sizes scale them with nearest neighbour, which looks jagged.
+- The wallpaper bitmaps are 1920x1080. For other window sizes `wallpaper.rs` scales each one once, smoothly and off the UI thread, and keeps the last four. A 4K one takes 25 MB. The result was not looked at on a 4K screen yet.
 - The test bench image enables SSH with the login `tv` / `pctv`. Keep it isolated. The normal image leaves SSH off and requires a changed password before enabling it in Developer settings.
 
 ## What was measured

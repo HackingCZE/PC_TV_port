@@ -1,4 +1,4 @@
-use super::{Access, header};
+use super::{Access, header, taps};
 use crate::{MenuWindow, Page, Ui};
 use slint::{
     ComponentHandle, LogicalPosition,
@@ -25,6 +25,7 @@ pub(super) enum Event {
 
 impl Event {
     // Five bytes: kind, signed horizontal and vertical deltas in network order.
+    // A click has the moment it was made instead, see `taps`.
     fn packet(bytes: &[u8]) -> Option<Self> {
         let &[kind, a, b, c, d] = bytes else {
             return None;
@@ -61,8 +62,15 @@ impl Event {
     pub(super) fn dispatch(self, menu: &MenuWindow) {
         let ui = menu.global::<Ui>();
         // As in `input`, which the stream does not pass.
-        if ui.get_terminal_open() {
+        if ui.get_terminal_open() || ui.get_locked() {
             return;
+        }
+        if ui.get_app_front() {
+            return match self {
+                Self::Move(x, y) => crate::apps::pointer(Some((x, y))),
+                Self::Click => crate::apps::pointer(None),
+                Self::Scroll(y) => crate::apps::scroll(y),
+            };
         }
         let window = menu.window();
         let size = window.size().to_logical(window.scale_factor());
@@ -103,6 +111,7 @@ pub(super) fn upgrade(
     state: &Arc<Mutex<Access>>,
     menu: &slint::Weak<MenuWindow>,
     addr: SocketAddrV4,
+    name: Option<&str>,
     relay: Option<SocketAddr>,
 ) {
     let host = header(&req, "Host");
@@ -115,7 +124,7 @@ pub(super) fn upgrade(
         let source = if let Some(internal) = relay {
             host == internal.to_string() && origin == format!("http://{ip}")
         } else {
-            host == ip && origin == format!("{scheme}://{ip}")
+            super::known(host, addr, name) && origin == format!("{scheme}://{host}")
         };
         source && access.authorized(&cookie, addr.port())
     };
@@ -129,7 +138,7 @@ pub(super) fn upgrade(
         || header(&req, "Sec-WebSocket-Version") != "13"
         || key.len() != 24
     {
-        let _ = req.respond(Response::empty(403));
+        std::thread::spawn(move || req.respond(Response::empty(403)));
         return;
     }
     let response = Response::empty(101).with_header(
@@ -170,27 +179,32 @@ pub(super) fn upgrade(
             {
                 break;
             }
-            let sent = ack.clone();
-            if menu
-                .upgrade_in_event_loop(move |menu| {
-                    if let Some(event) = event {
-                        let ui = menu.global::<Ui>();
-                        let waking = ui.get_asleep() || ui.get_countdown() > 0;
-                        ui.invoke_activity();
-                        if !waking && ui.get_page() != Page::Pairing {
-                            event.dispatch(&menu);
-                        }
+            let act = move |menu: &MenuWindow| {
+                let ui = menu.global::<Ui>();
+                if let Some(event) = event
+                    && !super::turned_away(&ui)
+                {
+                    let waking = ui.get_asleep() || ui.get_countdown() > 0;
+                    ui.invoke_activity();
+                    if !waking && ui.get_page() != Page::Pairing {
+                        event.dispatch(menu);
                     }
+                }
+            };
+            // Acknowledge only after Slint has processed input, including in latency measurements.
+            let handled = if let &[2, a, b, c, d] = &bytes[..] {
+                let tap = taps::Tap::new(u32::from_be_bytes([a, b, c, d]));
+                taps::carry_out(&menu, tap, act)
+            } else {
+                let sent = ack.clone();
+                menu.upgrade_in_event_loop(move |menu| {
+                    act(&menu);
                     let _ = sent.send(());
                 })
-                .is_err()
-            {
-                break;
-            }
-            // Acknowledge only after Slint has processed input, including in latency measurements.
-            if done.recv_timeout(Duration::from_secs(2)).is_err()
-                || ws.send(Message::binary(&b"1"[..])).is_err()
-            {
+                .is_ok()
+                    && done.recv_timeout(Duration::from_secs(2)).is_ok()
+            };
+            if !handled || ws.send(Message::binary(&b"1"[..])).is_err() {
                 break;
             }
         }
@@ -208,6 +222,7 @@ fn phone_pointer_decodes_signed_motion_and_scroll() {
         Some(Event::Move(12, -8))
     );
     assert_eq!(Event::packet(&[1, 0, 0, 255, 247]), Some(Event::Scroll(-9)));
+    assert_eq!(Event::packet(&[2, 0, 1, 226, 64]), Some(Event::Click));
     assert_eq!(Event::packet(&[0, 0, 1]), None);
     assert_eq!(Event::packet(&[3, 0, 0, 0, 0]), None);
 }

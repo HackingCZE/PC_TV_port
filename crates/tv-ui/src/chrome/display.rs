@@ -5,6 +5,7 @@ use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
 use x11rb::protocol::{
     Event,
@@ -26,6 +27,16 @@ impl Windows {
         self.open
             .last()
             .is_some_and(|id| self.fullscreen.contains(id))
+    }
+
+    /// Asks every window to close. Unlike a signal this lets a page ask about
+    /// unsaved text and Chrome about a download, and it can be repeated.
+    pub fn close(&self, c: &RustConnection) -> Result<()> {
+        for &window in self.open.iter().chain(&self.pending) {
+            Self::reject(c, window)?;
+        }
+        c.flush()?;
+        Ok(())
     }
 
     fn reject(c: &RustConnection, window: Window) -> Result<()> {
@@ -117,6 +128,10 @@ pub(super) struct Display {
     segment: std::cell::RefCell<Option<Segment>>,
     // Fall back to socket transfers when the server refuses shared memory.
     shared: std::cell::Cell<bool>,
+    /// Who asked for the clipboard, and when.
+    asked: std::cell::Cell<Option<(Window, Instant)>>,
+    /// The address that was in it.
+    pub link: std::cell::Cell<Option<String>>,
     wm_state: Atom,
     wm_fullscreen: Atom,
     _server: Process,
@@ -216,6 +231,8 @@ impl Display {
             damage,
             segment: None.into(),
             shared: true.into(),
+            asked: None.into(),
+            link: None.into(),
             _server: server,
         })
     }
@@ -350,6 +367,47 @@ impl Display {
         Ok(())
     }
 
+    /// Asks for the text in the clipboard. The answer comes as an event, so a
+    /// program that never gives one holds up nothing.
+    pub fn paste(&self) -> Result<()> {
+        let c = &self.connection;
+        let atom = |name: &[u8]| -> Result<Atom> { Ok(c.intern_atom(false, name)?.reply()?.atom) };
+        let (clipboard, text) = (atom(b"CLIPBOARD")?, atom(b"UTF8_STRING")?);
+        let window = c.generate_id()?;
+        let (class, look) = (WindowClass::INPUT_ONLY, CreateWindowAux::new());
+        c.create_window(0, window, self.root, 0, 0, 1, 1, 0, class, 0, &look)?;
+        c.convert_selection(window, clipboard, text, text, x11rb::CURRENT_TIME)?;
+        if let Some((old, _)) = self.asked.replace(Some((window, Instant::now()))) {
+            c.destroy_window(old)?;
+        }
+        c.flush()?;
+        Ok(())
+    }
+
+    fn pasted(&self, answer: &SelectionNotifyEvent) -> Result<()> {
+        let Some((window, since)) = self.asked.get().filter(|a| a.0 == answer.requestor) else {
+            return Ok(());
+        };
+        self.asked.set(None);
+        let c = &self.connection;
+        // A tab that opens long after the button was pressed would surprise.
+        if answer.property != x11rb::NONE && since.elapsed() < Duration::from_secs(1) {
+            // 4 KiB hold every address that `Website` accepts. A longer text is
+            // left alone, also one that comes in parts (INCR has its own type).
+            let text = c
+                .get_property(false, window, answer.property, answer.target, 0, 1024)?
+                .reply();
+            if let Ok(text) = text
+                && text.bytes_after == 0
+            {
+                self.link.set(super::link(&text.value));
+            }
+        }
+        // The text goes with its window.
+        c.destroy_window(window)?;
+        Ok(())
+    }
+
     pub fn changed(&self, started: &mut bool, windows: &mut Windows, size: Size) -> Result<bool> {
         let c = &self.connection;
         let mut dirty = false;
@@ -400,6 +458,7 @@ impl Display {
                     self.pin(e.window, size)?;
                 }
                 Event::MapRequest(req) => windows.request(c, req.window)?,
+                Event::SelectionNotify(e) => self.pasted(&e)?,
                 Event::DestroyNotify(e) => windows.remove(c, e.window)?,
                 Event::UnmapNotify(e) => windows.remove(c, e.window)?,
                 Event::MapNotify(map) if !map.override_redirect => {

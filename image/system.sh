@@ -12,15 +12,41 @@ cd "$(dirname "$(readlink -f "$0")")"
 mkdir -p /opt/pctv
 chown root:root /opt/pctv
 chmod 755 /opt/pctv
-for file in system.sh update-system.sh install-chrome.sh session.sh ssh.sh pctv terminal.py packages.txt firmware.txt; do
+for file in system.sh update-system.sh update-debian.sh install-chrome.sh session.sh ssh.sh open-partition.sh pctv terminal.py stopped.py packages.txt firmware.txt; do
     # A new system has them there already. A script that is running is replaced
-    # by another file and not written over.
-    [ "$PWD" = /opt/pctv ] || install "$file" "/opt/pctv/$file"
+    # by another file and not written over. That one is on the disk first, as a
+    # power cut must not leave an empty session.sh.
+    if [ "$PWD" != /opt/pctv ]; then
+        install "$file" "/opt/pctv/$file.new"
+        sync "/opt/pctv/$file.new"
+        mv "/opt/pctv/$file.new" "/opt/pctv/$file"
+    fi
     chown root:root "/opt/pctv/$file"
     chmod 755 "/opt/pctv/$file"
 done
 # The command for the developer terminal and SSH.
 install -m 755 pctv /usr/local/bin/pctv
+
+# Debian's servers, each where it is missing: the release, its security fixes and
+# its other fixes, such as new time zones. Installed without network, a system
+# has none, and with a network that failed halfway only some. The installer's
+# entry for its own medium goes, as apt fails without the stick.
+sources=/etc/apt/sources.list
+touch "$sources"
+# The last line may lack its end, and the next one must not continue it.
+sed -i -e 's/^deb cdrom:/# &/' -e '$a\' "$sources"
+# shellcheck source=/dev/null
+suite=$(. /etc/os-release && echo "${VERSION_CODENAME:-trixie}")
+archive() {
+    # In the one-line format and in the one of the .sources files, where the
+    # suites may go on in indented lines. apt reads no other files there.
+    grep -Ehqs "^(deb[[:space:]].*(https?|ftp)://[^[:space:]]+|Suites:.*|([[:space:]][^#]*)?)[[:space:]]+$2([[:space:]]|\$)" \
+        "$sources" /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources ||
+        echo "deb $1 $2 main non-free-firmware" >> "$sources"
+}
+archive http://deb.debian.org/debian "$suite"
+archive http://security.debian.org/debian-security "$suite-security"
+archive http://deb.debian.org/debian "$suite-updates"
 
 # Checks that every package is there. On a new system they are, installed
 # without network. An update adds those that are missing and needs one.
@@ -29,15 +55,20 @@ install -m 755 pctv /usr/local/bin/pctv
 packages=$(grep -hv '^#' packages.txt firmware.txt)
 # shellcheck disable=SC2086 # one argument per package
 if dpkg-query -W -f '${db:Status-Status}\n' $packages 2>&1 | grep -qvx installed; then
-    apt-get update -qq
+    # apt refuses to install anything while an interrupted run is unfinished.
+    DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a || true
+    # A server that is not Debian's, such as Chrome's, does not hold back the
+    # rest. Without Debian's the installation fails.
+    apt-get update -qq || true
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=120 $packages
 fi
 
 # What the session user may do as root without a password: download Chrome, bring
-# this part to a published version and switch SSH. sudo ignores the file while
-# its name has a dot.
+# this part to a published version, update Debian's packages, switch SSH and open
+# a partition of the computer's own disks read only. That script checks by itself
+# which one it is given. sudo ignores the file while its name has a dot.
 cat > /etc/sudoers.d/pctv.new <<'X'
-tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh "", /opt/pctv/update-system.sh, /opt/pctv/ssh.sh status, /opt/pctv/ssh.sh enable, /opt/pctv/ssh.sh disable
+tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh "", /opt/pctv/update-system.sh, /opt/pctv/update-debian.sh check, /opt/pctv/update-debian.sh install, /opt/pctv/ssh.sh status, /opt/pctv/ssh.sh enable, /opt/pctv/ssh.sh disable, /opt/pctv/open-partition.sh
 X
 chmod 0440 /etc/sudoers.d/pctv.new
 if visudo -cf /etc/sudoers.d/pctv.new; then
@@ -46,11 +77,20 @@ else
     rm -f /etc/sudoers.d/pctv.new
 fi
 
-# PC TV changes the time zone in its settings, without a password.
+# PC TV changes the time zone in its settings, without a password. It also
+# mounts and turns off USB drives. udisks2 has other names for these actions on
+# the computer's own disks and for drives that another user mounted, so those
+# stay closed. It cannot tell a rule whether a disk would be mounted read only,
+# so for these there is open-partition.sh.
 mkdir -p /etc/polkit-1/rules.d
 cat > /etc/polkit-1/rules.d/50-pctv.rules <<'X'
 polkit.addRule(function(action, subject) {
-    if (action.id == "org.freedesktop.timedate1.set-timezone" && subject.user == "tv") {
+    var allowed = [
+        "org.freedesktop.timedate1.set-timezone",
+        "org.freedesktop.udisks2.filesystem-mount",
+        "org.freedesktop.udisks2.power-off-drive"
+    ];
+    if (allowed.indexOf(action.id) >= 0 && subject.user == "tv") {
         return polkit.Result.YES;
     }
 });
@@ -65,13 +105,25 @@ ExecStart=-/sbin/agetty --autologin tv --noclear %I $TERM
 X
 
 # The lid stays closed for good. Closing it neither sleeps nor locks the box,
-# PC TV decides when to sleep.
+# PC TV decides when to sleep. The power button keeps its default, an orderly
+# shutdown, for when the menu does not run. A running menu takes it over, see
+# crates/tv-ui/src/power_button.rs, so ignoring it here would leave no way out.
 mkdir -p /etc/systemd/logind.conf.d
 cat > /etc/systemd/logind.conf.d/pctv.conf <<'X'
 [Login]
 HandleLidSwitch=ignore
 HandleLidSwitchExternalPower=ignore
 HandleLidSwitchDocked=ignore
+X
+# The log of the last starts stays readable after the laptop turned itself off.
+# Debian keeps it on the disk where /var/log/journal exists, up to 4 GB. It
+# writes only every five minutes, and what came last would be missing.
+mkdir -p /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/pctv.conf <<'X'
+[Journal]
+Storage=persistent
+SystemMaxUse=200M
+SyncIntervalSec=1min
 X
 # With the lid closed a USB mouse, keyboard or remote receiver has to wake the
 # box. The kernel leaves wake off for most of them, so it is turned on for each

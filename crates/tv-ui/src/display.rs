@@ -1,7 +1,7 @@
 //! Screens and their modes as xrandr lists them, the mode set at the start and
 //! when a cable is plugged in or out, and Settings → Display.
 use crate::i18n::t;
-use crate::{MenuWindow, Net, Page, Screen, ScreenOutput, ScreenSize, Ui};
+use crate::{MenuWindow, Net, Page, Screen, ScreenOutput, ScreenSize, Section, Ui};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::process::{Command, Stdio};
@@ -158,12 +158,12 @@ struct Saved {
     modes: BTreeMap<String, (String, String)>,
 }
 
-/// The chosen output with its size and rate, as `pick` takes them. A missing
-/// or unreadable file chooses nothing.
-fn saved(data: &[u8]) -> (String, String, String) {
-    let saved: Saved = serde_json::from_slice(data).unwrap_or_default();
-    let (size, rate) = saved.modes.get(&saved.output).cloned().unwrap_or_default();
-    (saved.output, size, rate)
+/// The output and mode to start with: the chosen screen, or the one `pick`
+/// gives while that is away, in the mode remembered for it.
+fn chosen(outputs: &[Output], saved: &Saved) -> Option<(String, Mode)> {
+    let (name, _) = pick(outputs, Some((&saved.output, "", "")))?;
+    let mode = wanted(outputs, saved, &name, "", "")?;
+    Some((name, mode))
 }
 
 /// The message for how `timeout 10 xrandr` ended, None when it worked.
@@ -202,16 +202,12 @@ fn show_on(output: &str, mode: &Mode, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Sets the mode `pick` gives, with the choice saved in Settings. The error is
+/// Sets the mode `chosen` gives, with the choice saved in Settings. The error is
 /// the message to show.
 pub fn apply() -> Result<(), String> {
-    let data = crate::config_dir()
-        .and_then(|dir| fs::read(dir.join("display.json")).ok())
-        .unwrap_or_default();
-    let (output, size, rate) = saved(&data);
+    let saved = load(crate::config_dir().as_deref());
     let text = xrandr(&["--query"])?;
-    let (name, mode) = pick(&parse(&text), Some((&output, &size, &rate)))
-        .ok_or_else(|| t("display.none").to_owned())?;
+    let (name, mode) = chosen(&parse(&text), &saved).ok_or_else(|| t("display.none").to_owned())?;
     show_on(&name, &mode, &text)
 }
 
@@ -274,7 +270,12 @@ fn replugged(window: &MenuWindow, tv_back: bool) {
     thread::spawn(move || {
         crate::i18n::use_language(language);
         let result = apply();
+        let mode = in_use();
         let _ = weak.upgrade_in_event_loop(move |window| {
+            // The question after quick restarts may still be open.
+            if let Some(mode) = mode {
+                window.global::<Ui>().set_recovery_mode(mode.into());
+            }
             if let Err(message) = result {
                 window.set_message(message.into());
             }
@@ -357,6 +358,24 @@ pub fn recover() -> bool {
     true
 }
 
+/// The mode on the screen now, for the question after `recover`. It is not
+/// always Full HD, as `best` gives a smaller screen its own best mode. Without
+/// one there is nothing to ask about, and `apply` has said what went wrong.
+pub fn in_use() -> Option<String> {
+    called(&parse(&xrandr(&["--query"]).ok()?))
+}
+
+/// "Full HD", or the size as Settings lists it.
+fn called(outputs: &[Output]) -> Option<String> {
+    let mode = outputs.iter().flat_map(|o| &o.modes).find(|m| m.current)?;
+    let full_hd = (mode.width, mode.height) == LIMIT;
+    Some(if full_hd {
+        "Full HD".into()
+    } else {
+        mode.size()
+    })
+}
+
 /// `display.json` in `dir`. A missing or unreadable file chooses nothing.
 fn load(dir: Option<&Path>) -> Saved {
     let data = dir.and_then(|dir| fs::read(dir.join("display.json")).ok());
@@ -364,11 +383,15 @@ fn load(dir: Option<&Path>) -> Saved {
 }
 
 /// Keep: the mode becomes the choice and the one remembered for `output`,
-/// beside those of the other screens. The file is replaced in one step.
-fn remember(dir: &Path, output: &str, size: &str, rate: &str) -> io::Result<()> {
+/// beside those of the other screens. The laptop panel `alone`, with the TV
+/// unplugged, was not chosen over it and gives way when the TV is back. The
+/// file is replaced in one step.
+fn remember(dir: &Path, output: &str, size: &str, rate: &str, alone: bool) -> io::Result<()> {
     let (mut saved, mode) = (load(Some(dir)), (size.into(), rate.into()));
     saved.modes.insert(output.into(), mode);
-    saved.output = output.into();
+    if !(alone && panel(output)) {
+        saved.output = output.into();
+    }
     fs::create_dir_all(dir)?;
     let file = tempfile::NamedTempFile::new_in(dir)?;
     serde_json::to_writer_pretty(&file, &saved)?;
@@ -519,9 +542,9 @@ pub fn attach(window: &MenuWindow) {
 /// resolutions and the rates, onto the row shown or in use.
 pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let screen = window.global::<Screen>();
-    // Keep and Go back while asked, Display (9) left of them.
+    // Keep and Go back while asked.
     if screen.get_left() > 0 {
-        return (id + dx).clamp(9, OUTPUTS + 1);
+        return (id + dx).clamp(OUTPUTS, OUTPUTS + 1);
     }
     let (outputs, shown) = (screen.get_outputs(), screen.get_output());
     let output = outputs.row_data(shown as usize).unwrap_or_default();
@@ -535,7 +558,7 @@ pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     ];
     let column = i32::from(id >= SIZES) + i32::from(id >= RATES);
     let next = match columns.get((column + dx) as usize) {
-        _ if column + dx < 0 => return 9,
+        _ if column + dx < 0 => return id,
         Some(&(first, count, row)) if dx != 0 && count > 0 => first + row,
         _ => {
             let (first, count, _) = columns[column as usize];
@@ -613,8 +636,10 @@ fn answer(window: &MenuWindow, keep: bool) {
     if !keep {
         return set(window, before, true);
     }
-    let saved = window.global::<Ui>().get_demo()
-        || crate::config_dir().is_some_and(|dir| remember(&dir, &name, &size, &rate).is_ok());
+    // A plug in or out would have ended the question, so the list is current.
+    let alone = window.global::<Screen>().get_outputs().row_count() < 2;
+    let kept = |dir: std::path::PathBuf| remember(&dir, &name, &size, &rate, alone).is_ok();
+    let saved = window.global::<Ui>().get_demo() || crate::config_dir().is_some_and(kept);
     if !saved {
         window.set_message(t("settings.save_error").into());
     }
@@ -626,7 +651,10 @@ fn answer(window: &MenuWindow, keep: bool) {
 /// left the section.
 fn refocus(window: &MenuWindow) {
     let ui = window.global::<Ui>();
-    if ui.get_page() == Page::Settings && ui.get_section() == 9 && ui.get_focus_id() >= OUTPUTS {
+    if ui.get_page() == Page::Settings
+        && ui.get_section() == Section::Display
+        && ui.get_focus_id() >= OUTPUTS
+    {
         let asked = window.global::<Screen>().get_left() > 0;
         ui.set_focus_id(OUTPUTS + i32::from(asked));
         select(window, OUTPUTS);
@@ -700,6 +728,11 @@ HDMI-2 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 1210mm
         format!("{output} {} {}", mode.size(), mode.rate)
     }
 
+    fn started(text: &str, saved: &Saved) -> String {
+        let (output, mode) = chosen(&parse(text), saved).unwrap();
+        format!("{output} {} {}", mode.size(), mode.rate)
+    }
+
     fn set(text: &str) -> String {
         let (output, mode) = pick(&parse(text), None).unwrap();
         args(&output, &mode, text).join(" ")
@@ -766,21 +799,20 @@ DP-1 disconnected (normal left inverted right x axis y axis)
 
     #[test]
     fn display_saved_choice_and_failures() {
-        let data = br#"{"output": "HDMI-1", "modes": {"HDMI-1": ["2560x1440", "59.95"]}}"#;
-        let (output, size, rate) = saved(data);
-        assert_eq!(
-            picked(LAPTOP, Some((&output, &size, &rate))),
-            "HDMI-1 2560x1440 59.95"
-        );
+        let dir = tempfile::tempdir().unwrap();
+        let start = |data: &str| {
+            fs::write(dir.path().join("display.json"), data).unwrap();
+            started(LAPTOP, &load(Some(dir.path())))
+        };
+        let data = r#"{"output": "HDMI-1", "modes": {"HDMI-1": ["2560x1440", "59.95"]}}"#;
+        assert_eq!(start(data), "HDMI-1 2560x1440 59.95");
         // An output chosen without a mode keeps its best one.
-        let (output, size, rate) = saved(br#"{"output": "eDP-1"}"#);
-        assert_eq!(
-            picked(LAPTOP, Some((&output, &size, &rate))),
-            "eDP-1 1920x1080 60.00"
-        );
-        // No file, or one that cannot be read.
-        assert_eq!(saved(b""), Default::default());
-        assert_eq!(saved(br#"{"output": 1}"#), Default::default());
+        assert_eq!(start(r#"{"output": "eDP-1"}"#), "eDP-1 1920x1080 60.00");
+        // One that cannot be read, or no file.
+        for data in ["", r#"{"output": 1}"#] {
+            assert_eq!(start(data), "HDMI-1 1920x1080 60.00");
+        }
+        assert!(load(Some(&dir.path().join("none"))).output.is_empty());
         assert!(failure(Some(0), b"warning: output DP-1 not found; ignoring").is_none());
         assert_eq!(failure(Some(124), b""), Some(t("display.timeout").into()));
         assert_eq!(failure(Some(127), b""), Some(t("display.missing").into()));
@@ -813,6 +845,19 @@ DP-1 disconnected (normal left inverted right x axis y axis)
     }
 
     #[test]
+    fn display_question_names_the_mode_in_use() {
+        assert_eq!(called(&parse(LAPTOP)).as_deref(), Some("Full HD"));
+        let small = "Virtual-1 connected primary 1280x800+0+0 (normal)
+   1280x800      59.81*+
+   1024x768      60.00
+";
+        assert_eq!(called(&parse(small)).as_deref(), Some("1280x800"));
+        // The mode is one xrandr's list does not name by its size, or none.
+        assert_eq!(called(&parse(VIRTUALBOX)), None);
+        assert_eq!(called(&[]), None);
+    }
+
+    #[test]
     fn display_what_ok_sets_and_keep_remembers() {
         let (outputs, tv) = (parse(LAPTOP), "HDMI-1");
         let set = |saved: &Saved, name: &str, size: &str, rate: &str| {
@@ -828,12 +873,36 @@ DP-1 disconnected (normal left inverted right x axis y axis)
         // Keep adds to the modes of other screens, also over a broken file.
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("display.json"), "{").unwrap();
-        remember(dir.path(), "eDP-1", "1920x1080", "59.97").unwrap();
-        remember(dir.path(), tv, "2560x1440", "59.95").unwrap();
+        remember(dir.path(), "eDP-1", "1920x1080", "59.97", false).unwrap();
+        remember(dir.path(), tv, "2560x1440", "59.95", false).unwrap();
         let saved = load(Some(dir.path()));
         assert_eq!(saved.output, tv);
         assert_eq!(set(&saved, "eDP-1", "", ""), "1920x1080 59.97");
         assert_eq!(set(&saved, tv, "", ""), "2560x1440 59.95");
         assert_eq!(set(&saved, tv, "1280x720", ""), "1280x720 60.00");
+    }
+
+    #[test]
+    fn display_panel_kept_without_the_tv_gives_way_to_it() {
+        // The laptop alone, as the TV's lines come last.
+        let alone = LAPTOP.split("HDMI-1").next().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let keep = |output, size, rate, alone| {
+            remember(dir.path(), output, size, rate, alone).unwrap();
+            load(Some(dir.path()))
+        };
+        // Nothing chosen before, then a TV with a mode of its own.
+        let saved = keep("eDP-1", "1920x1080", "59.97", true);
+        assert_eq!(started(alone, &saved), "eDP-1 1920x1080 59.97");
+        assert_eq!(started(LAPTOP, &saved), "HDMI-1 1920x1080 60.00");
+        keep("HDMI-1", "2560x1440", "59.95", false);
+        let saved = keep("eDP-1", "1920x1080", "59.96", true);
+        assert_eq!(started(alone, &saved), "eDP-1 1920x1080 59.96");
+        assert_eq!(started(LAPTOP, &saved), "HDMI-1 2560x1440 59.95");
+        // Chosen while the TV is connected, the panel stays.
+        let saved = keep("eDP-1", "1920x1080", "59.96", false);
+        assert_eq!(started(LAPTOP, &saved), "eDP-1 1920x1080 59.96");
+        // A TV kept as the only screen is the choice, as a desktop has no panel.
+        assert_eq!(keep("HDMI-1", "1280x720", "60.00", true).output, "HDMI-1");
     }
 }

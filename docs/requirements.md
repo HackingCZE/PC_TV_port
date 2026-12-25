@@ -1,13 +1,13 @@
 # Requirements and decisions
 
-These are the target behaviors agreed during planning. The [project plan](plan.md) tracks what shipped and what remains open. The [decision history](#decision-history) records Q1–Q52, including the original first-release targets.
+These are the target behaviors agreed during planning. The [project plan](plan.md) tracks what shipped and what remains open. The [decision history](#decision-history) records Q1–Q60, including the original first-release targets.
 
 ## Operating assumptions
 
 - The laptop stays on AC power. The battery is unreliable, so a power outage may cause loss of unsaved work.
-- We expect at least 8 GB of RAM. The exact laptop, TV, graphics hardware and drive models are still unknown.
-- The target system is minimal Debian without a conventional desktop. Rust will provide the custom environment and control logic. Third-party apps will run as ordinary Linux programs.
-- The graphical menu and local phone service will run separately so restarting the menu preserves phone connections. The first release will include preinstalled apps. Installing additional apps from the menu is deferred.
+- We expect at least 8 GB of RAM. The test laptop is an HP notebook with a Realtek RTL8723BE Wi-Fi card. Its other parts and the TV are [not recorded yet](https://github.com/HackingCZE/PC_TV_port/issues/1).
+- The target system is minimal Debian without a conventional desktop. Rust provides the custom environment and control logic. Third-party apps come from Flathub and run as ordinary Linux programs.
+- The graphical menu and local phone service will run separately so restarting the menu preserves phone connections. So far the menu serves the phones itself and stores their pairing, so they reconnect after it restarts. Chrome, Video, Photos and Files are built in. Other apps are installed from the menu since Q55.
 - Home uses large tiles with a visible selection. The original vertical list was a prototype.
 
 ## Functional requirements
@@ -22,7 +22,7 @@ These are acceptance criteria for the target system. Some features are still in 
 | F04 | Wake with the lid closed | Prefer selecting the laptop's HDMI input on the TV if the hardware can detect it and wake. Otherwise a mouse click must suffice. Evaluate both paths separately. |
 | F05 | TV remote via built-in HDMI-CEC | Use the available arrow, OK, Back, Home and Play/Pause buttons. The TV handles remote volume changes. Without CEC, use the mouse and phone. No external CEC adapter is planned. |
 | F06 | Home screen and concurrent apps | One app fills the TV at a time. Home shows the menu and running apps. Selecting a running app restores its window. Back goes one step back. Exit closes the app. The final menu uses large tiles readable from the couch. |
-| F07 | Settings | Users can change volume, audio output and sleep delay. HDMI is the initial default. A saved manual choice takes priority thereafter. If the output disconnects, mute audio until it returns or the user selects another device. The target UI also supports changing the background and colors. |
+| F07 | Settings | Users can change volume, audio output and sleep delay. HDMI is the initial default. A saved manual choice takes priority thereafter. If an output that the user chose disconnects, mute audio until it returns or the user selects another device. Without such a choice the sound follows the picture and is not muted when HDMI is unplugged (Q58). The target UI also supports changing the background and colors, and two looks of Settings: large tiles, or a menu at the side. |
 | F08 | Google Chrome | Open Google Chrome, search, type and return to the menu. |
 | F09 | Video | Open videos from the file manager, pause, resume and exit. Play Full HD 1080p MP4 and MKV files (H.264/AAC) and YouTube in Chrome smoothly. Support external SRT subtitles. |
 | F10 | Photos and slideshows | Support JPEG, PNG and WebP. Move between photos and start or stop a folder slideshow. Default to five seconds per photo, sorted by name, on repeat. Allow interval changes and shuffle. Defer PPTX and PDF. |
@@ -32,7 +32,7 @@ These are acceptance criteria for the target system. Some features are still in 
 | F15 | Multiple phones | Paired phones simultaneously control a shared cursor and active window. The box processes commands in arrival order. Settings shows each phone's name and status. Disconnecting or revoking one phone leaves the rest connected. |
 | F16 | RAM management | Above 75% RAM usage, show a TV warning listing the least recently used apps with a 30-second countdown. When time runs out, close the least recently used apps automatically. During the countdown, users can cancel, choose apps to close or close all user apps. |
 | F17 | Crash recovery | Return to the menu after an app crash. Restart the menu automatically if it crashes. Stop the restart loop after repeated failures. |
-| F18 | Updates | Check automatically. Install only after user confirmation and never restart without permission. |
+| F18 | Updates | Check for PC TV's own versions automatically. Update Debian's packages only from a button (Q56). Install only after user confirmation and never restart without permission. |
 | F19 | Power on with the lid closed | After a clean shutdown, disconnecting and reconnecting the AC adapter should start the laptop. It should also start when power returns after an outage. Test each behavior separately because both depend on firmware. If connecting AC cannot start the laptop, default to sleep and warn before shutdown that manual startup may be necessary. |
 
 ### High RAM usage (F16)
@@ -40,7 +40,7 @@ These are acceptance criteria for the target system. Some features are still in 
 - Use Linux's available memory figure, which includes reclaimable cache. Cancel the countdown without closing apps if usage falls to 75% or below.
 - When the countdown expires, ask background apps to close one at a time, starting with the least recently used. Recheck memory after each one. Always skip the active app, playback and file transfers during automatic cleanup.
 - Manual selection stops the countdown. After cancellation, wait at least five minutes before warning again if usage stays above the threshold.
-- Even with **Close all**, let users respond to save prompts. Never force-quit apps.
+- Even with **Close all**, let users respond to save prompts. Never force-quit apps. Only the user can force a Chrome that hangs to close (Q54).
 
 ### Sleep and resume (F01, F03, F04)
 
@@ -52,7 +52,7 @@ These are acceptance criteria for the target system. Some features are still in 
 
 ### Deferred feature
 
-**F14 · Wake from a phone.** When the laptop sleeps, the open remote page should show a large round **Wake up** button. Opening the address or reloading the page should automatically trigger the same action. Restore the remote after wake. A laptop that is already awake stays on. Waking it grants no control privileges. Test this during hardware evaluation. If unsupported, mouse wake is sufficient for the first release. F19 covers startup after a full shutdown.
+**F14 · Wake from a phone.** When the laptop sleeps, the open remote page should show a large round **Wake up** button. Opening the address or reloading the page should automatically trigger the same action. Restore the remote after wake. A laptop that is already awake stays on. Waking it grants no control privileges. Test this during hardware evaluation. If unsupported, mouse wake is sufficient for the first release. F19 covers startup after a full shutdown. In standby, the default since 0.2.3, the button works. Opening the address does not wake the laptop by itself yet.
 
 ## Nonfunctional requirements
 
@@ -116,7 +116,7 @@ The rounds below preserve the order of decisions. Later rounds refine earlier on
 | Q13, Q21 | Q29 · Phone activity | An idle page allows sleep. After sleep it offers a large round wake button. Loading the page triggers the same action automatically. See F14. |
 | Q17 | Q30 · Switching and RAM | Show one app in fullscreen mode. List running apps in the menu and restore the window when selected again. Above 75% RAM usage, start a 30-second countdown before closing the least recently used apps. Offer cancellation, manual selection and **Close all**. See F16. |
 | Q14, Q17 | Q31 · Background media | Pause video when going Home or switching apps. Resume manually. |
-| Q17, Q23 | Q32 · Apps | Ship a tested set of apps in the first release. Defer installing more apps from the menu. |
+| Q17, Q23 | Q32 · Apps | Ship a tested set of apps in the first release. Defer installing more apps from the menu. See Q55. |
 | Q17, Q21 | Q33 · Architecture | Separate the Rust graphical menu from the local phone service to keep phones connected across menu restarts. |
 | Q17, Q25 | Q34 · Recovery | Show the menu after an app crash. Restart the menu automatically if it crashes. Stop the restart loop after repeated failures. |
 | Q25 | Q35 · Updates | Check automatically. Install after user confirmation and never restart without permission. |
@@ -152,3 +152,16 @@ The rounds below preserve the order of decisions. Later rounds refine earlier on
 |---|---|---|
 | Q47 | Q51 · Development distribution | Use the existing Ubuntu 24.04 distribution in WSL 2 for development and tests. Build and verify the target programs directly on Debian. |
 | Q46, Q47 | Q52 · First VM installation | Start with the standard Debian installer ISO and add our programs using repeatable steps. After verifying this installation, build a custom image and test it separately in a clean VM. |
+
+### Round 7 · Decided December 24, 2026
+
+| Depends on | Topic | Decision |
+|---|---|---|
+| Q3, Q50 | Q53 · Power button | The laptop's power button wakes PC TV from standby. It never turns the laptop off by itself. While PC TV is in use it opens the **Power** question. |
+| Q30, Q43 | Q54 · Frozen Chrome | **Running apps** offers **Force close** for a Chrome that does not respond. The user has to choose it. Low memory never does. |
+| Q32 | Q55 · Other apps | Install them through Flatpak, without administrator rights. PC TV does not test them and says so. |
+| Q35 | Q56 · Debian updates | Update Debian's packages and Chrome only when the user presses a button, never automatically. |
+| Q25 | Q57 · Time zone | Ask no online service for it. The installer takes it from the country, and the setup and Settings change it. |
+| Q12, Q18 | Q58 · Sound by default | The sound follows the picture and is not muted when HDMI is unplugged. Q18 applies only to an output that the user chose. |
+| Q10 | Q59 · Ads | Do not preinstall an ad blocker. |
+| Q25, Q46 | Q60 · Live system | The image only installs. There is no separate live system to try PC TV from USB. |

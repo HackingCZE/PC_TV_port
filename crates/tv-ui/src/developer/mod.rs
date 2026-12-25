@@ -2,7 +2,7 @@
 mod apps;
 mod commands;
 mod control;
-mod screen;
+pub mod screen;
 mod ssh;
 use commands::apply;
 use ssh::ssh;
@@ -17,7 +17,7 @@ use std::{
     rc::Rc,
 };
 
-pub use apps::launch;
+pub use apps::program;
 pub use control::{cli, listen};
 
 pub fn title(s: &str) -> bool {
@@ -72,11 +72,16 @@ pub fn tap(menu: &MenuWindow, id: i32) {
     menu.set_message(t("dev.unlocked").into());
 }
 
+/// OK on SSH access in Security.
+pub fn toggle_ssh(menu: &MenuWindow) {
+    let on = menu.global::<Ui>().get_ssh_on();
+    ssh(menu, if on { "disable" } else { "enable" });
+}
+
 pub fn activate(menu: &MenuWindow, option: i32) {
     let ui = menu.global::<Ui>();
     match option {
-        0 => ssh(menu, if ui.get_ssh_on() { "disable" } else { "enable" }),
-        1 if !ui.get_terminal_open() => {
+        0 if !ui.get_terminal_open() => {
             let path = "/opt/pctv/terminal.py";
             let mut command = Command::new("/usr/bin/python3");
             if std::path::Path::new(path).is_file() {
@@ -86,7 +91,7 @@ pub fn activate(menu: &MenuWindow, option: i32) {
             }
             open_terminal(menu, command);
         }
-        2 => {
+        1 => {
             crate::show_fps(&ui, !ui.get_fps_on());
             preferences::changed(menu);
         }
@@ -107,19 +112,25 @@ fn open_terminal(menu: &MenuWindow, mut command: Command) {
     let weak = menu.as_weak();
     std::thread::spawn(move || {
         let status = child.wait();
-        let _ = weak.upgrade_in_event_loop(move |menu| {
-            TERMINAL.set(None);
-            let ui = menu.global::<Ui>();
-            ui.set_terminal_open(false);
-            ui.invoke_activity();
-            navigation::go(&ui, Page::Home, 3);
-            // `close_terminal` ends it with a signal, which is no failure.
-            let closed = |s: std::process::ExitStatus| s.signal() == Some(Signal::TERM.as_raw());
-            if !status.is_ok_and(|s| s.success() || closed(s)) {
-                menu.set_message(t("dev.failed").into());
-            }
-        });
+        // `close_terminal` ends it with a signal, which is no failure.
+        let closed = |s: std::process::ExitStatus| s.signal() == Some(Signal::TERM.as_raw());
+        let failed = !status.is_ok_and(|s| s.success() || closed(s));
+        let _ = weak.upgrade_in_event_loop(move |menu| terminal_ended(&menu, failed));
     });
+}
+
+fn terminal_ended(menu: &MenuWindow, failed: bool) {
+    TERMINAL.set(None);
+    let ui = menu.global::<Ui>();
+    ui.set_terminal_open(false);
+    // Going to sleep ends it too, which must not wake the TV.
+    if !ui.get_asleep() {
+        ui.invoke_activity();
+    }
+    navigation::go(&ui, Page::Home, 3);
+    if failed {
+        menu.set_message(t("dev.failed").into());
+    }
 }
 
 /// Home on the phone. The terminal is a program of its own, which the phone's
@@ -130,10 +141,17 @@ pub fn close_terminal() {
     }
 }
 
+/// Ends the terminal and My apps, whose windows cover the menu's, before the
+/// sign-in screen shows. Only the programs started here are known.
+pub fn close_programs(menu: &MenuWindow) {
+    close_terminal();
+    crate::apps::end(menu);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Spec;
+    use crate::{Section, Spec};
     use slint::ModelRc;
 
     #[test]
@@ -166,19 +184,55 @@ mod tests {
     }
 
     #[test]
+    fn a_terminal_that_sleep_ends_does_not_wake_the_tv() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(false).unwrap();
+        let ui = menu.global::<Ui>();
+        // As the terminal leaves it: asked for at start and after waking, or off.
+        for sign_in in [2, 0] {
+            ui.set_sign_in(sign_in);
+            navigation::go(&ui, Page::Settings, 10);
+            ui.set_terminal_open(true);
+            crate::sleep::start(&menu);
+            terminal_ended(&menu, false);
+            assert!(ui.get_asleep() && !ui.get_terminal_open());
+            ui.invoke_activity();
+            assert!(!ui.get_asleep());
+            assert_eq!(ui.get_locked(), sign_in == 2);
+            assert_eq!(
+                (ui.get_page(), menu.get_message().as_str()),
+                (Page::Home, "")
+            );
+            crate::signin::LOCKED.store(false, std::sync::atomic::Ordering::Relaxed);
+            ui.set_locked(false);
+        }
+        // One that ends while the TV is awake counts as use.
+        ui.set_terminal_open(true);
+        ui.set_countdown(9);
+        terminal_ended(&menu, true);
+        assert_eq!(
+            (ui.get_countdown(), menu.get_message()),
+            (0, t("dev.failed").into())
+        );
+    }
+
+    #[test]
     fn the_phone_only_closes_an_open_terminal() {
         i_slint_backend_testing::init_no_event_loop();
         let menu = crate::dashboard(false).unwrap();
         menu.show().unwrap();
         let ui = menu.global::<Ui>();
         let phone = |url: &str, text: &str| crate::remote::input(&menu, url, text);
-        ui.set_section(0);
-        navigation::go(&ui, Page::Settings, 0);
+        ui.set_tiles(false);
+        // Apps, one row down, has nothing under the pointer in the middle.
+        ui.set_section(Section::Look);
+        let row = navigation::row(&ui, Section::Look);
+        navigation::go(&ui, Page::Settings, row);
         phone("/key/down", "");
         phone("/pointer/move?x=9&y=0", "");
         let state = || (ui.get_page(), ui.get_focus_id(), ui.get_cursor_x());
         let before = state();
-        assert!(before.1 == 1 && before.2 > 0.5);
+        assert!(before.1 == row + 1 && before.2 > 0.5);
 
         let mut sleep = Command::new("sleep");
         sleep.arg("60");

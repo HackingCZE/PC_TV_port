@@ -203,6 +203,7 @@ fn apply(ui: &Ui, index: usize) {
 
 pub fn attach(ui: &Ui) {
     ui.on_lookup(|id, index| lookup(index as usize, &id).into());
+    ui.on_fill(|text, name, value| text.replace(name.as_str(), &value).into());
     let names: Vec<SharedString> = LANGUAGES
         .iter()
         .map(|l| format!("{}    {}", l.code.to_ascii_uppercase(), l.name).into())

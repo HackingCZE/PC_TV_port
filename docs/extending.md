@@ -1,6 +1,6 @@
 # Extending PC TV
 
-[Language](#add-a-language) · [Settings](#add-a-settings-section) · [Home](#add-a-home-tile-or-app) · [Phone](#add-a-phone-control) · [Service protocol](#extend-the-service-protocol)
+[Language](#add-a-language) · [Settings](#add-a-setting-or-a-page-of-settings) · [Home](#add-a-home-tile-or-app) · [Phone](#add-a-phone-control) · [Service protocol](#extend-the-service-protocol)
 
 Start with the [development setup](development.md). Use `--design` for layout and keyboard navigation. Run `bash scripts/dev.sh` for persistence, Chrome, phone pairing and service requests.
 
@@ -12,29 +12,34 @@ For a personal language, follow the [USB import instructions](languages.md#add-a
 
 For new text, add the same ID in every bundled catalog. Use `Ui.t("settings")` in Slint, `i18n::t("settings")` in Rust and `{{settings}}` on the phone. Run `python3 scripts/check-locales.py` to compare IDs and placeholders with English.
 
-Both setup and Settings scroll through the language list. Setup shows English and Czech first. Its extra language rows skip IDs 2–4, which belong to the navigation buttons. See [setup.rs](../crates/tv-ui/src/setup.rs) and [setup.slint](../crates/tv-ui/ui/setup.slint) before changing these targets.
+Setup scrolls through the language list. It shows English and Czech first. Its extra language rows skip IDs 2–4, which belong to the navigation buttons. See [setup.rs](../crates/tv-ui/src/setup.rs) and [setup.slint](../crates/tv-ui/ui/setup.slint) before changing these targets.
 
-## Add a Settings section
+## Add a setting or a page of Settings
 
-Settings has ten sections, 0 to 9. A section index selects the panel. A focus ID selects a control within the screen. IDs 0–9 are the rows of the sidebar, and the content of every section starts at 10.
+The pages are the enum `Section` in [state.slint](../crates/tv-ui/ui/state.slint), used by Slint and Rust alike, so a wrong one does not compile. `Ui.pages` is the one table of them, in the order of the enum: the pages each one opens from, the focus ID that opens it, its title, its help line and its icon. Opening a page, Back, the path above the title and the menu at the side all read it. The six sections open from no other page. `Ui.sections` has their order, and `start` is the page with their tiles.
 
-**For a single setting**, use an existing section. The switch **Go round at the end of a row** in **Power** shows every part:
+A focus ID selects a control within the page shown. The content of every page starts at 10. The rows of the menu at the side have IDs below zero, from `Ui.section-list` on. Use `navigation::row` for the row of a page's section, `navigation::settings` to open a page and `navigation::start` for the start of Settings.
 
-1. Its text has the ID `wrap` in both catalogs and its value is `Ui.wrap` in [state.slint](../crates/tv-ui/ui/state.slint).
-2. `Power` in [settings.slint](../crates/tv-ui/ui/settings.slint) draws it as a `ToggleRow` with target 15.
-3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), `setting` subtracts 10 from the target and handles it as `(8, 5)`. The row map in `settings_move` has one number for each row, which says how many controls are side by side. Power has `&[3, 1, 1, 1, 1]`.
-4. [Preferences](../crates/tv-ui/src/preferences.rs) maps the saved field in `from_ui` and `apply`. A file without the field has to keep the old behavior. That is why this one is stored the other way round, as `stop_at_row_end`. At its end, `setting` saves sections 1–3 and 8 with `preferences::changed`. Keep system actions out of design preview.
+`Ui.tiles` is the look in use. `Entries` in [settings.slint](../crates/tv-ui/ui/settings.slint) draws what a section holds as cards two by two or, with the menu at the side, as rows.
 
-**For a whole section**, follow **Display**, the last one:
+**For a single setting**, use an existing page. The switch **Go round at the end of a row** in **Look and language** shows every part:
 
-1. The translated title and the icon have the same index in `Ui.sections` and `Ui.symbols`.
-2. `Settings` in settings.slint renders the `Display` component when `Ui.section == 9`.
-3. `setting` and `settings_move` pass its focus IDs to `activate` and `navigate` in [display.rs](../crates/tv-ui/src/display.rs), because its lists change with the screen. A section with fixed rows only needs its numbers in the row map.
-4. Display keeps its lists in the `Screen` global and its choice in `display.json`. The design preview shows a sample laptop with a 4K TV and only pretends to set a mode.
+1. Its text has the ID `wrap` in every catalog and its value is `Ui.wrap` in state.slint.
+2. `Look` in settings.slint has it as the sixth of its entries, so its target is 15. `Mark.toggle` draws the switch. Outside `Entries`, a `ToggleRow` does the same.
+3. In [navigation.rs](../crates/tv-ui/src/navigation.rs), `setting` subtracts 10 from the target and handles it as `(Section::Look, 5)`. The row map in `content_move` has one number for each row, which says how many controls are side by side. For `Entries`, `entries(6)` gives it in both looks.
+4. [Preferences](../crates/tv-ui/src/preferences.rs) maps the saved field in `from_ui` and `apply`. A file without the field has to keep the old behavior. That is why this one is stored the other way round, as `stop_at_row_end`. An arm of `setting` that does not return is saved with `preferences::changed`. Keep system actions out of design preview.
+5. `controls` in [tests/settings.rs](../crates/tv-ui/src/tests/settings.rs) has the last ID of every page. The test that walks through them fails if the new one cannot be reached or left.
 
-The sidebar is full. An eleventh section would have the index 10, which is already the first control of the content, and its row would not fit the canvas. Move the content to higher IDs first. They are used in settings.slint, navigation.rs and every module that handles a section.
+**For a whole page**, follow **Screen**, which is `Section::Display`:
 
-Check arrow navigation, Left back to the sidebar, clicks, large text and a restart with an older preferences file. See `dashboard_sections_and_shared_volume` and `display_section_moves_through_the_sample_lists` in [tests.rs](../crates/tv-ui/src/tests.rs).
+1. Add it to the end of `Section` and of `Ui.pages`. A test compares the two. Add an entry with `Mark.open` to the page it opens from, and give its target as `id`. `setting` needs no arm to open it. An entry in the middle moves the targets after it, also those in `Ui.pages`.
+2. `Settings` in settings.slint renders the `Display` component when `Ui.section == Section.display`.
+3. `setting` and `content_move` pass its focus IDs to `activate` and `navigate` in [display.rs](../crates/tv-ui/src/display.rs), because its lists change with the screen. A page with fixed rows only needs its numbers in the row map. Return the same ID where the arrows lead nowhere. With the menu at the side, `settings_move` then goes to it for Left and Up.
+4. Screen keeps its lists in the `Screen` global and its choice in `display.json`. The design preview shows a sample laptop with a 4K TV and only pretends to set a mode.
+
+Build pages from `Row`, `Card`, `ToggleRow`, `Choices` and `FocusList`. For something awaited, and for what went wrong, use `Outcome`.
+
+Check arrow navigation and Back in both looks, Left and Up to the menu at the side, clicks, large text and a restart with an older preferences file. See `every_page_is_described_and_opens_from_the_one_above` in tests/settings.rs and `display_section_moves_through_the_sample_lists` in [tests.rs](../crates/tv-ui/src/tests.rs).
 
 ## Add a Home tile or app
 
@@ -48,14 +53,16 @@ Check arrow navigation, Left back to the sidebar, clicks, large text and a resta
 | 3–6 | Chrome, Video, Photos, Files |
 | 7–11 | Five favorite positions |
 | 12 | All sites |
-| 13 | My apps, visible after adding a launcher with `pctv app add` |
+| 13 | My apps, visible where Flatpak is installed or after adding a launcher with `pctv app add` |
 
-1. Keep the labels, colors and images in `Ui.apps`, `Ui.tiles` and `Ui.art` aligned. [home.slint](../crates/tv-ui/ui/home.slint) repeats `AppTile` with target `3 + i`. Resize or reflow the row for another tile.
-2. A fifth app would collide with the first favorite at ID 7. Move the site range and **All sites** together. Update Home’s `[3, 4, 6]` row widths, activation and return targets in [navigation.rs](../crates/tv-ui/src/navigation.rs), the site offsets in [main.rs](../crates/tv-ui/src/main.rs) and the hold checks in [menu.slint](../crates/tv-ui/ui/menu.slint) and Home.
+1. Keep the labels, colors and images in `Ui.apps`, `Ui.app-colors` and `Ui.art` aligned. [home.slint](../crates/tv-ui/ui/home.slint) repeats `AppTile` with target `3 + i`. Resize or reflow the row for another tile.
+2. A fifth app would collide with the first favorite at ID 7. Move the site range and **All sites** together. Update Home’s row widths, `[3, 4, 6]` and with My apps `[4, 4, 6]`, activation and return targets in [navigation.rs](../crates/tv-ui/src/navigation.rs), the site offsets in [main.rs](../crates/tv-ui/src/main.rs) and the hold checks in [menu.slint](../crates/tv-ui/ui/menu.slint) and Home.
 3. Add a page to `Page` and render it in `menu.slint`. Wire the preview in `navigation::app` and the real launch in `window.on_launch`. Follow [media](../crates/tv-ui/src/media/mod.rs) for handling Back, Home and cleanup.
 4. Extend the four-element status arrays, active app loop and preview close logic in `main.rs` and `navigation.rs`. For a built-in app, supply its status locally. The service’s four-byte reply has a fixed layout.
 
 Try launching by mouse and keyboard, returning Home, opening **All sites** and moving a favorite. The existing `media_tiles_use_the_same_window_without_an_external_service` and `hold_places_edits_and_deletes_a_site` tests cover the neighboring behavior.
+
+**To offer another app from Flathub**, add it to [catalog.json](../crates/tv-ui/src/apps/catalog.json). Take the exact ID from its page on flathub.org, and the sizes in MB and the runtime from `https://flathub.org/api/v2/summary/<ID>`. It has to run under X11. Describe it with an `about.` text in every catalog. The page has room for eight.
 
 ## Add a phone control
 
@@ -69,7 +76,7 @@ The existing button handler sends a relative POST to `/key/tab`. In [remote.rs](
 
 - `page()` translates and escapes the label. The keyboard panel hides its key buttons in Full text mode.
 - `handle()` checks the paired cookie and the `X-PC-TV` header before queuing input on the Slint event loop. Reuse this route so revocation applies to the new button.
-- `input()` sends a press and release. A tap during sleep or the countdown counts as activity and is consumed. Only the four arrows repeat while held. Touchpad packets use a separate [pointer handler](../crates/tv-ui/src/remote/pointer.rs).
+- `input()` sends a press and release. A tap during sleep or the countdown counts as activity and is consumed. A tap that arrives more than half a second late is dropped, see [taps.rs](../crates/tv-ui/src/remote/taps.rs). Only the four arrows repeat while held. Touchpad packets use a separate [pointer handler](../crates/tv-ui/src/remote/pointer.rs).
 
 Pair a phone and try Tab between the two fields in **Add website**. Revoke that phone and confirm it can no longer move focus. See `pairing_loopback_preview` in [tests.rs](../crates/tv-ui/src/tests.rs).
 

@@ -1,4 +1,4 @@
-use crate::{MenuWindow, Page, Ui, navigation, remote::Remote, t};
+use crate::{MenuWindow, Page, Section, Ui, navigation, remote::Remote, t};
 use slint::{
     ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, winit_030::WinitWindowAccessor,
 };
@@ -78,14 +78,14 @@ impl Listener {
             let expired = state.expire_moved();
             ui.set_phones_here(state.connected() as i32);
             let count = ui.get_phones().row_count();
-            let visible = ui.get_page() == Page::Settings && ui.get_section() == 4;
+            let visible = ui.get_page() == Page::Settings && ui.get_section() == Section::Phones;
             if visible || expired || state.count() != count {
                 let names = state.names();
                 ui.set_phones(ModelRc::from(names.as_slice()));
                 let statuses = state.presence(ui.get_format() == 1);
                 ui.set_phone_status(ModelRc::from(statuses.as_slice()));
                 if ui.get_page() == Page::Settings
-                    && ui.get_section() == 4
+                    && ui.get_section() == Section::Phones
                     && ui.get_focus_id() > 10 + names.len() as i32
                 {
                     ui.set_focus_id(10);
@@ -116,6 +116,9 @@ impl Listener {
             ui.set_local_http(url.starts_with("http://"));
             ui.set_long_url(url.len() > 31);
             ui.set_qr(qr(&url));
+            // Beside the address and not in the QR code: older Android phones
+            // do not find such a name.
+            ui.set_phone_name(remote.named_url().unwrap_or_default().into());
             ui.set_phone_url(url.into());
         }
         refresh(&ui, remote);
@@ -154,6 +157,7 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
     if ui.get_demo() {
         let url = "http://192.168.1.42/";
         ui.set_phone_url(url.into());
+        ui.set_phone_name("http://pctv.local/".into());
         ui.set_qr(qr(url));
     }
     let cursor = slint::Timer::default();
@@ -225,6 +229,8 @@ pub fn attach(menu: &MenuWindow, popups: crate::chrome::PopupPolicy) {
             ui.set_phones(ModelRc::from(names.as_slice()));
             let statuses = state.presence(ui.get_format() == 1);
             ui.set_phone_status(ModelRc::from(statuses.as_slice()));
+            // The tick that counts them stops with the last one.
+            ui.set_phones_here(state.connected() as i32);
             ui.set_focus_id((10 + action).min(10 + names.len() as i32));
             return;
         }
@@ -251,7 +257,7 @@ const RESET: i32 = -1;
 pub fn action(ui: &Ui, id: i32) {
     match id {
         0 => {
-            ui.set_section(4);
+            ui.set_section(Section::Phones);
             navigation::go(ui, Page::Settings, 10);
         }
         1 => ui.invoke_manage_phone(RESET),

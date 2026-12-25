@@ -2,17 +2,22 @@ import { WebPage, Web, WebArea } from "web.slint";
 import { Device, Task } from "device.slint";
 import { Library, Media, FileItem } from "library.slint";
 import { Mobile } from "mobile.slint";
-import { Alert, Pairing } from "dialogs.slint";
+import { Alert, LockedPower, LowMemory, Pairing } from "dialogs.slint";
 import { Files, Player, Browser } from "media.slint";
 import { Panel, Switcher, Favorite, Sites } from "panels.slint";
 import { Net, Connection } from "connectivity.slint";
 import { Settings, About } from "settings.slint";
+import { Section, SectionItem } from "state.slint";
+export { Section, SectionItem }
 import { Setup } from "setup.slint";
+import { SignIn } from "signin.slint";
 import "fonts/Inter.ttf";
-import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize } from "state.slint";
+import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp, ExtraApp } from "state.slint";
 import { Label, OverlayClock, Logo } from "widgets.slint";
 import { Home, ExtraApps } from "home.slint";
-export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize }
+import { Apps, StoreApp, Store, AppBar } from "apps.slint";
+import { UpdateNotice, UpdateProgress } from "updates.slint";
+export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp, ExtraApp, Apps, StoreApp, AppBar }
 
 export component MenuWindow inherits Window {
     in-out property <string> instance;
@@ -24,6 +29,8 @@ export component MenuWindow inherits Window {
     in-out property <bool> launching;
     in-out property <string> message;
     callback launch(int);
+    // An app of Ui.apps, or -1 for all.
+    callback close-app(int);
     private property <float> factor: min(self.width / 1920px, self.height / 1080px);
     init => { Ui.s = factor; }
     // Coalesce small resize events without delaying maximize or restore.
@@ -40,7 +47,7 @@ export component MenuWindow inherits Window {
         interval: Ui.page == Page.pairing ? 250ms : 2s;
         triggered => { Ui.phone-tick(); }
     }
-    Timer { running: Ui.pressed-id >= 0; interval: 150ms; triggered => { Ui.pressed-id = -1; } }
+    Timer { running: Ui.pressed-id != -1; interval: 150ms; triggered => { Ui.pressed-id = -1; } }
     forward-focus: keys;
     keys := FocusScope {
         property <bool> live-browser: Ui.page == Page.browser && !Ui.demo;
@@ -50,6 +57,11 @@ export component MenuWindow inherits Window {
             if Ui.intro { return accept; }
             if Ui.asleep || Ui.countdown > 0 { Ui.activity(); return accept; }
             Ui.activity();
+            if Ui.locked { Ui.key(event.text); return accept; }
+            if Ui.updating { return accept; }
+            if Low.left > 0 { if !event.repeat { Low.key(event.text); } return accept; }
+            // A held OK answers one question about files and not the next one too.
+            if Media.ask != "" && event.repeat && (event.text == Key.Return || event.text == " ") { return accept; }
             if Ui.page == Page.browser && !Ui.demo {
                 if Web.pending != 0 {
                     if event.text == Key.Escape || event.text == Key.Backspace { Web.answer(false); }
@@ -92,13 +104,16 @@ export component MenuWindow inherits Window {
         }
         key-released(event) => {
             if Ui.held.length > 0 { Ui.physical-key(event.text, false); }
+            // A key held since before one of these covered the page no longer acts on it.
+            if Ui.locked || Ui.updating || Ui.update-notice || Low.left > 0 { held = ""; fired = false; Web.back-held = false; return accept; }
             if fired && (event.text == Key.Return || event.text == Key.Escape || event.text == Key.Backspace) {
                 fired = false;
                 return accept;
             }
             if held != "" && held == event.text {
                 held = "";
-                Ui.key(event.text);
+                // Nor on a page that came up by itself, such as the Power question.
+                if Ui.page == Page.home || Ui.page == Page.sites { Ui.key(event.text); }
                 return accept;
             }
             if event.text == Key.Escape && Web.back-held {
@@ -113,7 +128,7 @@ export component MenuWindow inherits Window {
         }
         changed has-focus => { if !self.has-focus { Ui.held = []; Web.back-held = false; Web.after-escape = false; held = ""; fired = false; } }
         // Focus is on a saved site and no site is being placed.
-        property <bool> on-site: Ui.moving < 0 && !Ui.demo
+        property <bool> on-site: Ui.moving < 0 && !Ui.demo && !Ui.update-notice && !Ui.updating
             && ((Ui.page == Page.home && Ui.focus-id >= 7 && Ui.focus-id < 12 && Ui.home[Ui.focus-id - 7].name != "")
                 || (Ui.page == Page.sites && Ui.focus-id < Ui.sites.length));
         property <string> held;
@@ -123,17 +138,18 @@ export component MenuWindow inherits Window {
             running: held != "";
             triggered => { Ui.hold(held == Key.Return); held = ""; fired = true; }
         }
-        if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.ram || Ui.page == Page.power || Ui.page == Page.recovery: Home {}
+        if Ui.page == Page.home || Ui.page == Page.panel || Ui.page == Page.power || Ui.page == Page.recovery: Home {}
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.connection: Connection {}
         if Ui.page == Page.panel: Panel {}
-        if Ui.page == Page.switcher: Switcher {}
+        if Ui.page == Page.switcher || Ui.page == Page.force: Switcher {}
         if Ui.page == Page.favorite: Favorite {}
         if Ui.page == Page.sites: Sites {}
-        if Ui.page == Page.ram || Ui.page == Page.sleep || Ui.page == Page.power || Ui.page == Page.recovery: Alert {}
+        if Ui.page == Page.sleep || Ui.page == Page.power || Ui.page == Page.recovery || Ui.page == Page.force: Alert {}
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.about: About {}
         if Ui.page == Page.apps: ExtraApps {}
+        if Ui.page == Page.store: Store {}
         if Ui.page == Page.setup: Setup {}
         if Ui.page == Page.photos || Ui.page == Page.video: Player {}
         if (Ui.page == Page.files || Ui.page == Page.list) && Ui.demo: Files {}
@@ -151,8 +167,19 @@ export component MenuWindow inherits Window {
     }
     Timer {
         interval: Ui.page == Page.video ? 16ms : 60ms;
-        running: !Ui.demo && (Ui.page == Page.files || Ui.page == Page.list || Ui.page == Page.video || Ui.page == Page.photos);
+        // A copy goes on while other pages are open.
+        running: Media.task != "" || (!Ui.demo && (Ui.page == Page.files || Ui.page == Page.list || Ui.page == Page.video || Ui.page == Page.photos));
         triggered => { Media.tick(); }
+    }
+    // Each one covers those before it, in the order in which `keys` asks them.
+    if Ui.update-notice: UpdateNotice { width: root.width; height: root.height; }
+    if Low.left > 0: LowMemory { width: root.width; height: root.height; }
+    if Ui.updating: UpdateProgress { width: root.width; height: root.height; }
+    Timer { interval: 500ms; running: Ui.app-front; triggered => { Ui.app-tick(); } }
+    Timer {
+        interval: Web.closing ? 200ms : 1s;
+        running: (Web.closing || Ui.chrome-paused) && Ui.page != Page.browser && !Ui.demo;
+        triggered => { Web.aside(); }
     }
     // Fullscreen Chrome frames are drawn over this window with a hole of
     // exactly this size left open, see chrome/surface.rs. The box fills the
@@ -162,8 +189,18 @@ export component MenuWindow inherits Window {
         background: black;
         Label { x: 16px * Ui.s; text: Ui.fps; size: 24; color: #7CDAB3; horizontal-alignment: left; }
     }
+    // Covers every page and message, and lets no click or wheel through.
+    if Ui.locked: Rectangle {
+        width: root.width; height: root.height;
+        background: Ui.dark;
+        TouchArea { scroll-event(event) => { return accept; } }
+        SignIn { width: 1920px * Ui.s; height: 1080px * Ui.s; }
+        if Ui.locked-power: LockedPower { width: 1920px * Ui.s; height: 1080px * Ui.s; }
+    }
+    Timer { interval: 500ms; running: Ui.sign-in-wait > 0; triggered => { Ui.sign-in-tick(); } }
     // It also ticks while asleep, to bring the picture back after a wake without input.
-    Timer { interval: 500ms; running: !Ui.demo && (Ui.asleep || Ui.seconds > 0); triggered => { Ui.idle-tick(); } }
+    // With sign-in after waking it always ticks, to notice a sleep that PC TV did not start.
+    Timer { interval: 500ms; running: !Ui.demo && (Ui.asleep || Ui.seconds > 0 || Ui.sign-in == 2); triggered => { Ui.idle-tick(); } }
     if Ui.cursor-visible: Rectangle {
         x: root.width * Ui.cursor-x - self.width / 2; y: root.height * Ui.cursor-y - self.height / 2;
         width: 30px * Ui.s; height: self.width; border-radius: self.width / 2;

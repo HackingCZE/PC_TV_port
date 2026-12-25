@@ -1,6 +1,6 @@
 //! Apply bounded, relative edits without reading TV field contents back to a phone.
 use super::{MenuWindow, Page, Reply, Ui, input};
-use crate::{Net, Web, WebArea};
+use crate::{Low, Net, Web, WebArea};
 use slint::{ComponentHandle, platform::Key};
 use std::{cell::RefCell, io::Read, sync::mpsc, time::Duration};
 
@@ -58,6 +58,9 @@ pub(super) fn receive(menu: &slint::Weak<MenuWindow>, owner: String, reader: imp
 
 fn apply(menu: &MenuWindow, owner: String, edit: Edit) -> Reply {
     let ui = menu.global::<Ui>();
+    if super::turned_away(&ui) {
+        return Reply { code: 412, ..Default::default() };
+    }
     let sleeping = ui.get_asleep() || ui.get_countdown() > 0;
     ui.invoke_activity();
     let web = menu.global::<Web>();
@@ -67,7 +70,8 @@ fn apply(menu: &MenuWindow, owner: String, edit: Edit) -> Reply {
     let local = ui.get_page() == Page::Favorite
         || (ui.get_page() == Page::Connection && net.get_editable() && !net.get_choosing())
         || (matches!(ui.get_page(), Page::Setup | Page::Settings) && crate::entry::is_open());
-    if sleeping || ui.get_terminal_open() || !(chrome || local) {
+    let covered = ui.get_terminal_open() || menu.global::<Low>().get_left() > 0;
+    if sleeping || covered || !(chrome || local) {
         return Reply { code: 412, ..Default::default() };
     }
 
@@ -135,4 +139,21 @@ fn a_second_phone_needs_the_current_field_revision() {
     assert_eq!(edit("a", Some(revision)).code, 409);
     ui.set_editor_id(ui.get_editor_id() + 1);
     assert_eq!(edit("a", None).code, 200);
+    // The warning about low memory covers the field.
+    menu.global::<Low>().set_left(20);
+    assert_eq!(edit("a", None).code, 412);
+}
+
+#[test]
+fn no_phone_types_before_someone_has_signed_in() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = crate::dashboard(false).unwrap();
+    let ui = menu.global::<Ui>();
+    ui.set_page(Page::Favorite);
+    ui.set_locked(true);
+    let edit = Edit {
+        before: 0, erase: 0, insert: "a".into(), after: 0, revision: 0, take: None,
+    };
+    assert_eq!(apply(&menu, "a".into(), edit).code, 412);
+    assert_eq!(ui.get_address(), "");
 }

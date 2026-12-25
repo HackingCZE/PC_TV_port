@@ -1,5 +1,5 @@
-import { Ui } from "state.slint";
-import { Label, Hints } from "widgets.slint";
+import { Ui, Low } from "state.slint";
+import { Label, Hints, TvButton, BarTile } from "widgets.slint";
 
 export enum WebArea { page, toolbar, tabs }
 
@@ -10,8 +10,19 @@ export global Web {
     in-out property <bool> controls-hidden;
     // This Chrome says it is a television, for youtube.com/tv.
     in-out property <bool> television;
+    // How much larger than at 100 % this Chrome was started, 1 to 1.75. What
+    // lies over its tabs and address bar grows with them.
+    in-out property <float> growth: 1;
     in-out property <bool> playing;
+    in-out property <bool> downloading;
+    // Asked to close, which its pages may delay, see src/chrome.rs.
+    in-out property <bool> closing;
     out property <bool> clock-visible: Ui.chrome-clock && ready && fullscreen && !controls-hidden && pending == 0 && area == WebArea.page;
+    // Fullscreen Chrome with nothing over it. The worker then draws its frames
+    // straight onto the window, and has to stop as soon as something covers them.
+    out property <bool> uncovered: fullscreen && area == WebArea.page && pending == 0 && !clock-visible
+        && !Ui.cursor-visible && !Ui.asleep && !Ui.intro && Ui.countdown == 0 && !Ui.updating && !Ui.locked && Low.left == 0;
+    changed uncovered => { tick(); }
     in-out property <WebArea> area;
     in-out property <bool> back-held;
     in-out property <bool> after-escape;
@@ -30,10 +41,14 @@ export global Web {
     callback home();
     callback close();
     callback tick();
+    // In place of tick while Chrome is not on the screen.
+    callback aside();
+    // The answer for a Chrome that did not close: force it or ask it again.
+    callback force(bool);
 }
 
 component TvBar inherits Rectangle {
-    x: 24px * Ui.s; y: 162px * Ui.s;
+    x: 24px * Ui.s; y: 162px * Ui.s * Web.growth;
     width: 1872px * Ui.s; height: 224px * Ui.s;
     background: Ui.panel; border-radius: Ui.r * (30px * Ui.s);
     border-color: Ui.raised; border-width: 2px * Ui.s;
@@ -46,6 +61,7 @@ component TvBar inherits Rectangle {
         {name:Ui.t("previous"), icon:@image-url("art/left.svg")},
         {name:Ui.t("next"), icon:@image-url("art/right.svg")},
         {name:Ui.t("tab.new"), icon:@image-url("art/plus.svg")},
+        {name:Ui.t("link.paste"), icon:@image-url("art/copy.svg")},
         {name:Ui.t("tab.close"), icon:@image-url("art/close.svg")},
         {name:Ui.t("account"), icon:@image-url("art/account.svg")},
         {name:Ui.t("menu"), icon:@image-url("art/more.svg")},
@@ -53,26 +69,11 @@ component TvBar inherits Rectangle {
         {name:Ui.t("fullscreen"), icon:@image-url("art/expand.svg")},
         {name:Ui.t("zoom.in"), icon:@image-url("art/zoom-in.svg")},
         {name:Ui.t("zoom.out"), icon:@image-url("art/zoom-out.svg")}
-    ]: Rectangle {
-        property <bool> active: Web.selected == i;
-        x: (16 + i * 142) * 1px * Ui.s; y: 24px * Ui.s;
-        width: 136px * Ui.s; height: 124px * Ui.s;
-        border-radius: Ui.r * (20px * Ui.s); background: active ? white : Ui.card;
-        Image {
-            y: 10px * Ui.s; width: 44px * Ui.s; height: self.width;
-            source: action.icon; colorize: parent.active ? Ui.dark : white;
-        }
-        Label {
-            // Two lines for a name that is wider than the tile.
-            x: 4px * Ui.s; y: 58px * Ui.s; width: parent.width - 8px * Ui.s; height: 62px * Ui.s;
-            text: action.name; size: 22; wrap: word-wrap; horizontal-alignment: center;
-            color: parent.active ? Ui.dark : white;
-        }
-        TouchArea {
-            mouse-cursor: pointer;
-            pointer-event(event) => { if event.kind == PointerEventKind.move { Web.selected = i; } }
-            clicked => { Web.shortcut(i); }
-        }
+    ]: BarTile {
+        x: (16 + i * 132) * 1px * Ui.s; y: 24px * Ui.s;
+        caption: action.name; icon: action.icon; active: Web.selected == i;
+        hovered => { Web.selected = i; }
+        clicked => { Web.shortcut(i); }
     }
     Hints {
         x: (parent.width - self.width) / 2; y: 158px * Ui.s;
@@ -110,10 +111,10 @@ export component WebPage inherits Rectangle {
     background: Ui.panel;
     if Web.ready: Image { source: Web.frame; width: parent.width; height: parent.height; image-fit: fill; }
     if Web.ready && Web.area == WebArea.tabs: Rectangle {
-        y: 0; width: parent.width; height: 68px * Ui.s;
+        y: 0; width: parent.width; height: 68px * Ui.s * Web.growth;
         border-width: 5px * Ui.s; border-color: Ui.accent; border-radius: Ui.r * (12px * Ui.s);
         Rectangle {
-            y: 164px * Ui.s; width: hint.preferred-width + 68px * Ui.s; height: 74px * Ui.s;
+            y: 164px * Ui.s * Web.growth; width: hint.preferred-width + 68px * Ui.s; height: 74px * Ui.s;
             background: Ui.panel; border-radius: Ui.r * (24px * Ui.s);
             hint := Hints {
                 x: 34px * Ui.s; y: 9px * Ui.s;
@@ -144,12 +145,11 @@ export component WebPage inherits Rectangle {
         }
         scroll-event(event) => { Web.after-escape = false; Web.pointer(self.px,self.py,0,-event.delta-y / 1px); return accept; }
     }
-    if Web.ready && !Web.fullscreen: Rectangle {
-        x: parent.width - 64px * Ui.s; y: 6px * Ui.s;
-        width: 54px * Ui.s; height: self.width; border-radius: Ui.r * (17px * Ui.s);
-        background: toggle.has-hover || Web.area != WebArea.page ? Ui.accent : Ui.raised;
-        Image { width: 32px * Ui.s; height: self.width; source: @image-url("art/monitor.svg"); colorize: toggle.has-hover || Web.area != WebArea.page ? Ui.dark : white; }
-        toggle := TouchArea { mouse-cursor: pointer; clicked => { Web.area = Web.area == WebArea.toolbar ? WebArea.page : WebArea.toolbar; } }
+    if Web.ready && !Web.fullscreen: TvButton {
+        u: 1px * Ui.s * Web.growth;
+        x: parent.width - 64 * self.u; y: 6 * self.u;
+        active: Web.area != WebArea.page;
+        clicked => { Web.area = Web.area == WebArea.toolbar ? WebArea.page : WebArea.toolbar; }
     }
     if Web.ready && !Web.fullscreen && Web.television: Rectangle {
         x: parent.width - 74px * Ui.s - self.width; y: 6px * Ui.s;
@@ -166,5 +166,7 @@ export component WebPage inherits Rectangle {
         touch := TouchArea { mouse-cursor: pointer; clicked => { Web.close(); } }
     }
     if Web.pending != 0: WindowPrompt {}
-    Timer { interval: 25ms; running: true; triggered => { Web.tick(); } }
+    // Frames and other news from Chrome come with a tick of their own. This one
+    // follows the size of the window and picks up what came while the page was away.
+    Timer { interval: 100ms; running: true; triggered => { Web.tick(); } }
 }

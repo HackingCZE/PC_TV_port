@@ -1,12 +1,22 @@
-//! Sends the sound where the picture goes: to the TV over HDMI, or to the
-//! laptop's own outputs. PipeWire tells which outputs a computer has and which
-//! of them are plugged in, so nothing here depends on the model.
-use serde_json::Value;
+//! Sends the sound where the picture goes, to the TV over HDMI or to the
+//! laptop's own outputs, or always to the output chosen in Settings → Sound.
+//! PipeWire tells which outputs a computer has and which of them are plugged
+//! in, so nothing here depends on the model.
+use crate::indicators::{Change, send};
+use outputs::{LAPTOP, Output, TV};
+use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicI8, Ordering};
 use std::{thread, time::Duration};
 
-/// The next thing to change, as arguments for `wpctl`, or nothing left.
+mod engine;
+mod outputs;
+mod page;
+
+pub use engine::{Choice, Sound};
+pub use page::{attach, choose};
+
+/// The next thing to change, or nothing left.
 #[derive(Debug, PartialEq)]
 enum Step {
     Profile { card: u64, index: u64 },
@@ -14,117 +24,86 @@ enum Step {
     Done,
 }
 
-fn id(value: &Value) -> Option<u64> {
-    value.as_u64()
-}
-
-/// The step towards the TV, or away from it, in the objects `pw-dump` lists.
-/// None while no such output is plugged in. HDMI counts only when PipeWire
-/// knows that something is there, other outputs unless it knows the opposite.
-fn step(objects: &[Value], tv: bool) -> Option<Step> {
-    let class = |o: &&Value, name| o["info"]["props"]["media.class"] == name;
-    let profiles = |card: &Value| {
-        let params = &card["info"]["params"];
-        let list = params["EnumProfile"].as_array().cloned();
-        (list.unwrap_or_default(), id(&params["Profile"][0]["index"]))
-    };
-    let usable = |profile: &Value| {
-        let name = profile["name"].as_str().unwrap_or_default();
-        let available = &profile["available"];
-        name.starts_with("output:")
-            && name.contains("hdmi") == tv
-            && if tv {
-                available == "yes"
-            } else {
-                available != "no"
-            }
-    };
-    let (_, card, index, now) = objects
-        .iter()
-        .filter(|o| class(o, "Audio/Device"))
-        .filter_map(|card| {
-            let (list, now) = profiles(card);
-            let best = list
-                .iter()
-                .filter(|p| usable(p))
-                .max_by_key(|p| id(&p["priority"]))?;
-            Some((
-                id(&best["priority"])?,
-                id(&card["id"])?,
-                id(&best["index"])?,
-                now,
-            ))
-        })
-        .max()?;
-    if now != Some(index) {
+/// The step towards an output. None while its sink is still to come.
+fn step(output: &Output, default: Option<&str>) -> Option<Step> {
+    if let Some((card, index)) = output.profile
+        && !output.ready
+    {
         return Some(Step::Profile { card, index });
     }
-    let sink = objects
-        .iter()
-        .filter(|o| class(o, "Audio/Sink"))
-        .find(|o| id(&o["info"]["props"]["device.id"]) == Some(card))?;
-    let default = objects
-        .iter()
-        .filter_map(|o| o["metadata"].as_array())
-        .flatten()
-        .find(|entry| entry["key"] == "default.audio.sink")
-        .map(|entry| &entry["value"]["name"]);
-    if default == Some(&sink["info"]["props"]["node.name"]) {
+    let sink = output.sink.as_ref()?;
+    if default == Some(&sink.name) {
         return Some(Step::Done);
     }
-    Some(Step::Sink(id(&sink["id"])?))
+    Some(Step::Sink(sink.id))
 }
 
-fn wpctl(args: &[&str]) {
-    let done = Command::new("wpctl").args(args).status();
-    if !done.is_ok_and(|status| status.success()) {
-        eprintln!("PC TV could not change the sound output: wpctl {args:?}");
-    }
+/// The best output for the picture on the TV, or on the laptop. Bluetooth is
+/// used only when it is chosen. The laptop's own output comes before USB, as
+/// its card may still be on the profile of a TV just unplugged.
+fn beside_picture(outputs: &[Output], tv: bool) -> Option<&Output> {
+    let fits = |o: &&Output| o.profile.is_some() && (o.kind == TV) == tv;
+    outputs
+        .iter()
+        .filter(fits)
+        .max_by_key(|o| (o.kind == LAPTOP, o.rank, o.profile))
 }
 
-/// Moves the sound on another thread, one step a second. At the start PipeWire
-/// may not run yet, and a TV tells about its sound only after its picture. A
-/// computer without such an output keeps what it has.
-// ponytail: a monitor that claims to have speakers gets the sound too. The
-// choice belongs to Settings → Sound once that is real, see #13.
+/// Where the picture is: 0 not known, 1 on the laptop, 2 on the TV.
+static PICTURE: AtomicI8 = AtomicI8::new(0);
+
+/// The picture has moved. `indicators` moves the sound on its own thread, also
+/// later, as PipeWire may not run yet at the start and a TV tells about its
+/// sound only after its picture.
 pub fn follow(tv: bool) {
-    static LAST: AtomicU32 = AtomicU32::new(0);
-    let turn = LAST.fetch_add(1, Ordering::Relaxed) + 1;
-    thread::spawn(move || {
-        for _ in 0..20 {
-            // The picture has moved again meanwhile.
-            if LAST.load(Ordering::Relaxed) != turn {
-                return;
-            }
-            let dump = Command::new("pw-dump").stderr(Stdio::null()).output();
-            let objects: Vec<Value> = dump
-                .ok()
-                .and_then(|dump| serde_json::from_slice(&dump.stdout).ok())
-                .unwrap_or_default();
-            match step(&objects, tv) {
-                Some(Step::Done) => return,
-                Some(Step::Profile { card, index }) => {
-                    wpctl(&["set-profile", &card.to_string(), &index.to_string()]);
-                }
-                Some(Step::Sink(sink)) => {
-                    let sink = sink.to_string();
-                    // The TV has its own volume. PipeWire starts at 40 %.
-                    if tv {
-                        wpctl(&["set-volume", &sink, "1"]);
-                        wpctl(&["set-mute", &sink, "0"]);
+    PICTURE.store(1 + i8::from(tv), Ordering::Relaxed);
+    send(Change::Look);
+}
+
+/// Has a look taken as soon as PipeWire changes a card or the sink in use, so
+/// that the sound of a TV just unplugged is not heard from the laptop.
+pub fn listen() {
+    send(Change::Look);
+    thread::spawn(|| {
+        loop {
+            // Into a pipe pw-dump would write only once much has gathered.
+            let child = Command::new("stdbuf")
+                .args(["-oL", "pw-dump", "--monitor"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn();
+            if let Ok(mut child) = child {
+                // As bytes, as the name a TV or a headset gives can be broken text.
+                let lines = child.stdout.take().map(|o| BufReader::new(o).split(b'\n'));
+                for line in lines.into_iter().flatten().map_while(Result::ok) {
+                    let line = String::from_utf8_lossy(&line);
+                    // The own calls of wpctl show up as clients and do not count.
+                    if ["Interface:Device", "Interface:Metadata"]
+                        .iter()
+                        .any(|kind| line.contains(kind))
+                    {
+                        send(Change::Look);
+                        thread::sleep(Duration::from_millis(200));
                     }
-                    wpctl(&["set-default", &sink]);
                 }
-                None => {}
+                let _ = child.kill();
+                let _ = child.wait();
             }
-            thread::sleep(Duration::from_secs(1));
+            // PipeWire does not run yet, or not any more.
+            thread::sleep(Duration::from_secs(2));
         }
     });
 }
 
 #[test]
 fn sound_goes_to_the_tv_and_back() {
-    use serde_json::json;
+    use outputs::Dump;
+    use serde_json::{Value, json};
+    let step = |objects: &[Value], tv| {
+        let dump = Dump::read(objects);
+        step(beside_picture(&dump.outputs, tv)?, dump.default.as_deref())
+    };
     let profile = |index: u64, name: &str, priority: u64, available: &str| json!({"index": index, "name": name, "priority": priority, "available": available});
     let card = |id: u64, now: u64, profiles: Vec<Value>| {
         json!({"id": id, "info": {"props": {"media.class": "Audio/Device"},

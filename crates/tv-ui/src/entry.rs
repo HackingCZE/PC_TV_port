@@ -4,7 +4,8 @@
 //! view shows a `SecretField` for each field, slot 0 to 2 with the focus ids
 //! `FIELD` to `FIELD + 2`, and `EntryKeys` with the focus ids `KEYS` to
 //! `LAST`. It calls `open` when it is shown, passes its focus ids to
-//! `navigate` and gets the typed text from `take`.
+//! `navigate` and gets the typed text from `take`. A search has one field that
+//! shows what is typed, see `open_search`.
 use crate::{Ui, navigation};
 use slint::{Model, ModelRc, SharedString, platform::Key};
 use std::cell::RefCell;
@@ -22,16 +23,21 @@ struct Entry {
     fields: i32,
     // The keys shown, see `connectivity::key_set`.
     keys: i32,
+    // The text itself is shown instead of bullets.
+    plain: bool,
 }
 
 thread_local! {
     static ENTRY: RefCell<Entry> = Default::default();
 }
 
-fn show(ui: &Ui, typed: &[String; 3]) {
+fn show(ui: &Ui, typed: &[String; 3], plain: bool) {
     let masks: Vec<SharedString> = typed
         .iter()
-        .map(|value| "•".repeat(value.chars().count()).into())
+        .map(|value| match plain {
+            true => value.as_str().into(),
+            false => "•".repeat(value.chars().count()).into(),
+        })
         .collect();
     ui.set_masks(ModelRc::from(masks.as_slice()));
 }
@@ -39,13 +45,25 @@ fn show(ui: &Ui, typed: &[String; 3]) {
 /// Shows `fields` empty fields, the first one selected, and letters on the
 /// keys. With 0 the entry is closed and takes no typing.
 pub fn open(ui: &Ui, fields: i32) {
+    start(ui, fields, false);
+}
+
+/// Shows one empty field for a search. `Ui.masks` holds what is typed.
+pub fn open_search(ui: &Ui) {
+    start(ui, 1, true);
+}
+
+fn start(ui: &Ui, fields: i32, plain: bool) {
     ui.set_caret_tail(0);
     ui.set_editor_id(ui.get_editor_id() + 1);
-    ENTRY.set(Entry {
+    let old = ENTRY.replace(Entry {
         fields,
+        plain,
+        typed: empty(),
         ..Default::default()
     });
-    show(ui, &Default::default());
+    old.typed.into_iter().for_each(wipe);
+    show(ui, &Default::default(), plain);
     ui.set_field(FIELD);
     crate::connectivity::key_set(ui, 0);
 }
@@ -55,10 +73,24 @@ pub fn is_open() -> bool {
     ENTRY.with_borrow(|entry| entry.fields > 0)
 }
 
+/// Room for all that `type_text` takes, so that growing leaves no copies.
+fn empty() -> [String; 3] {
+    std::array::from_fn(|_| String::with_capacity(64))
+}
+
+/// Overwrites a typed password that is no longer needed, and what was deleted
+/// from its end.
+pub fn wipe(text: String) {
+    let mut bytes = text.into_bytes();
+    bytes.clear();
+    bytes.resize(bytes.capacity(), 0);
+    std::hint::black_box(&bytes);
+}
+
 /// Empties the fields and returns what they held.
 pub fn take(ui: &Ui) -> [String; 3] {
-    show(ui, &Default::default());
-    ENTRY.with_borrow_mut(|entry| std::mem::take(&mut entry.typed))
+    show(ui, &Default::default(), false);
+    ENTRY.with_borrow_mut(|entry| std::mem::replace(&mut entry.typed, empty()))
 }
 
 fn insertion(value: &str, tail: i32) -> usize {
@@ -98,7 +130,7 @@ fn type_text(ui: &Ui, text: &str) {
         if value.len() + text.len() <= 64 {
             edit(ui, value, text);
         }
-        show(ui, &entry.typed);
+        show(ui, &entry.typed, entry.plain);
     });
 }
 

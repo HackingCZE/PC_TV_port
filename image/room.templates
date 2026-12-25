@@ -3,6 +3,15 @@ Type: select
 Choices-C: continue, restart
 Choices: Continue to partitioning, Restart the computer
 Choices-cs.UTF-8: Pokračovat k rozdělení disků, Restartovat počítač
+Choices-ar.UTF-8: المتابعة إلى تقسيم القرص, إعادة تشغيل الكمبيوتر
+Choices-bn.UTF-8: পার্টিশন করতে এগিয়ে যান, কম্পিউটার রিস্টার্ট করুন
+Choices-es.UTF-8: Continuar con el particionado, Reiniciar el equipo
+Choices-fr.UTF-8: Continuer vers le partitionnement, Redémarrer l'ordinateur
+Choices-hi.UTF-8: पार्टीशन बनाने की ओर बढ़ें, कंप्यूटर पुनः प्रारंभ करें
+Choices-pt_BR.UTF-8: Continuar para o particionamento, Reiniciar o computador
+Choices-ru.UTF-8: Перейти к разметке дисков, Перезагрузить компьютер
+Choices-ur.UTF-8: پارٹیشننگ کی طرف بڑھیں, کمپیوٹر دوبارہ شروع کریں
+Choices-zh_CN.UTF-8: 继续进行分区, 重新启动计算机
 Default: continue
 Description: Not enough free space for PC TV
  No disk in this computer has the 16 GB of unallocated space that PC TV needs, so installing next to the system already on it would fail. Make room from the other system first:
@@ -28,3 +37,111 @@ Description-cs.UTF-8: Pro PC TV není dost volného místa
  Zvolte proto „Restartovat počítač“ a vytáhněte tento USB disk. Až bude místo, spusťte instalaci znovu a zvolte „Asistované - použít největší spojité volné místo“.
  .
  Bez volného místa „Asistované - použít největší spojité volné místo“ selže. „Ruční“ tu umí zmenšit nešifrovaný oddíl Windows nebo Linuxu volbou „Změnit velikost oblasti“. „Asistované - použít celý disk“ smaže celý disk a vše na něm.
+Description-ar.UTF-8: لا توجد مساحة حرة كافية لـ PC TV
+ يحتاج PC TV إلى 16 غيغابايت من المساحة غير المخصصة على قرص واحد، ولا يوجد قرص في هذا الكمبيوتر فيه هذا القدر، لذلك سيفشل التثبيت بجانب النظام الموجود عليه. وفّر المساحة أولاً من النظام الآخر:
+ .
+ ويندوز: انقر بزر الفأرة الأيمن على زر ابدأ وافتح «إدارة الأقراص»، ثم انقر بزر الفأرة الأيمن على C: واختر تقليص الحجم (Shrink Volume). اترك 16 غيغابايت على الأقل غير مخصصة. إذا كان القرص يستخدم BitLocker أو تشفير الجهاز، فاحفظ مفتاح الاسترداد أولاً. أوقف بدء التشغيل السريع (Fast Startup) من لوحة التحكم، في خيارات الطاقة، ضمن إعدادات أزرار الطاقة.
+ .
+ لينكس: قلّص أحد الأقسام ببرنامج GParted، من ذلك النظام أو من ذاكرة USB حية. القسم المشفّر أو قسم LVM يحتاج إلى خطوات خاصة به.
+ .
+ نظام آخر: قلّص قسمه بأداة الأقراص الخاصة به.
+ .
+ لذلك اختر «إعادة تشغيل الكمبيوتر» وأخرج ذاكرة USB هذه. عندما تتوفر المساحة، ابدأ برنامج التثبيت هذا مرة أخرى واختر التقسيم الموجّه الذي يستخدم أكبر مساحة حرة متصلة.
+ .
+ من دون مساحة حرة يفشل التقسيم الموجّه الذي يستخدم أكبر مساحة حرة. يمكن للتقسيم اليدوي هنا تغيير حجم قسم ويندوز أو لينكس غير مشفّر. أما التقسيم الموجّه الذي يستخدم القرص بأكمله فيمحو القرص كله وكل ما عليه.
+Description-bn.UTF-8: PC TV-র জন্য যথেষ্ট খালি জায়গা নেই
+ PC TV-র জন্য একটি ডিস্কে 16 GB অবরাদ্দ জায়গা দরকার। এই কম্পিউটারের কোনো ডিস্কে ততটা নেই, তাই ডিস্কে থাকা সিস্টেমের পাশে ইনস্টল করা ব্যর্থ হবে। আগে অন্য সিস্টেমটি থেকে জায়গা খালি করুন:
+ .
+ Windows: Start-এ ডান ক্লিক করে ডিস্ক ব্যবস্থাপনা (Disk Management) খুলুন, C:-এ ডান ক্লিক করে ভলিউম ছোট করার বিকল্পটি (Shrink Volume) বেছে নিন। অন্তত 16 GB অবরাদ্দ রাখুন। ড্রাইভে BitLocker বা ডিভাইস এনক্রিপশন চালু থাকলে আগে রিকভারি কী সংরক্ষণ করুন। কন্ট্রোল প্যানেলের পাওয়ার অপশনে পাওয়ার বোতামের সেটিংস থেকে দ্রুত স্টার্টআপ (Fast Startup) বন্ধ করুন।
+ .
+ Linux: সেই সিস্টেম থেকে বা একটি লাইভ USB স্টিক থেকে GParted দিয়ে একটি পার্টিশন ছোট করুন। এনক্রিপ্ট করা বা LVM পার্টিশনের জন্য আলাদা ধাপ লাগে।
+ .
+ অন্য সিস্টেম: তার নিজের ডিস্ক টুল দিয়ে তার পার্টিশন ছোট করুন।
+ .
+ এর জন্য "কম্পিউটার রিস্টার্ট করুন" বেছে নিন এবং এই USB স্টিকটি খুলে ফেলুন। জায়গা হলে এই ইনস্টলার আবার চালু করুন এবং সবচেয়ে বড় একটানা খালি জায়গা ব্যবহার করে এমন নির্দেশিত পার্টিশনিং বেছে নিন।
+ .
+ খালি জায়গা না থাকলে সবচেয়ে বড় খালি জায়গা ব্যবহার করে এমন নির্দেশিত পার্টিশনিং ব্যর্থ হয়। ম্যানুয়াল পার্টিশনিং এখানে এনক্রিপ্ট না করা Windows বা Linux পার্টিশনের আকার বদলাতে পারে। পুরো ডিস্ক ব্যবহার করে এমন নির্দেশিত পার্টিশনিং পুরো ডিস্ক ও তার সবকিছু মুছে ফেলে।
+Description-es.UTF-8: No hay suficiente espacio libre para PC TV
+ Ningún disco de este equipo tiene los 16 GB de espacio sin asignar que necesita PC TV, así que la instalación junto al sistema que ya contiene fallaría. Libere antes espacio desde el otro sistema:
+ .
+ Windows: haga clic con el botón derecho en Inicio, abra Administración de discos, haga clic con el botón derecho en C: y elija Reducir volumen. Deje al menos 16 GB sin asignar. Si la unidad usa BitLocker o el cifrado de dispositivo, guarde antes la clave de recuperación. Desactive el inicio rápido en el Panel de control, en Opciones de energía, en los ajustes de los botones de encendido.
+ .
+ Linux: reduzca una partición con GParted, desde ese sistema o desde una memoria USB con un sistema live. Una partición cifrada o LVM necesita sus propios pasos.
+ .
+ Otro sistema: reduzca su partición con su propia herramienta de discos.
+ .
+ Para ello, elija «Reiniciar el equipo» y retire esta memoria USB. Cuando haya espacio, vuelva a iniciar este instalador y elija el particionado guiado que utiliza el mayor espacio libre contiguo.
+ .
+ Sin espacio libre, el particionado guiado que utiliza el mayor espacio libre falla. Con «Manual» se puede cambiar aquí el tamaño de una partición de Windows o Linux sin cifrar. El particionado guiado que utiliza todo el disco borra el disco entero y todo su contenido.
+Description-fr.UTF-8: Pas assez d'espace libre pour PC TV
+ Aucun disque de cet ordinateur ne dispose des 16 Go d'espace non alloué nécessaires à PC TV. L'installation à côté du système déjà présent échouerait donc. Libérez d'abord de la place depuis l'autre système :
+ .
+ Windows : faites un clic droit sur Démarrer, ouvrez Gestion des disques, faites un clic droit sur C: et choisissez Réduire le volume. Laissez au moins 16 Go non alloués. Si le lecteur utilise BitLocker ou le chiffrement de l'appareil, enregistrez d'abord la clé de récupération. Désactivez le démarrage rapide dans le Panneau de configuration, sous Options d'alimentation, dans les réglages des boutons d'alimentation.
+ .
+ Linux : réduisez une partition avec GParted, depuis ce système ou depuis une clé USB live. Une partition chiffrée ou LVM demande une procédure particulière.
+ .
+ Autre système : réduisez sa partition avec son propre outil de gestion des disques.
+ .
+ Pour cela, choisissez « Redémarrer l'ordinateur » et retirez cette clé USB. Une fois la place libérée, relancez ce programme d'installation et choisissez le partitionnement assisté qui utilise le plus grand espace libre contigu.
+ .
+ Sans espace libre, le partitionnement assisté qui utilise le plus grand espace libre échoue. « Manuel » permet ici de redimensionner une partition Windows ou Linux non chiffrée. Le partitionnement assisté qui utilise un disque entier efface tout le disque et tout ce qu'il contient.
+Description-hi.UTF-8: PC TV के लिए पर्याप्त खाली जगह नहीं है
+ PC TV को एक डिस्क पर 16 GB अनावंटित जगह चाहिए। इस कंप्यूटर की किसी भी डिस्क में इतनी जगह नहीं है, इसलिए डिस्क पर पहले से मौजूद सिस्टम के साथ इंस्टॉल करना विफल होगा। पहले दूसरे सिस्टम से जगह खाली करें:
+ .
+ Windows: Start पर राइट-क्लिक करके डिस्क प्रबंधन (Disk Management) खोलें, C: पर राइट-क्लिक करें और वॉल्यूम छोटा करने का विकल्प (Shrink Volume) चुनें। कम से कम 16 GB अनावंटित छोड़ें। यदि ड्राइव पर BitLocker या डिवाइस एन्क्रिप्शन चालू है, तो पहले रिकवरी कुंजी सहेजें। कंट्रोल पैनल के पावर विकल्पों में पावर बटन की सेटिंग से तेज़ स्टार्टअप (Fast Startup) बंद करें।
+ .
+ Linux: उसी सिस्टम से या लाइव USB स्टिक से GParted द्वारा कोई पार्टीशन छोटा करें। एन्क्रिप्टेड या LVM पार्टीशन के लिए अलग चरण चाहिए।
+ .
+ कोई और सिस्टम: उसके अपने डिस्क टूल से उसका पार्टीशन छोटा करें।
+ .
+ इसके लिए "कंप्यूटर पुनः प्रारंभ करें" चुनें और यह USB स्टिक निकाल लें। जगह हो जाने पर यह इंस्टॉलर फिर से शुरू करें और वह निर्देशित पार्टीशनिंग चुनें जो सबसे बड़ी लगातार खाली जगह का उपयोग करती है।
+ .
+ खाली जगह न होने पर सबसे बड़ी खाली जगह का उपयोग करने वाली निर्देशित पार्टीशनिंग विफल होती है। मैनुअल पार्टीशनिंग यहाँ बिना एन्क्रिप्शन वाले Windows या Linux पार्टीशन का आकार बदल सकती है। पूरी डिस्क का उपयोग करने वाली निर्देशित पार्टीशनिंग पूरी डिस्क और उस पर मौजूद सब कुछ मिटा देती है।
+Description-pt_BR.UTF-8: Não há espaço livre suficiente para o PC TV
+ Nenhum disco deste computador tem os 16 GB de espaço não alocado de que o PC TV precisa, então a instalação ao lado do sistema que já está nele falharia. Primeiro libere espaço no outro sistema:
+ .
+ Windows: clique com o botão direito em Iniciar, abra o Gerenciamento de Disco, clique com o botão direito em C: e escolha Diminuir Volume. Deixe pelo menos 16 GB não alocados. Se a unidade usa BitLocker ou criptografia do dispositivo, salve antes a chave de recuperação. Desative a inicialização rápida no Painel de Controle, em Opções de Energia, nas configurações dos botões de energia.
+ .
+ Linux: diminua uma partição com o GParted, a partir desse sistema ou de um pendrive live. Uma partição criptografada ou LVM exige passos próprios.
+ .
+ Outro sistema: diminua a partição dele com a própria ferramenta de discos do sistema.
+ .
+ Para isso, escolha "Reiniciar o computador" e retire este pendrive. Quando houver espaço, inicie este instalador novamente e escolha o particionamento guiado que usa o maior espaço livre contínuo.
+ .
+ Sem espaço livre, o particionamento guiado que usa o maior espaço livre falha. O particionamento manual permite redimensionar aqui uma partição do Windows ou do Linux sem criptografia. O particionamento guiado que usa o disco inteiro apaga o disco todo e tudo o que há nele.
+Description-ru.UTF-8: Недостаточно свободного места для PC TV
+ Для PC TV нужно 16 ГБ нераспределённого места на одном диске. Ни на одном диске этого компьютера столько нет, поэтому установка рядом с уже имеющейся системой завершится ошибкой. Сначала освободите место в другой системе:
+ .
+ Windows: щёлкните правой кнопкой мыши «Пуск», откройте «Управление дисками», щёлкните правой кнопкой мыши C: и выберите «Сжать том». Оставьте не менее 16 ГБ нераспределёнными. Если на диске включён BitLocker или шифрование устройства, сначала сохраните ключ восстановления. Отключите быстрый запуск в Панели управления, в разделе «Электропитание», в настройках кнопок питания.
+ .
+ Linux: уменьшите раздел программой GParted из той же системы или с загрузочного USB-накопителя. Для зашифрованного раздела или раздела LVM нужны отдельные действия.
+ .
+ Другая система: уменьшите её раздел её собственной программой для работы с дисками.
+ .
+ Для этого выберите «Перезагрузить компьютер» и извлеките этот USB-накопитель. Когда место появится, снова запустите этот установщик и выберите автоматическую разметку, которая использует наибольшее непрерывное свободное место.
+ .
+ Без свободного места автоматическая разметка с использованием наибольшего свободного места завершится ошибкой. Вариант «Вручную» позволяет изменить здесь размер незашифрованного раздела Windows или Linux. Автоматическая разметка с использованием всего диска сотрёт весь диск и всё, что на нём есть.
+Description-ur.UTF-8: PC TV کے لیے کافی خالی جگہ نہیں ہے
+ PC TV کو ایک ڈسک پر 16 GB غیر مختص جگہ چاہیے۔ اس کمپیوٹر کی کسی ڈسک میں اتنی جگہ نہیں ہے، اس لیے ڈسک پر پہلے سے موجود سسٹم کے ساتھ انسٹالیشن ناکام ہو جائے گی۔ پہلے دوسرے سسٹم سے جگہ خالی کریں:
+ .
+ Windows: Start پر دایاں کلک کر کے ڈسک مینجمنٹ (Disk Management) کھولیں، C: پر دایاں کلک کریں اور والیوم چھوٹا کرنے کا اختیار (Shrink Volume) منتخب کریں۔ کم از کم 16 GB غیر مختص چھوڑیں۔ اگر ڈرائیو پر BitLocker یا ڈیوائس انکرپشن فعال ہے تو پہلے ریکوری کلید محفوظ کریں۔ کنٹرول پینل کے پاور آپشنز میں پاور بٹن کی ترتیبات سے تیز اسٹارٹ اپ (Fast Startup) بند کریں۔
+ .
+ Linux: اسی سسٹم سے یا لائیو USB اسٹک سے GParted کے ذریعے کوئی پارٹیشن چھوٹا کریں۔ انکرپٹڈ یا LVM پارٹیشن کے لیے الگ مراحل درکار ہیں۔
+ .
+ کوئی اور سسٹم: اس کے اپنے ڈسک ٹول سے اس کا پارٹیشن چھوٹا کریں۔
+ .
+ اس کے لیے "کمپیوٹر دوبارہ شروع کریں" منتخب کریں اور یہ USB اسٹک نکال لیں۔ جب جگہ بن جائے تو یہ انسٹالر دوبارہ شروع کریں اور وہ رہنمائی والی پارٹیشننگ منتخب کریں جو سب سے بڑی مسلسل خالی جگہ استعمال کرتی ہے۔
+ .
+ خالی جگہ کے بغیر سب سے بڑی خالی جگہ استعمال کرنے والی رہنمائی والی پارٹیشننگ ناکام ہو جاتی ہے۔ دستی پارٹیشننگ یہاں غیر انکرپٹڈ Windows یا Linux پارٹیشن کا سائز بدل سکتی ہے۔ پوری ڈسک استعمال کرنے والی رہنمائی والی پارٹیشننگ پوری ڈسک اور اس پر موجود سب کچھ مٹا دیتی ہے۔
+Description-zh_CN.UTF-8: 可用空间不足，无法安装 PC TV
+ PC TV 需要在一个磁盘上有 16 GB 未分配空间，而这台计算机上没有这样的磁盘，因此与磁盘上已有的系统并存安装会失败。请先在另一个系统中腾出空间：
+ .
+ Windows：右键单击“开始”，打开“磁盘管理”，右键单击 C: 并选择“压缩卷”。至少留出 16 GB 未分配空间。如果驱动器使用 BitLocker 或设备加密，请先保存恢复密钥。在“控制面板”的“电源选项”中，在电源按钮的设置里关闭快速启动。
+ .
+ Linux：在该系统中或从 Live USB 启动盘使用 GParted 缩小一个分区。加密分区或 LVM 分区需要另外的步骤。
+ .
+ 其他系统：用该系统自带的磁盘工具缩小它的分区。
+ .
+ 为此，请选择“重新启动计算机”并拔出此 U 盘。有了空间后，再次启动本安装程序，并选择使用最大连续空闲空间的向导式分区。
+ .
+ 没有空闲空间时，使用最大空闲空间的向导式分区会失败。手动分区可以在这里调整未加密的 Windows 或 Linux 分区的大小。使用整个磁盘的向导式分区会清除整个磁盘及其上的所有内容。

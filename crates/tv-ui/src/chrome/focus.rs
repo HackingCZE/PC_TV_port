@@ -50,6 +50,7 @@ pub(super) fn launch(command: &mut Command, quiet: &[String]) -> io::Result<(Chi
         writer,
         id: 0,
         known: HashSet::new(),
+        own: HashSet::new(),
         checking: HashMap::new(),
         pending: None,
         hidden_controls: None,
@@ -58,6 +59,7 @@ pub(super) fn launch(command: &mut Command, quiet: &[String]) -> io::Result<(Chi
             serde_json::to_string(quiet)?
         ),
         playback: None,
+        downloads: HashSet::new(),
     };
     Ok((child, pages))
 }
@@ -80,11 +82,14 @@ pub(super) struct Pages {
     writer: io::PipeWriter,
     id: u64,
     known: HashSet<i64>,
+    /// Tabs that `open` made. The user chose them, so they need no question.
+    own: HashSet<String>,
     checking: HashMap<u64, Target>,
     pending: Option<Pending>,
     hidden_controls: Option<Instant>,
     script: String,
     playback: Option<Instant>,
+    downloads: HashSet<String>,
 }
 
 impl Pages {
@@ -100,7 +105,16 @@ impl Pages {
         self.send(json!({"method":"Target.createTarget","params":{"url":url}}))
     }
 
+    pub fn downloading(&self) -> bool {
+        !self.downloads.is_empty()
+    }
+
     pub fn start(&mut self) -> io::Result<()> {
+        // Chrome keeps its own way of downloading and only reports it.
+        self.send(json!({
+            "method": "Browser.setDownloadBehavior",
+            "params": {"behavior":"default", "eventsEnabled":true}
+        }))?;
         self.send(json!({
             "method": "Target.setAutoAttach",
             "params": {"autoAttach":true, "flatten":true, "waitForDebuggerOnStart":true,
@@ -151,7 +165,8 @@ impl Pages {
             return self.cancel(&target, true);
         };
         let tab = self.known.contains(&window);
-        if self.known.is_empty() || (tab && target.blank) {
+        let own = target.id.as_str().is_some_and(|id| self.own.remove(id));
+        if self.known.is_empty() || own || (tab && target.blank) {
             self.known.insert(window);
             self.resume(&target.session)
         } else if self.pending.is_some() {
@@ -200,6 +215,13 @@ impl Pages {
                 }
                 self.hidden_controls =
                     (message["params"]["payload"] == "hidden").then(Instant::now);
+            } else if message["method"] == "Browser.downloadProgress" {
+                let id = message["params"]["guid"].as_str().unwrap_or_default();
+                if message["params"]["state"] == "inProgress" {
+                    self.downloads.insert(id.into());
+                } else {
+                    self.downloads.remove(id);
+                }
             } else if message["method"] == "Target.attachedToTarget" {
                 let session = &message["params"]["sessionId"];
                 let info = &message["params"]["targetInfo"];
@@ -245,6 +267,10 @@ impl Pages {
                 {
                     self.pending = None;
                 }
+            } else if let Some(id) = message["result"]["targetId"].as_str() {
+                // Only Target.createTarget answers with one, and Chrome does so
+                // before it says which window the tab is in.
+                self.own.insert(id.into());
             } else if let Some(frame) = message["result"]["frameTree"]["frame"]["id"].as_str() {
                 self.send(
                     json!({"sessionId":session,"method":"Page.createIsolatedWorld",
@@ -263,4 +289,46 @@ impl Pages {
         }
         Ok(())
     }
+}
+
+#[test]
+fn only_tabs_that_the_menu_did_not_open_ask() {
+    let (tx, rx) = mpsc::channel();
+    let (_reader, writer) = io::pipe().unwrap();
+    let mut pages = Pages {
+        rx,
+        writer,
+        id: 0,
+        known: HashSet::new(),
+        own: HashSet::new(),
+        checking: HashMap::new(),
+        pending: None,
+        hidden_controls: None,
+        script: String::new(),
+        playback: None,
+        downloads: HashSet::new(),
+    };
+    // Whether a new tab waits for the user's answer.
+    let mut asks = |id: &str, own: bool| {
+        tx.send(
+            json!({"method":"Target.attachedToTarget", "params":{"sessionId":id,
+            "targetInfo":{"type":"page", "targetId":id, "url":""}}}),
+        )
+        .unwrap();
+        if own {
+            tx.send(json!({"id":0, "result":{"targetId":id}})).unwrap();
+        }
+        pages.poll().unwrap();
+        let ticket = *pages.checking.keys().next().unwrap();
+        tx.send(json!({"id":ticket, "result":{"windowId":1}}))
+            .unwrap();
+        pages.poll().unwrap();
+        let asks = pages.waiting();
+        pages.answer(false).unwrap();
+        asks
+    };
+    assert!(!asks("start page", false));
+    assert!(!asks("favorite", true));
+    assert!(asks("popup", false));
+    assert!(!asks("another favorite", true));
 }

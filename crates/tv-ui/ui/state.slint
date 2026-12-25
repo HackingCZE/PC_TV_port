@@ -1,12 +1,29 @@
-export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, ram, sleep, power, mobile, recovery, apps }
+export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, sleep, power, mobile, recovery, apps, store, force }
+
+// The pages of Settings. `start` holds the tiles of the six sections, which
+// are connection, picture, look, apps, power and system. The others open from
+// one of these. `network` is Wi-Fi alone, `size` is Chrome's and `delay` the
+// time to sleep after of one's own.
+export enum Section { network, bluetooth, display, sound, power, appearance, language, phones, security, apps, device, updates, developer,
+    connection, picture, look, system, cable, speed, text, layout, time, size, start, delay, tasks }
+// A page with the pages it opens from, the section first, and the focus id of
+// what opens it on the last of them. A section has none.
+export struct SectionItem { section: Section, path: [Section], id: int, title: string, help: string, icon: image }
 
 // One line of "About this device": the group it belongs to, what it is and its value.
 export struct Spec { group: string, caption: string, detail: string }
+
+// A tile of My apps, and an app from there that runs. `add` leads to the store.
+export struct ExtraApp { name: string, icon: image, add: bool }
 
 export struct Site { name: string, initials: string, tint: color, icon: image }
 
 // A Wi-Fi network, Bluetooth device or Ethernet port, as src/connectivity reads them.
 export struct RadioItem { name: string, id: string, detail: string, connected: bool, security: string, paired: bool }
+
+// A sound output: the TV (0), the laptop (1), another one with a name of its own
+// (2) or wherever the picture is (3). One that is gone plays nothing.
+export struct SoundOutput { key: string, kind: int, name: string, gone: bool }
 
 // Settings → Display, filled in by src/display.rs: the screens, a resolution
 // of one with its rates, and the rows in use, -1 for none.
@@ -27,6 +44,21 @@ export global Screen {
     callback tick();
 }
 
+// The warning about low memory, drawn over any page and filled in by
+// src/running.rs. It is there while `left` counts down.
+export struct LowApp { app: int, detail: string }
+export global Low {
+    in-out property <int> left;
+    // The apps to close, the first one on top.
+    in-out property <[LowApp]> apps;
+    // Keep all, Choose manually or Close all, apart from the page's own focus.
+    in-out property <int> focus;
+    callback key(string);
+    callback choose(int);
+    // Total and available memory in KiB, 0 when unknown.
+    callback reading(int, int);
+}
+
 export global Ui {
     in-out property <float> s: 1;
     in-out property <bool> rtl;
@@ -37,7 +69,7 @@ export global Ui {
     in-out property <Page> page: Page.home;
     in-out property <int> focus-id: 3;
     in-out property <bool> demo;
-    // The first-run wizard: the step shown, counted from 0, and whether it was finished.
+    // The first-run wizard: the step shown, numbered as in src/setup.rs, and whether it was finished.
     in-out property <int> setup-step;
     in-out property <bool> setup-done;
     // The Network step, numbered as in src/setup.rs: the Ethernet row, the
@@ -51,6 +83,7 @@ export global Ui {
     callback check-network();
     // The Network step's Wi-Fi views, numbered as in src/setup/wifi.rs, 0
     // the overview, or the Password step's, 0 the choice and 3 the fields,
+    // or the Time zone step's, see src/setup/zone.rs,
     // the networks the list shows and the name of the one chosen.
     in-out property <int> setup-view;
     in-out property <[RadioItem]> setup-networks;
@@ -60,12 +93,14 @@ export global Ui {
     // The line with the percentage while Chrome downloads and installs,
     // otherwise empty, see `install` in src/chrome.rs.
     in-out property <string> chrome-wait;
-    // Bullets for what the masked fields hold, by slot, see src/entry.rs.
+    // Bullets for what the masked fields hold, by slot, or the text of a
+    // search itself, see src/entry.rs.
     // `field` is the focus id of the one typed into.
     in-out property <[string]> masks;
     // The Password step: the default password, and Set password, or Change
     // password in Settings, numbered as in src/password.rs with the reason for
-    // a refusal. The note also says what went wrong on the Network step.
+    // a refusal. The note also says what went wrong on the Network and Time
+    // zone steps.
     in-out property <string> setup-default;
     in-out property <int> setup-password;
     in-out property <string> setup-note;
@@ -77,14 +112,30 @@ export global Ui {
         ? setup-view == 1 || setup-view == 4 || (setup-view == 0 && !demo && setup-internet == "")
             || (setup-wifi == 5 && setup-cable != 1)
         : setup-step == 2 ? setup-chrome == 3 : setup-step == 3 && setup-password == 1;
-    // Settings' Change password view is shown in place of the Power section.
+    // Settings' Change password view is shown in place of the Security section.
     in-out property <bool> password-view;
+    // Sign-in, see src/signin.rs: when the password is asked for, numbered as
+    // there with 0 for never, and whether the sign-in screen covers everything
+    // now. Then Settings' view to choose it, shown in place of the Security
+    // section, and for both the check of a password, what became of it and the
+    // seconds to wait for the next try.
+    in-out property <int> sign-in;
+    in-out property <bool> locked;
+    // The power button's question over the sign-in screen.
+    in-out property <bool> locked-power;
+    in-out property <bool> sign-in-view;
+    in-out property <bool> sign-in-busy;
+    in-out property <string> sign-in-note;
+    in-out property <int> sign-in-wait;
+    callback sign-in-tick();
     // The time zone in use and the list to choose it from, see src/timezone.rs.
     in-out property <string> zone: "Europe/Prague";
     in-out property <bool> zone-view;
     in-out property <string> zone-region;
     in-out property <[string]> zone-rows;
     in-out property <string> phone-url;
+    // The same page by name, such as http://pctv.local/, or empty.
+    in-out property <string> phone-name;
     in-out property <bool> long-url;
     in-out property <bool> local-http;
     in-out property <string> phone-pin;
@@ -109,20 +160,32 @@ export global Ui {
     in-out property <string> date;
     pure callback lookup(string, int) -> string;
     public pure function t(id: string) -> string { return Ui.lookup(id, Ui.language); }
+    // The text with a value in place of a placeholder such as {mode}.
+    pure callback fill(string, string, string) -> string;
     in-out property <[string]> languages;
     out property <[string]> apps: ["Google Chrome", Ui.t("video"), Ui.t("photos"), Ui.t("files")];
     in-out property <[bool]> running;
     in-out property <[bool]> missing;
     in-out property <[int]> active;
+    // The name of an app in `active`. From 4 on they are those in `opened`.
+    public pure function app-name(app: int) -> string { return app < 4 ? Ui.apps[app] : Ui.opened[app - 4].name; }
+    // Which of Video, Photos and Files were left open with Home.
+    in-out property <[bool]> kept;
+    // What an open app does. Chrome and Video stop on the way Home.
+    public pure function app-state(app: int) -> string {
+        return Ui.t((app == 0 && Ui.chrome-paused) || (app == 1 && !Ui.demo) ? "paused" : "running");
+    }
     in-out property <[Site]> sites;
     // The five places on the home screen. A free one has no name.
     in-out property <[Site]> home;
     in-out property <int> offset;
-    in-out property <int> section;
+    in-out property <Section> section;
     // The system's own, see src/indicators.rs.
     in-out property <int> volume: 60;
     in-out property <bool> silent;
-    out property <image> volume-icon: silent || volume == 0 ? @image-url("art/volume-off.svg") : volume < 50 ? @image-url("art/volume-low.svg") : @image-url("art/volume.svg");
+    // Muted, low, medium or high, in thirds of the volume.
+    out property <int> loudness: silent || volume == 0 ? 0 : volume < 34 ? 1 : volume < 67 ? 2 : 3;
+    out property <image> volume-icon: [@image-url("art/volume-off.svg"), @image-url("art/volume-low.svg"), @image-url("art/volume-medium.svg"), @image-url("art/volume-high.svg")][loudness];
     // Empty without a connection.
     in-out property <string> network: "—";
     in-out property <bool> cable;
@@ -132,7 +195,13 @@ export global Ui {
         : bars == 1 ? @image-url("art/wifi-1.svg") : bars == 2 ? @image-url("art/wifi-2.svg") : @image-url("art/wifi.svg");
     // Phones connected now, out of those paired.
     in-out property <int> phones-here: demo ? 2 : 0;
+    // The list in Settings → Sound, its row chosen and the one that plays, see src/sound.rs.
+    in-out property <[SoundOutput]> sounds;
     in-out property <int> output;
+    in-out property <int> sound-now;
+    public pure function sound-name(item: SoundOutput) -> string {
+        return item.kind == 0 ? Ui.t("sound.tv") : item.kind == 1 ? Ui.t("sound.internal") : item.kind == 3 ? Ui.t("sound.auto") : item.name;
+    }
     in-out property <int> sleep-index: 1;
     in-out property <int> language;
     in-out property <int> keyboard;
@@ -141,6 +210,8 @@ export global Ui {
         ? [Ui.t("keyboard.cs"), Ui.t("keyboard.en")]
         : [Ui.t("keyboard.cs"), Ui.t("keyboard.en"), Ui.t("keyboard.auto")];
     in-out property <int> format;
+    // How Settings and the quick panel look: large tiles, or a menu at the side with rows.
+    in-out property <bool> tiles: true;
     in-out property <int> text-size: 1;
     out property <float> text-scale: [0.88, 1.0, 1.12][text-size];
     // Square corners and no wallpaper keep slow CPUs responsive.
@@ -154,6 +225,8 @@ export global Ui {
     callback read-fps() -> string;
     in-out property <bool> media-clock;
     in-out property <bool> chrome-clock;
+    // Steps of 25 % above Chrome's normal size, used from its next start.
+    in-out property <int> chrome-size;
     in-out property <string> version;
     // Filled in each time the page is opened.
     in-out property <[Spec]> about;
@@ -164,19 +237,56 @@ export global Ui {
     in-out property <string> ssh-message;
     in-out property <string> ssh-address;
     in-out property <bool> terminal-open;
-    in-out property <[string]> extra-apps;
-    // Programs started from My apps that have not ended yet.
+    in-out property <[ExtraApp]> extra-apps;
+    // Programs started from My apps that have not ended yet, and how many.
+    in-out property <[ExtraApp]> opened;
     in-out property <int> extra-running;
+    // One of them covers the menu, see src/apps/mod.rs.
+    in-out property <bool> app-front;
+    // Looks after the button over it, see src/apps/bar.rs.
+    callback app-tick();
     callback control(string) -> string;
     callback check-ssh();
     in-out property <string> latest;
     in-out property <string> update-status: "updates.source";
     // The line with the percentage while an update downloads, otherwise empty.
     in-out property <string> update-progress;
+    in-out property <int> update-percent;
+    out property <bool> updating: update-status == "updates.installing" || debian-status == "debian.installing";
+    // The button for Debian's packages and Chrome, see src/updates/debian.rs:
+    // what it does or what became of it, the question with their number and
+    // size, and whether the notice is about them and not about PC TV.
+    in-out property <string> debian-status;
+    in-out property <string> debian-text;
+    in-out property <bool> debian-asks;
+    out property <string> debian-note: debian-status == "debian.new" ? debian-text : Ui.t(debian-status);
+    // What the button for updates does next, in Settings and in the notice.
+    out property <string> update-action: update-status == "updates.checking" || updating ? update-status
+        : update-status == "updates.new" || update-status == "updates.failed"
+            || update-status == "updates.system" || update-status == "updates.system.failed" ? "updates.install"
+        : update-status == "updates.ready" ? "updates.restart" : "updates.check";
+    // Checks at start and after waking, see src/updates/notice.rs.
     in-out property <bool> auto-update: true;
-    out property <[string]> outputs: [Ui.t("sound.tv"), Ui.t("sound.internal"), Ui.t("sound.bluetooth")];
+    // The changes in the new version, one on each line, and the button of the
+    // notice that is selected.
+    in-out property <string> update-changes;
+    in-out property <int> update-choice;
+    callback answer-update(int);
+    callback update-shown();
+    // A question about an update waits. It is asked on the pages of the menu
+    // alone: a video, also one in Chrome, is not covered, and text being typed
+    // not interrupted.
+    in-out property <bool> update-waiting;
+    out property <bool> update-notice: update-waiting && !updating && Low.left == 0 && !locked && !asleep && countdown == 0 && !intro
+        && !terminal-open && !app-front && Screen.left == 0 && !password-view && !sign-in-view
+        && (page == Page.home || page == Page.panel || page == Page.switcher || page == Page.settings
+            || page == Page.sites || page == Page.apps || page == Page.about || page == Page.files || page == Page.list);
     out property <[string]> delays: [Ui.t("sleep.5"), Ui.t("sleep.15"), Ui.t("sleep.30"), Ui.t("sleep.hour"), Ui.t("never")];
     in-out property <int> wallpaper;
+    // The scene (image, its index) at a width in pixels, see src/wallpaper.rs.
+    // The last argument is scaled-count, so that a finished one is asked for.
+    pure callback scaled(image, int, int, int) -> image;
+    in-out property <int> scaled-count;
     in-out property <int> accent-index;
     in-out property <int> photo;
     in-out property <int> mobile;
@@ -205,14 +315,19 @@ export global Ui {
     in-out property <string> initial;
     in-out property <[string]> letters;
     in-out property <bool> playing: true;
+    // A slideshow: how long it shows each photo, and whether in a random order.
+    in-out property <int> slide-seconds: 5;
+    in-out property <bool> shuffle;
     in-out property <int> seconds: 900;
     in-out property <bool> asleep;
     in-out property <int> countdown;
     // The logo video at start and after waking, drawn over everything.
     in-out property <bool> intro;
     in-out property <bool> intro-sound: true;
-    // Sounds of the keys in the menu, see src/clicks.rs.
-    in-out property <bool> clicks: true;
+    // Sounds of the keys in the menu, see src/clicks.rs: off, quiet, normal or loud.
+    in-out property <int> clicks: 2;
+    // The wheel was turned over a list and moved the focus, or could not.
+    callback wheeled(bool);
     in-out property <image> intro-frame;
     callback intro-start();
     callback intro-tick();
@@ -226,10 +341,46 @@ export global Ui {
     out property <[color]> accents: [#FFB37A, #81BFFF, #7CDAB3, #FFDC73];
     out property <color> accent: accents[accent-index];
     out property <[color]> colors: [#A32A2A, #1E5FA8, #9A3412, #0F6A7A, #5B6B1C];
-    out property <[color]> tiles: [#1F4FA8, #8C2E1F, #8A5A12, #0E5B50];
+    out property <[color]> app-colors: [#1F4FA8, #8C2E1F, #8A5A12, #0E5B50];
     out property <[image]> art: [@image-url("art/globe.svg"), @image-url("art/movie.svg"), @image-url("art/photo.svg"), @image-url("art/folder.svg")];
-    out property <[string]> sections: [Ui.t("sound"), Ui.t("sleep"), Ui.t("appearance"), Ui.t("language"), Ui.t("phones"), Ui.t("network"), Ui.t("device"), Ui.t("updates"), Ui.t("power"), Ui.t("display")];
-    out property <[image]> symbols: [@image-url("art/volume.svg"), @image-url("art/moon.svg"), @image-url("art/palette.svg"), @image-url("art/language.svg"), @image-url("art/phone.svg"), @image-url("art/wifi.svg"), @image-url("art/memory.svg"), @image-url("art/updates.svg"), @image-url("art/power.svg"), @image-url("art/display.svg")];
+    // Every page of Settings, in the order of `Section`.
+    pure callback number(Section) -> int;
+    out property <[SectionItem]> pages: [
+        {section: Section.network, path: [Section.connection], id: 10, title: "Wi-Fi", help: Ui.t("net.wifi.help"), icon: @image-url("art/wifi.svg")},
+        {section: Section.bluetooth, path: [Section.connection], id: 12, title: "Bluetooth", help: Ui.t("help.bluetooth"), icon: @image-url("art/bluetooth.svg")},
+        {section: Section.display, path: [Section.picture], id: 13, title: Ui.t("display.output"), help: Ui.t("help.display"), icon: @image-url("art/display.svg")},
+        {section: Section.sound, path: [Section.picture], id: 14, title: Ui.t("sound.output"), help: Ui.t("help.sound"), icon: @image-url("art/volume.svg")},
+        {section: Section.power, path: [], id: 0, title: Ui.t("power"), help: Ui.t("section.power.detail"), icon: @image-url("art/power.svg")},
+        {section: Section.appearance, path: [Section.look], id: 10, title: Ui.t("colors"), help: Ui.t("colors.help"), icon: @image-url("art/palette.svg")},
+        {section: Section.language, path: [Section.look], id: 13, title: Ui.t("language.keyboard"), help: Ui.t("language.keyboard.help"), icon: @image-url("art/language.svg")},
+        {section: Section.phones, path: [Section.connection], id: 13, title: Ui.t("phones"), help: Ui.t("help.phones"), icon: @image-url("art/phone.svg")},
+        {section: Section.security, path: [Section.system], id: 11, title: Ui.t("security"), help: Ui.t("help.security"), icon: @image-url("art/lock.svg")},
+        {section: Section.apps, path: [], id: 0, title: Ui.t("apps"), help: Ui.t("section.apps.detail"), icon: @image-url("art/apps.svg")},
+        {section: Section.device, path: [Section.system], id: 12, title: Ui.t("usage"), help: Ui.t("help.device"), icon: @image-url("art/memory.svg")},
+        {section: Section.updates, path: [Section.system], id: 10, title: Ui.t("updates"), help: Ui.t("help.updates"), icon: @image-url("art/updates.svg")},
+        {section: Section.developer, path: [Section.system], id: 14, title: Ui.t("dev.title"), help: Ui.t("help.developer"), icon: @image-url("art/settings.svg")},
+        {section: Section.connection, path: [], id: 0, title: Ui.t("section.connection"), help: Ui.t("section.connection.detail"), icon: @image-url("art/wifi.svg")},
+        {section: Section.picture, path: [], id: 0, title: Ui.t("section.picture"), help: Ui.t("section.picture.detail"), icon: @image-url("art/display.svg")},
+        {section: Section.look, path: [], id: 0, title: Ui.t("section.look"), help: Ui.t("section.look.detail"), icon: @image-url("art/palette.svg")},
+        {section: Section.system, path: [], id: 0, title: Ui.t("section.system"), help: Ui.t("section.system.detail"), icon: @image-url("art/laptop.svg")},
+        {section: Section.cable, path: [Section.connection], id: 11, title: Ui.t("net.cable.title"), help: Ui.t("net.cable.help"), icon: @image-url("art/cable.svg")},
+        {section: Section.speed, path: [Section.connection], id: 14, title: Ui.t("speed"), help: Ui.t("speed.help"), icon: @image-url("art/speed.svg")},
+        {section: Section.text, path: [Section.look], id: 11, title: Ui.t("text.size"), help: Ui.t("text.help"), icon: @image-url("art/text.svg")},
+        {section: Section.layout, path: [Section.look], id: 12, title: Ui.t("layout"), help: Ui.t("layout.help"), icon: @image-url("art/grid.svg")},
+        {section: Section.time, path: [Section.look], id: 14, title: Ui.t("clock"), help: Ui.t("clock.help"), icon: @image-url("art/clock.svg")},
+        {section: Section.size, path: [Section.apps], id: 12, title: Ui.t("chrome.size"), help: Ui.t("chrome.size.next"), icon: @image-url("art/zoom-in.svg")},
+        {section: Section.start, path: [], id: 0, title: Ui.t("settings"), help: "", icon: @image-url("art/settings.svg")},
+        {section: Section.delay, path: [Section.power], id: 15, title: Ui.t("sleep.custom"), help: Ui.t("sleep.after"), icon: @image-url("art/moon.svg")},
+        {section: Section.tasks, path: [Section.system, Section.device], id: 10, title: Ui.t("processes.title"), help: Ui.t("help.device"), icon: @image-url("art/list.svg")},
+    ];
+    out property <SectionItem> here: pages[Ui.number(section)];
+    // The section it is in. The menu at the side has the focus ids from
+    // `section-list` on, below zero, and the content of a page starts at 10.
+    out property <Section> top: here.path.length > 0 ? here.path[0] : section;
+    out property <int> section-list: -100;
+    out property <[Section]> sections: [Section.connection, Section.picture, Section.look, Section.apps, Section.power, Section.system];
+    // A click on a part of the path over the title.
+    callback visit(Section);
     callback pointer-activity();
     callback activate(int);
     callback key(string);
@@ -242,4 +393,9 @@ export global Ui {
     // The home tile the form was opened from, to go back to. -1 when it was
     // opened from "All sites".
     in-out property <int> form-return: -1;
+    // The mode set after quick restarts, which Page.recovery asks about.
+    in-out property <string> recovery-mode: "Full HD";
+    // The wizard's focus id to go back to from the Power question, or -1 for
+    // Home. Only the laptop's power button opens the question over the wizard.
+    in-out property <int> power-return: -1;
 }

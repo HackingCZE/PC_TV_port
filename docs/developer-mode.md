@@ -1,8 +1,8 @@
 # Developer mode
 
-Open **Settings → Updates → About this device**. Select **Linux kernel** and press OK seven times, or click the row seven times. A countdown shows how many presses remain. Activating a different row or reopening About resets the count.
+Open **Settings → System → About this device**. Select **Linux kernel** and press OK seven times, or click the row seven times. A countdown shows how many presses remain. Activating a different row or reopening About resets the count.
 
-The seventh press adds a **Developer** button to **Settings → Updates**. The focus stays on the row, so one press too many changes nothing. Go Back to reach the button. The unlock survives restarts. It leaves SSH off on a normal installation. The Developer section also holds the frame rate switch. An explicit `PC_TV_FPS=1` still turns on the counter at startup.
+The seventh press adds **Developer** at the end of **Settings → System** and an SSH switch in **Security** in the same section. The focus stays on the row, so one press too many changes nothing. Go Back to reach Developer. The unlock survives restarts. It leaves SSH off on a normal installation. The Developer page holds the terminal and the frame rate switch. An explicit `PC_TV_FPS=1` still turns on the counter at startup.
 
 ## Use the terminal
 
@@ -12,9 +12,9 @@ The installer includes GTK and VTE for the terminal. For a development checkout 
 
 ## Connect over SSH
 
-1. Set a personal password under **Settings → Power → Password**. While the TV account uses the default password, or the helper cannot verify that it has changed, the SSH switch does not turn SSH on. It opens this view instead.
-2. On the installed Debian system, enable **SSH access**. The first activation downloads OpenSSH Server if needed. Wait for the switch to show its actual state.
-3. On another computer, use the displayed command, for example `ssh tv@192.168.1.25`. Choose the address of the TV interface on your network. Reopen Developer after changing networks to refresh the addresses.
+1. Set a personal password under **Settings → System → Security → Password**. While the TV account uses the default password, or the helper cannot verify that it has changed, the SSH switch does not turn SSH on. It opens this view instead.
+2. On the installed Debian system, enable **SSH access** under the password. The first activation downloads OpenSSH Server if needed. Wait for the switch to show its actual state.
+3. On another computer, use the displayed command, for example `ssh tv@192.168.1.25`. Choose the address of the TV interface on your network. Reopen Security after changing networks to refresh the addresses.
 4. Turn **SSH access** off when finished. This stops and disables the SSH service and socket. It leaves the package installed.
 
 The server accepts only the user `tv`, and only from the private IPv4 networks 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. Turning the switch on writes these rules to `/etc/ssh/sshd_config.d/00-pctv.conf`, which Debian reads before its own settings. The addresses shown are the private IPv4 addresses of this device.
@@ -44,9 +44,10 @@ pctv restart
 - **Names** can contain up to 32 characters. Quote names containing spaces.
 - **Settings** apply immediately and are saved like menu changes.
 - **Screenshot** writes a PNG of the whole screen to standard output, whichever program is in front. From another computer, run `ssh tv@192.168.1.25 pctv screenshot > screen.png`. Windows PowerShell damages such files, so run the command in Command Prompt or Git Bash there.
-- **Key** presses keys in the focused window: `up`, `down`, `left`, `right`, `ok`, `back`, `home` or single characters that the laptop's keyboard layout has. An unknown name presses none of them.
-- **Logs** prints the last 100 lines of the installed session’s `~/tv-ui.log`.
+- **Key** presses keys in the focused window: `up`, `down`, `left`, `right`, `ok`, `back`, `home`, `delete` or single characters that the laptop's keyboard layout has. An unknown name presses none of them.
+- **Logs** prints the last 100 lines of the installed session’s `~/tv-ui.log`, which goes on after a crash of the menu.
 - **Updates** compares the installed package version with the latest release tag, including prereleases. It leaves installation to the user.
+- **Until someone has signed in** on the TV, when [sign-in](usage.md#sign-in) is on, the menu refuses every command except `logs` and `updates`, which do not need it.
 - **Restart** exits the menu. The installed system starts a fresh TV session through automatic console login. A standalone development session simply exits.
 
 | Setting | Accepted values |

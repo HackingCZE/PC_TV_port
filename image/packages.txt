@@ -18,17 +18,37 @@ network-manager
 bluez
 pipewire-pulse
 wireplumber
+# Sound over Bluetooth, which PipeWire only suggests.
+libspa-0.2-bluetooth
 sudo
 wget
 curl
 ca-certificates
 git
 usb-modeswitch
+# Mounts USB drives for Files and ejects them.
+udisks2
 systemd-timesyncd
+# Video decoding on the graphics chip: older Intel, newer Intel, then AMD and
+# others. vainfo lists what the chip can decode.
+i965-va-driver
+intel-media-va-driver
+mesa-va-drivers
+vainfo
+# Phones find the remote's page at http://pctv.local.
+avahi-daemon
 # The developer terminal.
 python3-gi
 gir1.2-gtk-3.0
 gir1.2-vte-2.91
+# Apps from Flathub, which My apps installs for the user alone. The portal lets
+# them open files and links, over the session bus of the user. By Debian's own
+# numbers the first two and libostree are 2.3 MB to download and 11 MB on the
+# disk. The portal also brings GStreamer's plugins, which are more.
+flatpak
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+dbus-user-session
 # The scripts of the languages that DejaVu lacks, such as Chinese and Hindi.
 fonts-noto-core
 fonts-noto-cjk

@@ -1,24 +1,30 @@
 import { Ui, Page } from "state.slint";
 import { Label, Button, Row, FocusList, Heading, Clock, Hints, Outcome, SecretField, EntryKeys, PasswordOutcome } from "widgets.slint";
 import { WifiList } from "connectivity.slint";
+import { LayoutChoice } from "layout.slint";
 
-// The first-run wizard. All five steps share this frame, see src/setup.rs.
+// The first-run wizard. All seven steps share this frame, see src/setup.rs.
 export component Setup inherits Rectangle {
-    property <string> key: "setup." + ["language", "network", "chrome", "password", "sites"][Ui.setup-step];
+    property <string> key: "setup." + ["language", "network", "chrome", "password", "sites", "zone", "layout"][Ui.setup-step];
+    // Where the step comes, `ORDER` in src/setup.rs seen from the step.
+    property <int> place: [0, 2, 3, 4, 5, 1, 6][Ui.setup-step];
+    property <int> steps: 7;
+    // The Time zone step's own line: that nothing was found, or the region.
+    property <string> zone-line: Ui.setup-step != 5 ? "" : Ui.setup-note != "" ? Ui.setup-note : Ui.setup-view == 2 ? Ui.zone-region : "";
     Heading { text: Ui.t("setup.title"); }
     Clock {}
     Label {
         x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 190px * Ui.s; height: 40px * Ui.s; size: 28; color: Ui.muted;
-        text: Ui.t("setup.step") + " " + (Ui.setup-step + 1) + " " + Ui.t("setup.of") + " 5";
+        text: Ui.t("setup.step") + " " + (root.place + 1) + " " + Ui.t("setup.of") + " " + root.steps;
     }
-    for i in 5: Rectangle {
+    for i in root.steps: Rectangle {
         x: Ui.flow(96px * Ui.s + i * 76px * Ui.s, parent.width - self.width); y: 250px * Ui.s; width: 60px * Ui.s; height: 10px * Ui.s;
-        border-radius: Ui.r * (5px * Ui.s); background: i == Ui.setup-step ? Ui.accent : Ui.raised;
+        border-radius: Ui.r * (5px * Ui.s); background: i == root.place ? Ui.accent : Ui.raised;
     }
     Label { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 300px * Ui.s; height: 64px * Ui.s; size: 48; text: Ui.t(root.key); }
     Label {
-        // The outcome of Set password, and the Network step's own line, take its place.
-        visible: Ui.setup-step == 3 ? Ui.setup-password == 0 : Ui.setup-step != 1 || (Ui.setup-view == 0 && Ui.setup-note == "");
+        // The outcome of Set password, and the Network and Time zone steps' own lines, take its place.
+        visible: Ui.setup-step == 3 ? Ui.setup-password == 0 : Ui.setup-step == 5 ? root.zone-line == "" : Ui.setup-step != 1 || (Ui.setup-view == 0 && Ui.setup-note == "");
         x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 376px * Ui.s; width: 1400px * Ui.s; height: 48px * Ui.s; size: 30; weight: 400; color: Ui.muted;
         horizontal-alignment: Ui.rtl ? right : left; text: Ui.t(root.key + ".text");
     }
@@ -37,7 +43,42 @@ export component Setup inherits Rectangle {
             caption: Ui.languages[index]; selected: Ui.language == index; checked: self.selected;
         }
     }
-    // Step 2, Network: checked when shown and then every two seconds. An
+    // Step 2, Time zone, see src/setup/zone.rs: the zone in use and two ways
+    // to another one, focus ids 6 and 7, then the regions and the cities of
+    // one, view 2, or a search, view 3, with Search, focus id 12, and what it
+    // found, view 4. The rows of both lists have the focus ids 60 on.
+    if Ui.setup-step == 5: Rectangle {
+        if root.zone-line != "": Outcome {
+            x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 376px * Ui.s; width: 1728px * Ui.s; height: 56px * Ui.s; text: root.zone-line;
+        }
+        if Ui.setup-view == 0: Row {
+            x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 450px * Ui.s; width: 1728px * Ui.s; height: 72px * Ui.s; target: -1;
+            caption: Ui.t("zone"); detail: Ui.zone; checked: Ui.zone != "";
+        }
+        if Ui.setup-view == 0: Rectangle {
+            for item[i] in ["pick", "search"]: Row {
+                x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 546px * Ui.s + i * 112px * Ui.s; width: 1728px * Ui.s;
+                target: 6 + i; caption: Ui.t("setup.zone." + item);
+            }
+        }
+        if Ui.setup-view == 2 || Ui.setup-view == 4: zones := FocusList {
+            x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 440px * Ui.s; width: 1728px * Ui.s; height: 366px * Ui.s;
+            first: 60; count: Ui.zone-rows.length; capacity: 4;
+            for i in zones.rows: Row {
+                property <string> name: Ui.zone-rows[zones.start + i];
+                y: i * 94px * Ui.s; width: zones.lane; height: 84px * Ui.s; target: 60 + zones.start + i; caption: name;
+                checked: Ui.zone == (Ui.zone-region == "" ? name : Ui.zone-region + "/" + name);
+            }
+        }
+        if Ui.setup-view == 3: Rectangle {
+            SecretField {
+                x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 440px * Ui.s; width: 1424px * Ui.s; height: 112px * Ui.s; slot: 0; caption: Ui.t("setup.zone.search");
+            }
+            Button { x: Ui.flow(1544px * Ui.s, parent.width - self.width); y: 456px * Ui.s; width: 280px * Ui.s; target: 12; caption: Ui.t("search"); }
+            EntryKeys { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 568px * Ui.s; width: 1728px * Ui.s; height: 286px * Ui.s; }
+        }
+    }
+    // Step 3, Network: checked when shown and then every two seconds. An
     // Ethernet row where there is a port, a Wi-Fi row and a line about the
     // internet, which under WSL is the only thing shown. The Wi-Fi button
     // opens the views of src/setup/wifi.rs in their place: the networks
@@ -97,7 +138,7 @@ export component Setup inherits Rectangle {
             caption: Ui.t(["setup.net.on", "setup.net.choose", "setup.net.change", "setup.net.choose"][Ui.setup-wifi - 2]);
         }
     }
-    // Step 3, Chrome: a line numbered as `chrome_line` in src/setup.rs, and
+    // Step 4, Chrome: a line numbered as `chrome_line` in src/setup.rs, and
     // the download button, focus id 5, where Chrome can be downloaded. A
     // download still running after a quarter of an hour counts as failed.
     if Ui.setup-step == 2: Rectangle {
@@ -111,7 +152,7 @@ export component Setup inherits Rectangle {
             x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 570px * Ui.s; width: 656px * Ui.s; target: 5; caption: Ui.t("setup.chrome.download");
         }
     }
-    // Step 4, Password: the default password or an own one, focus ids 6 and
+    // Step 5, Password: the default password or an own one, focus ids 6 and
     // 7, then for an own one, view 3, the new password typed twice and the
     // keys, set by Continue, see `own` in src/setup.rs. Once it is changed,
     // the wizard moves on after a second.
@@ -133,7 +174,7 @@ export component Setup inherits Rectangle {
         }
         EntryKeys { x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 568px * Ui.s; width: 1728px * Ui.s; height: 286px * Ui.s; }
     }
-    // Step 5, Favourite sites: the default sites or none, focus ids 6 and 7.
+    // Step 6, Favourite sites: the default sites or none, focus ids 6 and 7.
     // The mark follows the saved list.
     if Ui.setup-step == 4: Rectangle {
         for item[i] in ["defaults", "none"]: Row {
@@ -142,12 +183,17 @@ export component Setup inherits Rectangle {
             selected: (Ui.sites.length == 0) == (i == 1); checked: self.selected;
         }
     }
+    // Step 7, the look of Settings: tiles or the menu at the side, focus ids 6 and 7.
+    if Ui.setup-step == 6: LayoutChoice {
+        x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 440px * Ui.s; width: 1256px * Ui.s; first: 6;
+    }
     // Continue sets an own password.
     for item[i] in [Ui.t("back"), Ui.t("setup.skip"), Ui.t(Ui.setup-step == 3 && Ui.setup-view == 3 ? "password.set" : "setup.continue")]: Button {
         // There is nothing to go back to from the first step.
         visible: i > 0 || Ui.setup-step > 0;
-        // Lower under the keys of an own password and of a Wi-Fi password.
-        x: Ui.flow(96px * Ui.s + i * 340px * Ui.s, parent.width - self.width); y: (Ui.setup-view == 3 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
+        // Lower under the keys of an own password, a Wi-Fi password and a search,
+        // and under the drawings of Settings.
+        x: Ui.flow(96px * Ui.s + i * 340px * Ui.s, parent.width - self.width); y: (Ui.setup-view == 3 || Ui.setup-step == 6 ? 870px : 830px) * Ui.s; width: 316px * Ui.s;
         target: 2 + i; caption: item; enabled: i < 2 || !Ui.setup-busy;
     }
     Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("previous")}]; }

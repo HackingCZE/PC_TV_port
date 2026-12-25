@@ -1,6 +1,6 @@
 use crate::i18n::t;
 use crate::indicators::Change;
-use crate::{MenuWindow, Page, Ui, status};
+use crate::{MenuWindow, Page, Section, SectionItem, Ui};
 use slint::{ComponentHandle, Model, ModelRc, platform::Key};
 
 pub fn go(ui: &Ui, page: Page, id: i32) {
@@ -8,25 +8,128 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
         ui.invoke_cancel_pin();
     }
     if page != Page::Settings {
-        crate::password::close(ui);
-        ui.set_zone_view(false);
+        close_views(ui);
+    }
+    if page != Page::Power {
+        ui.set_power_return(-1);
     }
     ui.set_page(page);
     focus(ui, id);
 }
 
 fn focus(ui: &Ui, id: i32) {
-    ui.set_focus_id(id);
+    if ui.get_locked() {
+        crate::signin::keep_focus(id);
+    } else {
+        ui.set_focus_id(id);
+    }
     // Both tile pages show four rows of six and scroll by rows.
     if matches!(ui.get_page(), Page::Sites | Page::Apps) {
         let row = id / 6;
         ui.set_offset(ui.get_offset().clamp((row - 3).max(0), row));
     }
+    // Running apps shows four side by side and scrolls by one.
+    if ui.get_page() == Page::Switcher {
+        let column = id % ui.get_active().row_count().max(1) as i32;
+        ui.set_offset(ui.get_offset().clamp((column - 3).max(0), column));
+    }
 }
 
-fn settings(ui: &Ui, section: i32) {
-    ui.set_section(section);
-    go(ui, Page::Settings, 10);
+/// The views shown in place of a page of Settings.
+fn close_views(ui: &Ui) {
+    crate::password::close(ui);
+    crate::signin::close(ui);
+    ui.set_zone_view(false);
+}
+
+pub fn attach(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    ui.on_number(|section| section as i32);
+    let weak = window.as_weak();
+    ui.on_visit(move |section| match section {
+        Section::Start => start(&weak.unwrap()),
+        _ => settings(&weak.unwrap(), section),
+    });
+}
+
+/// What `Ui.pages` says about a page of Settings.
+fn item(ui: &Ui, section: Section) -> SectionItem {
+    let item = ui.get_pages().row_data(section as usize);
+    item.unwrap_or_default()
+}
+
+/// The place of the section that a page is in among the six, 0 for the start page.
+fn place(ui: &Ui, section: Section) -> i32 {
+    let top = item(ui, section).path.row_data(0).unwrap_or(section);
+    let position = ui.get_sections().iter().position(|other| other == top);
+    position.unwrap_or(0) as i32
+}
+
+/// The row in the menu at the side for a page, whose focus ids are below zero.
+pub fn row(ui: &Ui, section: Section) -> i32 {
+    ui.get_section_list() + place(ui, section)
+}
+
+/// The section behind a row of the menu.
+fn section_at(ui: &Ui, row: i32) -> Section {
+    let position = row - ui.get_section_list();
+    let section = ui.get_sections().row_data(position as usize);
+    section.unwrap_or(Section::Connection)
+}
+
+/// Shows a page and returns the focus id of its first control.
+fn enter(window: &MenuWindow, section: Section) -> i32 {
+    show(window, section);
+    match section {
+        Section::Display => crate::display::select(window, 10),
+        Section::Network | Section::Cable | Section::Bluetooth | Section::Speed => {
+            return crate::connectivity::first(window);
+        }
+        _ => {}
+    }
+    10
+}
+
+fn show(window: &MenuWindow, section: Section) {
+    crate::connectivity::enter(window, section);
+    window.global::<Ui>().set_section(section);
+}
+
+/// The start of Settings: the tiles, on the one last used, or the menu at the
+/// side on its section.
+pub fn start(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    let place = place(&ui, ui.get_section());
+    let list = ui.get_section_list();
+    close_views(&ui);
+    if ui.get_tiles() {
+        show(window, Section::Start);
+        go(&ui, Page::Settings, 10 + place);
+    } else {
+        show(window, section_at(&ui, list + place));
+        go(&ui, Page::Settings, list + place);
+    }
+}
+
+/// Back in Settings: to what opened the page, to the start or out.
+fn back(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    let section = ui.get_section();
+    let page = item(&ui, section);
+    if let Some(above) = page.path.iter().last() {
+        enter(window, above);
+        go(&ui, Page::Settings, page.id);
+    } else if ui.get_tiles() && section != Section::Start {
+        start(window);
+    } else {
+        go(&ui, Page::Home, 3);
+    }
+}
+
+pub fn settings(window: &MenuWindow, section: Section) {
+    close_views(&window.global::<Ui>());
+    let first = enter(window, section);
+    go(&window.global::<Ui>(), Page::Settings, first);
 }
 
 /// Leave the site form for where it was opened: the home tile, or the given
@@ -136,7 +239,7 @@ pub fn mute(window: &MenuWindow) {
 }
 
 /// The volume's three places: the bar switches the sound off and on.
-fn sound(window: &MenuWindow, id: i32) {
+pub fn sound(window: &MenuWindow, id: i32) {
     match id {
         0 => mute(window),
         1 => volume(window, -1),
@@ -144,13 +247,55 @@ fn sound(window: &MenuWindow, id: i32) {
     }
 }
 
-fn power(window: &MenuWindow, index: i32) {
+pub fn power(window: &MenuWindow, index: i32) {
     let ui = window.global::<Ui>();
     match index {
         0 if ui.get_demo() => go(&ui, Page::Sleep, 0),
         0 => crate::sleep::start(window),
         // Restart and Power off ask first, on Restart or on Sleep instead.
         _ => go(&ui, Page::Power, if index == 1 { 2 } else { 0 }),
+    }
+}
+
+/// Leaves the page as Home does, for what comes over it by itself: Chrome and
+/// a video pause and stay open. Not by the key, which a notice or an update
+/// could take.
+pub fn leave(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    ui.set_moving(-1);
+    match ui.get_page() {
+        Page::Browser => window.global::<crate::Web>().invoke_home(),
+        Page::Connection => {
+            window.global::<crate::Net>().set_choosing(false);
+            crate::connectivity::password_action(window, 0);
+        }
+        _ if crate::media::handles(&ui) => window.global::<crate::Media>().invoke_leave(),
+        _ => {}
+    }
+}
+
+/// The Power question from any page, for the laptop's power button.
+pub fn power_question(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    let page = ui.get_page();
+    let wizard = page == Page::Setup;
+    if page == Page::Power {
+        return;
+    }
+    if !wizard {
+        leave(window);
+    }
+    ui.set_power_return(if wizard { ui.get_focus_id() } else { -1 });
+    go(&ui, Page::Power, 0);
+}
+
+/// From the Power question to Home, or back to the wizard it was opened over.
+fn leave_power(ui: &Ui) {
+    let id = ui.get_power_return();
+    if id >= 0 {
+        go(ui, Page::Setup, id)
+    } else {
+        go(ui, Page::Home, 3)
     }
 }
 
@@ -167,38 +312,13 @@ fn app(window: &MenuWindow, index: i32) {
     }
 }
 
-fn active_app(window: &MenuWindow, index: i32, close: bool) {
-    let ui = window.global::<Ui>();
-    if !close || !ui.get_demo() {
-        if let Some(i) = ui.get_active().row_data(index as usize) {
-            app(window, i)
-        }
-        return;
-    }
-    let mut states = [1; 4];
-    for (row, i) in ui.get_active().iter().enumerate() {
-        if index >= 0 && row != index as usize {
-            states[i as usize] = 2
-        }
-    }
-    status(&ui, states);
-    ui.set_focus_id(if ui.get_page() == Page::Settings {
-        6
-    } else {
-        0
-    });
-}
-
-/// Developer settings have no row of their own in the sidebar, where ids 0 to 9
-/// are taken. A button in Updates opens them and Left goes back to it.
-pub const DEVELOPER: i32 = 10;
-
 fn setting(window: &MenuWindow, id: i32) {
     let ui = window.global::<Ui>();
-    if id < 10 {
-        crate::password::close(&ui);
-        settings(&ui, id);
-        return;
+    if id < 0 {
+        return settings(window, section_at(&ui, id));
+    }
+    if ui.get_sign_in_view() {
+        return crate::signin::choose(window, id);
     }
     if ui.get_password_view() {
         return crate::password::activate(window, id);
@@ -206,75 +326,80 @@ fn setting(window: &MenuWindow, id: i32) {
     if ui.get_zone_view() {
         return crate::timezone::activate(window, id);
     }
+    let section = ui.get_section();
+    // What opens a page of its own says so in `Ui.pages`.
+    let opens = |page: &SectionItem| page.id == id && page.path.iter().last() == Some(section);
+    if let Some(page) = ui.get_pages().iter().find(opens)
+        && (page.section != Section::Developer || ui.get_developer())
+    {
+        return settings(window, page.section);
+    }
     let option = id - 10;
     let languages = ui.get_languages().row_count() as i32;
-    let layouts = ui.get_layouts().row_count() as i32;
-    match (ui.get_section(), option) {
-        (0, 0..=2) => {
-            sound(window, option);
-            return;
+    match (section, option) {
+        (Section::Start, 0..) => {
+            return settings(window, section_at(&ui, ui.get_section_list() + option));
         }
-        (0, 3 | 4) if !ui.get_demo() => return crate::sound::follow(option == 3),
-        (0, 3..=5) if ui.get_demo() => ui.set_output(option - 3),
-        (0, 6) => {
-            ui.set_clicks(!ui.get_clicks());
-            return crate::preferences::changed(window);
+        (Section::Picture, 0..=2) => return sound(window, option),
+        (Section::Picture, 5) => ui.set_clicks((ui.get_clicks() + 1) % 4),
+        (Section::Picture, 6) => ui.set_intro_sound(!ui.get_intro_sound()),
+        (Section::Sound, _) => return crate::sound::choose(&ui, id),
+        (Section::Look, 5) => ui.set_wrap(!ui.get_wrap()),
+        (Section::Appearance, 0..=3) => ui.set_wallpaper(option),
+        (Section::Appearance, 4..=7) => ui.set_accent_index(option - 4),
+        (Section::Text, 0..=2) => ui.set_text_size(option),
+        // Settings starts over in the look chosen.
+        (Section::Layout, 0 | 1) => {
+            ui.set_tiles(option == 0);
+            crate::preferences::changed(window);
+            return start(window);
         }
-        (1, 0..=4) => {
+        (Section::Language, 0..) if option < languages => {
+            return crate::i18n::select(window, option);
+        }
+        (Section::Language, _) => ui.set_keyboard(option - languages),
+        (Section::Time, 0 | 1) => ui.set_format(option),
+        (Section::Time, _) => return crate::timezone::open(&ui),
+        (Section::Apps, 0) => ui.set_media_clock(!ui.get_media_clock()),
+        (Section::Apps, 1) => ui.set_chrome_clock(!ui.get_chrome_clock()),
+        (Section::Size, 0..=3) => ui.set_chrome_size(option),
+        (Section::Power, 0..=4) => {
             crate::sleep::set_delay(&ui, crate::sleep::DELAYS[option as usize]);
         }
-        (1, 5..=10) => {
-            let delta = [3600, -3600, 60, -60, 1, -1][(option - 5) as usize];
+        (Section::Power, 6..=8) => return power(window, option - 6),
+        (Section::Delay, 0..=5) => {
+            let delta = [3600, -3600, 60, -60, 1, -1][option as usize];
             crate::sleep::set_delay(&ui, ui.get_seconds() + delta);
         }
-        (2, 0..=3) => ui.set_wallpaper(option),
-        (2, 4..=7) => ui.set_accent_index(option - 4),
-        (2, 8..=10) => ui.set_text_size(option - 8),
-        (2, 11) => ui.set_media_clock(!ui.get_media_clock()),
-        (2, 12) => ui.set_chrome_clock(!ui.get_chrome_clock()),
-        (3, 0..) if option < languages => {
-            crate::i18n::select(window, option);
-            return;
+        (Section::Phones, 0) if ui.get_demo() => return go(&ui, Page::Pairing, 0),
+        (Section::Phones, 0..) => return ui.invoke_manage_phone(option),
+        (Section::Network | Section::Cable | Section::Bluetooth | Section::Speed, _)
+            if !ui.get_demo() =>
+        {
+            return crate::connectivity::activate(window, id);
         }
-        (3, _) if option < languages + layouts => ui.set_keyboard(option - languages),
-        (3, _) if id == crate::timezone::row(&ui) => return crate::timezone::open(&ui),
-        (3, _) => ui.set_format(option - languages - layouts),
-        (4, 0) if ui.get_demo() => go(&ui, Page::Pairing, 0),
-        (4, 0..) if !ui.get_demo() => return ui.invoke_manage_phone(option),
-        (5, _) if !ui.get_demo() => return crate::connectivity::activate(window, id),
-        (6, _) => {
-            crate::device::activate(window, id);
-            return;
+        (Section::System, 3) if !ui.get_demo() => return crate::about::open(window),
+        (Section::Tasks, _) => return crate::device::activate(window, id),
+        (Section::Updates, 0) if !ui.get_demo() => return crate::updates::activate(window),
+        (Section::Updates, 1) if !ui.get_demo() => {
+            return crate::updates::debian::activate(window);
         }
-        (7, 0) if !ui.get_demo() => return crate::updates::activate(window),
-        (7, 1) if !ui.get_demo() => return crate::about::open(window),
-        (7, 2) if !ui.get_demo() => {
-            if ui.get_developer() {
-                ui.set_section(DEVELOPER);
-                ui.set_focus_id(10);
-            }
-            return;
+        (Section::Updates, 2) => ui.set_auto_update(!ui.get_auto_update()),
+        (Section::Security, _) if id == crate::password::ROW => return crate::password::open(&ui),
+        (Section::Security, _) if id == crate::signin::ROW => return crate::signin::open(window),
+        (Section::Security, 2) if ui.get_developer() => {
+            return crate::developer::toggle_ssh(window);
         }
-        (7, 2) => ui.set_auto_update(!ui.get_auto_update()),
-        (8, 0..=2) => {
-            power(window, option);
-            return;
+        (Section::Display, _) => return crate::display::activate(window, id),
+        (Section::Developer, _) if ui.get_developer() => {
+            return crate::developer::activate(window, option);
         }
-        (8, 3) => return crate::password::open(&ui),
-        (8, 4) => ui.set_wrap(!ui.get_wrap()),
-        (8, 5) => ui.set_intro_sound(!ui.get_intro_sound()),
-        (9, _) => return crate::display::activate(window, id),
-        (DEVELOPER, _) if ui.get_developer() => return crate::developer::activate(window, option),
-        _ => {
-            preview(window);
-            return;
-        }
+        // Rows that only the design preview shows, such as its networks.
+        _ if ui.get_demo() => return preview(window),
+        _ => return,
     }
-    if matches!(ui.get_section(), 1..=3 | 8) {
-        crate::preferences::changed(window);
-    } else if !ui.get_demo() {
-        preview(window)
-    }
+    // What is left are choices to remember.
+    crate::preferences::changed(window);
 }
 
 pub fn activate(window: &MenuWindow, id: i32) {
@@ -283,45 +408,45 @@ pub fn activate(window: &MenuWindow, id: i32) {
     match ui.get_page() {
         Page::Home => match id {
             0 => go(&ui, Page::Switcher, 0),
-            1 => settings(&ui, ui.get_section()),
+            1 => start(window),
             2 => go(&ui, Page::Panel, 0),
             3..=6 => app(window, id - 3),
             13 if ui.get_extra_apps().row_count() > 0 => go(&ui, Page::Apps, 0),
             _ => {}
         },
-        Page::Switcher if id < n => active_app(window, id, false),
-        Page::Switcher if ui.get_chrome_paused() && id == n => {
-            window.global::<crate::Web>().invoke_close()
+        // The apps, a Close under each of them and Close all.
+        Page::Switcher if n > 0 && id >= 0 => {
+            let row = ui.get_active().row_data((id % n) as usize);
+            match (id / n, row) {
+                (0, Some(index)) => app(window, index),
+                (1, Some(index)) => window.invoke_close_app(index),
+                _ => window.invoke_close_app(-1),
+            }
         }
-        Page::Switcher if ui.get_demo() => {
-            active_app(window, if id == 2 * n { -1 } else { id - n }, true)
+        // Cancel, Try again and Force close.
+        Page::Force => {
+            go(&ui, Page::Switcher, n);
+            if id > 0 {
+                window.global::<crate::Web>().invoke_force(id == 2);
+            }
         }
         Page::Favorite => favorite(&ui, id),
-        Page::Panel => match id {
-            0..=2 => sound(window, id),
-            3..=7 => settings(&ui, [0, 5, 4, 1, 0][(id - 3) as usize]),
-            8..=10 => power(window, id - 8),
-            _ => {}
-        },
+        Page::Panel => crate::panel::activate(window, id),
         Page::Settings => setting(window, id),
         Page::Connection => crate::connectivity::password_action(window, id),
-        Page::Ram if id == 1 => settings(&ui, 6),
-        Page::Ram if id == 2 => {
-            active_app(window, -1, true);
-            go(&ui, Page::Home, 3)
-        }
         Page::Power if id == 0 && ui.get_demo() => go(&ui, Page::Sleep, 0),
-        // Sleep instead, Shut down and Restart. Cancel goes Home below.
-        Page::Power if id < 3 => {
-            go(&ui, Page::Home, 3);
+        // Sleep instead, Shut down, Restart and Cancel.
+        Page::Power => {
+            leave_power(&ui);
             match id {
                 0 => crate::sleep::start(window),
                 1 => crate::sleep::request(window, "poweroff", "power.failed"),
-                _ => crate::sleep::request(window, "reboot", "power.failed"),
+                2 => crate::sleep::request(window, "reboot", "power.failed"),
+                _ => {}
             }
         }
-        // Yes, Full HD (0) goes Home like the rest, No to Settings → Display.
-        Page::Recovery if id == 1 => settings(&ui, 9),
+        // Yes (0) goes Home like the rest, No to Settings → Display.
+        Page::Recovery if id == 1 => settings(window, Section::Display),
         Page::Files | Page::List if id == 0 => go(&ui, Page::Files, 0),
         Page::Files | Page::List if id == 1 => go(&ui, Page::List, 1),
         Page::Files | Page::List if id == 2 => go(&ui, Page::Video, 0),
@@ -330,10 +455,12 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Photos if id == 1 || id == 2 => {
             ui.set_photo((ui.get_photo() + if id == 1 { 2 } else { 1 }) % 3)
         }
-        Page::Pairing if ui.get_demo() => settings(&ui, 4),
+        Page::Photos if id == 4 || id == 5 => crate::media::slides(window, id),
+        Page::Pairing if ui.get_demo() => settings(window, Section::Phones),
         Page::Pairing => crate::phone::action(&ui, id),
         Page::About => crate::developer::tap(window, id),
-        Page::Apps => crate::developer::launch(window, id),
+        Page::Apps => crate::apps::activate(window, id),
+        Page::Store => crate::apps::store::activate(window, id),
         Page::Setup => crate::setup::activate(window, id),
         Page::Mobile => ui.set_mobile(id.clamp(0, 4)),
         _ => go(&ui, Page::Home, 3),
@@ -342,7 +469,7 @@ pub fn activate(window: &MenuWindow, id: i32) {
 
 /// `grid`, where left and right go round to the other end of a row once
 /// its end is reached, if `wrap` is set.
-fn ring(id: i32, rows: &[i32], dx: i32, dy: i32, wrap: bool) -> i32 {
+pub fn ring(id: i32, rows: &[i32], dx: i32, dy: i32, wrap: bool) -> i32 {
     let next = grid(id, rows, dx, dy);
     if !wrap || dx == 0 || next != id {
         return next;
@@ -375,82 +502,112 @@ pub(crate) fn grid(id: i32, rows: &[i32], dx: i32, dy: i32) -> i32 {
 
 fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let ui = window.global::<Ui>();
-    let section = ui.get_section();
     if ui.get_password_view() {
         return crate::password::navigate(id, dx, dy);
     }
-    if id < 10 {
+    if ui.get_sign_in_view() {
+        return crate::signin::navigate(id, dx, dy);
+    }
+    if id < 0 {
         if dx == 1 {
-            if section == 9 {
-                crate::display::select(window, 10);
-            }
-            return 10;
+            return enter(window, section_at(&ui, id));
         }
-        let next = (id + dy).clamp(0, 9);
-        ui.set_section(next);
+        let first = ui.get_section_list();
+        let last = first + ui.get_sections().row_count() as i32 - 1;
+        let next = (id + dy).clamp(first, last);
+        show(window, section_at(&ui, next));
         return next;
     }
-    if section == 0 && id <= 12 {
-        if dy < 0 {
-            return section;
-        }
-        if dx != 0 {
-            volume(window, if ui.get_rtl() { -dx } else { dx })
-        }
-        return if dy == 1 { 13 } else { 10 };
+    let next = content_move(window, id, dx, dy);
+    // The menu at the side is left of the first column and above the first row,
+    // on whatever page.
+    if !ui.get_tiles() && (dx < 0 || dy < 0) && next == id {
+        return row(&ui, ui.get_section());
     }
-    if section == 0 && id == 13 && dy < 0 {
-        return 10;
-    }
-    let language_rows: Vec<_>;
-    let rows: &[i32] = match section {
-        0 => &[3, 1, 1, 1, 1],
-        1 => &[5, 6],
-        2 => &[4, 4, 3, 1, 1],
-        3 => {
-            let count = ui.get_languages().row_count() as i32;
-            language_rows = (0..count)
-                .step_by(3)
-                .map(|i| (count - i).min(3))
-                .chain([ui.get_layouts().row_count() as i32, 2, 1])
-                .collect();
-            &language_rows
-        }
-        4 if ui.get_demo() => &[1, 2, 2, 2],
-        4 => {
-            return if dx < 0 {
-                4
+    next
+}
+
+/// The arrows in the content of a section. Where there is nothing further the
+/// focus stays.
+fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
+    let ui = window.global::<Ui>();
+    let section = ui.get_section();
+    let entries = |count: i32| -> Vec<i32> {
+        let across = if ui.get_tiles() { 2 } else { 1 };
+        let starts = (0..count).step_by(across as usize);
+        starts.map(|i| (count - i).min(across)).collect()
+    };
+    let rows = match section {
+        Section::Start => vec![3, 3],
+        Section::Connection => entries(5),
+        // The volume with its − and +, above the entries. The two stay in place
+        // in a mirrored menu, so + (12) comes before − (11) there.
+        Section::Picture if id <= 12 => {
+            let place = |id: i32| if ui.get_rtl() && id > 10 { 23 - id } else { id };
+            return if dy > 0 {
+                13
             } else {
-                (id + dy).clamp(10, 10 + ui.get_phones().row_count() as i32)
+                place((place(id) + dx).clamp(10, 12))
             };
         }
-        5 if ui.get_demo() => &[1, 1, 1, 1, 1],
-        5 => return crate::connectivity::navigate(window, id, dx, dy),
-        6 => return crate::device::navigate(window, id, dx, dy),
-        7 if ui.get_demo() => &[2, 1],
-        // Check for updates (10) above About this device (11) and, unlocked,
-        // Developer (12).
-        7 if ui.get_developer() => &[1, 2],
-        7 => &[1, 1],
-        // The power buttons, Password and the switches the preview has not.
-        8 if !ui.get_demo() => &[3, 1, 1, 1],
-        8 => &[3, 1],
-        9 => return crate::display::navigate(window, id, dx, dy),
-        DEVELOPER => &[1, 1, 1],
-        _ => &[1],
+        Section::Picture => {
+            let next = 13 + grid(id - 13, &entries(4), dx, dy);
+            return if dy < 0 && next == id { 10 } else { next };
+        }
+        Section::Look => entries(6),
+        Section::Apps => entries(3),
+        Section::System => entries(if ui.get_developer() { 5 } else { 4 }),
+        // When to sleep on the left, and Sleep, Restart and Shut down on the
+        // right, each as high as two of those.
+        Section::Power => {
+            let row = id - 10;
+            return match (row, dx) {
+                (..=5, 1) => 16 + row / 2,
+                (6.., -1) => 10 + (row - 6) * 2,
+                (..=5, _) => (id + dy).clamp(10, 15),
+                _ => (id + dy).clamp(16, 18),
+            };
+        }
+        Section::Delay => vec![6],
+        Section::Appearance => vec![4, 2, 2],
+        Section::Layout => vec![2],
+        Section::Language => {
+            let count = ui.get_languages().row_count() as i32;
+            let layouts = ui.get_layouts().row_count() as i32;
+            let lines = |count: i32, across: i32| {
+                let starts = (0..count).step_by(across as usize);
+                starts.map(move |i| (count - i).min(across))
+            };
+            lines(count, 3).chain(lines(layouts, 2)).collect()
+        }
+        Section::Time => vec![2, 1],
+        Section::Phones => vec![1; 1 + ui.get_phones().row_count()],
+        Section::Sound => vec![1; ui.get_sounds().row_count()],
+        Section::Text | Section::Updates => vec![1; 3],
+        Section::Size => vec![1; 4],
+        // Password, Sign in at start and, unlocked, SSH access.
+        Section::Security => vec![1; if ui.get_developer() { 3 } else { 2 }],
+        Section::Developer => vec![1; 2],
+        Section::Device => vec![1],
+        Section::Network | Section::Cable | Section::Bluetooth | Section::Speed => {
+            return crate::connectivity::navigate(window, id, dx, dy);
+        }
+        Section::Tasks => return crate::device::navigate(window, id, dx, dy),
+        Section::Display => return crate::display::navigate(window, id, dx, dy),
     };
-    let next = 10 + grid(id - 10, rows, dx, dy);
-    if dx < 0 && next == id && section == DEVELOPER {
-        ui.set_section(7);
-        return 12;
-    }
-    if dx < 0 && next == id { section } else { next }
+    10 + grid(id - 10, &rows, dx, dy)
 }
 
 fn favorite_move(id: i32, dx: i32, dy: i32, editing: bool) -> i32 {
     // Delete (56) is above the colours and only there for a saved site.
     if id == 56 {
-        return if dy > 0 { 2 } else if dx < 0 { 0 } else { id };
+        return if dy > 0 {
+            2
+        } else if dx < 0 {
+            0
+        } else {
+            id
+        };
     }
     if editing && (2..=6).contains(&id) && dy < 0 {
         return 56;
@@ -616,18 +773,48 @@ pub fn key(window: &MenuWindow, text: &str) {
         go(&ui, Page::Home, 3);
         return;
     }
+    // Back is Cancel.
+    if page == Page::Force && (c == char::from(Key::Escape) || c == char::from(Key::Backspace)) {
+        return activate(window, 0);
+    }
+    if page == Page::Panel
+        && (c == char::from(Key::Escape) || c == char::from(Key::Backspace))
+        && crate::panel::back(&ui)
+    {
+        return;
+    }
+    if page == Page::Power
+        && [Key::Escape, Key::Backspace, Key::Home]
+            .iter()
+            .any(|k| c == char::from(*k))
+    {
+        return leave_power(&ui);
+    }
     if page == Page::Settings && ui.get_zone_view() {
         return crate::timezone::key(window, c);
     }
-    // Typing into the fields of the wizard or of Settings' Change password,
-    // Backspace included. Back closes the view.
-    let password = page == Page::Settings && ui.get_password_view();
+    if page == Page::Store
+        && [Key::Escape, Key::Backspace]
+            .iter()
+            .any(|k| c == char::from(*k))
+    {
+        return crate::apps::store::back(window);
+    }
+    // Typing into the fields of the wizard or of Settings' Change password and
+    // Sign in at start, Backspace included. Back closes the view.
+    let signin = page == Page::Settings && ui.get_sign_in_view();
+    let password = signin || page == Page::Settings && ui.get_password_view();
     if (page == Page::Setup || password) && crate::entry::typed(&ui, text) {
         return;
     }
     if password && c == char::from(Key::Escape) {
         crate::password::close(&ui);
-        return ui.set_focus_id(crate::password::ROW);
+        crate::signin::close(&ui);
+        return ui.set_focus_id(if signin {
+            crate::signin::ROW
+        } else {
+            crate::password::ROW
+        });
     }
     // The wizard is not left for Home: Back goes one step back.
     if page == Page::Setup
@@ -640,11 +827,14 @@ pub fn key(window: &MenuWindow, text: &str) {
         }
         return;
     }
+    if page == Page::Settings && (c == char::from(Key::Escape) || c == char::from(Key::Backspace)) {
+        return back(window);
+    }
     if c == char::from(Key::Escape) || c == char::from(Key::Home) {
         if c == char::from(Key::Escape) && page == Page::Pairing {
-            settings(&ui, 4)
+            settings(window, Section::Phones)
         } else if c == char::from(Key::Escape) && page == Page::About {
-            go(&ui, Page::Settings, 11)
+            go(&ui, Page::Settings, 13)
         } else if c == char::from(Key::Escape) && page == Page::Apps {
             go(&ui, Page::Home, 13)
         } else {
@@ -653,17 +843,17 @@ pub fn key(window: &MenuWindow, text: &str) {
         return;
     }
     if ui.get_demo() {
-        for (i, p) in [
-            Page::Ram,
-            Page::Sleep,
-            Page::Power,
-            Page::Mobile,
-            Page::Pairing,
-        ]
-        .into_iter()
-        .enumerate()
+        if c == char::from(Key::F5) {
+            return crate::running::preview(window);
+        }
+        if c == char::from(Key::F10) {
+            return crate::apps::preview(window);
+        }
+        for (i, p) in [Page::Sleep, Page::Power, Page::Mobile, Page::Pairing]
+            .into_iter()
+            .enumerate()
         {
-            if c == char::from([Key::F5, Key::F6, Key::F7, Key::F8, Key::F9][i]) {
+            if c == char::from([Key::F6, Key::F7, Key::F8, Key::F9][i]) {
                 go(&ui, p, 0);
                 return;
             }
@@ -699,12 +889,11 @@ pub fn key(window: &MenuWindow, text: &str) {
         _ => return,
     };
     // Mirrored menus count columns from the right. Keep media controls physical.
-    let mirrored = !matches!(page, Page::Mobile | Page::Video | Page::Photos | Page::Browser);
-    let dx = if ui.get_rtl() && mirrored {
-        -dx
-    } else {
-        dx
-    };
+    let mirrored = !matches!(
+        page,
+        Page::Mobile | Page::Video | Page::Photos | Page::Browser
+    );
+    let dx = if ui.get_rtl() && mirrored { -dx } else { dx };
     let n = ui.get_active().row_count().max(1) as i32;
     let wrap = ui.get_wrap();
     let next = match page {
@@ -725,16 +914,19 @@ pub fn key(window: &MenuWindow, text: &str) {
             } else {
                 ui.get_sites().row_count() as i32 + 1
             };
-            let rows: Vec<i32> = (0..count).step_by(6).map(|row| (count - row).min(6)).collect();
+            let rows: Vec<i32> = (0..count)
+                .step_by(6)
+                .map(|row| (count - row).min(6))
+                .collect();
             ring(id, &rows, dx, dy, wrap)
         }
-        Page::Panel if id < 3 => {
-            if dx != 0 {
-                volume(window, if ui.get_rtl() { -dx } else { dx })
-            }
-            if dy > 0 { 3 } else { 0 }
+        Page::Store => {
+            // The tiles, or the buttons of the question over them.
+            let buttons = crate::apps::store::BUTTONS;
+            let first = if id < buttons { 0 } else { buttons };
+            first + ring(id - first, &crate::apps::store::rows(window), dx, dy, wrap)
         }
-        Page::Panel => ring(id, &[3, 1, 1, 1, 1, 1, 3], dx, dy, wrap),
+        Page::Panel => crate::panel::navigate(window, id, dx, dy),
         Page::Settings => settings_move(window, id, dx, dy),
         Page::Pairing if !ui.get_demo() && ui.get_phone_url().is_empty() => 0,
         Page::Pairing if !ui.get_demo() => (id + dx).clamp(0, 1),
@@ -742,12 +934,12 @@ pub fn key(window: &MenuWindow, text: &str) {
         Page::Setup => crate::setup::navigate(&ui, id, dx, dy),
         Page::About => (id + dy).clamp(0, (ui.get_about().row_count() as i32 - 1).max(0)),
         Page::Favorite => favorite_move(id, dx, dy, ui.get_editing() >= 0),
-        Page::Switcher if ui.get_demo() => ring(id, &[n, n, 1], dx, dy, wrap),
-        Page::Switcher if ui.get_chrome_paused() => ring(id, &[n, 1], dx, dy, wrap),
-        Page::Switcher => ring(id, &[n], dx, dy, wrap),
-        Page::Ram => ring(id, &[3], dx, dy, wrap),
-        Page::Power | Page::Photos => ring(id, &[4], dx, dy, wrap),
+        Page::Switcher if ui.get_active().row_count() > 0 => ring(id, &[n, n, 1], dx, dy, wrap),
+        Page::Power => ring(id, &[4], dx, dy, wrap),
+        // Without real photos Left and Right only move between the buttons.
+        Page::Photos => crate::media::photo_button(id, dx),
         Page::Files | Page::List => ring(id, &[2, 5], dx, dy, wrap),
+        Page::Force => ring(id, &[3], dx, dy, wrap),
         Page::Video | Page::Recovery => ring(id, &[2], dx, dy, wrap),
         _ => id,
     };

@@ -1,0 +1,136 @@
+import { Ui, Page } from "state.slint";
+import { Label, Clock, Heading, Button, Hints, Hit, Meter, Spinner, TvButton, BarTile } from "widgets.slint";
+import { Wallpaper } from "wallpaper.slint";
+
+// An app that PC TV offers. `state` is its size, or what goes on with it.
+export struct StoreApp { name: string, about: string, state: string, icon: image }
+
+// Add or remove apps, filled in by src/apps/store.rs.
+export global Apps {
+    in-out property <[StoreApp]> store;
+    // The app that the question is about, -1 for none. Then what it says, its
+    // buttons, focus ids from 20, and the percentage of a task with this app,
+    // -1 without one.
+    in-out property <int> chosen: -1;
+    in-out property <string> text;
+    in-out property <[string]> buttons;
+    in-out property <int> percent: -1;
+    // An app is being installed, updated or removed, on whatever page.
+    in-out property <bool> working;
+}
+
+component Picture inherits Rectangle {
+    in property <StoreApp> offer;
+    height: self.width; border-radius: Ui.r * (16px * Ui.s); clip: true;
+    background: offer.icon.width > 0 ? white : Ui.raised;
+    if offer.icon.width > 0: Image { width: parent.width; height: parent.height; source: root.offer.icon; image-fit: contain; }
+    if offer.icon.width == 0: Image { width: parent.width / 2; height: self.width; source: @image-url("art/download.svg"); }
+}
+
+export component Store inherits Rectangle {
+    Wallpaper { scene: Ui.performance ? 3 : Ui.wallpaper; }
+    Heading { text: Ui.t("app.store"); }
+    Clock {}
+    Label {
+        x: Ui.flow(96px * Ui.s, parent.width - self.width); y: 148px * Ui.s; width: 1728px * Ui.s; height: 76px * Ui.s;
+        size: 26; weight: 400; color: Ui.muted; wrap: word-wrap; text: Ui.t("app.untested");
+    }
+    // Two in a row.
+    for entry[i] in Apps.store: Rectangle {
+        property <bool> active: Ui.focus-id == i;
+        x: Ui.flow((96px + mod(i, 2) * 880px) * Ui.s, parent.width - self.width); y: (244px + floor(i / 2) * 176px) * Ui.s;
+        width: 848px * Ui.s; height: 160px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
+        background: active ? white : Ui.card;
+        Picture { x: Ui.flow(28px * Ui.s, parent.width - self.width); width: 104px * Ui.s; offer: entry; }
+        Label {
+            x: Ui.flow(160px * Ui.s, parent.width - self.width); y: 20px * Ui.s; width: 440px * Ui.s; height: 44px * Ui.s;
+            overflow: elide; size: 34; text: entry.name; color: parent.active ? Ui.dark : white;
+        }
+        Label {
+            x: Ui.flow(612px * Ui.s, parent.width - self.width); y: 20px * Ui.s; width: 208px * Ui.s; height: 44px * Ui.s;
+            overflow: elide; size: 26; text: entry.state; color: parent.active ? Ui.dark : Ui.accent;
+            horizontal-alignment: Ui.rtl ? left : right;
+        }
+        Label {
+            x: Ui.flow(160px * Ui.s, parent.width - self.width); y: 68px * Ui.s; width: 660px * Ui.s; height: 76px * Ui.s;
+            wrap: word-wrap; overflow: elide; size: 25; weight: 400; text: entry.about; color: parent.active ? Ui.dark : Ui.muted;
+        }
+        Hit { target: i; }
+    }
+    Hints { items: [{key: "◀ ▲ ▼ ▶", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("dev.apps")}]; }
+    if Apps.chosen >= 0: Rectangle {
+        background: #060D10C7;
+        TouchArea {}
+        Rectangle {
+            width: 1180px * Ui.s; height: 600px * Ui.s; background: Ui.panel; border-radius: Ui.r * (48px * Ui.s);
+            Picture { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 48px * Ui.s; width: 104px * Ui.s; offer: Apps.store[Apps.chosen]; }
+            Heading { x: Ui.flow(192px * Ui.s, parent.width - self.width); y: 52px * Ui.s; text: Apps.store[Apps.chosen].name; }
+            Label {
+                x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 176px * Ui.s; width: 1068px * Ui.s; height: 76px * Ui.s;
+                size: 30; weight: 400; wrap: word-wrap; text: Apps.store[Apps.chosen].about;
+            }
+            Label {
+                x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 262px * Ui.s; width: 1068px * Ui.s; height: 128px * Ui.s;
+                size: 30; wrap: word-wrap; text: Apps.text; color: Ui.accent;
+            }
+            if Apps.percent >= 0: Meter { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 412px * Ui.s; width: 1068px * Ui.s; fraction: Apps.percent / 100; }
+            for item[i] in Apps.buttons: Button {
+                x: Ui.flow(56px * Ui.s + i * 271px * Ui.s, parent.width - self.width); y: 456px * Ui.s; width: 255px * Ui.s; height: 92px * Ui.s;
+                radius: 20px * Ui.s; fill: Ui.raised; target: 20 + i; caption: item;
+            }
+        }
+    }
+}
+
+// PC TV's own button over an app in front, and the bar it opens. It is a small
+// window of its own, see src/apps/bar.rs.
+export component AppBar inherits Window {
+    in-out property <bool> open;
+    in-out property <int> selected;
+    // What became of Close, and whether that is still awaited.
+    in property <string> note;
+    in property <bool> busy;
+    // A place in the bar, -1 to open it.
+    callback chosen(int);
+    // Between it and the edges of the screen.
+    out property <length> margin: 10px * Ui.s;
+    out property <length> reach: self.width + margin;
+    property <[{name: string, icon: image}]> actions: [
+        {name: Ui.t("app.back"), icon: @image-url("art/back.svg")},
+        {name: Ui.t("home"), icon: @image-url("art/home.svg")},
+        {name: Ui.t("close"), icon: @image-url("art/close.svg")},
+    ];
+    title: "PC TV"; default-font-family: "Inter"; background: Ui.panel;
+    width: (70 + (open ? 18 + actions.length * 132 : 0)) * 1px * Ui.s;
+    height: (open ? 156px : 70px) * Ui.s + (open && note != "" ? said.preferred-height + 20px * Ui.s : 0px);
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow { selected = mod(selected + actions.length - 1, actions.length); }
+            else if event.text == Key.RightArrow { selected = mod(selected + 1, actions.length); }
+            else if event.text == Key.Escape || event.text == Key.Backspace { root.chosen(0); }
+            else if (event.text == Key.Return || event.text == " ") && !event.repeat { root.chosen(selected); }
+            return accept;
+        }
+    }
+    Rectangle { border-color: Ui.raised; border-width: 2px * Ui.s; }
+    if open: Rectangle {
+        for action[i] in actions: BarTile {
+            x: (16 + i * 132) * 1px * Ui.s; y: 16px * Ui.s;
+            caption: action.name; icon: action.icon; active: selected == i;
+            hovered => { selected = i; }
+            clicked => { root.chosen(i); }
+        }
+    }
+    TvButton {
+        x: root.width - self.width - 8px * Ui.s; y: 8px * Ui.s;
+        active: open;
+        clicked => { root.chosen(open ? 0 : -1); }
+    }
+    if open && busy: Spinner { x: Ui.flow(20px * Ui.s, root.width - self.width); y: 154px * Ui.s; }
+    said := Label {
+        visible: open; x: Ui.flow((busy ? 76px : 20px) * Ui.s, root.width - self.width); y: 156px * Ui.s;
+        width: root.width - (busy ? 96px : 40px) * Ui.s; height: self.preferred-height;
+        size: 24; wrap: word-wrap; text: note;
+    }
+}

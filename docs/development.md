@@ -19,7 +19,7 @@ rustup component add clippy rustfmt
 
 Install [Google Chrome for Linux](https://www.google.com/chrome/) separately using its Ubuntu or Debian DEB package. The menu reports missing apps when you try to launch them. Xvfb hosts Chrome inside the TV window. Native Linux network controls also need NetworkManager and BlueZ running.
 
-For Chinese, Arabic, Urdu, Hindi and Bengali text, install `fonts-noto-cjk` and `fonts-noto-core`. The Debian network installer requests these packages during installation.
+For Chinese, Arabic, Urdu, Hindi and Bengali text, install `fonts-noto-cjk` and `fonts-noto-core`. The installer image carries both packages.
 
 ## Run in VS Code and WSL 2
 
@@ -48,11 +48,11 @@ A fresh profile starts with the setup wizard. Run `PC_TV_INTRO=0 PC_TV_SETUP=0 b
 
 ## Developer tools
 
-In the running menu, open **Settings → Updates → About this device** and activate **Linux kernel** seven times. The [developer guide](developer-mode.md) covers the terminal, SSH setup and every `pctv` command. The unlock also reveals the frame rate switch.
+In the running menu, open **Settings → System → About this device** and activate **Linux kernel** seven times. The [developer guide](developer-mode.md) covers the terminal, SSH setup and every `pctv` command. The unlock also reveals the frame rate switch and, in **Security**, SSH.
 
 ## Design preview
 
-In VS Code, choose **Tasks: Run Task → PC TV: náhled designu** (design preview) or run `cargo run --locked -p tv-ui -- --design`. The preview uses sample data and shows app mockups when you select tiles. It skips the service and external apps and does not save websites. Press F5 for the RAM warning, F6 for sleep, F7 for shutdown, F8 for five phone screens (use the arrow keys to switch) and F9 for pairing.
+In VS Code, choose **Tasks: Run Task → PC TV: náhled designu** (design preview) or run `cargo run --locked -p tv-ui -- --design`. The preview uses sample data and shows app mockups when you select tiles. It skips the service and external apps and does not save websites. Press F5 for the RAM warning, F6 for sleep, F7 for shutdown, F8 for five phone screens (use the arrow keys to switch), F9 for pairing and F10 for My apps.
 
 Appearance changes in preview last until you close the menu. System settings, the preview player, preview file operations, phone controls, the QR code, PIN and countdowns are visual prototypes. They leave the laptop's audio, network and power settings unchanged.
 
@@ -60,7 +60,7 @@ Slint loads shared components from [widgets.slint](../crates/tv-ui/ui/widgets.sl
 
 ## Tests
 
-The workspace command above runs the default suite. GitHub runs it for every pull request and release branch, with a syntax check of the shell scripts. Use `cargo test --locked -p tv-core` for headless rules and protocol tests. The following graphical checks are opt-in. See [Contributing](../CONTRIBUTING.md#testing) for which environment to use.
+The workspace command above runs the default suite. GitHub runs it for every pull request and release branch, with a syntax check of the shell scripts. It builds the update package and the image only for a version tag. Use `cargo test --locked -p tv-core` for headless rules and protocol tests. The following graphical checks are opt-in. See [Contributing](../CONTRIBUTING.md#testing) for which environment to use.
 
 ### Appearance
 
@@ -80,11 +80,15 @@ The **PC TV: testovací média** (test media) task uses the local `target/test-m
 PC_TV_MEDIA_ROOT="$PWD/target/test-media" cargo test --locked -p tv-ui play_local_media_in_one_window -- --ignored
 ```
 
+### Phone page
+
+`node crates/tv-ui/tests/phone-taps.cjs` checks how the phone page times and orders taps. It needs only Node.js. GitHub does not run it.
+
 ## Phone remote in WSL
 
 Start with `bash scripts/dev.sh --pair-phone`. Follow the [pairing steps](usage.md#pair-a-phone) after configuring the connection below.
 
-WSL NAT requires Windows Rust with MSVC and the Windows SDK. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443. With HTTPS or a fixed address, pair the phone again after each restart.
+WSL NAT requires Windows Rust with MSVC and the Windows SDK. The script makes no firewall or URL reservation changes. `PC_TV_PHONE_PORT` controls the internal WSL listener. Native development outside the installed image defaults to HTTPS on 8443. A phone stays paired across restarts. With HTTPS or a fixed address that ends when the address or the port changes.
 
 **HTTPS** is the default when there is no `phone-http-ip` file. Transfer the public `pc-tv-root.crt` from the PC to your phone over a trusted channel and enable trust for it. WSL development exports it to `target/pc-tv-root.crt`. Never transfer `phone-identity.pem`. If the LAN IP changes, remove the old trust and repeat with the new certificate. The default WSL address is `https://<LAN-IP>/`. Allow only the helper on TCP 443 from your trusted local subnet for this mode.
 
@@ -103,7 +107,7 @@ sudo apt install xorriso apt-utils wget   # once
 bash scripts/build-iso.sh
 ```
 
-Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies, about 330 MB, and puts them on the image, so that the installation needs no network. The image is then about 1.1 GB.
+Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies and puts them on the image, so that the installation needs no network. The image of 0.2.4 is 1.3 GB. The packages added since then, such as Flatpak and the drivers for video decoding, make it larger. By how much is not measured yet.
 
 The image starts with **Install PC TV**, which asks for the language, the country and the keyboard layout, and then how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. [room.sh](../image/room.sh) explains how to make room when no disk has 16 GB free.
 
@@ -111,7 +115,7 @@ For the test bench, `PC_TV_BENCH=1 bash scripts/build-iso.sh` adds an SSH server
 
 With a connection the installation also downloads Google Chrome, and without one the setup offers Chrome later. The installed system has one account, `tv` with the password `pctv`, which the first-run setup offers to change. The answers are in [preseed.cfg](../image/preseed.cfg), the steps after the installation in [install.sh](../image/install.sh) and the session in [session.sh](../image/session.sh).
 
-The time zone follows the country chosen in the installer. Changing it later in Settings is [planned](https://github.com/HackingCZE/PC_TV_port/issues/6) and not built yet.
+The time zone follows the country chosen in the installer. The setup and **Settings → Look and language → Date and time** change it with `timedatectl`, which [system.sh](../image/system.sh) allows the TV user.
 
 To install in VirtualBox, attach the image to a machine with a blank disk and one processor core. The Debian installer hangs at 13% with two cores. Raise the count after the installation.
 
@@ -119,20 +123,24 @@ To install in VirtualBox, attach the image to a machine with a blank disk and on
 
 A pushed tag `v<version>` makes GitHub test, build and publish a test release, see [build.yml](../.github/workflows/build.yml).
 
-1. Set `[workspace.package].version` in [Cargo.toml](../Cargo.toml) without the leading `v`. Run `cargo build --workspace` to refresh the workspace versions in `Cargo.lock`. Review the lockfile changes and run `cargo test --workspace --locked`.
-2. Describe the changes and the known problems in `docs/releases/<version>.md`, such as [0.2.4.md](releases/0.2.4.md). The workflow uses the file as the release notes.
-3. Commit these files with the release changes. [Build the image](#build-the-installer-image) from that commit and install it in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
-4. Tag the same commit with `git tag -a v<version> -m "Release <version>"` and push that tag with `git push origin v<version>`. The TV offers a tag as soon as it is pushed, so tag only when ready.
+1. Run `bash scripts/release.sh <version>` on the release branch. It sets the version in [Cargo.toml](../Cargo.toml) and `Cargo.lock`, starts `docs/releases/<version>.md` from the commits since the last tag and stops. If that file is already there, as the draft for 0.3.0 is, it goes on with step 3.
+2. Edit that file, such as [0.2.4.md](releases/0.2.4.md). The workflow uses it as the release notes. The notice on the TV shows the first sentence of the first six items in its first list.
+3. Run the script again if it stopped. It runs the tests and builds the update package and [the image](#build-the-installer-image) with their checksums into `target`. Install the image in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
+4. Type the tag where the script asks for it. Only then does it commit the version, tag the commit and push both. Anything else stops it, and it can be run again. **Check for updates** finds a tag as soon as it is pushed, so confirm only when ready. The notice on the TV waits for step 6.
 5. The workflow checks that the tag and `Cargo.toml` name the same version. It runs the tests and builds the update package and the ISO at the same time, and publishes them with their checksums and `update.sh` as a prerelease when both have passed. A TV can install the version only from then on.
-6. Try the update and the ISO from the release. To make it the latest stable release, remove the prerelease mark in [GitHub Releases](https://github.com/HackingCZE/PC_TV_port/releases).
+6. Try the update and the ISO from the release. To make it the latest stable release, remove the prerelease mark in [GitHub Releases](https://github.com/HackingCZE/PC_TV_port/releases). Only then does the notice on every TV offer it, and never a tag such as `v0.3.0-rc.1`.
 
-`bash scripts/package.sh` builds the two files that **Settings → Updates** needs on a release: `target/pc-tv-<version>-amd64.tar.gz` with `tv-ui`, `tv-service` and the system part, and its `.sha256`. Build them by hand only to test.
+`bash scripts/package.sh` builds the two files that **Settings → System → Updates** needs on a release: `target/pc-tv-<version>-amd64.tar.gz` with `tv-ui`, `tv-service` and the system part, and its `.sha256`. Build them by hand only to test.
 
 ## Test an update
 
 `bash scripts/update.sh v<version>` does by hand what the button in Settings does. It downloads the package of a published release, compares the checksum, starts `tv-ui --version` once and stages both programs for the next TV session. Your checkout and the running session stay as they are. It needs no Rust tools. `PC_TV_RELEASES` points it at another address with the same layout, `<address>/v<version>/pc-tv-<version>-amd64.tar.gz`.
 
 Before the new version is used, the script runs `sudo /opt/pctv/update-system.sh <version>`. The session user may do that without a password, so it takes nothing but a version, downloads that release from GitHub itself and never goes back to an older one. It then runs [system.sh](../image/system.sh) from the package, the same script as the installer, as root. With `PC_TV_RELEASES` set this step is left out.
+
+The script also puts the new version on trial. It writes its folder, the number of starts and the folder of the version before into `~/.local/share/pc-tv-port/trial`. [session.sh](../image/session.sh) counts each start there, and the menu removes the file after half a minute. After three starts the next one goes back to the version before and leaves the name of the failed one in `failed`. To try this on a test system, install a version whose `tv-ui` prints the right `--version` and otherwise exits.
+
+[update-debian.sh](../image/update-debian.sh) updates Debian's packages and Chrome for **System updates** in Settings. By hand, run `sudo /opt/pctv/update-debian.sh check` and then the same with `install`. The tests run it with stand-ins for apt and dpkg.
 
 - Put everything that root owns into `system.sh`, so that it can run again at any time.
 - Add Debian packages to [packages.txt](../image/packages.txt) and firmware to [firmware.txt](../image/firmware.txt). Installation and update both check that all of them are there.
