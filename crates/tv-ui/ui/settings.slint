@@ -205,11 +205,14 @@ component Updates inherits Rectangle {
         }
         Button { x: Ui.flow(0px, parent.width - self.width); y: 208px * Ui.s; width: 640px * Ui.s; height: 96px * Ui.s; target: 10;
             icon: @image-url("art/updates.svg"); has-icon: true; caption: Ui.t(Ui.update-action); }
+        Button { x: Ui.flow(664px * Ui.s, parent.width - self.width); y: 208px * Ui.s; width: 600px * Ui.s; height: 96px * Ui.s; target: 14;
+            caption: Ui.t(Ui.debian-status == "debian.checking" ? Ui.debian-status : Ui.debian-status == "debian.ready" ? "updates.restart" : "debian.title"); }
         Button { x: Ui.flow(0px, parent.width - self.width); y: 318px * Ui.s; width: 640px * Ui.s; height: 96px * Ui.s; target: 11; caption: Ui.t("about.title"); }
         if Ui.developer: Button { x: Ui.flow(664px * Ui.s, parent.width - self.width); y: 318px * Ui.s; width: 600px * Ui.s; height: 96px * Ui.s; target: 12; caption: Ui.t("dev.title"); }
         // Below Developer, which has 12 once it is unlocked.
         ToggleRow { y: 428px * Ui.s; caption: Ui.t("updates.auto"); value: Ui.auto-update; target: Ui.developer ? 13 : 12; }
-        if Ui.update-status != "updates.checking": Note { y: 544px * Ui.s; text: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }
+        if Ui.update-status != "updates.checking" && Ui.debian-status != "debian.checking": Note { y: 544px * Ui.s;
+            text: Ui.debian-last && Ui.debian-status != "" ? Ui.debian-note : Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status); }
         if Ui.latest != "": Row { y: 672px * Ui.s; caption: Ui.t("updates.latest"); detail: Ui.latest; target: -1; }
     }
     if Ui.demo: Rectangle {

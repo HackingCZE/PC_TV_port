@@ -732,6 +732,14 @@ pub(crate) fn input(menu: &MenuWindow, url: &str, text: &str) {
         }
         return;
     }
+    // So does an app, which gets them instead.
+    if ui.get_app_front() {
+        let action = url.strip_prefix("/pointer/");
+        return match action.and_then(pointer::Event::query) {
+            Some(event) => event.dispatch(menu),
+            None => crate::apps::phone(menu, url, text),
+        };
+    }
     if waking || ui.get_page() == Page::Pairing {
         return;
     }

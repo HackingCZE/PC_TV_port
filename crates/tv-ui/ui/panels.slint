@@ -44,19 +44,26 @@ export component Switcher inherits Rectangle {
     Clock {}
     if Ui.active.length == 0: Label { text: Ui.t("apps.empty"); size: 38; }
     for app[i] in Ui.active: Rectangle {
-        width: Ui.active.length == 4 ? 408px * Ui.s : 544px * Ui.s; height: 554px * Ui.s;
-        x: Ui.flow(96px * Ui.s + i * (self.width + (Ui.active.length == 4 ? 32px * Ui.s : 48px * Ui.s)), parent.width - self.width); y: 234px * Ui.s;
+        // Four side by side, the others by moving on.
+        property <int> column: i - clamp(Ui.offset, 0, max(0, Ui.active.length - 4));
+        visible: column >= 0 && column < 4;
+        width: Ui.active.length >= 4 ? 408px * Ui.s : 544px * Ui.s; height: 554px * Ui.s;
+        x: Ui.flow(96px * Ui.s + column * (self.width + (Ui.active.length >= 4 ? 32px * Ui.s : 48px * Ui.s)), parent.width - self.width); y: 234px * Ui.s;
         Button {
             width: parent.width; height: 440px * Ui.s; y: 0; target: i; outline: true; radius: 32px * Ui.s;
             Rectangle {
                 border-radius: Ui.r * (32px * Ui.s); clip: true;
-                Image {
+                if app >= 4: Image {
+                    y: 53px * Ui.s; height: 200px * Ui.s; width: parent.width; image-fit: contain;
+                    source: Ui.opened[app - 4].icon.width > 0 ? Ui.opened[app - 4].icon : @image-url("art/apps.svg");
+                }
+                if app < 4: Image {
                     y: 0; height: 306px * Ui.s; width: parent.width; image-fit: cover;
                     source: Ui.demo ? [@image-url("art/webpage.svg"), @image-url("art/lake.svg"), @image-url("art/photo.svg"), @image-url("art/files.svg")][app] : Ui.art[app];
                 }
-                Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 326px * Ui.s; size: 36; text: Ui.apps[app]; }
+                Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 326px * Ui.s; width: parent.width - 56px * Ui.s; overflow: elide; size: 36; text: Ui.app-name(app); }
                 Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 384px * Ui.s; size: 26; color: Ui.muted; weight: 400;
-                    text: Ui.demo ? [Ui.t("demo.active"), Ui.t("demo.paused"), "", Ui.t("demo.idle")][app] : Ui.app-state(app); }
+                    text: Ui.demo && app < 4 ? [Ui.t("demo.active"), Ui.t("demo.paused"), "", Ui.t("demo.idle")][app] : Ui.app-state(app); }
             }
         }
         Button { y: 476px * Ui.s; target: Ui.active.length + i; width: parent.width; caption: Ui.t("close"); icon: @image-url("art/close.svg"); has-icon: true; }

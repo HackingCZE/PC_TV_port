@@ -116,7 +116,7 @@ The rounds below preserve the order of decisions. Later rounds refine earlier on
 | Q13, Q21 | Q29 · Phone activity | An idle page allows sleep. After sleep it offers a large round wake button. Loading the page triggers the same action automatically. See F14. |
 | Q17 | Q30 · Switching and RAM | Show one app in fullscreen mode. List running apps in the menu and restore the window when selected again. Above 75% RAM usage, start a 30-second countdown before closing the least recently used apps. Offer cancellation, manual selection and **Close all**. See F16. |
 | Q14, Q17 | Q31 · Background media | Pause video when going Home or switching apps. Resume manually. |
-| Q17, Q23 | Q32 · Apps | Ship a tested set of apps in the first release. Defer installing more apps from the menu. |
+| Q17, Q23 | Q32 · Apps | Ship a tested set of apps in the first release. Defer installing more apps from the menu. Decided on December 24, 2026: other apps are installed through Flatpak. |
 | Q17, Q21 | Q33 · Architecture | Separate the Rust graphical menu from the local phone service to keep phones connected across menu restarts. |
 | Q17, Q25 | Q34 · Recovery | Show the menu after an app crash. Restart the menu automatically if it crashes. Stop the restart loop after repeated failures. |
 | Q25 | Q35 · Updates | Check automatically. Install after user confirmation and never restart without permission. |

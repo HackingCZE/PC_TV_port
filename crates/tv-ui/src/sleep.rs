@@ -86,8 +86,14 @@ pub(crate) fn blocked(menu: &MenuWindow) -> bool {
     if menu.global::<Media>().get_busy() {
         return true;
     }
-    if ui.get_terminal_open() || ui.get_extra_running() > 0 || ui.get_ssh_busy() || ui.get_updating()
-    {
+    if ui.get_terminal_open() || ui.get_ssh_busy() || ui.get_updating() {
+        return true;
+    }
+    // A program that never opens a window leaves the menu in front.
+    if ui.get_app_front() && !crate::apps::menu_in_front(menu) {
+        return true;
+    }
+    if menu.global::<crate::Apps>().get_working() {
         return true;
     }
     match ui.get_page() {
@@ -107,6 +113,9 @@ pub fn attach(menu: &MenuWindow) {
         clock.set(Instant::now());
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
+        if ui.get_asleep() || ui.get_countdown() > 0 {
+            crate::power_button::woke();
+        }
         ui.set_countdown(0);
         // Every wake passes here: a refused hibernate and the first input
         // after a real one. vmwgfx drops the host pointer image when a refused
@@ -139,6 +148,9 @@ pub fn attach(menu: &MenuWindow) {
         let menu = weak.unwrap();
         let ui = menu.global::<Ui>();
         use slint::winit_030::winit::event::{ElementState, TouchPhase};
+        if let WindowEvent::Focused(focused) = event {
+            crate::apps::focused(&menu, *focused);
+        }
         if matches!(event, WindowEvent::CursorMoved { .. }) {
             crate::phone::mouse_moved(&menu);
         }
@@ -204,6 +216,7 @@ pub fn attach(menu: &MenuWindow) {
         let now = (uptime(), Instant::now());
         let sleeps = !cfg!(test) && !menu.global::<Net>().get_host();
         if resumed(tick.replace(now), now) && sleeps {
+            crate::power_button::woke();
             // The system can have slept without `start`, by a key of its own.
             crate::signin::slept(&menu);
             ui.invoke_activity();
@@ -333,7 +346,13 @@ pub fn request(menu: &MenuWindow, verb: &'static str, failed: &'static str) {
         if !ok {
             let _ = weak.upgrade_in_event_loop(move |menu| {
                 menu.global::<Ui>().invoke_activity();
-                menu.set_message(t(failed).into());
+                let ui = menu.global::<Ui>();
+                if ui.get_locked() {
+                    // The sign-in screen covers the message.
+                    ui.set_sign_in_note(t(failed).into());
+                } else {
+                    menu.set_message(t(failed).into());
+                }
             });
         }
     });

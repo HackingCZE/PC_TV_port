@@ -12,6 +12,9 @@ pub fn go(ui: &Ui, page: Page, id: i32) {
         crate::signin::close(ui);
         ui.set_zone_view(false);
     }
+    if page != Page::Power {
+        ui.set_power_return(-1);
+    }
     ui.set_page(page);
     focus(ui, id);
 }
@@ -26,6 +29,11 @@ fn focus(ui: &Ui, id: i32) {
     if matches!(ui.get_page(), Page::Sites | Page::Apps) {
         let row = id / 6;
         ui.set_offset(ui.get_offset().clamp((row - 3).max(0), row));
+    }
+    // Running apps shows four side by side and scrolls by one.
+    if ui.get_page() == Page::Switcher {
+        let column = id % ui.get_active().row_count().max(1) as i32;
+        ui.set_offset(ui.get_offset().clamp((column - 3).max(0), column));
     }
 }
 
@@ -159,6 +167,48 @@ fn power(window: &MenuWindow, index: i32) {
     }
 }
 
+/// Leaves the page as Home does, for what comes over it by itself: Chrome and
+/// a video pause and stay open. Not by the key, which a notice or an update
+/// could take.
+pub fn leave(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    ui.set_moving(-1);
+    match ui.get_page() {
+        Page::Browser => window.global::<crate::Web>().invoke_home(),
+        Page::Connection => {
+            window.global::<crate::Net>().set_choosing(false);
+            crate::connectivity::password_action(window, 0);
+        }
+        _ if crate::media::handles(&ui) => window.global::<crate::Media>().invoke_leave(),
+        _ => {}
+    }
+}
+
+/// The Power question from any page, for the laptop's power button.
+pub fn power_question(window: &MenuWindow) {
+    let ui = window.global::<Ui>();
+    let page = ui.get_page();
+    let wizard = page == Page::Setup;
+    if page == Page::Power {
+        return;
+    }
+    if !wizard {
+        leave(window);
+    }
+    ui.set_power_return(if wizard { ui.get_focus_id() } else { -1 });
+    go(&ui, Page::Power, 0);
+}
+
+/// From the Power question to Home, or back to the wizard it was opened over.
+fn leave_power(ui: &Ui) {
+    let id = ui.get_power_return();
+    if id >= 0 {
+        go(ui, Page::Setup, id)
+    } else {
+        go(ui, Page::Home, 3)
+    }
+}
+
 fn app(window: &MenuWindow, index: i32) {
     let ui = window.global::<Ui>();
     if ui.get_demo() {
@@ -243,6 +293,7 @@ fn setting(window: &MenuWindow, id: i32) {
         }
         // The last row, 13 below Developer.
         (7, 2 | 3) => ui.set_auto_update(!ui.get_auto_update()),
+        (7, 4) if !ui.get_demo() => return crate::updates::debian::activate(window),
         (8, 0..=2) => {
             power(window, option);
             return;
@@ -286,6 +337,13 @@ pub fn activate(window: &MenuWindow, id: i32) {
                 _ => window.invoke_close_app(-1),
             }
         }
+        // Cancel, Try again and Force close.
+        Page::Force => {
+            go(&ui, Page::Switcher, n);
+            if id > 0 {
+                window.global::<crate::Web>().invoke_force(id == 2);
+            }
+        }
         Page::Favorite => favorite(&ui, id),
         Page::Panel => match id {
             0..=2 => sound(window, id),
@@ -305,13 +363,14 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Settings => setting(window, id),
         Page::Connection => crate::connectivity::password_action(window, id),
         Page::Power if id == 0 && ui.get_demo() => go(&ui, Page::Sleep, 0),
-        // Sleep instead, Shut down and Restart. Cancel goes Home below.
-        Page::Power if id < 3 => {
-            go(&ui, Page::Home, 3);
+        // Sleep instead, Shut down, Restart and Cancel.
+        Page::Power => {
+            leave_power(&ui);
             match id {
                 0 => crate::sleep::start(window),
                 1 => crate::sleep::request(window, "poweroff", "power.failed"),
-                _ => crate::sleep::request(window, "reboot", "power.failed"),
+                2 => crate::sleep::request(window, "reboot", "power.failed"),
+                _ => {}
             }
         }
         // Yes (0) goes Home like the rest, No to Settings → Display.
@@ -328,7 +387,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
         Page::Pairing if ui.get_demo() => settings(&ui, 4),
         Page::Pairing => crate::phone::action(&ui, id),
         Page::About => crate::developer::tap(window, id),
-        Page::Apps => crate::developer::launch(window, id),
+        Page::Apps => crate::apps::activate(window, id),
+        Page::Store => crate::apps::store::activate(window, id),
         Page::Setup => crate::setup::activate(window, id),
         Page::Mobile => ui.set_mobile(id.clamp(0, 4)),
         _ => go(&ui, Page::Home, 3),
@@ -399,6 +459,18 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     }
     if section == 0 {
         return crate::sound::navigate(&ui, id, dx, dy);
+    }
+    // The system updates (14) are right of Check for updates (10), above
+    // Developer (12).
+    if section == 7 && !ui.get_demo() {
+        match (id, dx, dy) {
+            (10, 1, _) => return 14,
+            (14, -1, _) => return 10,
+            (14, _, 1) => return if ui.get_developer() { 12 } else { 11 },
+            (14, ..) => return 14,
+            (12, _, -1) if ui.get_developer() => return 14,
+            _ => {}
+        }
     }
     let language_rows: Vec<_>;
     let rows: &[i32] = match section {
@@ -613,8 +685,26 @@ pub fn key(window: &MenuWindow, text: &str) {
         go(&ui, Page::Home, 3);
         return;
     }
+    // Back is Cancel.
+    if page == Page::Force && (c == char::from(Key::Escape) || c == char::from(Key::Backspace)) {
+        return activate(window, 0);
+    }
+    if page == Page::Power
+        && [Key::Escape, Key::Backspace, Key::Home]
+            .iter()
+            .any(|k| c == char::from(*k))
+    {
+        return leave_power(&ui);
+    }
     if page == Page::Settings && ui.get_zone_view() {
         return crate::timezone::key(window, c);
+    }
+    if page == Page::Store
+        && [Key::Escape, Key::Backspace]
+            .iter()
+            .any(|k| c == char::from(*k))
+    {
+        return crate::apps::store::back(window);
     }
     // Typing into the fields of the wizard or of Settings' Change password and
     // Sign in at start, Backspace included. Back closes the view.
@@ -658,6 +748,9 @@ pub fn key(window: &MenuWindow, text: &str) {
     if ui.get_demo() {
         if c == char::from(Key::F5) {
             return crate::running::preview(window);
+        }
+        if c == char::from(Key::F10) {
+            return crate::apps::preview(window);
         }
         for (i, p) in [Page::Sleep, Page::Power, Page::Mobile, Page::Pairing]
             .into_iter()
@@ -728,6 +821,12 @@ pub fn key(window: &MenuWindow, text: &str) {
             let rows: Vec<i32> = (0..count).step_by(6).map(|row| (count - row).min(6)).collect();
             ring(id, &rows, dx, dy, wrap)
         }
+        Page::Store => {
+            // The tiles, or the buttons of the question over them.
+            let buttons = crate::apps::store::BUTTONS;
+            let first = if id < buttons { 0 } else { buttons };
+            first + ring(id - first, &crate::apps::store::rows(window), dx, dy, wrap)
+        }
         Page::Panel if id < 3 => {
             if dx != 0 {
                 volume(window, if ui.get_rtl() { -dx } else { dx })
@@ -747,6 +846,7 @@ pub fn key(window: &MenuWindow, text: &str) {
         // Without real photos Left and Right only move between the buttons.
         Page::Photos => crate::media::photo_button(id, dx),
         Page::Files | Page::List => ring(id, &[2, 5], dx, dy, wrap),
+        Page::Force => ring(id, &[3], dx, dy, wrap),
         Page::Video | Page::Recovery => ring(id, &[2], dx, dy, wrap),
         _ => id,
     };

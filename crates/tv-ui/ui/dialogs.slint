@@ -1,6 +1,7 @@
 import { Ui, Page, Low } from "state.slint";
 import { Label, Clock, Button, Row, Meter, Heading, Hints } from "widgets.slint";
 import { Media } from "library.slint";
+import { Apps } from "apps.slint";
 import { Wallpaper } from "wallpaper.slint";
 import { Scrim } from "panels.slint";
 
@@ -31,7 +32,7 @@ export component Alert inherits Rectangle {
         Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 152px * Ui.s; width: 1068px * Ui.s; size: 34; weight: 400; wrap: word-wrap;
             text: Ui.t("power.hint"); }
         Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 294px * Ui.s; width: 1068px * Ui.s; size: 30; wrap: word-wrap;
-            text: Ui.t(Media.task == "" ? "power.apps" : "power.transfer"); color: Media.task == "" ? Ui.muted : Ui.accent; }
+            text: Ui.t(Media.task != "" ? "power.transfer" : Apps.working ? "power.installing" : "power.apps"); color: Media.task != "" || Apps.working ? Ui.accent : Ui.muted; }
         for item[i] in [Ui.t("power.sleep"), Ui.t("power.off"), Ui.t("power.restart"), Ui.t("cancel")]: Button {
             y: 394px * Ui.s; x: Ui.flow(56px * Ui.s + i * 271px * Ui.s, parent.width - self.width); height: 92px * Ui.s; width: 255px * Ui.s; radius: 20px * Ui.s;
             fill: Ui.raised; target: i; caption: item;
@@ -48,7 +49,36 @@ export component Alert inherits Rectangle {
             fill: Ui.raised; target: i; caption: item;
         }
     }
+    // Chrome was asked to close and is still there, see src/chrome.rs.
+    if Ui.page == Page.force: Dialog {
+        height: 542px * Ui.s;
+        Heading { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 38px * Ui.s; text: Ui.t("chrome.force.title"); }
+        Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 152px * Ui.s; width: 1068px * Ui.s; size: 34; weight: 400; wrap: word-wrap;
+            text: Ui.t("chrome.force.hint"); }
+        for item[i] in [Ui.t("cancel"), Ui.t("chrome.force.retry"), Ui.t("chrome.force")]: Button {
+            y: 394px * Ui.s; x: Ui.flow([56px, 344px, 676px][i] * Ui.s, parent.width - self.width); height: 92px * Ui.s; width: [272px, 316px, 448px][i] * Ui.s; radius: 20px * Ui.s;
+            fill: Ui.raised; target: i; caption: item; size: 26;
+        }
+    }
     Clock {}
+}
+
+// The power button's question over the sign-in screen, see src/signin.rs. It
+// says the same whatever runs or is open underneath.
+export component LockedPower inherits Rectangle {
+    Scrim { background: #060D10C7; }
+    Dialog {
+        height: 542px * Ui.s;
+        Heading { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 38px * Ui.s; text: Ui.t("power"); }
+        Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 152px * Ui.s; width: 1068px * Ui.s; size: 34; weight: 400; wrap: word-wrap;
+            text: Ui.t("power.hint"); }
+        Label { x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 294px * Ui.s; width: 1068px * Ui.s; size: 30; color: Ui.muted; wrap: word-wrap;
+            text: Ui.t("power.locked"); }
+        for item[i] in [Ui.t("power.restart"), Ui.t("power.off"), Ui.t("cancel")]: Button {
+            y: 394px * Ui.s; x: Ui.flow(56px * Ui.s + i * 361px * Ui.s, parent.width - self.width); height: 92px * Ui.s; width: 346px * Ui.s; radius: 20px * Ui.s;
+            fill: Ui.raised; target: i; caption: item;
+        }
+    }
 }
 
 // Over any page while the time runs, with keys and focus of its own.
@@ -66,8 +96,8 @@ export component LowMemory inherits Rectangle {
         }
         for item[i] in Low.apps: Row {
             x: Ui.flow(56px * Ui.s, parent.width - self.width); y: 378px * Ui.s + 112px * Ui.s * i; width: 1068px * Ui.s; target: -1;
-            caption: Ui.apps[item.app]; has-icon: true; detail: item.detail;
-            icon: [@image-url("art/language.svg"), @image-url("art/videos.svg"), @image-url("art/photos.svg"), @image-url("art/directory.svg")][item.app];
+            caption: Ui.app-name(item.app); has-icon: true; detail: item.detail;
+            icon: [@image-url("art/language.svg"), @image-url("art/videos.svg"), @image-url("art/photos.svg"), @image-url("art/directory.svg"), @image-url("art/apps.svg")][min(item.app, 4)];
         }
         for item[i] in [Ui.t("keep.all"), Ui.t("choose.manual"), Ui.t("close.all")]: Rectangle {
             property <bool> active: Low.focus == i;

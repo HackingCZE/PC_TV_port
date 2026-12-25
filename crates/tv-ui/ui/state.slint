@@ -1,7 +1,10 @@
-export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, sleep, power, mobile, recovery, apps }
+export enum Page { home, panel, switcher, settings, connection, favorite, sites, pairing, about, setup, video, photos, files, list, browser, sleep, power, mobile, recovery, apps, store, force }
 
 // One line of "About this device": the group it belongs to, what it is and its value.
 export struct Spec { group: string, caption: string, detail: string }
+
+// A tile of My apps, and an app from there that runs. `add` leads to the store.
+export struct ExtraApp { name: string, icon: image, add: bool }
 
 export struct Site { name: string, initials: string, tint: color, icon: image }
 
@@ -108,6 +111,8 @@ export global Ui {
     // seconds to wait for the next try.
     in-out property <int> sign-in;
     in-out property <bool> locked;
+    // The power button's question over the sign-in screen.
+    in-out property <bool> locked-power;
     in-out property <bool> sign-in-view;
     in-out property <bool> sign-in-busy;
     in-out property <string> sign-in-note;
@@ -152,6 +157,8 @@ export global Ui {
     in-out property <[bool]> running;
     in-out property <[bool]> missing;
     in-out property <[int]> active;
+    // The name of an app in `active`. From 4 on they are those in `opened`.
+    public pure function app-name(app: int) -> string { return app < 4 ? Ui.apps[app] : Ui.opened[app - 4].name; }
     // Which of Video, Photos and Files were left open with Home.
     in-out property <[bool]> kept;
     // What an open app does. Chrome and Video stop on the way Home.
@@ -221,9 +228,12 @@ export global Ui {
     in-out property <string> ssh-message;
     in-out property <string> ssh-address;
     in-out property <bool> terminal-open;
-    in-out property <[string]> extra-apps;
-    // Programs started from My apps that have not ended yet.
+    in-out property <[ExtraApp]> extra-apps;
+    // Programs started from My apps that have not ended yet, and how many.
+    in-out property <[ExtraApp]> opened;
     in-out property <int> extra-running;
+    // One of them covers the menu, see src/apps/mod.rs.
+    in-out property <bool> app-front;
     callback control(string) -> string;
     callback check-ssh();
     in-out property <string> latest;
@@ -231,7 +241,16 @@ export global Ui {
     // The line with the percentage while an update downloads, otherwise empty.
     in-out property <string> update-progress;
     in-out property <int> update-percent;
-    out property <bool> updating: update-status == "updates.installing";
+    out property <bool> updating: update-status == "updates.installing" || debian-status == "debian.installing";
+    // The button for Debian's packages and Chrome, see src/updates/debian.rs:
+    // what it does or what became of it, the question with their number and
+    // size, and whether the notice and the line in Settings, which tells what
+    // became of the button pressed last, are about them and not about PC TV.
+    in-out property <string> debian-status;
+    in-out property <string> debian-text;
+    in-out property <bool> debian-asks;
+    in-out property <bool> debian-last;
+    out property <string> debian-note: debian-status == "debian.new" ? debian-text : Ui.t(debian-status);
     // What the button for updates does next, in Settings and in the notice.
     out property <string> update-action: update-status == "updates.checking" || updating ? update-status
         : update-status == "updates.new" || update-status == "updates.failed"
@@ -331,4 +350,7 @@ export global Ui {
     in-out property <int> form-return: -1;
     // The mode set after quick restarts, which Page.recovery asks about.
     in-out property <string> recovery-mode: "Full HD";
+    // The wizard's focus id to go back to from the Power question, or -1 for
+    // Home. Only the laptop's power button opens the question over the wizard.
+    in-out property <int> power-return: -1;
 }

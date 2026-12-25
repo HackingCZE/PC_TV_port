@@ -20,6 +20,7 @@
 - Open favorite sites from Home, browse Chrome with the TV toolbar and return to your tabs later.
 - Play local videos, start a photo slideshow or browse files on mounted drives.
 - Pair a phone by QR code and PIN for a touchpad, arrow keys and text entry.
+- Install a few free apps, such as VLC, Kodi or RetroArch, from [Flathub](https://flathub.org) and [leave them with Home](docs/usage.md#my-apps). They are made by others and PC TV does not test them.
 - Let the picture and the sound follow the HDMI cable, and choose the resolution in Settings.
 - Choose from 11 languages or [import your own translation](docs/languages.md). Adjust text size, background and sleep timer.
 - Install new versions from Settings. Nothing is installed until you confirm it.

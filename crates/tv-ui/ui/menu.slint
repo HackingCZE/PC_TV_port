@@ -2,7 +2,7 @@ import { WebPage, Web, WebArea } from "web.slint";
 import { Device, Task } from "device.slint";
 import { Library, Media, FileItem } from "library.slint";
 import { Mobile } from "mobile.slint";
-import { Alert, LowMemory, Pairing } from "dialogs.slint";
+import { Alert, LockedPower, LowMemory, Pairing } from "dialogs.slint";
 import { Files, Player, Browser } from "media.slint";
 import { Panel, Switcher, Favorite, Sites } from "panels.slint";
 import { Net, Connection } from "connectivity.slint";
@@ -10,11 +10,12 @@ import { Settings, About } from "settings.slint";
 import { Setup } from "setup.slint";
 import { SignIn } from "signin.slint";
 import "fonts/Inter.ttf";
-import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp } from "state.slint";
+import { Ui, Page, Site, Spec, RadioItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp, ExtraApp } from "state.slint";
 import { Label, OverlayClock, Logo } from "widgets.slint";
 import { Home, ExtraApps } from "home.slint";
+import { Apps, StoreApp, Store } from "apps.slint";
 import { UpdateNotice, UpdateProgress } from "updates.slint";
-export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp }
+export { Net, RadioItem, Web, WebArea, Device, Task, Ui, Page, Site, Spec, Media, FileItem, Screen, ScreenOutput, ScreenSize, SoundOutput, Low, LowApp, ExtraApp, Apps, StoreApp }
 
 export component MenuWindow inherits Window {
     in-out property <string> instance;
@@ -139,13 +140,14 @@ export component MenuWindow inherits Window {
         if Ui.page == Page.settings: Settings {}
         if Ui.page == Page.connection: Connection {}
         if Ui.page == Page.panel: Panel {}
-        if Ui.page == Page.switcher: Switcher {}
+        if Ui.page == Page.switcher || Ui.page == Page.force: Switcher {}
         if Ui.page == Page.favorite: Favorite {}
         if Ui.page == Page.sites: Sites {}
-        if Ui.page == Page.sleep || Ui.page == Page.power || Ui.page == Page.recovery: Alert {}
+        if Ui.page == Page.sleep || Ui.page == Page.power || Ui.page == Page.recovery || Ui.page == Page.force: Alert {}
         if Ui.page == Page.pairing: Pairing {}
         if Ui.page == Page.about: About {}
         if Ui.page == Page.apps: ExtraApps {}
+        if Ui.page == Page.store: Store {}
         if Ui.page == Page.setup: Setup {}
         if Ui.page == Page.photos || Ui.page == Page.video: Player {}
         if (Ui.page == Page.files || Ui.page == Page.list) && Ui.demo: Files {}
@@ -190,6 +192,7 @@ export component MenuWindow inherits Window {
         background: Ui.dark;
         TouchArea { scroll-event(event) => { return accept; } }
         SignIn { width: 1920px * Ui.s; height: 1080px * Ui.s; }
+        if Ui.locked-power: LockedPower { width: 1920px * Ui.s; height: 1080px * Ui.s; }
     }
     Timer { interval: 500ms; running: Ui.sign-in-wait > 0; triggered => { Ui.sign-in-tick(); } }
     // It also ticks while asleep, to bring the picture back after a wake without input.

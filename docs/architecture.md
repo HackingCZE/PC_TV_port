@@ -67,11 +67,13 @@ crates/
     src/signin.rs            optional sign-in at start and after waking
     src/display.rs           screen modes from xrandr, kept only after Keep, per screen
     src/power.rs             battery and temperature during sleep, in the system's journal
+    src/power_button.rs      the laptop's power button, held back from systemd-logind
     src/wallpaper.rs         the wallpapers scaled once per size
     src/sound.rs             follow the picture with the sound and notice changes in PipeWire
     src/sound/               the outputs, the one to use, its volume and mute, and their list
     src/chrome.rs            Chrome process, display capture and input
     src/running.rs           apps left open with Home and the low memory warning
+    src/apps/                My apps: Flatpak, the store page and the windows of apps under X11
     src/device.rs            resource usage and process list
     src/connectivity/        live network traffic, Wi-Fi and Bluetooth
     src/media/               files, photos and video playback
@@ -122,17 +124,27 @@ The `chrome` module runs standard Chrome with a dedicated profile on a private X
 
 The active Chrome window's `_NET_WM_STATE_FULLSCREEN` messages control the visibility of the PC TV icon. Xvfb accepts local connections through an abstract Unix socket with a temporary authorization file. TCP is disabled. XTEST forwards input. When XDamage reports a change, the worker presents unobstructed fullscreen frames through a shared MIT-SHM segment on supported X11 hosts. Xvfb writes the frame and the host server reads it into a child of PC TV with an empty input region. Slint continues to handle input. This avoids the Rust channel swap and Slint upload during fullscreen playback, but still involves a server-side copy. Overlays, Wayland and unsupported X servers use the Slint frame path. There the worker wakes the UI thread for each frame and copies the next one only once the last was taken. Chrome fullscreen requests also switch the outer window to fullscreen.
 
-The isolated [player script](../crates/tv-ui/src/chrome/player.js) reports only the visibility of fullscreen controls through the private DevTools pipe. A short timeout clears stale reports when a player frame is removed. Home pauses Chrome's dedicated process group with SIGSTOP and the worker stops capturing frames. Resuming or quitting first wakes the group with SIGCONT. Closing asks each Chrome window as its own close button would, so a page with unsaved text or a running download can object. Chrome then comes to the front in the menu, or waits behind another app until it is opened. Frame transfer adds overhead, especially during video playback.
+The isolated [player script](../crates/tv-ui/src/chrome/player.js) reports only the visibility of fullscreen controls through the private DevTools pipe. A short timeout clears stale reports when a player frame is removed. Home pauses Chrome's dedicated process group with SIGSTOP and the worker stops capturing frames. Resuming or quitting first wakes the group with SIGCONT. Closing asks each Chrome window as its own close button would, so a page with unsaved text or a running download can object. Chrome then comes to the front in the menu, or waits behind another app until it is opened. A Chrome that is still there four seconds after the user chose Close may hang. The next Close then asks whether to force it, which ends its process group with SIGKILL. The memory guard never does. Frame transfer adds overhead, especially during video playback.
 
 On the private display, PC TV intercepts `MapRequest` for Chrome windows with the role `browser` or `pop-up`. The first main window appears immediately. Each subsequent window waits for a decision in Slint. PC TV rejects simultaneous requests. Chrome DevTools pauses new pages. PC TV uses the `Browser.getWindowForTarget` response to distinguish a separate window from a tab. After the first page, automatic approval applies only to blank Chrome tabs with no opener in a known window. This check covers all sites without scanning DOM links. On denial, PC TV stops navigation, releases the original page and closes the specific tab by `targetId` or window by X11 ID. The prompt does not filter network traffic.
 
 The `chrome/focus.rs` module uses inherited Chrome DevTools pipes to register the local `focus.js` script in an isolated context in each tab. It opens no network port. The script highlights the selected element and tracks the active suggestion. It draws the outline in a separate layer with the HTML Popover API to prevent clipping by the tab container. The layer passes input through and recalculates its position on scroll or layout changes. After Esc, the first vertical arrow key searches the page layout for a visible control above or below the search field. If none is available, Chrome handles Tab or Shift+Tab. The script leaves form field values unread.
+
+### Apps from Flathub
+
+The menu starts the apps of **My apps** itself, so `tv-service` and its protocol do not know them. `apps/flathub.rs` calls Debian's `flatpak` with `--user`. An app ID has to pass a strict check and goes to it as one argument, never through a shell. The output is read for the percentage and the errors for a reason. `apps/store.rs` holds the page and the one task that runs.
+
+`apps/desk.rs` talks to the X server. The X-Resource extension names the process behind each window, because an app in a sandbox only knows its number in there. A window belongs to an app if that process descends from the one PC TV started. While an app is in front (`Ui.app-front`), PC TV grabs Home on the root window and sends the phone's keys and pointer through XTEST. Close sends `WM_DELETE_WINDOW`. `flatpak run --die-with-parent` ends an app with the menu, so that none stays open without a way back.
 
 ### Network and radio settings
 
 The Network page uses separate workers for passive byte counters, hardware discovery, and the optional speed test. A one-second timer reads Linux interface counters while the page is open. The first reading and a route change start a fresh measurement interval. **Test network** explicitly starts the ping and bounded HTTPS transfers. The automated test exercises both directions on loopback with synthetic data.
 
 On WSL a fixed PowerShell script accepts JSON on standard input and reads Windows adapters through NetAdapter and WinRT. It can submit a selected Wi-Fi network or start system Bluetooth pairing. Device IDs associate actions with the selected scan result. The host manages Ethernet settings and paired Bluetooth profiles. On Linux the UI sends requests to NetworkManager or BlueZ outside the UI thread. PC TV passes credentials through standard input and clears its password field on submit or cancellation. The operating system may save a connection profile.
+
+### Power button
+
+systemd-logind shuts the laptop down on a short press, and `image/system.sh` leaves that default alone. While the menu runs, `power_button.rs` holds a `handle-power-key` inhibitor lock through `systemd-inhibit`, which logind always honors, and receives the key through a grab on the X root window. So the press arrives whichever window has the focus. The lock hangs on a pipe that closes with the menu, also after a crash, and a menu that does not answer a press within twenty seconds loses it. A press then shuts the laptop down in order. A lock that was refused or whose process was killed is taken again within seconds. On the sign-in screen the question is `Ui.locked-power` in `signin.rs`, which covers that screen without opening a page.
 
 ### Developer tools
 

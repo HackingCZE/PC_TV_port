@@ -1,4 +1,5 @@
 mod about;
+mod apps;
 mod chrome;
 mod clicks;
 mod connectivity;
@@ -15,6 +16,7 @@ mod navigation;
 mod password;
 mod phone;
 mod power;
+mod power_button;
 mod preferences;
 mod remote;
 mod running;
@@ -86,10 +88,16 @@ fn status(ui: &Ui, mut state: [u8; 4]) {
             *state = 2;
         }
     }
-    let active: Vec<_> = (0..4).filter(|&i| state[i as usize] == 2).collect();
+    // The apps that PC TV does not come with are the ones from 4 on.
+    let others = 4..4 + ui.get_opened().row_count() as i32;
+    let active: Vec<_> = (0..4)
+        .filter(|&i| state[i as usize] == 2)
+        .chain(others)
+        .collect();
     // The tiles move up when one goes, and the focus would be on another's.
     if ui.get_page() == Page::Switcher && active.len() != ui.get_active().row_count() {
         ui.set_focus_id(0);
+        ui.set_offset(0);
     }
     ui.set_active(ModelRc::from(active.as_slice()));
     ui.set_running(ModelRc::from(&state.map(|s| s == 2)[..]));
@@ -105,6 +113,12 @@ fn show_kept(ui: &Ui, kept: [bool; 3]) {
         (_, running) => 1 + u8::from(running),
     };
     status(ui, [chrome, 1, 1, 1]);
+}
+
+/// The apps that run after one of those from My apps has started or ended.
+fn show_running(ui: &Ui) {
+    let kept = ui.get_kept();
+    show_kept(ui, [0, 1, 2].map(|i| kept.row_data(i).unwrap_or_default()));
 }
 
 fn dashboard(demo: bool) -> Result<MenuWindow, slint::PlatformError> {
@@ -271,6 +285,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     sites::show(&ui, &bookmarks.borrow());
     if !demo {
         developer::attach(&window, bookmarks.clone(), writable);
+        apps::attach(&window);
         sites::fetch_icons(&window, &bookmarks.borrow());
     }
     if demo {
@@ -303,6 +318,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         _ if weak.unwrap().global::<Ui>().get_locked() => {}
         0 => launch_browser.open(&weak.unwrap(), None, false),
         1..=3 => launcher.borrow_mut().open(&weak.unwrap(), index),
+        4.. => apps::bring(&weak.unwrap(), index as usize - 4),
         _ => {}
     });
     let actions = session.clone();
@@ -579,6 +595,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // takes it out of fullscreen when Chrome leaves its own.
     if std::env::var_os("PC_TV_FULLSCREEN").is_some() {
         window.window().set_fullscreen(true);
+        if !demo {
+            power_button::watch(&window);
+        }
     }
     updates::trial::start();
     slint::run_event_loop()?;

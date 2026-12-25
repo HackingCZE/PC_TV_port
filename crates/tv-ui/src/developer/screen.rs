@@ -49,6 +49,7 @@ fn symbol(name: &str) -> Option<u32> {
         "ok" => key::Return,
         "back" => key::Escape,
         "home" => key::Home,
+        "delete" => key::BackSpace,
         _ => {
             let mut chars = name.chars();
             let c = chars.next().filter(|c| !c.is_control())?;
@@ -61,7 +62,11 @@ fn symbol(name: &str) -> Option<u32> {
 // ponytail: only characters the laptop's own keyboard layout has. `Input` in
 // chrome/input.rs adds Czech ones, but to a display of its own.
 pub fn press(names: &[&str]) -> Result<()> {
-    let (c, _) = connect()?;
+    press_on(&connect()?.0, names)
+}
+
+/// The same over a connection that is there, for the phone's keys.
+pub fn press_on(c: &RustConnection, names: &[&str]) -> Result<()> {
     let codes = c.setup().min_keycode..=c.setup().max_keycode;
     let map = c
         .get_keyboard_mapping(*codes.start(), codes.len() as u8)?
@@ -104,6 +109,7 @@ pub fn press(names: &[&str]) -> Result<()> {
 #[test]
 fn keys_have_names_or_are_single_characters() {
     assert_eq!(symbol("ok"), Some(key::Return));
+    assert_eq!(symbol("delete"), Some(key::BackSpace));
     assert_eq!(symbol("a"), Some(key::a));
     assert_eq!(symbol("č"), Some(key::ccaron));
     for name in ["", "enter", "ab", "\n"] {
