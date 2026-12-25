@@ -1,5 +1,7 @@
-//! USB drives. udisks2 mounts each as it is plugged in, under /media, and lets
-//! go of it for Eject. image/system.sh allows both to the TV user.
+//! USB drives and the partitions of the computer's own disks. udisks2 mounts a
+//! USB drive as it is plugged in, under /media, and lets go of it for Eject.
+//! image/system.sh allows both to the TV user. The partitions have a list of
+//! their own, so that Eject, which turns a drive off, never meets one.
 use crate::{MenuWindow, Page, Ui, i18n::t};
 use serde::Deserialize;
 use slint::ComponentHandle;
@@ -23,8 +25,24 @@ pub struct Volume {
     pub mount: Option<PathBuf>,
 }
 
+/// A partition of the computer's own disks, such as the one of Windows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Partition {
+    /// Such as sda3.
+    id: String,
+    pub name: String,
+    pub size: String,
+    /// The folder to show first.
+    pub start: PathBuf,
+    open: bool,
+}
+
+/// Where the partitions are opened. Nothing in it can be changed.
+pub const PARTITIONS: &str = "/run/pctv";
+
 static VOLUMES: Mutex<Vec<Volume>> = Mutex::new(Vec::new());
-/// Counts the changes of `VOLUMES`, for a list that is open.
+static OWN: Mutex<Vec<Partition>> = Mutex::new(Vec::new());
+/// Counts the changes of `VOLUMES` and `OWN`, for a list that is open.
 static CHANGES: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Deserialize)]
@@ -36,6 +54,9 @@ struct Devices {
 #[derive(Deserialize)]
 struct Device {
     path: String,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    size: Option<String>,
     label: Option<String>,
     fstype: Option<String>,
     tran: Option<String>,
@@ -96,6 +117,62 @@ fn volumes(json: &str) -> Vec<Volume> {
     found
 }
 
+/// Partitions that only serve a system: EFI, reserved by Microsoft, Windows
+/// recovery, swap and the root of Linux, then EFI and Windows recovery on a disk
+/// with an MBR.
+const SYSTEM: [&str; 7] = [
+    EFI,
+    "e3c9e316-0b5c-4db8-817d-f92df00215ae",
+    "de94bba4-06d1-4d40-a16a-bfd50179d6ac",
+    "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f",
+    "4f68bce3-e8cd-4db1-96e7-fbcaf984b709",
+    "0xef",
+    "0x27",
+];
+
+/// The partitions with files on the computer's own disks. Those that PC TV uses
+/// are mounted elsewhere than in `folder`. Locked ones are left out, see #67.
+pub(super) fn partitions(json: &str, folder: &Path) -> Vec<Partition> {
+    let Ok(devices) = serde_json::from_str::<Devices>(json) else {
+        return Vec::new();
+    };
+    let mut disks = devices.blockdevices;
+    disks.retain(|disk| disk.tran.as_deref() != Some("usb"));
+    let mut found = Vec::new();
+    for part in disks.iter().flat_map(|disk| &disk.children) {
+        let id = part.path.trim_start_matches("/dev/");
+        let root = folder.join(id);
+        let mounts = part.mounts();
+        let files = part.fstype.as_deref().filter(|kind| {
+            let known = ["ntfs", "exfat", "vfat", "ext2", "ext3", "ext4", "btrfs"];
+            known.contains(kind)
+        });
+        let system = |kind| SYSTEM.contains(&kind);
+        let Some(files) = files else { continue };
+        if part.kind.as_deref() != Some("part")
+            || part.parttype.as_deref().is_some_and(system)
+            || mounts.iter().any(|mount| Path::new(mount) != root)
+        {
+            continue;
+        }
+        found.push(Partition {
+            id: id.to_owned(),
+            name: match &part.label {
+                Some(label) => label.clone(),
+                None => files.trim_start_matches('v').to_uppercase(),
+            },
+            // "540G" becomes "540 GB".
+            size: part.size.as_deref().map_or_else(String::new, |size| {
+                let number = size.trim_end_matches(char::is_alphabetic);
+                format!("{number} {}B", &size[number.len()..])
+            }),
+            start: root,
+            open: !mounts.is_empty(),
+        });
+    }
+    found
+}
+
 /// Whether anything on the drive is mounted, also what is not in `volumes`. It
 /// counts as mounted if that cannot be told.
 fn in_use(json: &str, disk: &str) -> bool {
@@ -109,7 +186,7 @@ fn in_use(json: &str, disk: &str) -> bool {
 /// NAME is not read. Without it lsblk lists partitions beside their drive
 /// instead of in it.
 fn lsblk() -> String {
-    let columns = "NAME,PATH,LABEL,FSTYPE,TRAN,PARTTYPE,MOUNTPOINTS";
+    let columns = "NAME,PATH,TYPE,SIZE,LABEL,FSTYPE,TRAN,PARTTYPE,MOUNTPOINTS";
     let output = Command::new("lsblk")
         .args(["--json", "-o", columns])
         .output();
@@ -123,12 +200,16 @@ fn read() -> Vec<Volume> {
     volumes(&lsblk())
 }
 
-fn publish(volumes: Vec<Volume>) {
-    let mut shown = VOLUMES.lock().unwrap();
-    if *shown != volumes {
-        *shown = volumes;
-        CHANGES.fetch_add(1, Ordering::Relaxed);
+fn publish(json: &str) {
+    fn update<T: PartialEq>(shown: &Mutex<T>, now: T) {
+        let mut shown = shown.lock().unwrap();
+        if *shown != now {
+            *shown = now;
+            CHANGES.fetch_add(1, Ordering::Relaxed);
+        }
     }
+    update(&VOLUMES, volumes(json));
+    update(&OWN, partitions(json, Path::new(PARTITIONS)));
 }
 
 pub fn changes() -> u32 {
@@ -147,6 +228,15 @@ pub fn mounted() -> Vec<(String, PathBuf)> {
         Some((name.to_owned(), volume.mount.clone()?))
     });
     mounted.collect()
+}
+
+/// The partitions of the computer's own disks.
+pub fn own() -> Vec<Partition> {
+    let mut own = OWN.lock().unwrap().clone();
+    for part in &mut own {
+        part.size = part.size.replace('.', t("decimal"));
+    }
+    own
 }
 
 fn udisks(verb: &str, device: &str) -> bool {
@@ -216,7 +306,7 @@ pub fn watch(window: &MenuWindow) {
                         return;
                     }
                 }
-                publish(read());
+                publish(&lsblk());
             }
             thread::sleep(Duration::from_secs(2));
         }
@@ -259,7 +349,7 @@ pub fn eject(window: &MenuWindow, folder: &Path) {
         // Some drives cannot be turned off. Unmounted it is safe anyway, but it
         // also stays on if a part that was not known of is still mounted.
         let free = unmounted && (udisks("power-off", &disk) || !in_use(&lsblk(), &disk));
-        publish(read());
+        publish(&lsblk());
         let id = if free { "usb.ejected" } else { "usb.busy" };
         tell(&weak, id, String::new());
     });
@@ -337,6 +427,69 @@ mod tests {
         let found: Vec<_> = found.iter().map(|v| (&*v.disk, &*v.name)).collect();
         assert_eq!(found, [("/dev/sdb", "FILMY"), ("/dev/sdb", "FOTKY")]);
         assert!(in_use(json, "/dev/sdb"));
+    }
+
+    /// The disk of a laptop with Windows, as lsblk 2.41.5 describes it, without
+    /// the values that are not read. After it a second one, an old one with an MBR
+    /// and half a RAID, and a USB drive.
+    const LAPTOP: &str = r#"{"blockdevices": [
+        {"path": "/dev/sda", "type": "disk", "size": "931.5G", "tran": "sata", "mountpoints": [], "children": [
+            {"path": "/dev/sda1", "type": "part", "size": "100M", "fstype": "vfat", "parttype": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "mountpoints": []},
+            {"path": "/dev/sda2", "type": "part", "size": "16M", "parttype": "e3c9e316-0b5c-4db8-817d-f92df00215ae", "mountpoints": []},
+            {"path": "/dev/sda3", "type": "part", "size": "540G", "fstype": "ntfs", "parttype": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", "mountpoints": []},
+            {"path": "/dev/sda4", "type": "part", "size": "547M", "fstype": "ntfs", "parttype": "de94bba4-06d1-4d40-a16a-bfd50179d6ac", "mountpoints": []},
+            {"path": "/dev/sda5", "type": "part", "size": "976M", "fstype": "vfat", "parttype": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "mountpoints": ["/boot/efi"]},
+            {"path": "/dev/sda6", "type": "part", "size": "380.3G", "fstype": "ext4", "parttype": "0fc63daf-8483-4772-8e79-3d69d8477de4", "mountpoints": ["/"]},
+            {"path": "/dev/sda7", "type": "part", "size": "9.6G", "fstype": "swap", "parttype": "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f", "mountpoints": ["[SWAP]"]}]},
+        {"path": "/dev/nvme0n1", "type": "disk", "size": "1.8T", "tran": "nvme", "mountpoints": [], "children": [
+            {"path": "/dev/nvme0n1p1", "type": "part", "size": "1.5T", "label": "Data", "fstype": "ntfs", "parttype": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", "mountpoints": []},
+            {"path": "/dev/nvme0n1p2", "type": "part", "size": "99G", "fstype": "BitLocker", "parttype": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", "mountpoints": []},
+            {"path": "/dev/nvme0n1p3", "type": "part", "size": "99G", "fstype": "crypto_LUKS", "parttype": "0fc63daf-8483-4772-8e79-3d69d8477de4", "mountpoints": []},
+            {"path": "/dev/nvme0n1p4", "type": "part", "size": "30G", "fstype": "ext4", "parttype": "4f68bce3-e8cd-4db1-96e7-fbcaf984b709", "mountpoints": []}]},
+        {"path": "/dev/sdb", "type": "disk", "size": "1.8T", "tran": "sata", "mountpoints": [], "children": [
+            {"path": "/dev/sdb1", "type": "part", "size": "1.5T", "label": "Data", "fstype": "vfat", "parttype": "0xc", "mountpoints": []},
+            {"path": "/dev/sdb2", "type": "part", "size": "300M", "fstype": "ntfs", "parttype": "0x27", "mountpoints": []},
+            {"path": "/dev/md126", "type": "raid1", "size": "99G", "fstype": "ext4", "mountpoints": []}]},
+        {"path": "/dev/sdc", "type": "disk", "size": "14.9G", "tran": "usb", "mountpoints": [], "children": [
+            {"path": "/dev/sdc1", "type": "part", "size": "14.9G", "label": "Stick", "fstype": "exfat", "parttype": "0x7", "mountpoints": []}]}]}"#;
+
+    #[test]
+    fn partitions_of_the_own_disks() {
+        let dir = tempfile::tempdir().unwrap();
+        let found = |json: &str| {
+            let shown = |part: Partition| {
+                let start = part.start.strip_prefix(dir.path()).unwrap().to_owned();
+                let start = start.to_string_lossy().into_owned();
+                (part.name, part.size, start, part.open)
+            };
+            let found = partitions(json, dir.path()).into_iter().map(shown);
+            found.collect::<Vec<_>>()
+        };
+        let part = |name: &str, size: &str, start: &str, open| {
+            (name.to_owned(), size.to_owned(), start.to_owned(), open)
+        };
+        let twins = [
+            part("Data", "1.5 TB", "nvme0n1p1", false),
+            part("Data", "1.5 TB", "sdb1", false),
+        ];
+        let mut expected = vec![part("NTFS", "540 GB", "sda3", false)];
+        expected.extend(twins);
+        assert_eq!(found(LAPTOP), expected);
+        let closed = r#""ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", "mountpoints": []"#;
+        let root = dir.path().join("sda3");
+        let mounted = |at: &str| {
+            let open = closed.replace("[]", &format!("[\"{at}\"]"));
+            found(&LAPTOP.replacen(closed, &open, 1)).remove(0)
+        };
+        let at = root.to_str().unwrap();
+        assert_eq!(mounted(at), part("NTFS", "540 GB", "sda3", true));
+        // Mounted elsewhere, it is in use by the system.
+        assert_eq!(mounted("/srv").0, "Data");
+        assert!(found("lsblk: failed").is_empty());
+        // Eject only knows the USB drive.
+        let drives = volumes(LAPTOP);
+        assert_eq!(drives.len(), 1);
+        assert_eq!(drives[0].disk, "/dev/sdc");
     }
 
     /// The columns decide whether partitions come in their drive or beside it.

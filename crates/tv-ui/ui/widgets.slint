@@ -145,6 +145,8 @@ export component Row inherits Rectangle {
     in property <string> caption;
     in property <string> detail;
     in property <float> size: 32;
+    // elide for a caption of any length, such as the name of a drive.
+    in property <TextOverflow> overflow: clip;
     in property <image> icon;
     in property <bool> has-icon;
     in property <bool> checked;
@@ -161,7 +163,7 @@ export component Row inherits Rectangle {
         if Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
         if Ui.rtl: Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
         if root.has-icon && !Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
-        Label { text: root.caption; size: root.size; color: root.active ? Ui.dark : white; horizontal-stretch: 1; }
+        Label { text: root.caption; size: root.size; color: root.active ? Ui.dark : white; horizontal-stretch: 1; overflow: root.overflow; }
         if root.has-icon && Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
         if !Ui.rtl: Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
         if !Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }

@@ -248,14 +248,15 @@ impl Session {
     fn show_places(&mut self, window: &MenuWindow) {
         let media = window.global::<Media>();
         self.drives = usb::changes();
-        let usb;
-        (self.places, usb) = files::places(usb::mounted());
+        let (own, usb);
+        (self.places, own, usb) = files::places(usb::own(), usb::mounted());
         let labels: Vec<slint::SharedString> = self
             .places
             .iter()
             .map(|(name, _)| name.as_str().into())
             .collect();
         media.set_places(ModelRc::from(labels.as_slice()));
+        media.set_partitions(own as i32);
         media.set_usb(usb as i32);
         // A drive that came or went moves the rows.
         let same = |(_, path): &(String, PathBuf)| *path == self.location.path;
@@ -436,7 +437,7 @@ impl Session {
             .places
             .get(self.location.place as usize)
             .filter(|(_, p)| p == &self.location.path)
-            .map(|(name, _)| name.clone())
+            .map(|(name, _)| name.replace('\n', " · "))
             .unwrap_or_else(|| {
                 self.location
                     .path

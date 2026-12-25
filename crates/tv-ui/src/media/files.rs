@@ -1,3 +1,4 @@
+use super::usb::Partition;
 use crate::i18n::t;
 use image::{ImageDecoder, ImageReader};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
@@ -23,9 +24,12 @@ pub struct Entry {
 /// The rows of the column beside the files.
 const PLACES: usize = 8;
 
-/// The places to choose from, and which of them is the first USB one. `drives`
-/// are the USB drives that PC TV mounted.
-pub fn places(drives: Vec<(String, PathBuf)>) -> (Vec<(String, PathBuf)>, usize) {
+type Places = Vec<(String, PathBuf)>;
+
+/// The places to choose from, and which of them are the first partition and the
+/// first USB one. `own` are the partitions of the computer's own disks, with
+/// their size on a second line, and `drives` the USB drives that PC TV mounted.
+pub fn places(own: Vec<Partition>, drives: Places) -> (Places, usize, usize) {
     let home = env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"));
@@ -58,17 +62,25 @@ pub fn places(drives: Vec<(String, PathBuf)>) -> (Vec<(String, PathBuf)>, usize)
             places.push((name.into(), PathBuf::from(path)))
         }
     };
+    // One row stays for USB.
+    let own: Vec<_> = own.into_iter().take(room - 1).collect();
+    let room = room - own.len();
     // The drives go first when there is not room for all.
     if drives.len() < room {
         add(&mut places, t("disks"), "/mnt");
     }
+    let first = places.len();
+    places.extend(own.into_iter().map(|part| {
+        let name = format!("{}\n{}", part.name, part.size);
+        (name, part.start)
+    }));
     let usb = places.len();
     if drives.is_empty() || drives.len() > room {
         add(&mut places, "USB", "/media");
     } else {
         places.extend(drives);
     }
-    (places, usb)
+    (places, first, usb)
 }
 
 pub fn read(path: &Path) -> io::Result<Vec<Entry>> {
@@ -143,18 +155,34 @@ pub fn photo(path: &Path, w: u32, h: u32) -> image::ImageResult<SharedPixelBuffe
 
 #[cfg(test)]
 mod tests {
+    use super::super::usb;
     use super::*;
 
     #[test]
     fn drives_have_places_of_their_own_while_they_fit() {
         let drive = |number: usize| (format!("Stick {number}"), PathBuf::from("/media/tv"));
         let named = |count: usize| {
-            let (places, usb) = places((0..count).map(drive).collect());
+            let (places, _, usb) = places(Vec::new(), (0..count).map(drive).collect());
             assert!(places.len() <= PLACES && usb <= places.len());
             let names = places[usb..].iter().map(|(name, _)| name);
             names.filter(|name| name.starts_with("Stick")).count()
         };
         assert_eq!([0, 1, 2, 9].map(named), [0, 1, 2, 0]);
+    }
+
+    #[test]
+    fn partitions_come_before_usb() {
+        let own = |count: usize| {
+            let part = r#"{"path": "/dev/sda1", "type": "part", "size": "9G", "fstype": "ntfs"}"#;
+            let parts = vec![part; count].join(",");
+            let json = r#"{"blockdevices": [{"path": "/dev/sda", "children": [PARTS]}]}"#;
+            usb::partitions(&json.replace("PARTS", &parts), Path::new(usb::PARTITIONS))
+        };
+        let stick = || vec![("Stick".to_owned(), PathBuf::from("/media/tv"))];
+        let (places, first, usb) = super::places(own(1), stick());
+        assert_eq!(places[first].0, "NTFS\n9 GB");
+        assert_eq!(places[first].1, Path::new("/run/pctv/sda1"));
+        assert_eq!((usb, &*places[usb].0), (first + 1, "Stick"));
     }
 
     #[test]
