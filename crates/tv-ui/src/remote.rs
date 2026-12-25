@@ -732,7 +732,11 @@ pub(crate) fn input(menu: &MenuWindow, url: &str, text: &str) {
         }
         return;
     }
-    // So does an app, which gets them instead.
+    // What wakes the TV does nothing else, in an app neither.
+    if waking {
+        return;
+    }
+    // An app covers it too, and gets them instead.
     if ui.get_app_front() {
         let action = url.strip_prefix("/pointer/");
         return match action.and_then(pointer::Event::query) {
@@ -740,7 +744,7 @@ pub(crate) fn input(menu: &MenuWindow, url: &str, text: &str) {
             None => crate::apps::phone(menu, url, text),
         };
     }
-    if waking || ui.get_page() == Page::Pairing {
+    if ui.get_page() == Page::Pairing {
         return;
     }
     let window = menu.window();

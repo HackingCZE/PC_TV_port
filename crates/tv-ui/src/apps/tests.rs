@@ -82,6 +82,15 @@ fn the_phone_does_not_move_the_menu_behind_an_app() {
     phone("/text", " ");
     assert_eq!(state(), before);
     assert_eq!([steps(90), steps(-50)], [(2, 10), (-1, -10)]);
+    // What wakes the TV does nothing else.
+    for sleeps in [true, false] {
+        ui.set_asleep(sleeps);
+        ui.set_countdown(if sleeps { 0 } else { 9 });
+        phone("/key/home", "");
+        assert!(!ui.get_asleep() && ui.get_countdown() == 0);
+        assert!(ui.get_app_front());
+        assert_eq!(state(), before);
+    }
     // Home leaves it open. Then the phone has the menu again.
     phone("/key/home", "");
     assert_eq!((ui.get_page(), ui.get_focus_id()), (Page::Home, 13));
