@@ -164,6 +164,8 @@ Everything is installed for the TV user alone, in `~/.local/share/flatpak`. PC T
 
 **USB drives.** The installed system opens a USB drive as you plug it in and shows it by its name in the column beside the files. Open it and choose **Eject** above the files before you unplug it. Wait for the message that you can.
 
+**Other systems on the same computer.** Partitions of the computer's own disks, such as the one of Windows, are in the same column with their name and size. OK opens one, Windows at its `Users` folder. PC TV only reads them. You can play what is there and copy from it, but change nothing. Partitions locked with BitLocker or LUKS are not shown yet, see [#67](https://github.com/HackingCZE/PC_TV_port/issues/67). After hibernation or Fast Startup of Windows its newest files can be missing.
+
 **Copy, move and delete.** Choose **Select** above the files and mark files and folders with OK. The column on the left then has **Select all**, **Copy**, **Cut** and **Delete**. Left from the files leads there. Open the target folder and choose **Paste** above the files.
 
 - If the name is taken, PC TV asks whether to skip the file, keep both or replace the old one. Replacing asks once more. A replaced folder goes with everything in it. The two are not merged.

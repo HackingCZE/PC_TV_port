@@ -12,7 +12,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 mkdir -p /opt/pctv
 chown root:root /opt/pctv
 chmod 755 /opt/pctv
-for file in system.sh update-system.sh update-debian.sh install-chrome.sh session.sh ssh.sh pctv terminal.py stopped.py packages.txt firmware.txt; do
+for file in system.sh update-system.sh update-debian.sh install-chrome.sh session.sh ssh.sh open-partition.sh pctv terminal.py stopped.py packages.txt firmware.txt; do
     # A new system has them there already. A script that is running is replaced
     # by another file and not written over. That one is on the disk first, as a
     # power cut must not leave an empty session.sh.
@@ -64,10 +64,11 @@ if dpkg-query -W -f '${db:Status-Status}\n' $packages 2>&1 | grep -qvx installed
 fi
 
 # What the session user may do as root without a password: download Chrome, bring
-# this part to a published version, update Debian's packages and switch SSH. sudo
-# ignores the file while its name has a dot.
+# this part to a published version, update Debian's packages, switch SSH and open
+# a partition of the computer's own disks read only. That script checks by itself
+# which one it is given. sudo ignores the file while its name has a dot.
 cat > /etc/sudoers.d/pctv.new <<'X'
-tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh "", /opt/pctv/update-system.sh, /opt/pctv/update-debian.sh check, /opt/pctv/update-debian.sh install, /opt/pctv/ssh.sh status, /opt/pctv/ssh.sh enable, /opt/pctv/ssh.sh disable
+tv ALL=(root) NOPASSWD: /opt/pctv/install-chrome.sh "", /opt/pctv/update-system.sh, /opt/pctv/update-debian.sh check, /opt/pctv/update-debian.sh install, /opt/pctv/ssh.sh status, /opt/pctv/ssh.sh enable, /opt/pctv/ssh.sh disable, /opt/pctv/open-partition.sh
 X
 chmod 0440 /etc/sudoers.d/pctv.new
 if visudo -cf /etc/sudoers.d/pctv.new; then
@@ -79,7 +80,8 @@ fi
 # PC TV changes the time zone in its settings, without a password. It also
 # mounts and turns off USB drives. udisks2 has other names for these actions on
 # the computer's own disks and for drives that another user mounted, so those
-# stay closed.
+# stay closed. It cannot tell a rule whether a disk would be mounted read only,
+# so for these there is open-partition.sh.
 mkdir -p /etc/polkit-1/rules.d
 cat > /etc/polkit-1/rules.d/50-pctv.rules <<'X'
 polkit.addRule(function(action, subject) {

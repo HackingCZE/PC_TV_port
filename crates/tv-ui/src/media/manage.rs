@@ -501,6 +501,9 @@ impl Session {
                 self.show_picked(window);
             }
             1..=3 if self.picked.is_empty() => window.set_message(t("files.none").into()),
+            2 | 3 if usb::read_only(&self.location.path) => {
+                window.set_message(t("fault.readonly").into());
+            }
             1 | 2 => {
                 self.clipboard = (self.picked_paths(), id == 2);
                 self.pick(window, false);
@@ -527,6 +530,8 @@ impl Session {
         let (items, moves) = self.clipboard.clone();
         if self.job.is_some() {
             self.ask(window, Question::Working);
+        } else if usb::read_only(&self.location.path) {
+            window.set_message(t("fault.readonly").into());
         } else if !items.is_empty() {
             let work = if moves { Work::Move } else { Work::Copy };
             // What was cut goes with the work, so that it is not pasted twice.
@@ -618,11 +623,13 @@ impl Session {
         let browsing = listing(&ui) || ui.get_page() == Page::Photos;
         if browsing && self.drives != usb::changes() {
             self.show_places(window);
-            // The folder of an unplugged drive can stay for a while.
+            // The folder of an unplugged drive can stay for a while. One of a
+            // partition is not there before it is open.
             let before = media.get_ejectable();
             let now = ejectable(&self.location.path);
             media.set_ejectable(now);
-            if before && !now || !self.location.path.exists() {
+            let path = &self.location.path;
+            if before && !now || !path.exists() && !usb::read_only(path) {
                 self.leave_drive(window);
             }
         }

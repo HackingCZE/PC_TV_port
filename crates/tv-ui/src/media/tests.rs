@@ -274,6 +274,48 @@ fn deleting_asks_first_and_keeps_the_places() {
 }
 
 #[test]
+fn nothing_can_be_changed_on_a_partition() {
+    let tv = Tv::new();
+    tv.pick(&[1], CUT);
+    // As if it was open, with the files of `a`.
+    tv.session.borrow_mut().location.path = Path::new(usb::PARTITIONS).join("sda3");
+    tv.ok(PASTE);
+    assert_eq!(tv.window.get_message(), t("fault.readonly"));
+    assert_eq!(tv.media().get_clipboard(), 1);
+    for action in [CUT, DELETE] {
+        tv.window.set_message("".into());
+        tv.pick(&[2], action);
+        assert_eq!(tv.window.get_message(), t("fault.readonly"));
+        assert!(tv.media().get_ask().is_empty());
+        tv.press(Key::Escape);
+    }
+    tv.pick(&[2], COPY);
+    assert!(tv.session.borrow().clipboard.0[0].ends_with("2.jpg"));
+    assert_eq!(tv.names("a").len(), 3);
+    assert!(!manage::ejectable(&tv.session.borrow().location.path));
+}
+
+/// The system part here lacks the helper.
+#[test]
+fn a_partition_that_does_not_open_says_why() {
+    let tv = Tv::new();
+    usb::pretend("sda3");
+    let path = Path::new(usb::PARTITIONS).join("sda3");
+    tv.session.borrow_mut().places.push(("NTFS".into(), path));
+    let steps = tv.session.borrow().history.len() + 1;
+    // Chosen again it is tried again, and Back still leads to `a`.
+    for _ in 0..2 {
+        tv.ui().set_focus_id(2);
+        tv.session.borrow_mut().activate(&tv.window, 2);
+        assert_eq!(tv.media().get_empty(), t("folder.loading"));
+        tv.wait("the reason", || {
+            tv.media().get_empty() == t("partition.old")
+        });
+    }
+    assert_eq!(tv.session.borrow().history.len(), steps);
+}
+
+#[test]
 fn picking_works_with_the_arrows_alone() {
     let tv = Tv::new();
     let focus = || tv.ui().get_focus_id();
