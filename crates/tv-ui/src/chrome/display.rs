@@ -20,6 +20,8 @@ pub(super) struct Windows {
     pub open: Vec<Window>,
     fullscreen: std::collections::HashSet<Window>,
     pub pending: Option<Window>,
+    /// More that came while one was pending, as when Chrome restores several.
+    later: Vec<Window>,
 }
 
 impl Windows {
@@ -32,7 +34,7 @@ impl Windows {
     /// Asks every window to close. Unlike a signal this lets a page ask about
     /// unsaved text and Chrome about a download, and it can be repeated.
     pub fn close(&self, c: &RustConnection) -> Result<()> {
-        for &window in self.open.iter().chain(&self.pending) {
+        for &window in self.open.iter().chain(&self.pending).chain(&self.later) {
             Self::reject(c, window)?;
         }
         c.flush()?;
@@ -55,7 +57,7 @@ impl Windows {
         if self.pending != Some(window) {
             return Ok(());
         }
-        self.pending = None;
+        self.next();
         if allow {
             self.open.push(window);
             c.map_window(window)?;
@@ -64,6 +66,10 @@ impl Windows {
         }
         c.flush()?;
         Ok(())
+    }
+
+    fn next(&mut self) {
+        self.pending = (!self.later.is_empty()).then(|| self.later.remove(0));
     }
 
     fn request(&mut self, c: &RustConnection, window: Window) -> Result<()> {
@@ -83,15 +89,16 @@ impl Windows {
             c.map_window(window)?;
         } else if self.pending.is_none() {
             self.pending = Some(window);
-        } else if self.pending != Some(window) {
-            Self::reject(c, window)?;
+        } else if self.pending != Some(window) && !self.later.contains(&window) {
+            self.later.push(window);
         }
         Ok(())
     }
 
     fn remove(&mut self, c: &RustConnection, window: Window) -> Result<()> {
+        self.later.retain(|&w| w != window);
         if self.pending == Some(window) {
-            self.pending = None;
+            self.next();
         }
         let current = self.open.last() == Some(&window);
         self.fullscreen.remove(&window);

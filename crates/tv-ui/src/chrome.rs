@@ -437,7 +437,9 @@ fn run(
             None
         };
         // Reject paused targets before publishing a prompt or waiting on the UI.
+        // A window without one is no popup: a restored one, Ctrl+N or a moved tab.
         if popups.blocked()
+            && pages.waiting()
             && let Some(rejected) = request.take()
         {
             requested = None;
