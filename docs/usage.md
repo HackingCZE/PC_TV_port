@@ -68,7 +68,7 @@ The system has one account, `tv`, with the password `pctv`. The setup offers to 
 
 Use the arrow keys to select a menu item and press Enter or Space, or click the item. Select the clock in the upper-right corner to open the quick panel. In Settings, press Left to return to the sidebar. From the volume control, press Up.
 
-With a mouse alone, the right button or a back button on its side goes back, as Esc does. On a page in Chrome, the right button opens Chrome's own menu instead.
+With a mouse alone, the right button or a back button on its side goes back, as Esc does, also when held. On a page in Chrome, the right button opens Chrome's own menu instead.
 
 ## Pair a phone
 
@@ -131,6 +131,8 @@ An orange outline marks the selected element on web pages. It also highlights th
 **Add website** accepts HTTP and HTTPS addresses and defaults to HTTPS if you omit the scheme. Use the on-screen or physical keyboard. Tab switches fields and Backspace deletes a character. PC TV saves favorites in `$XDG_CONFIG_HOME/pc-tv-port/sites.json` (usually `~/.config/pc-tv-port/sites.json`).
 
 Choose **All sites** to see every saved site and add another. On a keyboard, hold Enter on a saved site, move to one of the five Home positions and press Enter to place it. Hold Esc to edit it.
+
+With a mouse, hold the left button on a saved site for 0.6 seconds, let go and click the position. The right button cancels. Hold the right button for as long to edit the selected site, the one with the ring.
 
 ## My apps
 

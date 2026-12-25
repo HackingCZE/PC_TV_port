@@ -103,14 +103,15 @@ export component MenuWindow inherits Window {
         key-released(event) => {
             if Ui.held.length > 0 { Ui.physical-key(event.text, false); }
             // A key held since before one of these covered the page no longer acts on it.
-            if Ui.locked || Ui.updating || Low.left > 0 { held = ""; fired = false; Web.back-held = false; return accept; }
+            if Ui.locked || Ui.updating || Ui.update-notice || Low.left > 0 { held = ""; fired = false; Web.back-held = false; return accept; }
             if fired && (event.text == Key.Return || event.text == Key.Escape || event.text == Key.Backspace) {
                 fired = false;
                 return accept;
             }
             if held != "" && held == event.text {
                 held = "";
-                Ui.key(event.text);
+                // Nor on a page that came up by itself, such as the Power question.
+                if Ui.page == Page.home || Ui.page == Page.sites { Ui.key(event.text); }
                 return accept;
             }
             if event.text == Key.Escape && Web.back-held {
