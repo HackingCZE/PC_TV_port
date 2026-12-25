@@ -185,8 +185,9 @@ mod tests {
         let ui = menu.global::<Ui>();
         let phone = |url: &str, text: &str| crate::remote::input(&menu, url, text);
         ui.set_tiles(false);
-        ui.set_section(Section::Connection);
-        let row = navigation::row(&ui, Section::Connection);
+        // Apps, one row down, has nothing under the pointer in the middle.
+        ui.set_section(Section::Look);
+        let row = navigation::row(&ui, Section::Look);
         navigation::go(&ui, Page::Settings, row);
         phone("/key/down", "");
         phone("/pointer/move?x=9&y=0", "");

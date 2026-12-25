@@ -272,7 +272,7 @@ component Power inherits Rectangle {
         x: Ui.flow(root.half + 40px * Ui.s, parent.width - self.width); width: root.half; y: 0; height: 644px * Ui.s;
         Subtitle { y: 0; width: parent.width; text: Ui.t("power.now"); }
         for item[i] in [Ui.t("power.suspend"), Ui.t("power.restart"), Ui.t("power.off")]: Card {
-            y: (56px + i * 200px) * Ui.s; height: 188px * Ui.s; fill: Ui.raised; target: 16 + i; caption: item;
+            y: (56px + i * 200px) * Ui.s; height: 188px * Ui.s; fill: Ui.raised; target: 16 + i; caption: item; detail-wrap: word-wrap;
             detail: [Ui.t("power.keep"), Ui.t("power.close"), Ui.t("power.depends")][i];
             icon: [@image-url("art/moon.svg"), @image-url("art/restart.svg"), @image-url("art/power.svg")][i];
         }
@@ -348,10 +348,10 @@ component Display inherits Rectangle {
     }
     if Screen.outputs.length > 0 && Screen.left == 0: Rectangle {
         for title[i] in [Ui.t("display.output"), Ui.t("display.size"), Ui.t("display.rate")]: Subtitle {
-            x: Ui.flow([0px, 348px, 906px][i] * Ui.s, parent.width - self.width); y: 0; text: title;
+            x: Ui.flow([0px, 340px, 924px][i] * Ui.s, parent.width - self.width); y: 0; text: title;
         }
         screens := FocusList {
-            x: Ui.flow(0px, parent.width - self.width); y: 64px * Ui.s; width: 330px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(0px, parent.width - self.width); y: 64px * Ui.s; width: 322px * Ui.s; height: 540px * Ui.s;
             first: 10; count: Screen.outputs.length; capacity: 5;
             for i in screens.rows: Row {
                 property <ScreenOutput> item: Screen.outputs[screens.start + i];
@@ -361,17 +361,17 @@ component Display inherits Rectangle {
             }
         }
         sizes := FocusList {
-            x: Ui.flow(348px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 540px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(340px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 566px * Ui.s; height: 540px * Ui.s;
             first: 30; count: root.output.sizes.length; capacity: 5; chosen: root.output.current;
             for i in sizes.rows: Row {
                 property <ScreenSize> item: root.output.sizes[sizes.start + i];
-                y: i * 108px * Ui.s; target: 30 + sizes.start + i; caption: item.caption;
+                y: i * 108px * Ui.s; target: 30 + sizes.start + i; size: 30; caption: item.caption;
                 detail: item.slow ? Ui.t("display.slow") : "";
                 mark: Mark.choice; checked: sizes.start + i == root.output.current; selected: sizes.start + i == Screen.size;
             }
         }
         rates := FocusList {
-            x: Ui.flow(906px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 326px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(924px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 308px * Ui.s; height: 540px * Ui.s;
             first: 100; count: root.size.rates.length; capacity: 5;
             for i in rates.rows: Row {
                 y: i * 108px * Ui.s; target: 100 + rates.start + i;

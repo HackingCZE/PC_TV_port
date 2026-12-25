@@ -355,7 +355,8 @@ fn render(tiles: bool) {
         let ui = menu.global::<Ui>();
         let look = if tiles { "tiles" } else { "menu" };
         for code in ["cs", "ru", "ar"] {
-            let mut names = ui.get_languages().iter();
+            let languages = ui.get_languages();
+            let mut names = languages.iter();
             let start = code.to_uppercase();
             let index = names.position(|name| name.starts_with(&start)).unwrap();
             crate::i18n::select(&menu, index as i32);
