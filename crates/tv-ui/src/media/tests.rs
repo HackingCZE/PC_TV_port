@@ -257,6 +257,8 @@ fn deleting_asks_first_and_keeps_the_places() {
     tv.loaded();
     assert_eq!(tv.names("a"), ["2.jpg", "Trip"]);
     assert_eq!(tv.media().get_count(), 2);
+    // On a file, not on a place in the sidebar.
+    assert_eq!(tv.ui().get_focus_id(), FIRST_FILE);
 
     // A folder that is one of the places stays.
     let trip = ("Trip".into(), tv.path("a/Trip"));
