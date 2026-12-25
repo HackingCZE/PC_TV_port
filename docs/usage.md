@@ -108,7 +108,7 @@ When Chrome enters fullscreen mode (F11, video or a presentation), PC TV also re
 
 PC TV asks for confirmation when a site opens a page in a new tab or window. This includes `target="_blank"`, `window.open()` and links to other domains that open a new tab or window. The default **No** or Esc denies the request. Press Right, then OK to allow it once. Turn on **Auto-decline new tabs and windows** below the Home and Back buttons on a paired phone to answer No automatically, including for a pending prompt. The setting is shared by all phones until PC TV exits. Turn it off to restore prompts. Links in the current tab and blank tabs you open with Ctrl+T or **New tab** need no confirmation.
 
-Launching Chrome from the keyboard also opens the TV toolbar. With a mouse, click the TV icon in the upper-right corner. Toolbar shortcuts open Chrome's own controls.
+Launching Chrome from the keyboard also opens the TV toolbar. With a mouse, click the TV icon in the upper-right corner. Toolbar shortcuts open Chrome's own controls. **Paste link** opens the web address copied in Chrome in a new tab. Without a complete `http` or `https` address in the clipboard it does nothing.
 
 | Control | Action |
 |---|---|
