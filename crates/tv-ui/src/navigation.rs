@@ -516,7 +516,6 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         Section::Security => &[1, 1],
         Section::Display => return crate::display::navigate(window, id, dx, dy),
         Section::Developer => &[1, 1],
-        _ => &[1],
     };
     10 + grid(id - 10, rows, dx, dy)
 }
