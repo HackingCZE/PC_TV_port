@@ -18,7 +18,7 @@
 ## What you can do
 
 - Open favorite sites from Home, browse Chrome with the TV toolbar and return to your tabs later.
-- Play local videos and photo slideshows. Copy, move and delete files, also on USB drives.
+- Play local videos and photo slideshows. Copy, move and delete files, also on USB drives. Open the files of Windows on the same computer, [read only](docs/usage.md#local-media).
 - Pair a phone by QR code and PIN for a touchpad, arrow keys and text entry.
 - Install a few free apps, such as VLC, Kodi or RetroArch, from [Flathub](https://flathub.org) and [leave them with Home](docs/usage.md#my-apps). They are made by others and PC TV does not test them.
 - Let the picture and the sound follow the HDMI cable, or choose the screen, the resolution and the sound output in Settings.
@@ -26,7 +26,7 @@
 - Get a notice when a new version is out, and update Debian and Chrome with a button. Nothing is installed until you confirm it.
 - Ask for a password at start if you like. [Sign-in](docs/usage.md#sign-in) is off by default.
 
-Closed-lid operation and waking still need [testing on real hardware](docs/testing-0.3.md). TV remotes that work through HDMI-CEC are [not supported yet](docs/plan.md#why-start-with-the-tv).
+Version 0.3 was tried on one laptop and in a virtual machine. Closed-lid operation and some ways to wake it still need [testing on real hardware](docs/testing-0.3.md). TV remotes that work through HDMI-CEC are [not supported yet](docs/plan.md#why-start-with-the-tv).
 
 ## Install
 

@@ -1,15 +1,8 @@
 # Testing 0.3
 
-**Everything new in 0.3 is untested on real hardware.** GitHub only ran automated tests, without a screen, a TV, a phone or a sound card. These parts have never run for real at all:
+**Part of this list was tried on December 25 and 26, 2026**, on one laptop and in VirtualBox. A ticked point says where. A point that was tried only in part stays open and says what is done. Everything else has only run in automated tests on GitHub, without a screen, a TV, a phone or a sound card.
 
-- the installer image with its new packages
-- file operations on a real USB drive, and Eject
-- the choice of the sound output, and Bluetooth
-- installing and starting apps from Flathub
-- **System updates** on Debian 13
-- the lock on the laptop's power button
-- the screen after five crashes of the menu
-- the way back from a version that does not start, on an installed system
+Not tried at all: Secure Boot, Bluetooth sound, `pctv.local` from a phone, NVMe disks, TV remotes and other laptops.
 
 Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when points 1 to 5 pass. Back it up first. Tick what works. For what does not, write down the number, what you saw and the last lines of `pctv logs`. The numbers in brackets are pull requests or issues on GitHub.
 
@@ -24,20 +17,20 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 ### In VirtualBox
 
 - [ ] **1. Build the image.** It ends without an error and shows the size of `target/pc-tv.iso`. Write the size down. (#53, #58, #62)
-- [ ] **2. Install on a blank disk with the network off, then detach the ISO.** It asks for no network. The setup starts, and after it Home. (#1)
-- [ ] **3. Install into free space next to another system.** The boot menu shows both for 5 seconds. Both start, and the files of the other one are still there. (#1)
+- [x] **2. Install on a blank disk with the network off, then detach the ISO.** It asks for no network. The setup starts, and after it Home. (#1) *Tried in VirtualBox.*
+- [x] **3. Install into free space next to another system.** The boot menu shows both for 5 seconds. Both start, and the files of the other one are still there. (#1) *Tried in VirtualBox.*
 - [ ] **4. Copy, move, replace and delete a folder of test files, and cancel one copy.** Every file is where it belongs and opens. After Cancel the original is whole and no half copy is left. (#54)
-- [ ] **5. Over SSH, run `pkill -SEGV tv-ui` once, then again each time the menu is back, five times in all.** The menu comes back by itself. After the fifth time a small screen offers **Try again**, **Restart the computer** and **Terminal**, and each works. (#50)
+- [x] **5. Over SSH, run `pkill -KILL tv-ui` once, then again each time the menu is back, five times in all.** The menu comes back by itself. After the fifth time a small screen offers **Try again**, **Restart the computer** and **Terminal**, and each works. (#50) *Five crashes tried in VirtualBox.*
 
 ### On the laptop with the TV
 
 - [ ] **6. Install from the USB stick next to Windows, with Secure Boot on.** The stick starts. Afterwards PC TV and Windows both start, and the files in Windows are there. (#1)
-- [ ] **7. Close the lid. Unplug the HDMI cable, plug it in again.** The menu is on the TV and the laptop's screen is off. Without the cable, picture and sound go to the laptop, and with it back to the TV. The open app stays open. (#27, #39)
+- [ ] **7. Close the lid. Unplug the HDMI cable, plug it in again.** The menu is on the TV and the laptop's screen is off. Without the cable, picture and sound go to the laptop, and with it back to the TV. The open app stays open. (#27, #39) *Done on the laptop: the cable out and in, with sound. Still open: the closed lid.*
 - [ ] **8. Choose Sleep. Wake it with the phone, the mouse, a key and by turning the TV on, one after another.** Each brings the picture back to where you were. If only the TV does not, note its model. (#11)
-- [ ] **9. Press the power button briefly: asleep, in the menu, over a video and over Chrome in full screen.** Asleep it only wakes. Otherwise the **Power** question appears. The laptop never turns off by itself. (#56)
+- [x] **9. Press the power button briefly: asleep, in the menu, over a video and over Chrome in full screen.** Asleep it only wakes. Otherwise the **Power** question appears. The laptop never turns off by itself. (#56) *Tried on the laptop.*
 - [ ] **10. Leave it idle overnight on the charger with the lid closed.** In the morning it is still running, and the phone wakes it. If it is off, follow [these steps](usage.md#if-the-laptop-turned-itself-off). (#36, #48)
-- [ ] **11. Set sleep to one minute and play the video that showed the countdown.** No countdown while it plays. One minute after a pause the TV sleeps. Try YouTube and a video embedded in another site too. (#34, #37)
-- [ ] **12. When a test version is published, update a system with 0.2.4, first in VirtualBox.** The new version starts after the restart. Settings, favorites and paired phones are still there. (#46)
+- [x] **11. Set sleep to one minute and play the video that showed the countdown.** No countdown while it plays. One minute after a pause the TV sleeps. Try YouTube and a video embedded in another site too. A muted embedded video does not keep the TV awake, which is known. (#34, #37) *Tried on the laptop, with an embedded video in full screen.*
+- [ ] **12. When 0.3.0 is published, update a system with 0.2.4, first in VirtualBox and before the prerelease mark is removed.** The new version starts after the restart. Settings, favorites and paired phones are still there. (#46)
 
 ## More in VirtualBox
 
@@ -49,7 +42,7 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 
 ### Settings and texts
 
-- [ ] **16. Go through every page of Settings with the arrows, the mouse wheel and the phone. Then choose the other look in Look and language → Layout of Settings and do it again.** Every control can be reached, and Back goes up one page. With the menu on the left, Left from the first column and Up from the first row lead to the menu. In both looks a click beside the quick panel closes it. (#63)
+- [ ] **16. Go through every page of Settings with the arrows, the mouse wheel and the phone. Then choose the other look in Look and language → Layout of Settings and do it again.** Every control can be reached, and Back goes up one page. With the menu on the left, Left from the first column and Up from the first row lead to the menu. In both looks a click beside the quick panel closes it. (#63, #74) *The new Settings were tried on the laptop, but not every page in both looks.*
 - [ ] **17. Look at Home, the quick panel, all of Settings, Files, My apps and Updates with large text, then in Arabic and Russian.** Nothing is cut off or covers something else. (#42, #57, #59, #60, #63)
 - [ ] **18. Hold the left mouse button on a site, let go and click another place. Hold the right one to edit it. Then click the right one briefly.** The site moves, the form opens, and the short click goes back. (#61)
 - [ ] **19. Set `RES=1366x768` in `~/pctv.env` and restart.** The wallpaper is smooth and no line is left at the right edge. Empty `RES=` again afterwards. (#47)
@@ -66,8 +59,8 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 - [ ] **24. Give the machine 2 GB of RAM. Open Chrome with several tabs, a video and Files.** A warning lists the apps in the background and counts down 30 seconds. **Keep all open** stops it, and without an answer they close one by one. (#50)
 - [ ] **25. Close Chrome with half-written text in a page, then with a running download.** Chrome asks first, and nothing is lost without your answer. (#50)
 - [ ] **26. Over SSH, run `while sleep 0.1; do pkill -STOP chrome; done`. Close Chrome, wait 5 seconds and choose Close again.** **Force close** is offered and ends it. Stop the command. Chrome starts again with its favorites. (#50)
-- [ ] **27. Install, stop, update and remove an app in Add or remove apps.** The percentage moves. Stop leaves nothing behind, and each step ends with a message. (#58)
-- [ ] **28. Press System updates, then restart.** It says how many packages there are, installs only after your OK, and the menu comes back. `cat /etc/apt/sources.list` names Debian's servers, also after an installation without network. (#57)
+- [ ] **27. Install, stop, update and remove an app in Add or remove apps.** The percentage moves. Stop leaves nothing behind, and each step ends with a message. (#58) *Done in VirtualBox: installing.*
+- [x] **28. Press System updates, then restart.** It says how many packages there are, installs only after your OK, and the menu comes back. `cat /etc/apt/sources.list` names Debian's servers, also after an installation without network. (#57) *Tried in VirtualBox.*
 
 ## More on the laptop
 
@@ -95,13 +88,13 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 - [ ] **42. Tap quickly, hold an arrow, then walk away from the Wi-Fi.** Taps come one by one. With a weak signal the phone shows **Waiting…**, and no old taps follow later. (#33, #40)
 - [ ] **43. Open `http://pctv.local/` on an iPhone, a newer Android phone and a computer.** The page opens, also after a restart, after sleep and with a new address from the router. (#51)
 - [ ] **44. Restart the laptop with a paired phone.** The page works again without a PIN. (#28)
-- [ ] **45. Type in one field with two phones.** The second phone is asked before it takes over. Its arrows work without asking. (#16)
+- [ ] **45. Type in one field with two phones.** The second phone is asked before it takes over. Its arrows work without asking. (#16) *Only one phone was tried so far.*
 
 ### Chrome and video
 
 - [ ] **46. Set the size of Chrome to 125%, 150% and 175%, and restart Chrome each time.** The toolbar, the outline of the tabs and the phone's pointer fit. YouTube in TV mode still fills the screen. (#41)
-- [ ] **47. Play a video on YouTube, plain and in TV mode. Go to full screen and back, also with F11.** The menu keeps its full size. The orange ring hides with the controls. Signing in works. (#18)
-- [ ] **48. Play the same video in a window and in full screen.** Both are smooth. Write down roughly how each looks and the processor load in **Settings → System → Device usage**. (#17, #53)
+- [ ] **47. Play a video on YouTube, plain and in TV mode. Go to full screen and back, also with F11.** The menu keeps its full size. The orange ring hides with the controls. Signing in works. (#18) *YouTube was tried on the laptop, but not each of these steps.*
+- [ ] **48. Play the same video in a window and in full screen.** Both are smooth. Write down roughly how each looks and the processor load in **Settings → System → Device usage**. (#17, #53) *Measured on the laptop with a film of 60 pictures per second: about 25 in a window and 43 in full screen, so neither is smooth. Try one with 24 to 30.*
 - [ ] **49. Over a fullscreen video open the toolbar, move the phone's pointer and let the low memory warning come.** Each is visible, and the video goes on when it is gone. (#50, #53, #55)
 - [ ] **50. Try Netflix and Disney+, and add a favorite with TV mode and one without the focus ring.** Note which services play. Each favorite opens the way you set it. (#1, #18)
 - [ ] **51. Run `vainfo` and open `chrome://gpu`.** Write down what they say about H.264 and VP9. (#17)
@@ -109,7 +102,7 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 
 ### USB drives and apps
 
-- [ ] **53. Plug in drives with FAT32, exFAT and NTFS. Copy a file to each, then Eject.** Each opens by itself, and a message says when to unplug it. The file opens on another computer. (#54)
+- [ ] **53. Plug in drives with FAT32, exFAT and NTFS. Copy a file to each, then Eject.** Each opens by itself, and a message says when to unplug it. The file opens on another computer. (#54, #70) *Done on the laptop: one real drive.*
 - [ ] **54. Unplug a test drive during a copy, then eject one with a paused video on it.** The first gives an error and leaves the original whole. Before the second is ejected, the video closes. (#54, #55)
 - [ ] **55. Start each of the eight apps.** Each fills the screen and has picture and sound. Note the ones that do not. (#58)
 - [ ] **56. In an app and in a game, press Home on the keyboard and the phone, and use the touchpad.** Home shows the menu and the app stays open. The phone controls the app. **Close** ends it. (#58)
@@ -122,6 +115,23 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 
 ## Later
 
-- [ ] **60. Once a version after 0.3.0 is out, install it and cut the power three times, each within 30 seconds of the menu.** The next start brings the version before, and Settings says so. (#46)
+- [ ] **60. Once a version after 0.3.0 is out, install it and cut the power three times, each within 30 seconds of the menu.** The next start brings the version before, and Settings says so. (#46) *Done in VirtualBox: the way back from a broken version.*
+
+## Added since
+
+- [x] **61. In Files open the Windows partition, play a video from it and copy a file. Then start Windows.** It opens at `Users`. Paste, Cut and Delete say why they do nothing. Windows starts as before. (#66, #77) *Tried on the laptop.*
+- [ ] **62. Do the same after Windows was shut down with fast startup, and after hibernation.** The newest files can be missing. Windows starts as before. (#77)
+- [x] **63. Move the mouse over an app from Flathub.** The PC TV button appears for three seconds. Its bar has **Back to the app**, **Home** and **Close**. (#78) *Tried on the laptop.*
+- [ ] **64. Hold Back over an app and over a game.** The bar opens with **Back to the app** selected. A short press goes to the app as before. (#84)
+- [ ] **65. In Settings → Picture and sound change the volume with Left and Right, also held, in both looks and in Arabic.** It changes at once and stops with the key. OK mutes. (#81)
+- [ ] **66. Open Menu sounds in Settings → Picture and sound.** A page shows Off, Quiet, Normal and Loud, and OK plays the new loudness. (#81)
+- [ ] **67. Look at Settings → System → Updates.** It is clear which button updates PC TV and which one Debian and Chrome. (#81)
+- [ ] **68. Choose a favorite while Chrome is open. Copy an address and choose Paste link.** Each opens in a new tab without a question. (#68, #69)
+- [ ] **69. End Chrome with Force close while several tabs are open, start it again and restore them.** All come back without a question. (#85)
+- [ ] **70. Type text into a page, go Home and choose the YouTube tile.** Chrome asks first. If you stay, the text is still there. (#85)
+- [ ] **71. Copy a file with `:` in its name and one over 4 GB to a drive with FAT32.** The message comes before anything is copied. (#86)
+- [ ] **72. With sound on the TV and a USB headset plugged in, pull the HDMI cable.** The sound goes to the laptop's speakers. If the headset is chosen in Settings, it keeps the sound. (#76)
+- [ ] **73. Open the developer terminal, then choose Sleep.** The TV stays dark. (#75)
+- [ ] **74. Leave a paired phone locked for a while, then use it together with a second one.** Typing, arrows and the touchpad work on both. (#75)
 
 The new texts in all languages except English also wait for a native speaker. (#10, #59, #60)

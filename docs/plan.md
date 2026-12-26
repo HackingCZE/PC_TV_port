@@ -4,28 +4,26 @@
 
 ## Current release
 
-The latest release is [0.2.4](https://github.com/HackingCZE/PC_TV_port/releases/tag/v0.2.4), see its [notes](releases/0.2.4.md). It was tried on a laptop with Intel and Radeon graphics and a TV.
-
-Version 0.3.0 is being prepared, and its [notes](releases/0.3.0.md) are a draft. It adds file operations, apps from Flathub, automatic update checks, a low memory warning, an optional sign-in and a new layout of Settings. **It has been tested only by automated tests. Nothing new in it has run on real hardware yet.** The [checklist for 0.3](testing-0.3.md) says what to try, first in VirtualBox and then on the laptop.
+The current version is 0.3.0, a full release, see its [notes](releases/0.3.0.md). It adds file operations, the partitions of Windows and other systems in Files, apps from Flathub, automatic update checks, a low memory warning, an optional sign-in and a new Settings. It was tried on one laptop and in VirtualBox. The [checklist for 0.3](testing-0.3.md) says what was tried and what is still open.
 
 The system is Debian 13 with a Slint menu running under X11 with Openbox. The [VirtualBox measurements](handoff.md#what-was-measured) cover rendering and video before 0.1.0. The [decision history](requirements.md#decision-history) records the original targets and the later decisions.
 
 ## Work ahead
 
-Most of the work below is written and waits for the laptop. The last column says what is not built.
+Most of the work below is written, and the second column says what the laptop still has to show. The last column says what is not built.
 
 | Area | To check on the laptop | Not built yet |
 |---|---|---|
 | Installation | [The real PC test](https://github.com/HackingCZE/PC_TV_port/issues/1): UEFI, Secure Boot, [next to Windows](https://github.com/HackingCZE/PC_TV_port/issues/2) and a whole disk. [The installer texts](https://github.com/HackingCZE/PC_TV_port/issues/25) in more languages. | Swap for hibernation. A separate live system is [not planned](requirements.md#round-7--decided-december-24-2026). |
-| Display and power | [Screen modes](https://github.com/HackingCZE/PC_TV_port/issues/5), [following the cable](https://github.com/HackingCZE/PC_TV_port/issues/27), [closed lid, sleep and wake](https://github.com/HackingCZE/PC_TV_port/issues/11), the power button and why the laptop [turned itself off](https://github.com/HackingCZE/PC_TV_port/issues/36). | [HDMI-CEC](https://github.com/HackingCZE/PC_TV_port/issues/12), which needs a laptop with `/dev/cec0`. |
+| Display and power | [Screen modes](https://github.com/HackingCZE/PC_TV_port/issues/5), [closed lid, sleep and wake](https://github.com/HackingCZE/PC_TV_port/issues/11) and why the laptop [turned itself off](https://github.com/HackingCZE/PC_TV_port/issues/36). | [HDMI-CEC](https://github.com/HackingCZE/PC_TV_port/issues/12), which needs a laptop with `/dev/cec0`. |
 | Sound | [The choice of the output](https://github.com/HackingCZE/PC_TV_port/issues/13), Bluetooth and the [sounds of the menu](https://github.com/HackingCZE/PC_TV_port/issues/29). | |
-| Playback | [The frame rate of Chrome](https://github.com/HackingCZE/PC_TV_port/issues/17) in a window, compared with full screen and with local playback. [No countdown to sleep](https://github.com/HackingCZE/PC_TV_port/issues/34) during a video. [Fixes that nobody has confirmed](https://github.com/HackingCZE/PC_TV_port/issues/18). | Decoding in Chrome on the graphics chip. |
-| Apps and recovery | [App switching, low memory and crashes](https://github.com/HackingCZE/PC_TV_port/issues/14). [Apps from Flathub](https://github.com/HackingCZE/PC_TV_port/issues/9). | |
-| Files and media | [File operations, USB drives, slideshows and video resume](https://github.com/HackingCZE/PC_TV_port/issues/15). | Drag and drop. |
+| Playback | [Fixes that nobody has confirmed](https://github.com/HackingCZE/PC_TV_port/issues/18). | [Decoding in Chrome on the graphics chip](https://github.com/HackingCZE/PC_TV_port/issues/17). Without it, film with more than 30 pictures per second is not smooth in a window on a weak laptop. |
+| Apps and recovery | [App switching and low memory](https://github.com/HackingCZE/PC_TV_port/issues/14). [Each of the eight apps](https://github.com/HackingCZE/PC_TV_port/issues/9) from Flathub. | |
+| Files and media | [File operations, slideshows and video resume](https://github.com/HackingCZE/PC_TV_port/issues/15). Windows after a fast startup. | Drag and drop. [Locked partitions](https://github.com/HackingCZE/PC_TV_port/issues/67) (BitLocker, LUKS). |
 | Phones | [Late taps](https://github.com/HackingCZE/PC_TV_port/issues/33), [typing with two phones](https://github.com/HackingCZE/PC_TV_port/issues/16) and [the address](https://github.com/HackingCZE/PC_TV_port/issues/28) `pctv.local`. | Waking the TV by opening the remote's address. The page shows its **Turn on** button instead. |
-| Settings | [The new layout](https://github.com/HackingCZE/PC_TV_port/issues/4), [the time zone](https://github.com/HackingCZE/PC_TV_port/issues/6) in the setup, [the sign-in](https://github.com/HackingCZE/PC_TV_port/issues/7) and [the size of Chrome](https://github.com/HackingCZE/PC_TV_port/issues/35). | |
+| Settings | [The time zone](https://github.com/HackingCZE/PC_TV_port/issues/6) in the setup, [the sign-in](https://github.com/HackingCZE/PC_TV_port/issues/7) and [the size of Chrome](https://github.com/HackingCZE/PC_TV_port/issues/35). | |
 | Languages | Fonts and right-to-left menus on the TV. [Native speakers](https://github.com/HackingCZE/PC_TV_port/issues/10) have not read the [translations](languages.md). | |
-| Updates | [A whole update](https://github.com/HackingCZE/PC_TV_port/issues/3), the way back from a version that does not start, and **System updates**. | |
+| Updates | [A whole update](https://github.com/HackingCZE/PC_TV_port/issues/3). The way back from a broken version and the updates of Debian were tried only in VirtualBox. | |
 
 ## Why start with the TV?
 

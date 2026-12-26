@@ -106,15 +106,15 @@ For a development build, see [pairing in WSL](development.md#phone-remote-in-wsl
 
 The Chrome tile and saved links open Google Chrome inside the PC TV window. Chrome supplies the tabs, address bar, three-dot menu, settings and profile. PC TV keeps its own profile separate from your regular desktop profile in `$XDG_DATA_HOME/pc-tv-port/chrome` (usually `~/.local/share/pc-tv-port/chrome`).
 
-If Chrome is not installed, its tile offers to download it, about 120 MB. Video smoothness and protected content still need testing on the target laptop.
+If Chrome is not installed, its tile offers to download it, about 120 MB. On a weak laptop, film with more than 30 pictures per second is not smooth in a window. Full screen is better. Protected content still needs testing on the target laptop.
 
 Going Home pauses Chrome and keeps it in memory. The Chrome tile and app switcher resume the same session. Selecting a favorite opens another tab. To quit Chrome, choose **Running apps → Chrome → Close**. If Chrome does not respond and stays open, choose **Close** once more. PC TV then offers **Force close**, which loses unsaved work in Chrome. Otherwise the paused session lasts until you exit PC TV.
 
 When Chrome enters fullscreen mode (F11, video or a presentation), PC TV also requests fullscreen for its outer window and hides its icon. Leaving fullscreen or returning Home restores the previous window mode. Videos keep their original aspect ratio, so different formats may still have borders. Maximizing the PC TV window keeps the icon visible.
 
-PC TV asks for confirmation when a site opens a page in a new tab or window. This includes `target="_blank"`, `window.open()` and links to other domains that open a new tab or window. The default **No** or Esc denies the request. Press Right, then OK to allow it once. Turn on **Auto-decline new tabs and windows** below the Home and Back buttons on a paired phone to answer No automatically, including for a pending prompt. The setting is shared by all phones until PC TV exits. Turn it off to restore prompts. Links in the current tab and blank tabs you open with Ctrl+T or **New tab** need no confirmation.
+PC TV asks for confirmation when a site opens a page in a new tab or window. This includes `target="_blank"`, `window.open()` and links to other domains that open a new tab or window. The default **No** or Esc denies the request. Press Right, then OK to allow it once. Turn on **Auto-decline new tabs and windows** below the Home and Back buttons on a paired phone to answer No automatically, including for a pending prompt. The setting is shared by all phones until PC TV exits. Turn it off to restore prompts. Links in the current tab, blank tabs you open with Ctrl+T or **New tab**, favorites, **Paste link** and tabs that Chrome restores need no confirmation. If Chrome restores several windows, PC TV asks once for each further one.
 
-Launching Chrome from the keyboard also opens the TV toolbar. With a mouse, click the TV icon in the upper-right corner. Toolbar shortcuts open Chrome's own controls. **Paste link** opens the web address copied in Chrome in a new tab. Without a complete `http` or `https` address in the clipboard it does nothing.
+Launching Chrome from the keyboard also opens the TV toolbar. With a mouse, click the TV icon in the upper-right corner. Toolbar shortcuts open Chrome's own controls. **Paste link** opens the web address copied in Chrome in a new tab. Without a complete `http` or `https` address in the clipboard it does nothing. A change to or from TV mode closes the other Chrome first, which asks if typed text or a download would be lost.
 
 | Control | Action |
 |---|---|
@@ -168,7 +168,8 @@ Everything is installed for the TV user alone, in `~/.local/share/flatpak`. PC T
 
 **Copy, move and delete.** Choose **Select** above the files and mark files and folders with OK. The column on the left then has **Select all**, **Copy**, **Cut** and **Delete**. Left from the files leads there. Open the target folder and choose **Paste** above the files.
 
-- If the name is taken, PC TV asks whether to skip the file, keep both or replace the old one. Replacing asks once more. A replaced folder goes with everything in it. The two are not merged.
+- If the name is taken, PC TV asks whether to skip the file, keep both or replace the old one. Replacing asks once more. A replaced folder goes with everything in it. The two are not merged. **Replace** is not offered where it would delete the only copy, as with a link to the folder that it would replace.
+- PC TV says before it copies if the drive cannot hold a name or a file that large. FAT32 takes no file of 4 GB or more.
 - **Go on in the background** or Home leaves the copying running, and the button above the files shows how far it is. PC TV does not go to sleep meanwhile. Restarting or shutting down would stop it, and that question says so.
 - A copy gets its name only when it is complete, and a move deletes the originals after that. A full or unplugged drive or **Cancel** leaves the original and the old file as they were.
 - Deleting is for good, there is no trash. The folders in the column on the left, your home folder and whole drives can be neither deleted nor moved.
@@ -217,7 +218,7 @@ PC TV saves appearance, time format and keyboard preferences in `$XDG_CONFIG_HOM
 
 ## Sleep
 
-In **Settings → Power**, set a preset, a **Custom time** or **Never**. Sleep, Restart and Shut down are beside them, and also in the quick panel. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. WSL blacks out the app until a click or keypress.
+In **Settings → Power**, set a preset, a **Custom time** or **Never**. Sleep, Restart and Shut down are beside them, and also in the quick panel. Delays over 30 seconds include a final countdown. Input cancels it. Playback and slideshows reset the idle timer. A muted video that a site embeds from another one does not. WSL blacks out the app until a click or keypress.
 
 Sleep is a standby: the screen goes off and the laptop keeps running with its network. These wake it:
 
