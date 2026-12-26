@@ -8,11 +8,11 @@ Notes from 2026-12-15 to 2026-12-17, before version 0.1.0. The work is merged. T
 
 Measured on 2026-12-16 with `scripts/bench-vm.sh`, see "Core count benchmark" below. Menu and local video are smooth on one core. Chrome is the only slow part, and two things limit it:
 
-- **Windowed Chrome stops at about 35 frames per second** with four and with six cores, while the processor is 40 to 55 % busy. The likely limit, read from the code: the page fetched frames with a timer of 25 ms, so at most 40 per second. Now the worker wakes the page for each frame (`Outbox` in `chrome.rs`). Not measured again yet.
+- **Windowed Chrome stops at about 35 frames per second** with four and with six cores, while the processor is 40 to 55 % busy. The likely limit, read from the code: the page fetched frames with a timer of 25 ms, so at most 40 per second. Now the worker wakes the page for each frame (`Outbox` in `chrome.rs`). On the laptop, measured on 2026-12-25, this made no clear difference: 25 instead of 23 pictures per second in a window, because the processor is the limit there, see [#17](https://github.com/HackingCZE/PC_TV_port/issues/17).
 - **Fullscreen Chrome reaches about 50 of 60 frames per second** with four or six cores and drops to about 28 with one. Two cores gave 50 with H.264 and between 28 and 49 with VP9 in two runs.
 - **YouTube never played 1080p in the test.** The player chose 480p with one and two cores and 720p with four and six, although the page asks for 1080p. So the YouTube rows below understate the cost of 1080p. The local VP9 clip is the closer stand-in.
 
-Next step: repeat the benchmark for the windowed rate. Not decided: hand web video to the local player (see "Things that did not work").
+Not decided: hand web video to the local player (see "Things that did not work").
 
 ### 2. The whole menu window shrinks after Chrome leaves fullscreen: fix not confirmed
 
@@ -42,7 +42,7 @@ In place since then, and confirmed by the user on that site: Chrome announces it
 
 ### 3d. Rows go round
 
-Left and right go round to the other end of a row on Home, "All sites", "My apps", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch under Settings, Appearance turns it off (`wrap`, saved as `stop_at_row_end`).
+Left and right go round to the other end of a row on Home, "All sites", "My apps", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch in **Settings → Look and language** turns it off (`wrap`, saved as `stop_at_row_end`).
 
 ### 3c. Key hints
 
@@ -58,11 +58,11 @@ Built on 2026-12-16 and tried in the test machine: the YouTube tile opens `https
 
 - YouTube serves that page to televisions only. `run` in `chrome.rs` starts Chrome with `--user-agent` set to a PlayStation 4 (`TV_AGENT`) for that address, in the profile `chrome-tv`. Google does not support this and may close it. A Samsung television name was sent back to the desktop site. Cobalt 26 in the name was reported to stop every video after 45 seconds.
 - Changing one tab's name inside the plain Chrome did not work: a service worker answers the request, so the DevTools `Fetch` domain never sees it.
-- Only one Chrome runs at a time. `Browser::open` closes the other kind first. The sign-in of the television profile is separate from the plain one.
-- The bar has a tenth tile that switches between the two (`mode.tv`, `mode.web`), and a "TV mode" label sits at the top right. The orange focus ring is off on that page.
+- Only one Chrome runs at a time. `Browser::open` asks the other kind to close first. The sign-in of the television profile is separate from the plain one.
+- The bar has a tile that switches between the two (`mode.tv`, `mode.web`), and a "TV mode" label sits at the top right. The orange focus ring is off on that page.
 - A machine with an existing `sites.json` keeps its old YouTube address.
 - Address and new tab in TV mode open the plain Chrome, because Google's search turns the television name away.
-- The bar's eleventh tile sends F11 for Chrome's own fullscreen. The television interface has no button for it. Not tried on a playing video yet.
+- Another tile sends F11 for Chrome's own fullscreen. The television interface has no button for it. Not tried on a playing video yet.
 
 ### 6. YouTube stopped every video within a minute: fixed
 

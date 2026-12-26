@@ -107,7 +107,7 @@ sudo apt install xorriso apt-utils wget   # once
 bash scripts/build-iso.sh
 ```
 
-Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies and puts them on the image, so that the installation needs no network. The image of 0.2.4 is 1.3 GB. The packages added since then, such as Flatpak and the drivers for video decoding, make it larger. By how much is not measured yet.
+Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies and puts them on the image, so that the installation needs no network. The image is about 1.3 GB.
 
 The image starts with **Install PC TV**, which asks for the language, the country and the keyboard layout, and then how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. [room.sh](../image/room.sh) explains how to make room when no disk has 16 GB free.
 
@@ -123,7 +123,7 @@ To install in VirtualBox, attach the image to a machine with a blank disk and on
 
 A pushed tag `v<version>` makes GitHub test, build and publish a test release, see [build.yml](../.github/workflows/build.yml).
 
-1. Run `bash scripts/release.sh <version>` on the release branch. It sets the version in [Cargo.toml](../Cargo.toml) and `Cargo.lock`, starts `docs/releases/<version>.md` from the commits since the last tag and stops. If that file is already there, as the draft for 0.3.0 is, it goes on with step 3.
+1. Run `bash scripts/release.sh <version>` on the release branch. It sets the version in [Cargo.toml](../Cargo.toml) and `Cargo.lock`, starts `docs/releases/<version>.md` from the commits since the last tag and stops. If that file is already there, it goes on with step 3.
 2. Edit that file, such as [0.2.4.md](releases/0.2.4.md). The workflow uses it as the release notes. The notice on the TV shows the first sentence of the first six items in its first list.
 3. Run the script again if it stopped. It runs the tests and builds the update package and [the image](#build-the-installer-image) with their checksums into `target`. Install the image in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
 4. Type the tag where the script asks for it. Only then does it commit the version, tag the commit and push both. Anything else stops it, and it can be run again. **Check for updates** finds a tag as soon as it is pushed, so confirm only when ready. The notice on the TV waits for step 6.

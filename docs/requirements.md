@@ -12,7 +12,7 @@ These are the target behaviors agreed during planning. The [project plan](plan.m
 
 ## Functional requirements
 
-These are acceptance criteria for the target system. Some features are still in development or available only in preview.
+These are acceptance criteria for the target system. Some of them are not built yet, see the [project plan](plan.md#work-ahead).
 
 | ID | Requirement | Acceptance criteria |
 |---|---|---|
@@ -26,7 +26,7 @@ These are acceptance criteria for the target system. Some features are still in 
 | F08 | Google Chrome | Open Google Chrome, search, type and return to the menu. |
 | F09 | Video | Open videos from the file manager, pause, resume and exit. Play Full HD 1080p MP4 and MKV files (H.264/AAC) and YouTube in Chrome smoothly. Support external SRT subtitles. |
 | F10 | Photos and slideshows | Support JPEG, PNG and WebP. Move between photos and start or stop a folder slideshow. Default to five seconds per photo, sorted by name, on repeat. Allow interval changes and shuffle. Defer PPTX and PDF. |
-| F11 | File manager | Browse local folders, USB flash drives and external drives. Support multiple selection, drag and drop, copy, cut and paste. On name conflicts, offer skip, rename or confirmed replacement. Confirm deletion. Defer network storage. |
+| F11 | File manager | Browse local folders, USB flash drives and external drives. Open the partitions of other systems on the computer's own disks, read only. Support multiple selection, drag and drop, copy, cut and paste. On name conflicts, offer skip, rename or confirmed replacement. Confirm deletion. Defer network storage. |
 | F12 | Phone pairing | On home Wi-Fi, scan a stable address from the TV's QR code or enter the displayed IP and port. The browser remembers access after entry of a one-time PIN from the TV, also across restarts. Revoke each browser's access independently. The remote works without internet access or an app installation. For the first release, availability after wake is enough. |
 | F13 | Phone controls | Offer a touchpad with click, directional buttons and two keyboard modes. **Live** (default) immediately mirrors every character, deletion and edit in the selected TV field, including Chrome. **Full text** keeps the draft on the phone until the user sends it all at once. Each phone remembers its mode. Warn a second phone before it takes over live editing of the same field. Other commands remain available. Screen preview is optional. |
 | F15 | Multiple phones | Paired phones simultaneously control a shared cursor and active window. The box processes commands in arrival order. Settings shows each phone's name and status. Disconnecting or revoking one phone leaves the rest connected. |
@@ -65,7 +65,7 @@ These are acceptance criteria for the target system. Some features are still in 
 | N05 | Simple remote control | The selection is always visible. Users can navigate the main menu without precise pointing. |
 | N06 | Private access | Limit remote control to the designated local network. Phones need a valid pairing to send input. An incorrect PIN must never grant access. |
 
-Waking within three seconds takes priority over energy savings. The five-second targets for startup and restart remain, but firmware delays alone will not block the first release. We have no measurements from the target hardware yet. We will track RAM and CPU use at startup, in the menu and during playback. RAM usage above 75% triggers F16.
+Waking within three seconds takes priority over energy savings. The five-second targets for startup and restart remain, but firmware delays alone will not block the first release. We have not measured these targets on the target hardware yet. We will track RAM and CPU use at startup, in the menu and during playback. RAM usage above 75% triggers F16.
 
 ## Decision history
 
