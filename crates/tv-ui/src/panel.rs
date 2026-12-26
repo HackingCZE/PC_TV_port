@@ -2,7 +2,7 @@
 //! The volume has the focus ids 0 to 2, the items 3 to 6 and Sleep or shut
 //! down 7. While one of the last four ids is in focus, the panel shows those
 //! instead. So nothing remembers the choice, and any way out of it forgets it.
-use crate::navigation::{go, power, ring, settings, sound, start, volume};
+use crate::navigation::{go, power, ring, settings, sound, start, turn};
 use crate::{MenuWindow, Page, Section, Ui};
 use slint::ComponentHandle;
 
@@ -50,7 +50,7 @@ pub fn navigate(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         return (id + dy).clamp(SLEEP, CANCEL);
     }
     if id < 3 && dx != 0 {
-        volume(window, if ui.get_rtl() { -dx } else { dx });
+        turn(window, dx);
         return 0;
     }
     // The volume is one place, whichever of its three ids a mouse has chosen.

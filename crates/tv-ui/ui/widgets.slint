@@ -491,6 +491,8 @@ export component Meter inherits Rectangle {
     Rectangle { x: 0; width: parent.width * clamp(root.fraction, 0, 1); background: root.fill; border-radius: parent.border-radius; }
 }
 
+// The volume, one place for the focus: Left and Right change it, OK mutes. The
+// mouse has − and + as well, and a click on the bar sets the volume there.
 export component Volume inherits Rectangle {
     in property <int> target;
     property <bool> active: Ui.focus-id == target;
@@ -502,7 +504,11 @@ export component Volume inherits Rectangle {
     HorizontalLayout {
         y: 88px * Ui.s; height: 60px * Ui.s; padding-left: 16px * Ui.s; padding-right: 16px * Ui.s; spacing: 24px * Ui.s;
         Button { width: 80px * Ui.s; height: 60px * Ui.s; size: 38; radius: 12px * Ui.s; caption: "−"; target: root.target + 1; fill: #48606A; }
-        Rectangle { horizontal-stretch: 1; Meter { fraction: Ui.silent ? 0 : Ui.volume / 100; fill: root.active ? Ui.dark : Ui.accent; background: #8FA3A9; } }
+        Hit {
+            horizontal-stretch: 1; target: root.target;
+            clicked => { Ui.volume-at(round(self.mouse-x / self.width * 100)); }
+            Meter { fraction: Ui.silent ? 0 : Ui.volume / 100; fill: root.active ? Ui.dark : Ui.accent; background: #8FA3A9; }
+        }
         Button { width: 80px * Ui.s; height: 60px * Ui.s; size: 38; radius: 12px * Ui.s; caption: "+"; target: root.target + 2; fill: #48606A; }
     }
 }

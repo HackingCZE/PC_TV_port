@@ -46,6 +46,8 @@ pub fn attach(window: &MenuWindow) {
     let ui = window.global::<Ui>();
     ui.on_number(|section| section as i32);
     let weak = window.as_weak();
+    ui.on_volume_at(move |percent| set_volume(&weak.unwrap(), percent));
+    let weak = window.as_weak();
     ui.on_visit(move |section| match section {
         Section::Start => start(&weak.unwrap()),
         _ => settings(&weak.unwrap(), section),
@@ -119,6 +121,9 @@ fn back(window: &MenuWindow) {
     if let Some(above) = page.path.iter().last() {
         enter(window, above);
         go(&ui, Page::Settings, page.id);
+    } else if !ui.get_tiles() && on_volume(&ui) {
+        // Left, which leads to the menu elsewhere, is taken there.
+        ui.set_focus_id(row(&ui, section));
     } else if ui.get_tiles() && section != Section::Start {
         start(window);
     } else {
@@ -223,8 +228,24 @@ fn preview(window: &MenuWindow) {
 }
 
 pub fn volume(window: &MenuWindow, step: i32) {
+    set_volume(window, window.global::<Ui>().get_volume() + step * 5);
+}
+
+/// Left and Right on the volume, `dx` already mirrored for right to left. The
+/// bar is not mirrored, so Right is louder in both.
+pub fn turn(window: &MenuWindow, dx: i32) {
+    let rtl = window.global::<Ui>().get_rtl();
+    volume(window, if rtl { -dx } else { dx });
+}
+
+/// In Settings the volume is in focus, or the mouse is on its − or +.
+fn on_volume(ui: &Ui) -> bool {
+    ui.get_section() == Section::Picture && (10..=12).contains(&ui.get_focus_id())
+}
+
+fn set_volume(window: &MenuWindow, percent: i32) {
     let ui = window.global::<Ui>();
-    let volume = (ui.get_volume() + step * 5).clamp(0, 100);
+    let volume = percent.clamp(0, 100);
     ui.set_volume(volume);
     crate::indicators::send(Change::Volume(volume));
     if ui.get_silent() {
@@ -518,6 +539,10 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         show(window, section_at(&ui, next));
         return next;
     }
+    if dx != 0 && on_volume(&ui) {
+        turn(window, dx);
+        return 10;
+    }
     let next = content_move(window, id, dx, dy);
     // The menu at the side is left of the first column and above the first row,
     // on whatever page.
@@ -540,16 +565,8 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let rows = match section {
         Section::Start => vec![3, 3],
         Section::Connection => entries(5),
-        // The volume with its − and +, above the entries. The two stay in place
-        // in a mirrored menu, so + (12) comes before − (11) there.
-        Section::Picture if id <= 12 => {
-            let place = |id: i32| if ui.get_rtl() && id > 10 { 23 - id } else { id };
-            return if dy > 0 {
-                13
-            } else {
-                place((place(id) + dx).clamp(10, 12))
-            };
-        }
+        // The volume, above the entries. Left and Right do not come here.
+        Section::Picture if id <= 12 => return if dy > 0 { 13 } else { id },
         Section::Picture => {
             let next = 13 + grid(id - 13, &entries(4), dx, dy);
             return if dy < 0 && next == id { 10 } else { next };

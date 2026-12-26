@@ -877,11 +877,8 @@ fn dashboard_sections_and_shared_volume() {
     press(&menu, Key::Return);
     assert_eq!(ui.get_page(), Page::Settings);
     navigation::settings(&menu, Section::Picture);
-    // Right of the volume are − and +. OK on one changes it.
-    for key in [Key::RightArrow, Key::RightArrow, Key::Return] {
-        press(&menu, key);
-    }
-    assert_eq!((ui.get_volume(), ui.get_focus_id()), (65, 12));
+    press(&menu, Key::RightArrow);
+    assert_eq!((ui.get_volume(), ui.get_focus_id()), (65, 10));
     navigation::settings(&menu, Section::Appearance);
     for key in [Key::RightArrow, Key::Return] {
         press(&menu, key);

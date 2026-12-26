@@ -183,6 +183,8 @@ export global Ui {
     // The system's own, see src/indicators.rs.
     in-out property <int> volume: 60;
     in-out property <bool> silent;
+    // A click on its bar, in percent.
+    callback volume-at(int);
     // Muted, low, medium or high, in thirds of the volume.
     out property <int> loudness: silent || volume == 0 ? 0 : volume < 34 ? 1 : volume < 67 ? 2 : 3;
     out property <image> volume-icon: [@image-url("art/volume-off.svg"), @image-url("art/volume-low.svg"), @image-url("art/volume-medium.svg"), @image-url("art/volume-high.svg")][loudness];

@@ -474,7 +474,11 @@ export component Settings inherits Rectangle {
         if Ui.section == Section.developer && Ui.developer: Developer {}
     }
     property <string> arrows: "◀ ▲ ▼ ▶";
-    Hints { x: Ui.flow(Ui.tiles ? 96px * Ui.s : root.left, parent.width - self.width); items: root.inner
+    property <bool> volume: Ui.section == Section.picture && Ui.focus-id >= 10 && Ui.focus-id <= 12;
+    Hints { x: Ui.flow(Ui.tiles ? 96px * Ui.s : root.left, parent.width - self.width); items: root.volume
+        ? [{key: "◀ ▶", caption: Ui.t("volume")}, {key: "▲ ▼", caption: Ui.t("move")}, {key: "OK", caption: Ui.t(Ui.silent ? "volume.unmute" : "volume.mute")},
+            {key: Ui.t("back"), caption: Ui.t(Ui.tiles ? "settings.start" : "settings.menu")}]
+        : root.inner
         ? [{key: root.arrows, caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("page.back")}]
         : Ui.tiles ? [{key: root.arrows, caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.section == Section.start ? Ui.t("settings.close") : Ui.t("settings.start")}]
         : [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.rtl ? "▶" : "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
