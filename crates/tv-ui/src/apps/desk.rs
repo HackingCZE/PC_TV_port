@@ -1,12 +1,14 @@
 //! The X server that the menu and the apps share: whose window is whose, which
-//! one is in front, the Home key while that is an app, and the phone's keys and
-//! pointer for it. Without X, as under Wayland, none of this works and the apps
-//! are only started and ended.
-use crate::MenuWindow;
+//! one is in front, the Home key and a held Back while that is an app, and the
+//! phone's keys and pointer for it. Without X, as under Wayland, none of this
+//! works and the apps are only started and ended.
+use crate::{MenuWindow, Ui};
+use slint::ComponentHandle;
 use std::sync::OnceLock;
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::res::{ClientIdMask, ClientIdSpec, ConnectionExt as _};
+use x11rb::protocol::xinput::{self, ConnectionExt as _, Device, XIEventMask};
 use x11rb::protocol::xproto::*;
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
@@ -15,6 +17,21 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Home on a keyboard, and what many TV remotes send for it.
 const HOME: [u32; 2] = [xkeysym::key::Home, 0x1008_ff18];
+
+/// Escape and Back are 1 and 158 in the kernel, and X adds 8 to every code
+/// whatever the keyboard layout. The phone's Back is Escape.
+const BACK: [u32; 2] = [1 + 8, 158 + 8];
+
+/// Whether Back has gone down or up. This only tells of the key, which the app
+/// in front gets all the same, also one that has taken the whole keyboard.
+fn back(event: &Event) -> Option<bool> {
+    let (key, down) = match event {
+        Event::XinputRawKeyPress(key) => (key, true),
+        Event::XinputRawKeyRelease(key) => (key, false),
+        _ => return None,
+    };
+    BACK.contains(&key.detail).then_some(down)
+}
 
 pub struct Desk {
     c: RustConnection,
@@ -51,6 +68,8 @@ pub fn connect(menu: &slint::Weak<MenuWindow>) {
                 menu.upgrade_in_event_loop(|menu| super::home(&menu))
             } else if desk.windows_changed(&event) {
                 menu.upgrade_in_event_loop(|menu| super::appeared(&menu))
+            } else if let Some(down) = back(&event) {
+                menu.upgrade_in_event_loop(move |menu| menu.global::<Ui>().invoke_app_back(down))
             } else {
                 Ok(())
             };
@@ -98,6 +117,8 @@ impl Desk {
         let delete = atom(b"WM_DELETE_WINDOW")?;
         let watch = ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE);
         c.change_window_attributes(root, &watch)?.check()?;
+        // From 2.1 on it tells of keys while an app has taken the keyboard.
+        c.xinput_xi_query_version(2, 1)?.reply()?;
         Ok(Self {
             c,
             root,
@@ -153,6 +174,13 @@ impl Desk {
         active.first().copied().filter(|window| *window != 0)
     }
 
+    /// Whether Back is down at this moment.
+    pub fn back_down(&self) -> bool {
+        let reply = self.c.query_keymap().map(|cookie| cookie.reply());
+        let down = |keys: [u8; 32], key: u32| keys[key as usize / 8] >> (key % 8) & 1 == 1;
+        matches!(reply, Ok(Ok(reply)) if BACK.iter().any(|key| down(reply.keys, *key)))
+    }
+
     pub fn pointer(&self) -> Option<(i16, i16)> {
         let reply = self.c.query_pointer(self.root).ok()?.reply().ok()?;
         Some((reply.root_x, reply.root_y))
@@ -189,7 +217,8 @@ impl Desk {
             }
     }
 
-    /// Takes the Home key for PC TV, or leaves it to the window in front again.
+    /// Takes the Home key for PC TV and follows Back, or leaves both to the
+    /// window in front again.
     pub fn grab(&self, on: bool) -> Result<()> {
         let first = self.c.setup().min_keycode;
         let count = self.c.setup().max_keycode - first + 1;
@@ -207,6 +236,12 @@ impl Desk {
                 self.c.ungrab_key(code, self.root, ModMask::ANY)?;
             }
         }
+        let keys = XIEventMask::RAW_KEY_PRESS | XIEventMask::RAW_KEY_RELEASE;
+        let mask = xinput::EventMask {
+            deviceid: Device::ALL_MASTER.into(),
+            mask: vec![if on { keys } else { XIEventMask::default() }],
+        };
+        self.c.xinput_xi_select_events(self.root, &[mask])?;
         Ok(self.c.flush()?)
     }
 
@@ -339,6 +374,30 @@ mod tests {
             events.filter(|event| desk.home_pressed(event)).count()
         };
         assert_eq!([pressed(true), pressed(false)], [1, 0]);
+
+        // Back only tells that it was pressed, also while the app has taken the
+        // whole keyboard.
+        let mode = GrabMode::ASYNC;
+        let taken = app.grab_keyboard(false, root, x11rb::CURRENT_TIME, mode, mode);
+        assert_eq!(taken.unwrap().reply().unwrap().status, GrabStatus::SUCCESS);
+        let followed = |on: bool| {
+            desk.grab(on).unwrap();
+            for name in ["down", "back"] {
+                crate::developer::screen::press_on(&app, &[name]).unwrap();
+            }
+            desk.c.get_input_focus().unwrap().reply().unwrap();
+            let events = std::iter::from_fn(|| desk.c.poll_for_event().unwrap());
+            events.filter_map(|event| back(&event)).collect::<Vec<_>>()
+        };
+        for kind in [KEY_PRESS_EVENT, KEY_RELEASE_EVENT] {
+            app.xtest_fake_input(kind, BACK[0] as u8, 0, 0, 0, 0, 0)
+                .unwrap()
+                .check()
+                .unwrap();
+            assert_eq!(desk.back_down(), kind == KEY_PRESS_EVENT);
+        }
+        assert_eq!(followed(true), [true, false]);
+        assert!(followed(false).is_empty());
 
         let place = || app.query_pointer(root).unwrap().reply().unwrap().root_x;
         let before = place();

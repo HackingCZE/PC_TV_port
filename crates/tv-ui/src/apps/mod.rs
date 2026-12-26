@@ -321,6 +321,9 @@ pub fn phone(menu: &MenuWindow, url: &str, text: &str) {
     if url == "/key/home" {
         return home(menu);
     }
+    if url == "/key/hold" {
+        return menu.global::<Ui>().invoke_app_bar();
+    }
     let Some(desk) = desk::get() else { return };
     if let Some(name) = url.strip_prefix("/key/") {
         if matches!(

@@ -334,6 +334,17 @@ for (const button of document.querySelectorAll("[data-key]")) {
     return command("/key/" + key, undefined, newTap());
   };
   button.onclick = press;
+  if (key === "back") {
+    // Held, it opens the bar over an app.
+    let timer, held;
+    button.onpointerdown = event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      held = false;
+      timer = setTimeout(() => { held = true; resetLive(); command("/key/hold", undefined, newTap()); }, 600);
+    };
+    button.onpointerup = button.onpointercancel = button.onpointerleave = () => clearTimeout(timer);
+    button.onclick = () => { if (!held) press(); held = false; };
+  }
   if (!["up","down","left","right"].includes(key)) continue;
   let timer;
   function stop() {

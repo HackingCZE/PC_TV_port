@@ -249,6 +249,11 @@ export global Ui {
     in-out property <bool> app-front;
     // Looks after the button over it, see src/apps/bar.rs.
     callback app-tick();
+    // Back goes down or up over it, and the bar without the button. Whether an
+    // app was in front before, which is when it says how.
+    callback app-back(bool);
+    callback app-bar();
+    in-out property <bool> app-hinted;
     callback control(string) -> string;
     callback check-ssh();
     in-out property <string> latest;
