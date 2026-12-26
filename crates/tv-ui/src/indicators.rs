@@ -33,6 +33,8 @@ struct Network {
     cable: bool,
     /// Empty without a connection.
     name: String,
+    /// The Wi-Fi network connected, which the cable may go before.
+    wifi: String,
     internet: bool,
 }
 
@@ -58,9 +60,16 @@ fn network(devices: &str, connectivity: &str) -> Network {
         let mut fields = line.splitn(3, ':');
         let (kind, state) = (fields.next(), fields.next());
         let cable = kind == Some("ethernet");
-        if state == Some("connected") && (cable || kind == Some("wifi") && found.name.is_empty()) {
+        if state != Some("connected") || !cable && kind != Some("wifi") {
+            continue;
+        }
+        let name = fields.next().unwrap_or_default();
+        if !cable {
+            found.wifi = name.into();
+        }
+        if cable || found.name.is_empty() {
             found.cable = cable;
-            found.name = fields.next().unwrap_or_default().into();
+            found.name = name.into();
         }
     }
     found.internet = !found.name.is_empty() && connectivity.trim() == "full";
@@ -166,6 +175,7 @@ pub fn watch(window: &MenuWindow) {
                 }
                 if let Some((network, bars)) = slow {
                     ui.set_network(network.name.into());
+                    ui.set_wifi(network.wifi.into());
                     ui.set_cable(network.cable);
                     ui.set_internet(network.internet);
                     ui.set_bars(bars);
@@ -193,6 +203,13 @@ fn network_from_nmcli() {
     assert!(at_home.internet);
     let both = network("wifi:connected:Home\nethernet:connected:Cable", "limited\n");
     assert_eq!((both.name.as_str(), both.cable), ("Cable", true));
+    // Wi-Fi is connected as well, whichever of them is listed first.
+    let turned = network("ethernet:connected:Cable\nwifi:connected:Home", "full");
+    assert_eq!((turned.name.as_str(), turned.cable), ("Cable", true));
+    assert_eq!(
+        [both.wifi.as_str(), &turned.wifi, &at_home.wifi],
+        ["Home", "Home", "Home: 5G"]
+    );
     assert!(!both.internet);
     assert_eq!(network("wifi:disconnected:", "none"), Network::default());
     let line = |quality| format!("head\nhead\nwlp19s0: 0000   {quality}.  -42.  -256  0");

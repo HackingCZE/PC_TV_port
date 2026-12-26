@@ -191,6 +191,8 @@ export global Ui {
     // Empty without a connection.
     in-out property <string> network: "—";
     in-out property <bool> cable;
+    // The Wi-Fi network connected, also while the cable is the one in use.
+    in-out property <string> wifi: "—";
     in-out property <bool> internet: true;
     in-out property <int> bars: 3;
     out property <image> network-icon: network == "" ? @image-url("art/wifi-off.svg") : cable ? @image-url("art/cable.svg")

@@ -334,6 +334,59 @@ fn left_and_right_change_the_volume_at_once() {
 }
 
 #[test]
+fn choices_open_on_the_one_in_use() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let ui = menu.global::<Ui>();
+    for tiles in [true, false] {
+        for (section, id) in [
+            (Section::Sound, 12),
+            (Section::Clicks, 11),
+            (Section::Appearance, 12),
+            (Section::Text, 12),
+            (Section::Language, 14),
+            (Section::Time, 11),
+            (Section::Size, 13),
+            (Section::Power, 13),
+        ] {
+            navigation::settings(&menu, section);
+            ui.invoke_activate(id);
+            navigation::settings(&menu, section);
+            assert_eq!(place(&menu), (section, id));
+        }
+        // A time of one's own, between two presets.
+        crate::sleep::set_delay(&ui, 1000);
+        navigation::settings(&menu, Section::Power);
+        assert_eq!(ui.get_focus_id(), 15);
+        ui.set_tiles(tiles);
+        navigation::settings(&menu, Section::Layout);
+        assert_eq!(ui.get_focus_id(), if tiles { 10 } else { 11 });
+        crate::i18n::select(&menu, 0);
+    }
+    // The same from the menu at the side.
+    ui.set_focus_id(navigation::row(&ui, Section::Power));
+    assert_eq!(key(&menu, Key::RightArrow), 15);
+}
+
+#[test]
+fn both_keys_for_back_leave_the_pages_beside_settings() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let ui = menu.global::<Ui>();
+    for back in [Key::Escape, Key::Backspace] {
+        for (page, above) in [
+            (Page::Pairing, (Section::Phones, 10)),
+            (Page::About, (Section::System, 13)),
+        ] {
+            navigation::settings(&menu, above.0);
+            navigation::go(&ui, page, 0);
+            key(&menu, back);
+            assert_eq!((ui.get_page(), place(&menu)), (Page::Settings, above));
+        }
+    }
+}
+
+#[test]
 fn the_command_to_type_has_a_line_of_its_own() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = sample(true, false);

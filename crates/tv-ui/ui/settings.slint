@@ -71,7 +71,7 @@ component Start inherits Rectangle {
 
 component Connection inherits Entries {
     items: [
-        {caption: "Wi-Fi", detail: Ui.network == "" || Ui.cable ? Ui.t("net.none") : Ui.network, icon: @image-url("art/wifi.svg"), mark: Mark.open},
+        {caption: "Wi-Fi", detail: Ui.wifi == "" ? Ui.t("net.none") : Ui.wifi, icon: @image-url("art/wifi.svg"), mark: Mark.open},
         {caption: Ui.t("net.cable.title"), detail: Ui.cable ? Ui.network : Ui.t("net.none"), icon: @image-url("art/cable.svg"), mark: Mark.open},
         {caption: "Bluetooth", detail: "", icon: @image-url("art/bluetooth.svg"), mark: Mark.open},
         {caption: Ui.t("phones"), detail: Ui.fill(Ui.fill(Ui.t("phones.count"), "{here}", Ui.phones-here), "{all}", Ui.demo ? 2 : Ui.phones.length), icon: @image-url("art/phone.svg"), mark: Mark.open},

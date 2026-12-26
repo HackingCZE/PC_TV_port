@@ -79,17 +79,33 @@ fn section_at(ui: &Ui, row: i32) -> Section {
     section.unwrap_or(Section::Connection)
 }
 
-/// Shows a page and returns the focus id of its first control.
+/// Shows a page and returns the focus id of its first control, or of the
+/// choice in use where it has them.
 fn enter(window: &MenuWindow, section: Section) -> i32 {
     show(window, section);
-    match section {
-        Section::Display => crate::display::select(window, 10),
+    let ui = window.global::<Ui>();
+    let chosen = match section {
+        Section::Display => {
+            crate::display::select(window, 10);
+            0
+        }
         Section::Network | Section::Cable | Section::Bluetooth | Section::Speed => {
             return crate::connectivity::first(window);
         }
-        _ => {}
-    }
-    10
+        Section::Sound => ui.get_output(),
+        Section::Clicks => ui.get_clicks(),
+        Section::Appearance => ui.get_wallpaper(),
+        Section::Text => ui.get_text_size(),
+        Section::Layout => i32::from(!ui.get_tiles()),
+        Section::Language => ui.get_language(),
+        Section::Time => ui.get_format(),
+        Section::Size => ui.get_chrome_size(),
+        // A time of one's own has the row after the presets.
+        Section::Power if ui.get_sleep_index() < 0 => crate::sleep::DELAYS.len() as i32,
+        Section::Power => ui.get_sleep_index(),
+        _ => 0,
+    };
+    10 + chosen
 }
 
 fn show(window: &MenuWindow, section: Section) {
@@ -848,10 +864,13 @@ pub fn key(window: &MenuWindow, text: &str) {
     if page == Page::Settings && (c == char::from(Key::Escape) || c == char::from(Key::Backspace)) {
         return back(window);
     }
-    if c == char::from(Key::Escape) || c == char::from(Key::Home) {
-        if c == char::from(Key::Escape) && page == Page::Pairing {
+    // The two pages that open from one of Settings are left as those are.
+    let back = c == char::from(Key::Escape)
+        || c == char::from(Key::Backspace) && matches!(page, Page::Pairing | Page::About);
+    if back || c == char::from(Key::Home) {
+        if back && page == Page::Pairing {
             settings(window, Section::Phones)
-        } else if c == char::from(Key::Escape) && page == Page::About {
+        } else if back && page == Page::About {
             go(&ui, Page::Settings, 13)
         } else if c == char::from(Key::Escape) && page == Page::Apps {
             go(&ui, Page::Home, 13)
