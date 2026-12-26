@@ -72,6 +72,7 @@ fn the_phone_does_not_move_the_menu_behind_an_app() {
         "/key/right",
         "/key/ok",
         "/key/back",
+        "/key/hold",
         "/pointer/move?x=90&y=0",
         "/pointer/scroll?y=90",
         "/pointer/click",
@@ -101,6 +102,10 @@ fn the_phone_does_not_move_the_menu_behind_an_app() {
     focused(&menu, false);
     assert!(ui.get_app_front() && !awaited(&ui));
     focused(&menu, true);
+    // A held Back is one like any other there.
+    navigation::go(&ui, Page::Apps, 0);
+    phone("/key/hold", "");
+    assert_eq!(ui.get_page(), Page::Home);
     // A TV with an app forgotten behind the menu still goes to sleep.
     assert!(!crate::sleep::blocked(&menu));
     end(&menu);

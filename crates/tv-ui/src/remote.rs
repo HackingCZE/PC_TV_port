@@ -770,7 +770,8 @@ pub(crate) fn input(menu: &MenuWindow, url: &str, text: &str) {
             "right" => Key::RightArrow,
             "ok" => Key::Return,
             "home" => Key::Home,
-            "back" => Key::Escape,
+            // A held Back is special over an app only.
+            "back" | "hold" => Key::Escape,
             "delete" => Key::Backspace,
             _ => return,
         }
