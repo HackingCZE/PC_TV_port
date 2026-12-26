@@ -46,6 +46,8 @@ pub fn attach(window: &MenuWindow) {
     let ui = window.global::<Ui>();
     ui.on_number(|section| section as i32);
     let weak = window.as_weak();
+    ui.on_volume_at(move |percent| set_volume(&weak.unwrap(), percent));
+    let weak = window.as_weak();
     ui.on_visit(move |section| match section {
         Section::Start => start(&weak.unwrap()),
         _ => settings(&weak.unwrap(), section),
@@ -77,17 +79,33 @@ fn section_at(ui: &Ui, row: i32) -> Section {
     section.unwrap_or(Section::Connection)
 }
 
-/// Shows a page and returns the focus id of its first control.
+/// Shows a page and returns the focus id of its first control, or of the
+/// choice in use where it has them.
 fn enter(window: &MenuWindow, section: Section) -> i32 {
     show(window, section);
-    match section {
-        Section::Display => crate::display::select(window, 10),
+    let ui = window.global::<Ui>();
+    let chosen = match section {
+        Section::Display => {
+            crate::display::select(window, 10);
+            0
+        }
         Section::Network | Section::Cable | Section::Bluetooth | Section::Speed => {
             return crate::connectivity::first(window);
         }
-        _ => {}
-    }
-    10
+        Section::Sound => ui.get_output(),
+        Section::Clicks => ui.get_clicks(),
+        Section::Appearance => ui.get_wallpaper(),
+        Section::Text => ui.get_text_size(),
+        Section::Layout => i32::from(!ui.get_tiles()),
+        Section::Language => ui.get_language(),
+        Section::Time => ui.get_format(),
+        Section::Size => ui.get_chrome_size(),
+        // A time of one's own has the row after the presets.
+        Section::Power if ui.get_sleep_index() < 0 => crate::sleep::DELAYS.len() as i32,
+        Section::Power => ui.get_sleep_index(),
+        _ => 0,
+    };
+    10 + chosen
 }
 
 fn show(window: &MenuWindow, section: Section) {
@@ -119,6 +137,9 @@ fn back(window: &MenuWindow) {
     if let Some(above) = page.path.iter().last() {
         enter(window, above);
         go(&ui, Page::Settings, page.id);
+    } else if !ui.get_tiles() && on_volume(&ui) {
+        // Left, which leads to the menu elsewhere, is taken there.
+        ui.set_focus_id(row(&ui, section));
     } else if ui.get_tiles() && section != Section::Start {
         start(window);
     } else {
@@ -223,8 +244,24 @@ fn preview(window: &MenuWindow) {
 }
 
 pub fn volume(window: &MenuWindow, step: i32) {
+    set_volume(window, window.global::<Ui>().get_volume() + step * 5);
+}
+
+/// Left and Right on the volume, `dx` already mirrored for right to left. The
+/// bar is not mirrored, so Right is louder in both.
+pub fn turn(window: &MenuWindow, dx: i32) {
+    let rtl = window.global::<Ui>().get_rtl();
+    volume(window, if rtl { -dx } else { dx });
+}
+
+/// In Settings the volume is in focus, or the mouse is on its − or +.
+fn on_volume(ui: &Ui) -> bool {
+    ui.get_section() == Section::Picture && (10..=12).contains(&ui.get_focus_id())
+}
+
+fn set_volume(window: &MenuWindow, percent: i32) {
     let ui = window.global::<Ui>();
-    let volume = (ui.get_volume() + step * 5).clamp(0, 100);
+    let volume = percent.clamp(0, 100);
     ui.set_volume(volume);
     crate::indicators::send(Change::Volume(volume));
     if ui.get_silent() {
@@ -341,9 +378,10 @@ fn setting(window: &MenuWindow, id: i32) {
             return settings(window, section_at(&ui, ui.get_section_list() + option));
         }
         (Section::Picture, 0..=2) => return sound(window, option),
-        (Section::Picture, 5) => ui.set_clicks((ui.get_clicks() + 1) % 4),
         (Section::Picture, 6) => ui.set_intro_sound(!ui.get_intro_sound()),
         (Section::Sound, _) => return crate::sound::choose(&ui, id),
+        // The OK that chose it is heard in the new loudness, see clicks.rs.
+        (Section::Clicks, 0..=3) => ui.set_clicks(option),
         (Section::Look, 5) => ui.set_wrap(!ui.get_wrap()),
         (Section::Appearance, 0..=3) => ui.set_wallpaper(option),
         (Section::Appearance, 4..=7) => ui.set_accent_index(option - 4),
@@ -518,6 +556,10 @@ fn settings_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         show(window, section_at(&ui, next));
         return next;
     }
+    if dx != 0 && on_volume(&ui) {
+        turn(window, dx);
+        return 10;
+    }
     let next = content_move(window, id, dx, dy);
     // The menu at the side is left of the first column and above the first row,
     // on whatever page.
@@ -540,16 +582,8 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
     let rows = match section {
         Section::Start => vec![3, 3],
         Section::Connection => entries(5),
-        // The volume with its − and +, above the entries. The two stay in place
-        // in a mirrored menu, so + (12) comes before − (11) there.
-        Section::Picture if id <= 12 => {
-            let place = |id: i32| if ui.get_rtl() && id > 10 { 23 - id } else { id };
-            return if dy > 0 {
-                13
-            } else {
-                place((place(id) + dx).clamp(10, 12))
-            };
-        }
+        // The volume, above the entries. Left and Right do not come here.
+        Section::Picture if id <= 12 => return if dy > 0 { 13 } else { id },
         Section::Picture => {
             let next = 13 + grid(id - 13, &entries(4), dx, dy);
             return if dy < 0 && next == id { 10 } else { next };
@@ -584,7 +618,7 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         Section::Phones => vec![1; 1 + ui.get_phones().row_count()],
         Section::Sound => vec![1; ui.get_sounds().row_count()],
         Section::Text | Section::Updates => vec![1; 3],
-        Section::Size => vec![1; 4],
+        Section::Size | Section::Clicks => vec![1; 4],
         // Password, Sign in at start and, unlocked, SSH access.
         Section::Security => vec![1; if ui.get_developer() { 3 } else { 2 }],
         Section::Developer => vec![1; 2],
@@ -830,10 +864,13 @@ pub fn key(window: &MenuWindow, text: &str) {
     if page == Page::Settings && (c == char::from(Key::Escape) || c == char::from(Key::Backspace)) {
         return back(window);
     }
-    if c == char::from(Key::Escape) || c == char::from(Key::Home) {
-        if c == char::from(Key::Escape) && page == Page::Pairing {
+    // The two pages that open from one of Settings are left as those are.
+    let back = c == char::from(Key::Escape)
+        || c == char::from(Key::Backspace) && matches!(page, Page::Pairing | Page::About);
+    if back || c == char::from(Key::Home) {
+        if back && page == Page::Pairing {
             settings(window, Section::Phones)
-        } else if c == char::from(Key::Escape) && page == Page::About {
+        } else if back && page == Page::About {
             go(&ui, Page::Settings, 13)
         } else if c == char::from(Key::Escape) && page == Page::Apps {
             go(&ui, Page::Home, 13)

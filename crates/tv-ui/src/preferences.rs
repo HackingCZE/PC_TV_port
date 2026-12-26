@@ -214,13 +214,11 @@ mod tests {
                 .apply(ui);
             ui.get_clicks()
         };
-        // OK on the row goes from normal over loud and off to quiet.
-        navigation::settings(&menu, Section::Picture);
-        let levels = [(); 4].map(|()| {
-            ui.invoke_activate(15);
-            restart(&ui)
-        });
-        assert_eq!(levels, [3, 0, 1, 2]);
+        navigation::settings(&menu, Section::Clicks);
+        for level in 0..4 {
+            ui.invoke_activate(10 + level);
+            assert_eq!(restart(&ui), level);
+        }
         // Files from before the loudness.
         for (file, level) in [("{}", 2), (r#"{"clicks_off":true}"#, 0)] {
             serde_json::from_str::<Preferences>(file)

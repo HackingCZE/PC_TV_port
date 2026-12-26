@@ -191,6 +191,34 @@ fn a_click_beside_the_panel_closes_it() {
         assert_eq!(click(1400., 650.).0, Page::Settings);
         assert_eq!(ui.get_section(), Section::Phones);
     }
+    // A click on the bar sets the volume there, also in Settings, and one
+    // beside the bar mutes.
+    for (rtl, page, bar) in [
+        (false, Page::Panel, 1396.0..1704.0),
+        (true, Page::Panel, 216.0..524.0),
+        (false, Page::Settings, 216.0..1704.0),
+    ] {
+        ui.set_rtl(rtl);
+        ui.set_tiles(true);
+        navigation::settings(&menu, Section::Picture);
+        let (y, id) = if page == Page::Panel {
+            navigation::go(&ui, page, 0);
+            (308., 0)
+        } else {
+            (334., 10)
+        };
+        ui.set_silent(true);
+        for part in [0.25, 0.8] {
+            let x = bar.start + (bar.end - bar.start) * part;
+            assert_eq!(click(x, y), (page, id));
+            assert_eq!(ui.get_volume(), (part * 100.).round() as i32);
+            assert!(!ui.get_silent());
+        }
+        click(bar.start, y - 60.);
+        assert!(ui.get_silent() && ui.get_volume() == 80);
+        ui.set_silent(false);
+    }
+    ui.set_rtl(false);
     // Elsewhere a click beside a question still does nothing.
     navigation::go(&ui, Page::Power, 0);
     assert_eq!(click(100., 500.), (Page::Power, 0));
