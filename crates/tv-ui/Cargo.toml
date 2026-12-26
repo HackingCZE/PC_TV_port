@@ -14,7 +14,7 @@ semver = "1"
 libc = "0.2"
 raw-window-handle = "0.6"
 tempfile = "3"
-x11rb = { version = "0.13", features = ["damage", "xtest", "randr", "shm", "shape", "res"] }
+x11rb = { version = "0.13", features = ["damage", "xtest", "randr", "shm", "shape", "res", "xinput"] }
 xkeysym = "0.2"
 nvml-wrapper = "0.12"
 rustix = { version = "1", features = ["fs", "process"] }

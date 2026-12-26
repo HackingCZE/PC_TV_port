@@ -37,6 +37,7 @@ struct Preferences {
     setup_done: bool,
     slide_seconds: Option<i32>,
     shuffle: bool,
+    app_hinted: bool,
 }
 
 impl Preferences {
@@ -65,6 +66,7 @@ impl Preferences {
             setup_done: ui.get_setup_done(),
             slide_seconds: (ui.get_slide_seconds() != 5).then(|| ui.get_slide_seconds()),
             shuffle: ui.get_shuffle(),
+            app_hinted: ui.get_app_hinted(),
         }
     }
 
@@ -92,6 +94,7 @@ impl Preferences {
         ui.set_setup_done(self.setup_done);
         ui.set_slide_seconds(self.slide_seconds.unwrap_or(5).clamp(1, 3600));
         ui.set_shuffle(self.shuffle);
+        ui.set_app_hinted(self.app_hinted);
     }
 
     fn save(&self, dir: &Path) -> io::Result<()> {

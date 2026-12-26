@@ -90,6 +90,14 @@ export component AppBar inherits Window {
     // What became of Close, and whether that is still awaited.
     in property <string> note;
     in property <bool> busy;
+    // Back is still down since it opened the bar.
+    in property <bool> held;
+    // Back went down in the bar, which closes when it comes up. The app would
+    // get the rest of a longer press.
+    property <bool> leaving;
+    changed open => { leaving = false; }
+    // Says beside the button how to open the bar without a mouse.
+    in property <bool> hint;
     // A place in the bar, -1 to open it.
     callback chosen(int);
     // Between it and the edges of the screen.
@@ -101,15 +109,19 @@ export component AppBar inherits Window {
         {name: Ui.t("close"), icon: @image-url("art/close.svg")},
     ];
     title: "PC TV"; default-font-family: "Inter"; background: Ui.panel;
-    width: (70 + (open ? 18 + actions.length * 132 : 0)) * 1px * Ui.s;
+    width: (70 + (open ? 18 + actions.length * 132 : 0)) * 1px * Ui.s + (told.visible ? told.preferred-width + 24px * Ui.s : 0px);
     height: (open ? 156px : 70px) * Ui.s + (open && note != "" ? said.preferred-height + 20px * Ui.s : 0px);
     forward-focus: keys;
     keys := FocusScope {
         key-pressed(event) => {
             if event.text == Key.LeftArrow { selected = mod(selected + actions.length - 1, actions.length); }
             else if event.text == Key.RightArrow { selected = mod(selected + 1, actions.length); }
-            else if event.text == Key.Escape || event.text == Key.Backspace { root.chosen(0); }
+            else if event.text == Key.Escape || event.text == Key.Backspace { leaving = !held; }
             else if (event.text == Key.Return || event.text == " ") && !event.repeat { root.chosen(selected); }
+            return accept;
+        }
+        key-released(event) => {
+            if leaving && (event.text == Key.Escape || event.text == Key.Backspace) { root.chosen(0); }
             return accept;
         }
     }
@@ -126,6 +138,10 @@ export component AppBar inherits Window {
         x: root.width - self.width - 8px * Ui.s; y: 8px * Ui.s;
         active: open;
         clicked => { root.chosen(open ? 0 : -1); }
+    }
+    told := Label {
+        visible: hint && !open; x: 24px * Ui.s; width: self.preferred-width; height: parent.height;
+        size: 26; text: Ui.t("app.hold");
     }
     if open && busy: Spinner { x: Ui.flow(20px * Ui.s, root.width - self.width); y: 154px * Ui.s; }
     said := Label {
