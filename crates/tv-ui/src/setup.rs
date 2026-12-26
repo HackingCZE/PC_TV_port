@@ -5,14 +5,18 @@ use slint::{ComponentHandle, Model};
 use std::{path::Path, sync::atomic::Ordering};
 
 pub mod wifi;
+mod zone;
 
-// Steps, counted from 0: Language, Network, Chrome, Password, Favourite sites.
-const STEPS: i32 = 5;
+// The steps' numbers in `Ui.setup-step`, 0 for Language, and the order they
+// are shown in, which setup.slint repeats.
+const ORDER: [i32; 7] = [0, ZONE, NETWORK, CHROME, PASSWORD, SITES, LAYOUT];
 const NETWORK: i32 = 1;
 const CHROME: i32 = 2;
 const PASSWORD: i32 = 3;
 const SITES: i32 = 4;
-// Focus ids. The language rows are 0 (English) and 1 (Čeština).
+const ZONE: i32 = 5;
+const LAYOUT: i32 = 6;
+// Language rows 0 and 1 are English and Czech. Further rows skip the buttons 2–4.
 pub const BACK: i32 = 2;
 const SKIP: i32 = 3;
 pub const CONTINUE: i32 = 4;
@@ -21,6 +25,7 @@ pub const CONTINUE: i32 = 4;
 const ACTION: i32 = 5;
 // The Favourite sites step's rows: the default sites, then none. The
 // Password step's rows have the same ids: the default password, then an own one.
+// So have the two looks of Settings, side by side: tiles, then the menu at the side.
 const DEFAULTS: i32 = 6;
 const OWN_ROW: i32 = DEFAULTS + 1;
 // The Password step's views in `Ui.setup-view`: the choice, and the fields
@@ -57,17 +62,20 @@ fn own(view: i32, id: i32, state: i32) -> Option<Own> {
 
 /// The step after `step`, or `None` once the last one is done.
 fn next(step: i32) -> Option<i32> {
-    (step + 1 < STEPS).then_some(step + 1)
+    let mut later = ORDER.into_iter().skip_while(|&other| other != step);
+    later.nth(1)
 }
 
+/// The step before `step`. The first one stays.
 fn previous(step: i32) -> i32 {
-    (step - 1).max(0)
+    let earlier = ORDER.into_iter().take_while(|&other| other != step);
+    earlier.last().unwrap_or(ORDER[0])
 }
 
 /// Where Skip leads. Without a network there is nothing to download, so
 /// skipping the Network step passes the Chrome step as well.
 fn skip(step: i32) -> Option<i32> {
-    next(if step == NETWORK { step + 1 } else { step })
+    next(if step == NETWORK { CHROME } else { step })
 }
 
 /// The Network step's Ethernet row, numbered as the `setup.net.cable.*`
@@ -156,6 +164,7 @@ pub fn installed(ui: &Ui, done: bool) -> bool {
 /// Whether the step shows its own button, `ACTION`.
 fn has_button(ui: &Ui) -> bool {
     match ui.get_setup_view() {
+        _ if ui.get_setup_step() == ZONE => false,
         wifi::OVERVIEW => has_action(ui.get_setup_wifi()) || matches!(ui.get_setup_chrome(), 2 | 4),
         // Search again, where no network was found.
         view => view == wifi::LIST && ui.get_setup_networks().row_count() == 0,
@@ -239,10 +248,25 @@ pub fn pending(ui: &Ui) -> bool {
 
 pub fn start(window: &MenuWindow) {
     let ui = window.global::<Ui>();
-    // English is the second built-in language and the wizard's default.
-    i18n::select(window, 1);
+    // The wizard keeps the language PC TV started in, the system's from the
+    // installer, and saves one only when it is chosen. The design preview
+    // shows English, the second built-in language.
+    if ui.get_demo() {
+        i18n::select(window, 1);
+    }
     ui.set_setup_step(0);
-    go(&ui, Page::Setup, 0);
+    // The focus starts on that language.
+    go(&ui, Page::Setup, language_row(ui.get_language()));
+}
+
+/// The focus id of a language. English is row 0 and Czech row 1, and ids 2 to
+/// 4 are the buttons.
+fn language_row(language: i32) -> i32 {
+    if language < 2 {
+        1 - language
+    } else {
+        language + 3
+    }
 }
 
 pub fn activate(window: &MenuWindow, id: i32) {
@@ -259,15 +283,24 @@ pub fn activate(window: &MenuWindow, id: i32) {
             None => {}
         }
     }
+    if step == ZONE && zone::activate(window, id) {
+        return;
+    }
     let target = match id {
-        0 | 1 if step == 0 => {
-            i18n::select(window, 1 - id);
+        0 | 1 | 5.. if step == 0 => {
+            let language = if id < 2 { 1 - id } else { id - 3 };
+            i18n::select(window, language);
             return ui.set_focus_id(CONTINUE);
         }
         // The download goes on when the wizard moves on. The preview never runs it.
         ACTION if step == CHROME && !ui.get_demo() => {
             crate::chrome::install(window);
             ui.set_setup_chrome(chrome_now());
+            return ui.set_focus_id(CONTINUE);
+        }
+        // Saved with the rest once the wizard is done.
+        DEFAULTS | OWN_ROW if step == LAYOUT => {
+            ui.set_tiles(id == DEFAULTS);
             return ui.set_focus_id(CONTINUE);
         }
         ACTION if ui.get_setup_wifi() == 2 => return crate::connectivity::wifi_on(window),
@@ -303,7 +336,8 @@ pub fn activate(window: &MenuWindow, id: i32) {
 }
 
 /// Up and down go through the step's rows to the buttons, left and right
-/// between the buttons. Only OK on a language or sites row chooses it.
+/// between the buttons. Only OK on a language or sites row chooses it. The two
+/// looks of Settings are side by side, with the buttons below both.
 pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
     let step = ui.get_setup_step();
     if ui.get_setup_view() == wifi::PASSWORD {
@@ -314,12 +348,41 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
         };
         return entry::navigate(id, dx, dy, top, &[BACK, SKIP, CONTINUE]);
     }
+    if step == 0 {
+        if (BACK..=CONTINUE).contains(&id) {
+            if dy < 0 {
+                return language_row(ui.get_language());
+            }
+            return (id + dx).clamp(SKIP, CONTINUE);
+        }
+        let row = if id < 2 { id } else { id - 3 };
+        let next = (row + dy).max(0);
+        return if next >= ui.get_languages().row_count() as i32 || dx != 0 {
+            CONTINUE
+        } else if next < 2 {
+            next
+        } else {
+            next + 3
+        };
+    }
+    // The zones are many, so left and right leave their list, as Language's.
+    if step == ZONE && id >= wifi::ROWS && dx != 0 {
+        return CONTINUE;
+    }
+    if step == LAYOUT && id >= DEFAULTS {
+        return if dy > 0 {
+            CONTINUE
+        } else {
+            (id + dx).clamp(DEFAULTS, OWN_ROW)
+        };
+    }
     // The first of the step's rows, how many there are and which is marked.
     let (top, rows, marked) = match step {
-        0 => (0, 2, 1 - ui.get_language()),
         SITES => (DEFAULTS, 2, (ui.get_sites().row_count() == 0) as i32),
         // Continue already keeps the default, so Up offers the other choice.
         PASSWORD => (DEFAULTS, 2, 1),
+        LAYOUT => (DEFAULTS, 2, !ui.get_tiles() as i32),
+        ZONE => zone::rows(ui),
         NETWORK if ui.get_setup_view() == wifi::LIST => {
             (wifi::ROWS, ui.get_setup_networks().row_count() as i32, 0)
         }
@@ -336,12 +399,10 @@ pub fn navigate(ui: &Ui, id: i32, dx: i32, dy: i32) -> i32 {
             CONTINUE
         }
     } else if dy < 0 && rows > 0 {
-        // Back up to the row of the language in use, of the chosen sites, of
-        // an own password or of the first network.
-        top + marked.clamp(0, 1)
+        // Return to the chosen sites, look or zone, an own password or the first network.
+        top + marked
     } else {
-        // Back is hidden on the first step.
-        (id + dx).clamp(if step == 0 { SKIP } else { BACK }, CONTINUE)
+        (id + dx).clamp(BACK, CONTINUE)
     }
 }
 
@@ -351,9 +412,19 @@ mod tests {
 
     #[test]
     fn skipping_the_network_passes_the_chrome_step() {
-        assert_eq!(skip(NETWORK), Some(3));
-        assert_eq!((skip(0), skip(2), skip(4)), (Some(1), Some(3), None));
-        assert_eq!((next(NETWORK), next(4), previous(0)), (Some(2), None, 0));
+        assert_eq!(skip(NETWORK), Some(PASSWORD));
+        assert_eq!((skip(0), skip(2), skip(6)), (Some(ZONE), Some(3), None));
+        assert_eq!((next(NETWORK), next(6), previous(0)), (Some(2), None, 0));
+    }
+
+    #[test]
+    fn the_time_zone_comes_between_the_language_and_the_network() {
+        assert_eq!((next(0), next(ZONE)), (Some(ZONE), Some(NETWORK)));
+        assert_eq!((previous(NETWORK), previous(ZONE)), (ZONE, 0));
+        // Every step is reached once, and Back returns the same way.
+        for pair in ORDER.windows(2) {
+            assert_eq!((next(pair[0]), previous(pair[1])), (Some(pair[1]), pair[0]));
+        }
     }
 
     #[test]

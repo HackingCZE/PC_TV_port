@@ -4494,8 +4494,6 @@ dependencies = [
 [[package]]
 name = "tiny_http"
 version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "389915df6413a2e74fb181895f933386023c71110878cd0825588928e64cdc82"
 dependencies = [
  "ascii",
  "chunked_transfer",
@@ -4637,7 +4635,7 @@ dependencies = [
 
 [[package]]
 name = "tv-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "rustix 1.1.6",
  "url",
@@ -4645,21 +4643,23 @@ dependencies = [
 
 [[package]]
 name = "tv-lan"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "if-addrs",
 ]
 
 [[package]]
 name = "tv-service"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
+ "png",
  "tv-core",
+ "x11rb",
 ]
 
 [[package]]
 name = "tv-ui"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "getrandom 0.4.4",

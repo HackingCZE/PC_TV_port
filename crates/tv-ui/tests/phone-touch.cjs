@@ -53,7 +53,7 @@ const fs = require("node:fs");
             for (let n=0; n<110; n++) {
                 const done = new Promise(resolve => stream.addEventListener("message",resolve,{once:true}));
                 const start = performance.now();
-                dx += n % 2 ? -1 : 1;
+                motion.dx += n % 2 ? -1 : 1;
                 flush();
                 await done;
                 if (n>=10) results.push(performance.now()-start);

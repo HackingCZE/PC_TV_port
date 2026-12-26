@@ -1,14 +1,89 @@
 mod radios;
 mod traffic;
 
-use crate::{MenuWindow, Net, Page, RadioItem, Ui, i18n::t, navigation};
+use crate::{MenuWindow, Net, Page, RadioItem, Section, Ui, i18n::t, navigation};
 use radios::Action;
 pub use radios::{Failure, join};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use std::{sync::mpsc, thread};
 
-fn open(ui: &Ui) -> bool {
-    ui.get_page() == Page::Settings && ui.get_section() == 5
+/// The devices of the page start here, see `Found` in connectivity.slint.
+const DEVICES: i32 = 12;
+/// Settings keeps the ids from 100 on for itself.
+const MOST: usize = 88;
+
+/// The page with the speed test is open, or one with devices.
+fn open(ui: &Ui, speed: bool) -> bool {
+    ui.get_page() == Page::Settings
+        && match ui.get_section() {
+            Section::Speed => speed,
+            Section::Network | Section::Bluetooth | Section::Cable => !speed,
+            _ => false,
+        }
+}
+
+/// Settings goes to `section`, which picks what the radios are asked for.
+pub fn enter(menu: &MenuWindow, section: Section) {
+    let net = menu.global::<Net>();
+    match section {
+        Section::Network => select(&net, 0),
+        Section::Bluetooth => select(&net, 1),
+        Section::Cable => select(&net, 2),
+        Section::Speed => {}
+        _ => return,
+    }
+    if menu.global::<Ui>().get_demo() {
+        sample(&net);
+    }
+}
+
+/// Shows Wi-Fi (0), Bluetooth (1) or Ethernet (2), empty until it has been read.
+fn select(net: &Net, tab: i32) {
+    if net.get_tab() != tab {
+        net.set_tab(tab);
+        net.set_adapter("".into());
+        net.set_detail("".into());
+        net.set_address("—".into());
+        net.set_devices(ModelRc::default());
+        net.set_available(false);
+    }
+}
+
+/// What the design preview shows, as it reads no hardware.
+fn sample(net: &Net) {
+    let tab = net.get_tab();
+    let item = |name: &str, detail, connected| RadioItem {
+        name: name.into(),
+        detail: t(detail).into(),
+        security: if tab == 0 { "WPA2" } else { "" }.into(),
+        connected,
+        ..Default::default()
+    };
+    let devices = match tab {
+        0 => vec![
+            item(t("demo.home"), "signal", true),
+            item(t("demo.wifi"), "saved", false),
+            item(t("demo.neighbor"), "password", false),
+        ],
+        1 => vec![
+            item("Soundbar", "connected", true),
+            item("Logitech K400", "saved", false),
+        ],
+        _ => vec![item("eth0", "connected", true)],
+    };
+    net.set_devices(ModelRc::from(devices.as_slice()));
+    net.set_adapter(["Wi-Fi", "Bluetooth", "Ethernet"][tab as usize].into());
+    net.set_detail(t("connected").into());
+    net.set_address("192.168.1.42".into());
+    net.set_available(tab != 2);
+    net.set_powered(true);
+    let values = ["1.2 Mbps", "84 kbps", "—", "eth0  ·  192.168.1.42"];
+    net.set_values(ModelRc::from(&values.map(SharedString::from)[..]));
+}
+
+/// The first control of every page: Scan again, Refresh or Test network.
+pub fn first(_: &MenuWindow) -> i32 {
+    10
 }
 
 pub fn attach(menu: &MenuWindow) {
@@ -16,8 +91,11 @@ pub fn attach(menu: &MenuWindow) {
     net.set_host(radios::wsl());
     let weak = menu.as_weak();
     let (tx, rx) = mpsc::sync_channel(1);
+    let preview = menu.as_weak();
     net.on_sample(move |reset| {
-        let _ = tx.try_send(reset);
+        if !preview.unwrap().global::<Ui>().get_demo() {
+            let _ = tx.try_send(reset);
+        }
     });
     thread::spawn(move || {
         let mut traffic = traffic::Traffic::default();
@@ -30,7 +108,7 @@ pub fn attach(menu: &MenuWindow) {
                 .unwrap_or_else(|| std::array::from_fn(|_| "—".into()));
             if weak
                 .upgrade_in_event_loop(move |menu| {
-                    if open(&menu.global::<Ui>()) {
+                    if open(&menu.global::<Ui>(), true) {
                         menu.global::<Net>()
                             .set_values(ModelRc::from(&values.map(SharedString::from)[..]));
                     }
@@ -66,7 +144,7 @@ pub fn attach(menu: &MenuWindow) {
 
 /// The Settings page's "Turn on" for Wi-Fi, offered by the wizard.
 pub fn wifi_on(menu: &MenuWindow) {
-    menu.global::<Net>().set_tab(0);
+    select(&menu.global::<Net>(), 0);
     request(menu, Action::Power(true));
 }
 
@@ -148,7 +226,7 @@ fn speed_test(menu: &MenuWindow) {
         let _ = weak.upgrade_in_event_loop(move |menu| {
             let net = menu.global::<Net>();
             net.set_testing(false);
-            if open(&menu.global::<Ui>()) {
+            if open(&menu.global::<Ui>(), true) {
                 if readings[0] == "—" || readings[1] == "—" {
                     menu.set_message(t("net.test_error").into());
                 }
@@ -182,6 +260,9 @@ fn request(menu: &MenuWindow, action: Action) {
         } else {
             None
         };
+        let port = radio.as_ref().filter(|_| tab == 2);
+        let port = port.and_then(|r| r.devices.iter().find(|d| d.connected));
+        let address = port.and_then(radios::address);
         let _ = weak.upgrade_in_event_loop(move |menu| {
             let ui = menu.global::<Ui>();
             let net = menu.global::<Net>();
@@ -192,7 +273,7 @@ fn request(menu: &MenuWindow, action: Action) {
                 ui.set_focus_id(0);
                 return;
             }
-            if !open(&ui) {
+            if !open(&ui, false) {
                 return;
             }
             if net.get_tab() != tab || language != crate::i18n::current() || !refresh {
@@ -202,7 +283,7 @@ fn request(menu: &MenuWindow, action: Action) {
                 net.invoke_refresh();
                 return;
             }
-            let radio = radio.unwrap_or_else(|| radios::Radio {
+            let mut radio = radio.unwrap_or_else(|| radios::Radio {
                 label: radios::missing(tab).into(),
                 detail: t(if net.get_host() {
                     "net.windows_missing"
@@ -215,51 +296,44 @@ fn request(menu: &MenuWindow, action: Action) {
                 enabled: None,
                 devices: Vec::new(),
             });
+            radio.devices.truncate(MOST);
             net.set_adapter(radio.label.into());
             net.set_detail(radio.detail.into());
+            net.set_address(address.unwrap_or_else(|| "—".into()).into());
             net.set_available(radio.enabled.is_some());
             net.set_powered(radio.enabled.unwrap_or(false));
             // Preserve focus by device ID when scan results change order.
             let id = ui.get_focus_id();
-            if id >= 15 {
-                let current = net.get_devices().row_data((id - 15) as usize);
+            if id >= DEVICES {
+                let current = net.get_devices().row_data((id - DEVICES) as usize);
                 let next = current.and_then(|old| {
                     radio
                         .devices
                         .iter()
                         .position(|d| d.name == old.name && d.id == old.id)
                 });
-                ui.set_focus_id(next.map_or(13, |i| 15 + i as i32));
-            } else if id == 14 && (net.get_host() || !net.get_available()) {
-                ui.set_focus_id(13);
+                ui.set_focus_id(next.map_or(10, |i| DEVICES + i as i32));
+            } else if id == 11 && !net.get_available() {
+                ui.set_focus_id(10);
             }
             net.set_devices(ModelRc::from(radio.devices.as_slice()));
         });
     });
 }
 
-pub fn navigate(menu: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
+/// Down the page: the switch (11) of an adapter that can be switched, Scan
+/// again (10) and the devices. The same id where there is nothing further.
+pub fn navigate(menu: &MenuWindow, id: i32, _dx: i32, dy: i32) -> i32 {
     let net = menu.global::<Net>();
-    let last = 14 + net.get_devices().row_count() as i32;
-    let secondary = net.get_available() && !net.get_host();
-    match (id, dx, dy) {
-        (9 | 10 | 13 | 15.., -1, _) => 5,
-        (9, _, 1) => 10 + net.get_tab(),
-        (10..=12, _, -1) => 9,
-        (10..=12, _, 1) => {
-            if secondary && id > 10 {
-                14
-            } else {
-                13
-            }
-        }
-        (10..=12, _, _) => (id + dx).clamp(10, 12),
-        (13, 1, _) if secondary => 14,
-        (14, -1, _) => 13,
-        (13 | 14, _, -1) => 10 + net.get_tab(),
-        (13 | 14, _, 1) if last >= 15 => 15,
-        (15, _, -1) => 13,
-        (15.., _, _) => (id + dy).clamp(15, last.max(15)),
+    let devices = net.get_devices().row_count() as i32;
+    if menu.global::<Ui>().get_section() == Section::Speed {
+        return id;
+    }
+    match (id, dy) {
+        (10, -1) if net.get_available() => 11,
+        (10, 1) if devices > 0 => DEVICES,
+        (11, 1) | (DEVICES, -1) => 10,
+        (DEVICES.., _) => (id + dy).min(DEVICES + devices - 1),
         _ => id,
     }
 }
@@ -268,23 +342,11 @@ pub fn activate(menu: &MenuWindow, id: i32) {
     let net = menu.global::<Net>();
     let ui = menu.global::<Ui>();
     match id {
-        9 => speed_test(menu),
-        10..=12 => {
-            if net.get_tab() != id - 10 {
-                net.set_tab(id - 10);
-                net.set_adapter("".into());
-                net.set_detail("".into());
-                net.set_devices(ModelRc::default());
-                net.set_available(false);
-            }
-            net.invoke_refresh();
-        }
-        13 => request(menu, Action::Refresh(true)),
-        14 if !net.get_host() && net.get_available() => {
-            request(menu, Action::Power(!net.get_powered()))
-        }
-        15.. if !net.get_busy() => {
-            let Some(device) = net.get_devices().row_data((id - 15) as usize) else {
+        10 if ui.get_section() == Section::Speed => speed_test(menu),
+        10 => request(menu, Action::Refresh(true)),
+        11 if net.get_available() => request(menu, Action::Power(!net.get_powered())),
+        DEVICES.. if !net.get_busy() => {
+            let Some(device) = net.get_devices().row_data((id - DEVICES) as usize) else {
                 return;
             };
             let status_only = if net.get_host() {
@@ -299,7 +361,7 @@ pub fn activate(menu: &MenuWindow, id: i32) {
             net.set_progress("".into());
             net.set_finished(status_only);
             set_password(&net, String::new());
-            navigation::keyboard(&ui, false);
+            key_set(&ui, 0);
             navigation::go(&ui, Page::Connection, 0);
         }
         _ => {}
@@ -366,10 +428,8 @@ pub fn password_text(menu: &MenuWindow, text: &str) {
     }
     net.set_progress("".into());
     let mut value = net.get_passphrase().to_string();
-    if text.is_empty() {
-        value.pop();
-    } else if value.len() + text.len() <= 64 && !text.chars().any(char::is_control) {
-        value.push_str(text);
+    if value.len() + text.len() <= 64 && !text.chars().any(char::is_control) {
+        crate::entry::edit(&menu.global::<Ui>(), &mut value, text);
     }
     set_password(&net, value);
 }
@@ -388,7 +448,7 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
     }
     if id == 0 {
         set_password(&net, String::new());
-        navigation::go(&ui, Page::Settings, 10 + net.get_tab());
+        navigation::go(&ui, Page::Settings, first(menu));
         return;
     }
     if net.get_busy() || net.get_finished() {
@@ -433,6 +493,10 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
     match (row, col) {
         (0, 10) => password_text(menu, ""),
         (3, 10) => password_text(menu, " "),
+        (1, 10) if ui.get_keyboard() == 2 => {
+            net.set_key_set(0);
+            crate::keyboard::next(&ui);
+        }
         (1 | 2, 10) => {
             let set = if net.get_key_set() == row { 0 } else { row };
             net.set_key_set(set);
@@ -449,18 +513,15 @@ pub fn password_action(menu: &MenuWindow, id: i32) {
 /// The keys for a password: letters (0), capitals (1) or symbols (2). The
 /// wizard's text entry uses them too.
 pub(crate) fn key_set(ui: &Ui, set: i32) {
-    navigation::keyboard(ui, false);
-    let keys: Vec<SharedString> = match set {
-        1 => ui
-            .get_letters()
-            .iter()
-            .map(|s| s.to_uppercase().into())
-            .collect(),
-        2 => r##"!@#$%^&*()_+-={}[]|\:;'"<>,.?/~`12345678"##
-            .chars()
-            .map(|c| c.to_string().into())
-            .collect(),
-        _ => return,
-    };
-    ui.set_letters(ModelRc::from(keys.as_slice()));
+    crate::keyboard::show_latin(ui);
+    match set {
+        1 => {
+            let letters = ui.get_letters();
+            let capitals: Vec<SharedString> =
+                letters.iter().map(|s| s.to_uppercase().into()).collect();
+            ui.set_letters(ModelRc::from(capitals.as_slice()));
+        }
+        2 => crate::keyboard::fill(ui, crate::keyboard::PUNCTUATION.chars()),
+        _ => {}
+    }
 }

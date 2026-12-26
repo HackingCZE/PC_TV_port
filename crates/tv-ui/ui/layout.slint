@@ -1,0 +1,53 @@
+import { Ui } from "state.slint";
+import { Label, Hit, Radio } from "widgets.slint";
+
+// One look of Settings: a drawing of it above its mark, name and detail.
+component Look inherits Rectangle {
+    in property <int> target;
+    in property <string> caption;
+    in property <string> detail;
+    in property <bool> checked;
+    // Draws the menu at the side with rows instead of the tiles.
+    in property <bool> menu;
+    property <bool> active: Ui.focus-id == target;
+    border-radius: Ui.r * (36px * Ui.s);
+    background: Ui.pressed-id == target ? Ui.accent : active ? white : Ui.card;
+    Rectangle {
+        x: 32px * Ui.s; y: 32px * Ui.s; width: parent.width - 64px * Ui.s; height: 236px * Ui.s;
+        border-radius: Ui.r * (20px * Ui.s); border-width: 3px * Ui.s; border-color: root.active ? #C9D5D8 : Ui.raised;
+        // The blocks lie on a field of 498 by 182. The first one is the one in focus.
+        for i in root.menu ? 8 : 6: Rectangle {
+            property <{x: float, y: float, w: float, h: float}> place: !root.menu ? {x: mod(i, 3) * 171, y: floor(i / 3) * 98, w: 156, h: 84}
+                : i < 5 ? {x: 0, y: i * 34, w: 134, h: 24} : {x: 154, y: (i - 5) * 56, w: 344, h: 44};
+            property <length> u: (parent.width - 54px * Ui.s) / 498;
+            x: Ui.flow(27px * Ui.s + place.x * u, parent.width - self.width); y: (27 + place.y) * 1px * Ui.s;
+            width: place.w * u; height: place.h * 1px * Ui.s;
+            border-radius: Ui.r * (root.menu ? 10px : 14px) * Ui.s;
+            background: root.active ? (i == 0 ? #7F959B : #C9D5D8) : i == 0 ? Ui.muted : Ui.raised;
+        }
+    }
+    Radio {
+        x: Ui.flow(34px * Ui.s, parent.width - self.width); y: 288px * Ui.s; height: 86px * Ui.s;
+        on: root.checked; active: root.active;
+    }
+    VerticalLayout {
+        x: Ui.flow(100px * Ui.s, parent.width - self.width); y: 288px * Ui.s; width: parent.width - 132px * Ui.s; height: 86px * Ui.s;
+        alignment: center; spacing: 4px * Ui.s;
+        Label { text: root.caption; size: 34; weight: 700; overflow: elide; color: root.active ? Ui.dark : white; }
+        Label { text: root.detail; size: 25; weight: 400; overflow: elide; color: root.active ? Ui.dark : Ui.muted; }
+    }
+    Hit { target: root.target; }
+}
+
+// The choice between the two looks of Settings, `Ui.tiles`, side by side: tiles
+// have the focus id `first`, the menu at the side the next one. Used by the
+// wizard and by Settings, which decide what OK does.
+export component LayoutChoice inherits Rectangle {
+    in property <int> first;
+    height: 406px * Ui.s;
+    for look[i] in ["tiles", "menu"]: Look {
+        x: Ui.flow(i * (self.width + 24px * Ui.s), parent.width - self.width); width: (parent.width - 24px * Ui.s) / 2;
+        target: root.first + i; menu: i == 1; checked: Ui.tiles == (i == 0);
+        caption: Ui.t("layout." + look); detail: Ui.t("layout." + look + ".detail");
+    }
+}

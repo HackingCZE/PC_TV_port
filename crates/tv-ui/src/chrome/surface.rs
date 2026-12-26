@@ -1,6 +1,6 @@
 //! Share native XRGB frames between Xvfb and the host X11 server. The child
 //! has no input region. Slint continues to handle all keyboard and pointer events.
-use super::{MenuWindow, Result, Size, display::Display};
+use super::{Result, Size, display::Display};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use x11rb::{
@@ -14,8 +14,8 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
-pub(crate) fn parent(menu: &MenuWindow) -> Option<Window> {
-    let handle = menu.window().window_handle();
+pub(crate) fn parent(window: &impl ComponentHandle) -> Option<Window> {
+    let handle = window.window().window_handle();
     match handle.window_handle().ok()?.as_raw() {
         RawWindowHandle::Xlib(h) => h.window.try_into().ok(),
         RawWindowHandle::Xcb(h) => Some(h.window.get()),

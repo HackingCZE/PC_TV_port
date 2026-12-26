@@ -1,23 +1,37 @@
 mod about;
+mod apps;
 mod chrome;
+mod clicks;
 mod connectivity;
 mod device;
+mod developer;
+mod display;
 mod entry;
 mod i18n;
+mod keyboard;
+mod panel;
 mod icons;
 mod intro;
 mod media;
 mod navigation;
 mod password;
 mod phone;
+mod power;
+mod power_button;
 mod preferences;
 mod remote;
+mod running;
 mod setup;
+mod signin;
 mod sites;
 mod sleep;
+mod sound;
+mod timezone;
+mod indicators;
 mod tls;
 mod updates;
 mod view_model;
+mod wallpaper;
 
 use chrono::{Datelike, Local};
 use i18n::t;
@@ -25,7 +39,7 @@ use slint::{Model, ModelRc};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc, thread};
-use tv_core::protocol;
+use tv_core::{memory::Memory, protocol};
 use view_model::MemoryView;
 
 slint::include_modules!();
@@ -70,10 +84,42 @@ fn status(ui: &Ui, mut state: [u8; 4]) {
     if ui.get_chrome_paused() {
         state[0] = 2;
     }
-    let active: Vec<_> = (0..4).filter(|&i| state[i as usize] == 2).collect();
+    for (kept, state) in ui.get_kept().iter().zip(&mut state[1..]) {
+        if kept {
+            *state = 2;
+        }
+    }
+    // The apps that PC TV does not come with are the ones from 4 on.
+    let others = 4..4 + ui.get_opened().row_count() as i32;
+    let active: Vec<_> = (0..4)
+        .filter(|&i| state[i as usize] == 2)
+        .chain(others)
+        .collect();
+    // The tiles move up when one goes, and the focus would be on another's.
+    if ui.get_page() == Page::Switcher && active.len() != ui.get_active().row_count() {
+        ui.set_focus_id(0);
+        ui.set_offset(0);
+    }
     ui.set_active(ModelRc::from(active.as_slice()));
     ui.set_running(ModelRc::from(&state.map(|s| s == 2)[..]));
     ui.set_missing(ModelRc::from(&state.map(|s| s == 0)[..]));
+}
+
+/// Which of Video, Photos and Files are left open. Chrome stays as it was.
+fn show_kept(ui: &Ui, kept: [bool; 3]) {
+    ui.set_kept(ModelRc::from(&kept[..]));
+    let first = |list: ModelRc<bool>| list.row_data(0).unwrap_or_default();
+    let chrome = match (first(ui.get_missing()), first(ui.get_running())) {
+        (true, _) => 0,
+        (_, running) => 1 + u8::from(running),
+    };
+    status(ui, [chrome, 1, 1, 1]);
+}
+
+/// The apps that run after one of those from My apps has started or ended.
+fn show_running(ui: &Ui) {
+    let kept = ui.get_kept();
+    show_kept(ui, [0, 1, 2].map(|i| kept.row_data(i).unwrap_or_default()));
 }
 
 fn dashboard(demo: bool) -> Result<MenuWindow, slint::PlatformError> {
@@ -109,6 +155,7 @@ fn select_renderer() {
     }
     // Always attached, because the readout can be switched on in Settings later.
     selector = selector.with_winit_custom_application_handler(FrameMeter::default());
+    selector = selector.with_winit_window_attributes_hook(apps::bar::attributes);
     // Fails once a platform exists, as in tests and for later windows.
     let _ = selector.select();
 }
@@ -120,7 +167,7 @@ fn select_renderer() {
 static FRAME_READING: std::sync::Mutex<(String, Option<Instant>)> =
     std::sync::Mutex::new((String::new(), None));
 
-/// The frame readout is switched in Settings under Power. `PC_TV_FPS=1`
+/// The frame readout is switched in Developer settings. `PC_TV_FPS=1`
 /// switches it on at the start whatever was saved.
 static FPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -213,6 +260,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     select_renderer();
     let window = MenuWindow::new()?;
     window.set_instance(std::env::var("PC_TV_INSTANCE").unwrap_or_default().into());
+    window.global::<Ui>().on_with_caret(entry::with_caret);
     let ui = window.global::<Ui>();
     ui.set_demo(demo);
     ui.set_version(env!("CARGO_PKG_VERSION").into());
@@ -223,6 +271,8 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
         ui.get_fps_on() || std::env::var_os("PC_TV_FPS").is_some_and(|v| v == "1"),
     );
     i18n::attach(&ui);
+    navigation::attach(&window);
+    wallpaper::attach(&window);
     let bookmarks = if demo {
         Ok(sites::defaults())
     } else {
@@ -237,6 +287,8 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ));
     sites::show(&ui, &bookmarks.borrow());
     if !demo {
+        developer::attach(&window, bookmarks.clone(), writable);
+        apps::attach(&window);
         sites::fetch_icons(&window, &bookmarks.borrow());
     }
     if demo {
@@ -252,18 +304,24 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     }
     device::attach(&window);
     connectivity::attach(&window);
+    display::attach(&window);
+    sound::attach(&window);
     sleep::attach(&window);
     intro::attach(&window);
+    signin::attach(&window);
     let browser = chrome::Browser::attach(&window);
     phone::attach(&window, browser.popup_policy());
     let launch_browser = browser.clone();
     let pages = browser.clone();
     let session = media::attach(&window);
+    running::attach(&window, browser.clone(), session.clone());
     let launcher = session.clone();
     let weak = window.as_weak();
     window.on_launch(move |index| match index {
+        _ if weak.unwrap().global::<Ui>().get_locked() => {}
         0 => launch_browser.open(&weak.unwrap(), None, false),
         1..=3 => launcher.borrow_mut().open(&weak.unwrap(), index),
+        4.. => apps::bring(&weak.unwrap(), index as usize - 4),
         _ => {}
     });
     let actions = session.clone();
@@ -275,6 +333,17 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_hold(move |ok| {
         let window = holder.unwrap();
         let ui = window.global::<Ui>();
+        // Not under what came up over the page meanwhile, or in its place, and
+        // not while a site is being placed, which both mouse buttons together
+        // would allow.
+        let covered = !matches!(ui.get_page(), Page::Home | Page::Sites)
+            || ui.get_locked()
+            || ui.get_update_notice()
+            || ui.get_updating()
+            || window.global::<Low>().get_left() > 0;
+        if covered || ui.get_moving() >= 0 {
+            return;
+        }
         let sites = held.borrow();
         let row = if ui.get_page() == Page::Sites {
             Some(ui.get_focus_id() as usize)
@@ -296,16 +365,21 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_activate(move |id| {
         let window = weak.unwrap();
         let ui = window.global::<Ui>();
+        if ui.get_locked() {
+            return signin::activate(&window, id);
+        }
         ui.set_pressed_id(id);
-        // A site picked up with a held OK goes into the chosen place.
-        if ui.get_moving() >= 0 {
-            let row = ui.get_moving() as usize;
-            ui.set_moving(-1);
+        // A site picked up with a held OK goes into the chosen place. The low
+        // memory warning can have led to another page, whose buttons do their own.
+        let row = ui.get_moving();
+        ui.set_moving(-1);
+        if row >= 0 && ui.get_page() == Page::Home {
             if !writable {
                 return window.set_message(t("sites.error").into());
             }
             let slot = (id - 7).clamp(0, sites::SLOTS as i32 - 1) as usize;
-            if let Err(message) = sites::place(&ui, &mut bookmarks.borrow_mut(), row, slot) {
+            let mut sites = bookmarks.borrow_mut();
+            if let Err(message) = sites::place(&ui, &mut sites, row as usize, slot) {
                 window.set_message(message.into());
             }
             return;
@@ -314,7 +388,7 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
             actions.borrow_mut().activate(&window, id);
         } else if demo && ui.get_page() == Page::Browser {
             navigation::new_favorite(&ui, "recepty.example/svickova", t("demo.beef"), 1);
-        } else if (ui.get_page() == Page::Home && id >= 7) || ui.get_page() == Page::Sites {
+        } else if (ui.get_page() == Page::Home && (7..=12).contains(&id)) || ui.get_page() == Page::Sites {
             // A place on the home screen or a row of "All sites". A free
             // place and the last home tile lead to "All sites".
             let index = if ui.get_page() == Page::Sites {
@@ -403,32 +477,84 @@ fn build_dashboard(demo: bool) -> Result<(MenuWindow, chrome::Browser), slint::P
     ui.on_physical_key(move |text, pressed| {
         navigation::physical_key(&keyboard_window.unwrap(), &text, pressed);
     });
+    timezone::attach(&window);
+    let wheel_window = window.as_weak();
+    ui.on_wheeled(move |moved| {
+        clicks::wheel(&wheel_window.unwrap().global::<Ui>(), moved);
+    });
+    let asked = window.as_weak();
+    ui.on_update_shown(updates::notice::shown);
+    ui.on_answer_update(move |choice| updates::notice::answer(&asked.unwrap(), choice));
     ui.on_key(move |key| {
         let window = weak.unwrap();
-        if media::handles(&window.global::<Ui>()) {
+        // The sign-in screen first, then what covers the page, as in menu.slint.
+        if window.global::<Ui>().get_locked() {
+            signin::key(&window, key.as_str());
+        } else if updates::notice::key(&window, key.as_str()) {
+            return;
+        } else if media::handles(&window.global::<Ui>()) {
             session.borrow_mut().key(&window, key.as_str());
         } else {
+            let ui = window.global::<Ui>();
+            let before = clicks::place(&ui);
             navigation::key(&window, key.as_str());
+            clicks::key(&ui, before, key.as_str());
         }
     });
     Ok((window, browser))
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--pctv") {
+        developer::cli();
+    }
+    // scripts/update.sh asks a new release for this before it is used.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--system") {
+        std::process::exit(updates::system_by_hand());
+    }
     let demo = std::env::args().any(|arg| arg == "--design");
     let window = dashboard(demo)?;
+    // The screen's mode, set before the window is shown. The session's `RES`
+    // and the Windows desktop under WSL keep theirs. Quick restarts forget the
+    // mode chosen in Settings first, see `display::recover`.
+    let sets_mode = !demo
+        && !window.global::<Net>().get_host()
+        && std::env::var_os("RES").is_none_or(|v| v.is_empty());
+    let recovered = sets_mode && display::recover();
+    if sets_mode {
+        if let Err(message) = display::apply() {
+            window.set_message(message.into());
+        }
+        display::watch(&window);
+    }
     if !demo && std::env::args().any(|a| a == "--pair-phone") {
         let ui = window.global::<Ui>();
-        ui.set_section(4);
+        ui.set_section(Section::Phones);
         navigation::go(&ui, Page::Settings, 10);
         ui.invoke_activate(10);
     } else if setup::pending(&window.global::<Ui>()) {
         setup::start(&window);
+    } else if let Some(mode) = recovered.then(display::in_use).flatten() {
+        let ui = window.global::<Ui>();
+        ui.set_recovery_mode(mode.into());
+        navigation::go(&ui, Page::Recovery, 0);
     }
+    signin::start(&window);
     if !demo && std::env::var_os("PC_TV_INTRO").is_none_or(|v| v != "0") {
         window.global::<Ui>().invoke_intro_start();
     }
     if !demo {
+        developer::listen(&window);
+        updates::notice::undone(&window);
+        updates::notice::check(&window);
+        if !window.global::<Net>().get_host() {
+            indicators::watch(&window);
+            media::usb::watch(&window);
+        }
         let weak = window.as_weak();
         thread::spawn(move || {
             let mut last = None;
@@ -451,6 +577,12 @@ fn main() -> Result<(), slint::PlatformError> {
                         ui.set_percentage(view.percentage.into());
                         ui.set_usage(view.usage);
                         ui.set_details(view.details.into());
+                        let kib = |part: fn(Memory) -> u64| -> i32 {
+                            sample.map_or(0, |memory| part(memory).try_into().unwrap_or(0))
+                        };
+                        window
+                            .global::<Low>()
+                            .invoke_reading(kib(Memory::total_kib), kib(Memory::available_kib));
                     })
                     .is_err()
                 {
@@ -466,7 +598,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // takes it out of fullscreen when Chrome leaves its own.
     if std::env::var_os("PC_TV_FULLSCREEN").is_some() {
         window.window().set_fullscreen(true);
+        if !demo {
+            power_button::watch(&window);
+        }
     }
+    updates::trial::start();
     slint::run_event_loop()?;
     window.hide()
 }

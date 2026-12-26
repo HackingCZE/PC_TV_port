@@ -7,18 +7,22 @@ export component Label inherits Text {
     font-size: size * 1px * Ui.s * Ui.text-scale;
     font-weight: weight;
     vertical-alignment: center;
+    horizontal-alignment: Ui.rtl ? right : left;
 }
 
 export component Hit inherits TouchArea {
     in property <int> target;
+    // The press has already done something, so letting go of it is no click.
+    in-out property <bool> spent;
     mouse-cursor: pointer;
     pointer-event(event) => {
+        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { spent = false; }
         if event.kind == PointerEventKind.move {
             Ui.focus-id = target;
             Ui.pointer-activity();
         }
     }
-    clicked => { Ui.focus-id = target; Ui.activate(target); }
+    clicked => { if !spent { Ui.focus-id = target; Ui.activate(target); } }
 }
 
 export component Ring inherits Rectangle {
@@ -56,8 +60,9 @@ export component Button inherits Rectangle {
     content := HorizontalLayout {
         width: self.preferred-width; height: parent.height;
         alignment: center; spacing: 18px * Ui.s;
-        if root.has-icon: Rectangle { width: 36px * Ui.s; Image { source: root.icon; colorize: root.ink; width: parent.width; height: self.width; } }
+        if root.has-icon && !Ui.rtl: Rectangle { width: 36px * Ui.s; Image { source: root.icon; colorize: root.ink; width: parent.width; height: self.width; } }
         if root.caption != "": Label { text: root.caption; size: root.size; color: root.ink; }
+        if root.has-icon && Ui.rtl: Rectangle { width: 36px * Ui.s; Image { source: root.icon; colorize: root.ink; width: parent.width; height: self.width; } }
     }
     hit := Hit { target: root.target; }
 }
@@ -79,13 +84,14 @@ export component Field inherits Rectangle {
     in property <string> caption;
     in property <string> value;
     property <bool> active: Ui.field == target;
-    x: 96px * Ui.s; width: 980px * Ui.s; height: 124px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
+    x: Ui.flow(96px * Ui.s, 1920px * Ui.s - self.width); width: 980px * Ui.s; height: 124px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
     background: active ? white : Ui.card;
     border-width: Ui.focus-id == target ? 5px * Ui.s : 0px; border-color: Ui.accent;
-    Label { x: 28px * Ui.s; y: 14px * Ui.s; text: root.caption; size: 24; color: root.active ? Ui.raised : Ui.muted; }
+    Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 14px * Ui.s; text: root.caption; size: 24; color: root.active ? Ui.raised : Ui.muted; }
     Label {
-        x: 28px * Ui.s; width: parent.width - 56px * Ui.s; y: 52px * Ui.s; size: 36;
-        text: root.value + (root.active ? "│" : ""); overflow: elide; color: root.active ? Ui.dark : white;
+        x: Ui.flow(28px * Ui.s, parent.width - self.width); width: parent.width - 56px * Ui.s; y: 52px * Ui.s; size: 36;
+        text: root.active ? Ui.with-caret(root.value, Ui.caret-tail) : root.value;
+        overflow: elide; color: root.active ? Ui.dark : white;
     }
     Hit { target: root.target; }
 }
@@ -104,12 +110,49 @@ export component SecretField inherits Field {
 export component EntryKeys inherits Rectangle {
     property <length> u: root.width / 1728;
     for key[i] in Ui.letters: KeyButton {
-        x: mod(i, 10) * 144 * root.u; y: floor(i / 10) * 74 * root.u; width: 132 * root.u; height: 64 * root.u;
+        x: Ui.flow(mod(i, 10) * 144 * root.u, parent.width - self.width); y: floor(i / 10) * 74 * root.u; width: 132 * root.u; height: 64 * root.u;
         caption: key; size: 32; target: 13 + i + floor(i / 10); radius: 20 * root.u;
     }
-    for item[i] in [Ui.t("delete"), "Aa", "#+=", Ui.t("space")]: KeyButton {
-        x: 1440 * root.u; y: i * 74 * root.u; width: 288 * root.u; height: 64 * root.u;
+    for item[i] in [Ui.t("delete"), Ui.keyboard == 2 ? Ui.t("keyboard.more") : "Aa", "#+=", Ui.t("space")]: KeyButton {
+        x: Ui.flow(1440 * root.u, parent.width - self.width); y: i * 74 * root.u; width: 288 * root.u; height: 64 * root.u;
         caption: item; target: 23 + i * 11; radius: 20 * root.u; fill: Ui.raised;
+    }
+}
+
+// The TV button at the top right of Chrome and of an app. It opens a bar.
+export component TvButton inherits Rectangle {
+    in property <length> u: 1px * Ui.s;
+    in property <bool> active;
+    callback clicked <=> touch.clicked;
+    property <bool> lit: touch.has-hover || active;
+    width: 54 * u; height: self.width; border-radius: Ui.r * (17 * u);
+    background: lit ? Ui.accent : Ui.raised;
+    Image { width: 32 * root.u; height: self.width; source: @image-url("art/monitor.svg"); colorize: root.lit ? Ui.dark : white; }
+    touch := TouchArea { mouse-cursor: pointer; }
+}
+
+// A button of such a bar.
+export component BarTile inherits Rectangle {
+    in property <string> caption;
+    in property <image> icon;
+    in property <bool> active;
+    callback hovered();
+    callback clicked <=> touch.clicked;
+    width: 126px * Ui.s; height: 124px * Ui.s;
+    border-radius: Ui.r * (20px * Ui.s); background: active ? white : Ui.card;
+    Image {
+        y: 10px * Ui.s; width: 44px * Ui.s; height: self.width;
+        source: root.icon; colorize: root.active ? Ui.dark : white;
+    }
+    Label {
+        // Two lines for a name that is wider than the tile.
+        x: 1px * Ui.s; y: 58px * Ui.s; width: parent.width - 2px * Ui.s; height: 62px * Ui.s;
+        text: root.caption; size: 21; wrap: word-wrap; horizontal-alignment: center;
+        color: root.active ? Ui.dark : white;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => { if event.kind == PointerEventKind.move { root.hovered(); } }
     }
 }
 
@@ -133,29 +176,162 @@ export component Spinner inherits Rectangle {
     }
 }
 
+// What OK does on a row, and so what the row shows for it: nothing but a check
+// mark once `checked`, a choice of one out of several, a switch, or an arrow
+// where it opens another page.
+export enum Mark { check, choice, toggle, open }
+
+// One out of several, filled while it is the one in use.
+export component Radio inherits Rectangle {
+    in property <bool> on;
+    in property <bool> active;
+    property <color> ink: active ? Ui.dark : on ? Ui.accent : Ui.muted;
+    width: 40px * Ui.s;
+    Rectangle {
+        width: 36px * Ui.s; height: self.width; border-radius: self.width / 2;
+        border-width: 4px * Ui.s; border-color: root.ink;
+        if root.on: Rectangle { width: 18px * Ui.s; height: self.width; border-radius: self.width / 2; background: root.ink; }
+    }
+}
+
+component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> active;
+    property <color> ink: active ? Ui.dark : on ? Ui.accent : Ui.muted;
+    Rectangle {
+        width: 84px * Ui.s; height: 46px * Ui.s; border-radius: self.height / 2;
+        background: root.on ? root.ink : transparent; border-width: 4px * Ui.s; border-color: root.ink;
+        Rectangle {
+            x: Ui.flow(root.on ? parent.width - self.width - 9px * Ui.s : 9px * Ui.s, parent.width - self.width);
+            width: 28px * Ui.s; height: self.width; border-radius: self.width / 2;
+            background: !root.on ? root.ink : root.active ? white : Ui.dark;
+        }
+    }
+}
+
+// The end of a row. A choice has its mark at the start instead.
+component RowEnd inherits Rectangle {
+    in property <Mark> mark;
+    in property <bool> on;
+    in property <bool> active;
+    width: (mark == Mark.toggle ? 84px : 38px) * Ui.s;
+    if mark == Mark.toggle: Switch { on: root.on; active: root.active; }
+    if mark != Mark.toggle: Image {
+        width: parent.width; height: self.width; colorize: root.active ? Ui.dark : root.mark == Mark.open ? Ui.muted : Ui.accent;
+        source: root.mark == Mark.check ? @image-url("art/check.svg") : Ui.rtl ? @image-url("art/left.svg") : @image-url("art/right.svg");
+    }
+}
+
 export component Row inherits Rectangle {
+    // -1 for a row that only says something.
     in property <int> target;
     in property <string> caption;
     in property <string> detail;
+    in property <float> size: 32;
     in property <image> icon;
     in property <bool> has-icon;
+    in property <Mark> mark;
+    // A choice that OK does not take but opens a page for.
+    in property <bool> opens;
+    // The caption goes on below, or the detail, which then leaves the caption
+    // whole. One that does not wrap keeps its width, and the other is cut.
+    in property <TextWrap> caption-wrap: no-wrap;
+    in property <TextWrap> detail-wrap: no-wrap;
+    // In use or switched on, as `mark` shows it.
     in property <bool> checked;
     in property <bool> selected;
     // A Spinner beside the detail while it is awaited.
     in property <bool> busy;
-    property <bool> active: target >= 0 && Ui.focus-id == target;
-    background: target >= 0 && Ui.pressed-id == target ? Ui.accent : active ? white : selected ? Ui.raised : Ui.card;
+    property <bool> active: target != -1 && Ui.focus-id == target;
+    property <Mark> end: opens ? Mark.open : mark;
+    property <bool> ended: end == Mark.check ? checked : end != Mark.choice;
+    background: target != -1 && Ui.pressed-id == target ? Ui.accent : active ? white : selected ? Ui.raised : Ui.card;
     border-radius: Ui.r * (28px * Ui.s);
     height: 96px * Ui.s;
     HorizontalLayout {
         padding-left: 24px * Ui.s; padding-right: 28px * Ui.s; spacing: 24px * Ui.s;
-        if root.has-icon: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
-        Label { text: root.caption; size: 32; color: root.active ? Ui.dark : white; horizontal-stretch: 1; }
-        Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
-        if root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
-        if root.checked: Rectangle { width: 38px * Ui.s; Image { width: parent.width; height: self.width; source: @image-url("art/check.svg"); colorize: root.active ? Ui.dark : Ui.accent; } }
+        if Ui.rtl && root.ended: RowEnd { mark: root.end; on: root.checked; active: root.active; }
+        if !Ui.rtl && root.mark == Mark.choice: Radio { on: root.checked; active: root.active; }
+        if Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
+        if Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; wrap: root.detail-wrap; overflow: root.detail-wrap == no-wrap ? clip : elide; }
+        if root.has-icon && !Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
+        Label { text: root.caption; size: root.size; color: root.active ? Ui.dark : white; horizontal-stretch: 1; wrap: root.caption-wrap; overflow: root.detail-wrap == no-wrap ? elide : clip; }
+        if root.has-icon && Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
+        if !Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; wrap: root.detail-wrap; overflow: root.detail-wrap == no-wrap ? clip : elide; }
+        if !Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
+        if !Ui.rtl && root.ended: RowEnd { mark: root.end; on: root.checked; active: root.active; }
+        if Ui.rtl && root.mark == Mark.choice: Radio { on: root.checked; active: root.active; }
     }
-    if target >= 0: Hit { target: root.target; }
+    if target != -1: Hit { target: root.target; }
+}
+
+// An icon beside a caption and, under it, what is behind the card or how it
+// stands. It takes the height it is given and marks what OK does as a Row does.
+export component Card inherits Rectangle {
+    in property <int> target;
+    in property <string> caption;
+    in property <string> detail;
+    in property <image> icon;
+    in property <color> tint: Ui.accent;
+    in property <color> fill: Ui.card;
+    in property <float> size: 34;
+    in property <length> glyph: 64px * Ui.s;
+    in property <length> inset: 40px * Ui.s;
+    // A long detail ends in dots, or goes on below where the card is high enough.
+    in property <TextWrap> detail-wrap: no-wrap;
+    in property <Mark> mark;
+    in property <bool> checked;
+    property <bool> active: Ui.focus-id == target;
+    property <bool> ended: mark == Mark.check ? checked : mark != Mark.choice;
+    property <length> start: inset + glyph + inset * 0.8;
+    height: 180px * Ui.s;
+    border-radius: Ui.r * (32px * Ui.s);
+    background: Ui.pressed-id == target ? Ui.accent : active ? white : fill;
+    Image {
+        x: Ui.flow(root.inset, parent.width - self.width); width: root.glyph; height: self.width;
+        source: root.icon; colorize: root.active ? Ui.dark : root.tint;
+    }
+    VerticalLayout {
+        x: Ui.flow(root.start, parent.width - self.width);
+        width: parent.width - root.start - root.inset - (root.ended ? end.width + 20px * Ui.s : 0px);
+        alignment: center; spacing: 4px * Ui.s;
+        Label { text: root.caption; size: root.size; wrap: word-wrap; color: root.active ? Ui.dark : white; }
+        if root.detail != "": Label { text: root.detail; size: root.size * 0.78; weight: 400; wrap: root.detail-wrap; overflow: elide; color: root.active ? Ui.dark : Ui.muted; }
+    }
+    end := RowEnd {
+        visible: root.ended; x: Ui.flow(parent.width - self.width - root.inset, parent.width - self.width);
+        mark: root.mark; on: root.checked; active: root.active;
+    }
+    Hit { target: root.target; }
+}
+
+// A card on its end: the icon at the top, the caption and the detail at the bottom.
+export component Tile inherits Rectangle {
+    in property <int> target;
+    in property <string> caption;
+    in property <string> detail;
+    in property <image> icon;
+    in property <color> tint: Ui.accent;
+    in property <float> size: 40;
+    in property <float> detail-size: size * 0.65;
+    in property <length> glyph: 80px * Ui.s;
+    in property <length> inset: 40px * Ui.s;
+    property <bool> active: Ui.focus-id == target;
+    border-radius: Ui.r * (40px * Ui.s);
+    background: Ui.pressed-id == target ? Ui.accent : active ? white : Ui.card;
+    Image {
+        x: Ui.flow(root.inset, parent.width - self.width); y: root.inset; width: root.glyph; height: self.width;
+        source: root.icon; colorize: root.active ? Ui.dark : root.tint;
+    }
+    VerticalLayout {
+        x: root.inset; y: parent.height - self.height - root.inset; width: parent.width - 2 * root.inset; height: self.preferred-height;
+        spacing: 6px * Ui.s;
+        title := Label { text: root.caption; size: root.size; weight: 700; overflow: elide; color: root.active ? Ui.dark : white; }
+        // It ends in dots where it would reach the icon.
+        Label { height: min(self.preferred-height, root.height - 2 * root.inset - root.glyph - title.preferred-height - parent.spacing);
+            text: root.detail; size: root.detail-size; weight: 400; wrap: word-wrap; overflow: elide; vertical-alignment: top; color: root.active ? Ui.dark : Ui.muted; }
+    }
+    Hit { target: root.target; }
 }
 
 // Only materialize the visible rows. Moving focus past either edge scrolls by one row.
@@ -163,30 +339,44 @@ export component FocusList inherits TouchArea {
     in property <int> first;
     in property <int> count;
     in property <int> capacity;
-    private property <int> selection: clamp(Ui.focus-id - first, 0, max(0, count - 1));
+    in property <int> current: Ui.focus-id - first;
+    // The row to have in sight while the focus is elsewhere.
+    in property <int> chosen: -1;
+    callback select-row(int);
+    select-row(row) => { Ui.focus-id = first + row; }
+    // -1 while the focus is elsewhere, so that a list beside the one in use keeps its place.
+    private property <int> selection: current >= 0 && current < count ? current : -1;
     private property <int> offset;
     out property <int> start: clamp(offset, 0, max(0, count - capacity));
     out property <int> rows: min(count, capacity);
-    changed selection => { offset = clamp(start, max(0, selection - capacity + 1), selection); }
+    // The width left for the rows beside the scroll bar.
+    out property <length> lane: root.width - (root.count > root.capacity ? 36px : 0px) * Ui.s;
+    init => { offset = max(0, (selection < 0 ? chosen : selection) - capacity + 1); }
+    // A row clicked in a list that has scrolled stays under the mouse.
+    changed chosen => { if selection < 0 { offset = clamp(start, max(0, chosen - capacity + 1), max(0, chosen)); } }
+    changed selection => { if selection >= 0 { offset = clamp(start, max(0, selection - capacity + 1), selection); } }
     // Keep focus on the same visible row as the viewport moves under the mouse.
     function scroll-to(row: int) {
         let local = selection - start;
         self.offset = clamp(row, 0, count - capacity);
-        Ui.focus-id = first + start + clamp(local, 0, capacity - 1);
+        root.select-row(start + clamp(local, 0, capacity - 1));
         Ui.pointer-activity();
     }
     scroll-event(event) => {
-        if count <= capacity || event.delta-y == 0 { return reject; }
+        // Behind the logo video no input counts, as for the keys.
+        if Ui.intro || count <= capacity || event.delta-y == 0 { return reject; }
+        let before = Ui.focus-id;
         root.scroll-to(start + (event.delta-y < 0 ? 1 : -1));
+        Ui.wheeled(Ui.focus-id != before);
         return accept;
     }
     Rectangle {
-        x: 0; width: root.width - (root.count > root.capacity ? 36px : 0px) * Ui.s;
+        x: Ui.flow(0px, parent.width - self.width); width: root.lane;
         @children
     }
     bar := TouchArea {
         visible: root.count > root.capacity;
-        x: root.width - self.width; width: 36px * Ui.s; height: root.height;
+        x: Ui.flow(root.width - self.width, parent.width - self.width); width: 36px * Ui.s; height: root.height;
         mouse-cursor: pointer;
         property <length> grab;
         property <length> thumb-size: max(32px * Ui.s, self.height * root.capacity / max(root.count, 1));
@@ -207,7 +397,7 @@ export component FocusList inherits TouchArea {
         }
         moved => { if self.pressed { self.seek(); } }
         Rectangle {
-            x: parent.width - self.width; width: (parent.has-hover || parent.pressed ? 20px : 12px) * Ui.s;
+            x: Ui.flow(parent.width - self.width, parent.width - self.width); width: (parent.has-hover || parent.pressed ? 20px : 12px) * Ui.s;
             height: parent.height; background: Ui.raised; border-radius: self.width / 2;
             Rectangle {
                 height: bar.thumb-size; y: bar.top;
@@ -228,18 +418,19 @@ export component OverlayClock inherits Rectangle {
 
 export component Clock inherits Rectangle {
     width: max(date.preferred-width, time.preferred-width); height: 96px * Ui.s;
-    x: 1824px * Ui.s - self.width; y: 54px * Ui.s;
-    time := Label { y: 2px * Ui.s; height: 60px * Ui.s; width: parent.width; text: Ui.time; size: 56; horizontal-alignment: right; }
-    date := Label { y: 62px * Ui.s; height: 32px * Ui.s; width: parent.width; text: Ui.date; size: 26; weight: 400; color: Ui.muted; horizontal-alignment: right; }
+    x: Ui.flow(1824px * Ui.s - self.width, 1920px * Ui.s - self.width); y: 54px * Ui.s;
+    time := Label { y: 2px * Ui.s; height: 60px * Ui.s; width: parent.width; text: Ui.time; size: 56; horizontal-alignment: Ui.rtl ? left : right; }
+    date := Label { y: 62px * Ui.s; height: 32px * Ui.s; width: parent.width; text: Ui.date; size: 26; weight: 400; color: Ui.muted; horizontal-alignment: Ui.rtl ? left : right; }
 }
 
 export component Heading inherits Label {
-    x: 96px * Ui.s; y: 54px * Ui.s; height: 96px * Ui.s; size: 56; weight: 700;
+    x: Ui.flow(96px * Ui.s, 1920px * Ui.s - self.width); y: 54px * Ui.s; height: 96px * Ui.s; size: 56; weight: 700;
 }
 
 // The PC TV logo: "PC" beside a mint badge with "TV", as at the end of the intro.
 // `height` sets its size; it does not follow the text size setting.
 export component Logo inherits HorizontalLayout {
+    width: self.preferred-width;
     height: 52px * Ui.s;
     spacing: self.height * 0.18;
     alignment: start;
@@ -257,16 +448,22 @@ export component Outcome inherits Rectangle {
     in property <bool> busy;
     in property <bool> done;
     in property <string> text;
+    in property <float> size: 30;
+    in property <int> weight: 600;
+    in property <color> ink: white;
+    // The height that the whole text takes in this width.
+    out property <length> needed: line.preferred-height;
     property <length> mark: 36px * Ui.s;
-    if root.busy: Spinner { x: 0; y: 2px * Ui.s; size: root.mark; }
+    if root.busy: Spinner { x: Ui.flow(0px, parent.width - self.width); y: 2px * Ui.s; size: root.mark; }
     if root.done && !root.busy: Image {
-        x: 0; y: 2px * Ui.s; width: root.mark; height: root.mark;
+        x: Ui.flow(0px, parent.width - self.width); y: 2px * Ui.s; width: root.mark; height: root.mark;
         source: @image-url("art/check.svg"); colorize: Ui.accent;
     }
-    Label {
-        x: root.busy || root.done ? root.mark + 18px * Ui.s : 0; y: 0;
-        width: root.width - self.x; height: root.height;
-        wrap: word-wrap; vertical-alignment: top; horizontal-alignment: left; text: root.text;
+    line := Label {
+        size: root.size; weight: root.weight; color: root.ink;
+        x: Ui.flow(root.busy || root.done ? root.mark + 18px * Ui.s : 0, parent.width - self.width); y: 0;
+        width: root.width - (root.busy || root.done ? root.mark + 18px * Ui.s : 0px); height: root.height;
+        wrap: word-wrap; vertical-alignment: top; horizontal-alignment: Ui.rtl ? right : left; text: root.text;
     }
 }
 
@@ -284,10 +481,11 @@ export component PasswordOutcome inherits Outcome {
 
 export component Hints inherits HorizontalLayout {
     in property <[{key: string, caption: string}]> items;
-    x: 96px * Ui.s; y: 970px * Ui.s;
+    x: Ui.flow(96px * Ui.s, 1920px * Ui.s - self.width); y: 970px * Ui.s;
     height: 56px * Ui.s; width: self.preferred-width;
     spacing: 40px * Ui.s;
-    for item in items: HorizontalLayout {
+    for entry[i] in items: HorizontalLayout {
+        property <{key: string, caption: string}> item: root.items[Ui.rtl ? root.items.length - 1 - i : i];
         spacing: 14px * Ui.s;
         Rectangle {
             border-color: #6F888F; border-width: 2px * Ui.s; border-radius: Ui.r * (12px * Ui.s);
@@ -306,18 +504,24 @@ export component Meter inherits Rectangle {
     Rectangle { x: 0; width: parent.width * clamp(root.fraction, 0, 1); background: root.fill; border-radius: parent.border-radius; }
 }
 
+// The volume, one place for the focus: Left and Right change it, OK mutes. The
+// mouse has − and + as well, and a click on the bar sets the volume there.
 export component Volume inherits Rectangle {
     in property <int> target;
     property <bool> active: Ui.focus-id == target;
     height: 164px * Ui.s; border-radius: Ui.r * (28px * Ui.s);
     background: active ? white : Ui.card;
-    Label { x: 28px * Ui.s; y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.t("volume"); size: 32; color: root.active ? Ui.dark : white; }
-    Label { x: parent.width - self.width - 28px * Ui.s; y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.volume + " %"; size: 32; color: root.active ? Ui.dark : white; }
+    Label { x: Ui.flow(28px * Ui.s, parent.width - self.width); y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.t("volume"); size: 32; color: root.active ? Ui.dark : white; }
+    Label { x: Ui.flow(parent.width - self.width - 28px * Ui.s, parent.width - self.width); y: 18px * Ui.s; height: 48px * Ui.s; text: Ui.silent ? Ui.t("volume.muted") : Ui.volume + " %"; size: 32; color: root.active ? Ui.dark : white; }
     Hit { target: root.target; }
     HorizontalLayout {
         y: 88px * Ui.s; height: 60px * Ui.s; padding-left: 16px * Ui.s; padding-right: 16px * Ui.s; spacing: 24px * Ui.s;
         Button { width: 80px * Ui.s; height: 60px * Ui.s; size: 38; radius: 12px * Ui.s; caption: "−"; target: root.target + 1; fill: #48606A; }
-        Rectangle { horizontal-stretch: 1; Meter { fraction: Ui.volume / 100; fill: root.active ? Ui.dark : Ui.accent; background: #8FA3A9; } }
+        Hit {
+            horizontal-stretch: 1; target: root.target;
+            clicked => { Ui.volume-at(round(self.mouse-x / self.width * 100)); }
+            Meter { fraction: Ui.silent ? 0 : Ui.volume / 100; fill: root.active ? Ui.dark : Ui.accent; background: #8FA3A9; }
+        }
         Button { width: 80px * Ui.s; height: 60px * Ui.s; size: 38; radius: 12px * Ui.s; caption: "+"; target: root.target + 2; fill: #48606A; }
     }
 }

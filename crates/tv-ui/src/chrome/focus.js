@@ -2,6 +2,12 @@
 (() => {
     if (!["https:", "http:", "file:"].includes(location.protocol) || globalThis.pcTvFocus) return;
     globalThis.pcTvFocus = true;
+    // Signal a change of editor without sending the field's name or contents.
+    for (const event of ["focusin", "focusout"]) {
+        document.addEventListener(event, () => {
+            if (document.visibilityState === "visible") globalThis.pcTvControls?.("field");
+        }, true);
+    }
 
     // A manual popover lives in Chrome's top layer. It cannot be clipped by a
     // poster's overflow container or hidden behind a sibling with a z-index.

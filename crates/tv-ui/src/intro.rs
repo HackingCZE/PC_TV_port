@@ -10,9 +10,16 @@ use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The videos last 3.1 s. A slow start (the whole session starting at once)
-/// must not cut off the logo, so this counts from the first frame; the menu
-/// comes back without any frame too, if the player never starts.
+/// must not cut off the logo, so this counts from the first frame.
 const LONGEST: Duration = Duration::from_secs(5);
+/// How long the first frame may take, with the still logo of menu.slint on the
+/// screen. A disk of 12 MB/s needed 6 s after a cold start. The menu comes
+/// back without any frame too, if the player never starts.
+const START: Duration = Duration::from_secs(15);
+
+/// A TV shows nothing for a moment after its mode was set or it woke up, so
+/// the video waits that long there. Otherwise its beginning is lost.
+const TV_DELAY: Duration = Duration::from_millis(1500);
 
 /// Next to the program, in the installed system, or in the source tree. The
 /// 4K videos are named `-4k`; they are taken for a screen taller than 1080.
@@ -53,7 +60,10 @@ fn pick(files: &[PathBuf], nanos: u32) -> Option<&PathBuf> {
 
 pub fn attach(window: &MenuWindow) {
     let ui = window.global::<Ui>();
-    let current: Rc<RefCell<Option<(Playback, Instant)>>> = Rc::default();
+    // The video chosen, its player once that has started, and since when the
+    // intro waits for the next of them.
+    type Intro = (PathBuf, Option<Playback>, Instant);
+    let current: Rc<RefCell<Option<Intro>>> = Rc::default();
     let playing = current.clone();
     let weak = window.as_weak();
     ui.on_intro_start(move || {
@@ -74,21 +84,7 @@ pub fn attach(window: &MenuWindow) {
         let Some(path) = pick(&files, nanos).filter(|_| !cfg!(test)) else {
             return;
         };
-        let size = if is_4k(path) {
-            (3840, 2160)
-        } else {
-            (1920, 1080)
-        };
-        let player = video::start(
-            path.clone(),
-            size,
-            if ui.get_intro_sound() {
-                ui.get_volume()
-            } else {
-                0
-            },
-        );
-        *playing.borrow_mut() = Some((player, Instant::now()));
+        *playing.borrow_mut() = Some((path.clone(), None, Instant::now()));
         ui.set_intro_frame(Image::default());
         ui.set_intro(true);
     });
@@ -97,8 +93,23 @@ pub fn attach(window: &MenuWindow) {
         let window = weak.unwrap();
         let ui = window.global::<Ui>();
         let mut current = current.borrow_mut();
-        let Some((player, since)) = current.as_mut() else {
+        let Some((path, player, since)) = current.as_mut() else {
             return ui.set_intro(false);
+        };
+        let Some(player) = player else {
+            let tv = crate::display::ON_TV.load(std::sync::atomic::Ordering::Relaxed);
+            if !tv || since.elapsed() >= TV_DELAY {
+                let size = if is_4k(path) {
+                    (3840, 2160)
+                } else {
+                    (1920, 1080)
+                };
+                let sound = ui.get_intro_sound();
+                let volume = if sound { 100 } else { 0 };
+                *player = Some(video::start(path.clone(), size, volume));
+                *since = Instant::now();
+            }
+            return;
         };
         if let Ok(frame) = player.frames.try_recv() {
             if ui.get_intro_frame().size().width == 0 {
@@ -110,7 +121,8 @@ pub fn attach(window: &MenuWindow) {
             .updates
             .try_iter()
             .any(|u| matches!(u, Update::End | Update::Error(_)));
-        if ended || since.elapsed() > LONGEST {
+        let started = ui.get_intro_frame().size().width > 0;
+        if ended || since.elapsed() > if started { LONGEST } else { START } {
             // Dropping the playback closes its command channel, which ends the player.
             *current = None;
             // The video ends on black; the overlay then fades out over the menu.

@@ -3,7 +3,7 @@
 //! for them, the password of a secured network and the wait while it
 //! connects. `Ui.setup-view` says which is shown and `Ui.setup-note` what
 //! went wrong.
-use super::{ACTION, BACK, CONTINUE, FIELD, entry};
+use super::{ACTION, BACK, CONTINUE, FIELD, NETWORK, entry};
 use crate::{MenuWindow, RadioItem, Ui, connectivity::Failure, i18n::t};
 use slint::{ComponentHandle, Model, ModelRc};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -64,8 +64,11 @@ fn search(window: &MenuWindow) {
     });
 }
 
+/// A search has ended, unless the step was left. Another step's views have
+/// the same numbers.
 fn found(ui: &Ui, networks: Vec<RadioItem>) {
     match ui.get_setup_view() {
+        _ if ui.get_setup_step() != NETWORK => return,
         SEARCHING => {
             ui.set_setup_view(LIST);
             // `refocus` moves on to the first network, if there is one.
@@ -144,7 +147,7 @@ fn join(window: &MenuWindow, password: String) {
 /// A connection started from the view `from` has ended, unless the wait was
 /// left. Connected, the overview shows it until the next check.
 fn joined(ui: &Ui, from: i32, result: Result<(), Failure>) {
-    if ui.get_setup_view() != CONNECTING {
+    if ui.get_setup_step() != NETWORK || ui.get_setup_view() != CONNECTING {
         return;
     }
     let name = ui.get_setup_network();
@@ -280,6 +283,23 @@ mod tests {
             (BACK, ROWS)
         );
         assert_eq!(refocus(ROWS, Some("Home"), &[]), ACTION);
+    }
+
+    #[test]
+    fn what_ends_after_the_step_was_left_changes_no_other_step() {
+        i_slint_backend_testing::init_no_event_loop();
+        let menu = crate::dashboard(true).unwrap();
+        let ui = menu.global::<Ui>();
+        // The Time zone step's lists have the numbers of a list and a wait.
+        ui.set_setup_step(crate::setup::ZONE);
+        ui.set_focus_id(ROWS + 7);
+        let place = || (ui.get_setup_view(), ui.get_focus_id());
+        ui.set_setup_view(LIST);
+        found(&ui, Vec::new());
+        assert_eq!(place(), (LIST, ROWS + 7));
+        ui.set_setup_view(CONNECTING);
+        joined(&ui, PASSWORD, Err(Failure::Password));
+        assert_eq!(place(), (CONNECTING, ROWS + 7));
     }
 
     #[test]

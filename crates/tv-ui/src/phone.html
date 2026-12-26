@@ -1,4 +1,3 @@
-<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b1417">
@@ -27,6 +26,7 @@ svg { width:27px; height:27px; vertical-align:middle; stroke:currentColor; strok
 form { text-align:center }
 label { display:block; font-size:clamp(20px,5.6vw,25px); margin:clamp(16px,5svh,48px) auto 22px; max-width:18em }
 #pin { width:100%; text-align:center; font-size:clamp(25px,8vw,36px); letter-spacing:.25em; font-variant-numeric:tabular-nums; height:clamp(58px,10svh,84px); padding-left:.25em }
+#pin,#digits,#arrows,#popups span { direction:ltr }
 #digits,#arrows { display:grid; grid-template-columns:repeat(3,1fr); gap:8px }
 #digits { margin:20px auto }
 #digits button { font-size:24px; min-height:clamp(46px,8svh,72px) }
@@ -49,14 +49,27 @@ main:has(#touchpad:not([hidden])) { margin:18px auto }
 #track span { text-align:center; max-width:80%; color:var(--muted); background:var(--card); border-radius:16px; padding:16px 22px; font-size:15px; font-weight:500; pointer-events:none }
 #track:active { box-shadow:inset 0 0 0 2px var(--accent) }
 #touchpad button { width:100%; min-height:64px }
+#pad { display:grid; grid-template-columns:1fr 64px; grid-template-rows:1fr 1fr; gap:10px; margin-bottom:12px }
+#pad #track { grid-row:1 / 3; margin:0 }
 textarea { width:100%; padding:16px; min-height:100px; resize:vertical; margin:18px 0 12px; font-size:18px }
 #popups { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; margin-top:12px; padding:12px 16px; text-align:left; font-size:15px }
 #popups span { flex:none; width:46px; border-radius:20px; padding:3px; background:#546970 }
 #popups span::before { content:""; display:block; width:20px; height:20px; border-radius:50%; background:white }
 #popups[aria-checked=true] span { background:var(--accent) }
+details { margin-top:16px; color:var(--muted) }
+summary { cursor:pointer; padding:8px 0 }
+#phoneName { flex:2; padding:14px }
 #popups[aria-checked=true] span::before { transform:translateX(20px); background:var(--ink) }
 footer { border-top:1px solid var(--card); padding-top:20px }
 footer button { display:flex; align-items:center; justify-content:center; gap:10px; min-height:68px }
+#wake { display:none; margin:auto; width:min(70vw,280px); height:min(70vw,280px); border-radius:50%; font-size:28px }
+main,footer { transition:opacity .15s }
+#remote.waiting > main,#remote.waiting > footer { opacity:.45 }
+#remote.asleep > * { display:none }
+#remote.asleep > #wake { display:block }
+#locked { display:none; margin:clamp(40px,14svh,120px) auto; text-align:center; font-size:20px }
+#remote.locked > * { display:none }
+#remote.locked > #locked { display:block }
 @media (max-height:600px) { header { margin-bottom:14px } main { margin:12px auto } footer { padding-top:10px } footer button { min-height:50px } }
 </style>
 <header>
@@ -70,6 +83,8 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
 <span id="rescan" hidden>{{phone.rescan}}</span>
 <span id="offline" hidden>{{phone.offline}}</span>
 <span id="connected" hidden>{{connected}}</span>
+<span id="waiting" hidden>{{phone.waiting}}</span>
+<span id="takeover" hidden>{{phone.takeover}}</span>
 <form id="pairing" hidden>
   <label for="pin">{{phone.pin}}</label>
   <input id="pin" inputmode="none" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" required placeholder="PIN">
@@ -83,6 +98,8 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
   <button id="connect" class="primary" disabled>{{connect}}</button>
 </form>
 <div id="remote" hidden>
+  <button id="wake" class="primary">{{phone.wake}}</button>
+  <p id="locked">{{phone.locked}}</p>
   <nav>
     <button data-panel="arrows" aria-pressed="true">{{arrows}}</button>
     <button data-panel="touchpad" aria-pressed="false">{{touchpad}}</button>
@@ -102,7 +119,11 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
         <span>{{touch.latency}} <output id="latency" aria-live="off">— ms</output></span>
       </div>
       <input id="sensitivity" type="range" min="25" max="300" step="5" value="100">
-      <div id="track"><span>{{touch.hint}}</span></div>
+      <div id="pad">
+        <div id="track"><span>{{touch.hint}}</span></div>
+        <button data-scroll="-1" aria-label="{{up}}"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
+        <button data-scroll="1" aria-label="{{phone.down}}"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
+      </div>
       <button class="primary" id="click">{{click}}</button>
     </section>
     <section id="keyboard" hidden>
@@ -121,12 +142,19 @@ footer button { display:flex; align-items:center; justify-content:center; gap:10
     <button data-key="home"><svg viewBox="0 0 24 24"><path d="M3 10l9-8 9 8v11h-6v-8H9v8H3z"/></svg>{{home}}</button>
   </footer>
   <button id="popups" role="switch" aria-checked="false">{{phone.auto_block}}<span aria-hidden="true"></span></button>
+  <details id="identity">
+    <summary>{{phone.name}}</summary>
+    <form class="row" id="rename">
+      <input id="phoneName" aria-label="{{phone.name}}" placeholder="{{phone.name}}" required maxlength="24" autocomplete="off">
+      <button class="primary">{{save}}</button>
+    </form>
+  </details>
 </div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 let draft = "";
-let handoff = /^#resume=([0-9a-f]{64}):(arrows|touchpad|keyboard):(\d{2,3})$/.exec(location.hash);
+let handoff = /^#resume=([0-9a-f]{64}):(arrows|touchpad|keyboard):(\d{2,3})(?::(live|full))?$/.exec(location.hash);
 if (location.hash) history.replaceState(null, "", location.pathname);
 $("host").textContent = location.host;
 
@@ -137,11 +165,19 @@ function showRemote(connected, error) {
   if (!connected) recovery = null;
   $("pairing").hidden = connected;
   $("remote").hidden = !connected;
-  $("status").textContent = connected && !error ? $("connected").textContent : "";
   $("notice").textContent = error ? $(error).textContent : "";
   $("notice").hidden = !error;
-  if (!connected) { draft = $("typing").value = ""; stopPad(); }
+  showStatus();
+  if (!connected) { writer.failed = true; draft = ""; resetLive(); $("typing").value = ""; stopPad(); }
 }
+
+function showStatus() {
+  const working = !$("remote").hidden && $("notice").hidden;
+  $("status").textContent = working ? $(late ? "waiting" : "connected").textContent : "";
+  $("remote").classList.toggle("waiting", working && late > 0);
+}
+
+// Tap timing is inserted here by remote::page.
 
 async function prepareRecovery() {
   if (recovery || location.protocol !== "http:" || location.port) return;
@@ -162,18 +198,39 @@ async function post(path, body, pin) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), recovery && path === "/status" ? 1800 : 4500);
   try {
+    const sent = performance.now(), day = started();
     const response = await fetch("." + path, {method:"POST", headers, body, signal:controller.signal, redirect:"error"});
     if (response.ok) {
+      syncClock(Number(response.headers.get("X-PC-TV-Clock")), sent, day);
       if (path === "/pair" || path === "/resume" || path === "/status" || path.startsWith("/popups/")) {
         const mode = await response.text();
         if (mode !== "block" && mode !== "ask") throw Error("Unexpected remote");
         $("popups").setAttribute("aria-checked", mode === "block");
+        for (const cover of ["asleep", "locked"])
+          $("remote").classList.toggle(cover, response.headers.get("X-PC-TV") === cover);
         if ($("remote").hidden) await prepareRecovery();
       }
+      if (path === "/name") $("phoneName").value = await response.text();
       lastContact = Date.now();
       if (!finding) showRemote(true);
-      return true;
+      return path === "/live" ? Number(await response.text()) : true;
     }
+    if (path === "/live" && response.status === 409) {
+      const edit = JSON.parse(body);
+      if (edit.take) return false;
+      edit.take = Number(await response.text());
+      if (!confirm($("takeover").textContent)) return false;
+      // Another phone changed the text. Never replay offsets from the old copy.
+      if (edit.revision) {
+        resetLive();
+        if (!edit.insert) return false;
+        edit.before = edit.erase = edit.after = 0;
+        edit.revision = 0;
+      }
+      return post(path, JSON.stringify(edit));
+    }
+    if (response.status === 412) return false;
+    if (response.status === 400) return false;
     if ((response.status === 403 || response.status === 429) &&
         (!recovery || await response.text() === "unpaired")) {
       showRemote(false, path === "/resume" ? "rescan" : pin ? "bad" : "");
@@ -209,11 +266,22 @@ $("pairing").onsubmit = async event => {
 };
 
 // Serialize input so Backspace, arrows and text arrive in the order entered.
+// Only taps are dropped for their age. Text and deletions always go out.
 let pending = Promise.resolve();
-function command(path, body) {
-  pending = pending.then(() => !$("remote").hidden && post(path, body));
+function command(path, body, tap) {
+  pending = pending.then(() => {
+    if ($("remote").hidden) return false;
+    if (tap && tooOld(tap)) return true;
+    const at = tap && stamp(tap);
+    return post(at ? path + "?at=" + at : path, body);
+  }).finally(() => tap && tap.answered());
   return pending;
 }
+// Any input wakes the TV and does nothing else.
+$("wake").onclick = async () => {
+  await command("/key/ok");
+  await command("/status");
+};
 const popups = $("popups");
 popups.onclick = async () => {
   popups.disabled = true;
@@ -225,9 +293,18 @@ async function checkConnection() {
   checkingStatus = true;
   try { await post("/status"); } finally { checkingStatus = false; }
 }
-document.addEventListener("visibilitychange", checkConnection);
+// A locked phone may stop its clock, so learn the difference anew.
+document.addEventListener("visibilitychange", () => { clock = null; checkConnection(); });
 window.addEventListener("online", checkConnection);
-setInterval(() => { if (recovery && Date.now() - lastContact >= 4000) checkConnection(); }, 4000);
+setInterval(() => { if (Date.now() - lastContact >= 4000 || clockAged()) checkConnection(); }, 4000);
+$("identity").ontoggle = () => {
+  if ($("identity").open) command("/name");
+};
+$("rename").onsubmit = async event => {
+  event.preventDefault();
+  const name = $("phoneName").value.trim();
+  if (name && await command("/name", name)) $("identity").open = false;
+};
 const typing = $("typing");
 for (const tab of document.querySelectorAll("[data-panel]")) {
   // A swipe can suppress the next synthetic click on mobile Chrome.
@@ -250,8 +327,24 @@ for (const tab of document.querySelectorAll("[data-panel]")) {
 }
 for (const button of document.querySelectorAll("[data-key]")) {
   const key = button.dataset.key;
-  const press = () => command("/key/" + key);
+  const press = () => {
+    if (live && button.closest("#keyboard") && key === "delete") return backspace();
+    if (key === "delete") return command("/key/delete");
+    resetLive();
+    return command("/key/" + key, undefined, newTap());
+  };
   button.onclick = press;
+  if (key === "back") {
+    // Held, it opens the bar over an app.
+    let timer, held;
+    button.onpointerdown = event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      held = false;
+      timer = setTimeout(() => { held = true; resetLive(); command("/key/hold", undefined, newTap()); }, 600);
+    };
+    button.onpointerup = button.onpointercancel = button.onpointerleave = () => clearTimeout(timer);
+    button.onclick = () => { if (!held) press(); held = false; };
+  }
   if (!["up","down","left","right"].includes(key)) continue;
   let timer;
   function stop() {
@@ -308,9 +401,9 @@ function clearLatency() {
   lastSample = lastPaint = -Infinity;
   $("latency").textContent = "— ms";
 }
-function sendPacket(packet) {
+function sendPacket(packet, tap) {
   if (!sentAt.length) watchdog = setTimeout(stalled, 1500);
-  sentAt.push(performance.now());
+  sentAt.push({at:performance.now(), tap});
   stream.send(packet);
 }
 function stalled() {
@@ -340,12 +433,12 @@ function startPad() {
 }
 
 const track = $("track"), fingers = new Map();
-let tap, dx = 0, dy = 0, scroll = 0;
+let tap;
 let stream, posting = false, watchdog, retryAt = 0;
-let clicks = 0;
 function disconnect() {
   const previous = stream;
   stream = null;
+  for (const {tap} of sentAt) if (tap) tap.answered();
   sentAt.length = 0;
   clearLatency();
   clearTimeout(watchdog);
@@ -363,7 +456,9 @@ function connectPad() {
   socket.onmessage = () => {
     if (stream !== socket || !sentAt.length) return;
     lastContact = Date.now();
-    measured(sentAt.shift());
+    const {at, tap} = sentAt.shift();
+    measured(at);
+    if (tap) tap.answered();
     clearTimeout(watchdog);
     if (sentAt.length) watchdog = setTimeout(stalled, 1500);
     flush();
@@ -377,29 +472,42 @@ function connectPad() {
 }
 function flush() {
   if (posting || sentAt.length >= 2 || $("remote").hidden) return;
-  const clamp = value => Math.max(-32767, Math.min(32767, Math.round(value)));
-  const x = clamp(dx), y = clamp(dy), wheel = clamp(scroll);
-  if (!(x || y || wheel || clicks)) return;
-  const kind = x || y ? 0 : wheel ? 1 : 2;
-  if (kind === 0) { dx -= x; dy -= y; }
-  if (kind === 1) scroll -= wheel;
-  if (kind === 2) clicks--;
+  const next = nextInput();
+  if (!next) return;
+  const {kind, x, y, tap} = next;
   if (stream && stream.readyState === WebSocket.OPEN) {
     const packet = new DataView(new ArrayBuffer(5));
     packet.setUint8(0, kind);
-    packet.setInt16(1, x);
-    packet.setInt16(3, kind === 1 ? wheel : y);
-    sendPacket(packet.buffer);
+    if (tap) packet.setUint32(1, stamp(tap));
+    else { packet.setInt16(1, x); packet.setInt16(3, y); }
+    sendPacket(packet.buffer, tap);
   } else {
     posting = true;
-    const action = kind === 0 ? "move?x=" + x + "&y=" + y : kind === 1 ? "scroll?y=" + wheel : "click";
+    const action = kind === 0 ? "move?x=" + x + "&y=" + y : kind === 1 ? "scroll?y=" + y : "click";
     const start = performance.now();
-    command("/pointer/" + action).then(ok => {
+    command("/pointer/" + action, undefined, tap).then(ok => {
       if (ok) measured(start); else clearLatency();
     }).finally(() => { posting = false; flush(); });
   }
 }
-$("click").onclick = () => { clicks++; flush(); };
+$("click").onclick = () => { resetLive(); addClick(); flush(); };
+// They scroll what is under the pointer, as two fingers do, and go on while held.
+for (const button of document.querySelectorAll("[data-scroll]")) {
+  let timer;
+  const step = () => { motion.scroll += 60 * button.dataset.scroll; flush(); };
+  const stop = () => { clearInterval(timer); clearTimeout(timer); button.classList.remove("held"); };
+  button.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    connectPad();
+    button.setPointerCapture(event.pointerId);
+    button.classList.add("held");
+    step();
+    timer = setTimeout(() => { timer = setInterval(step, 105); }, 420);
+  };
+  button.onclick = event => { if (!event.detail) step(); };
+  button.onlostpointercapture = stop;
+  window.addEventListener("blur", stop);
+}
 track.onpointerdown = event => {
   if (event.pointerType === "mouse" && event.button !== 0) return;
   event.preventDefault();
@@ -415,10 +523,10 @@ function moveFinger(event) {
   tap = null;
   if (fingers.size === 1) {
     const gain = 2 * sensitivity.valueAsNumber / 100;
-    dx += gain * (event.clientX - last.x);
-    dy += gain * (event.clientY - last.y);
+    motion.dx += gain * (event.clientX - last.x);
+    motion.dy += gain * (event.clientY - last.y);
   } else {
-    scroll += (last.y - event.clientY) / fingers.size;
+    motion.scroll += (last.y - event.clientY) / fingers.size;
   }
   last.x = event.clientX;
   last.y = event.clientY;
@@ -437,21 +545,30 @@ function stopPad() {
   clearInterval(probeTimer);
   fingers.clear();
   tap = null;
-  dx = dy = scroll = clicks = 0;
+  clearPad();
   disconnect();
 }
 document.addEventListener("visibilitychange", () => document.hidden ? stopPad() : (padVisible() && startPad()));
 
+const modeKey = "pc-tv.typingMode";
 let live = true;
-function setMode(enabled) {
+// Live editing is inserted here by remote::page.
+function setMode(enabled, remember = true) {
+  if (remember && live === enabled) return typing.focus();
+  resetLive();
   live = enabled;
   $("live").setAttribute("aria-pressed", live);
   $("full").setAttribute("aria-pressed", !live);
   $("send").hidden = $("clear").hidden = live;
   for (const key of $("keyboard").querySelectorAll("[data-key]")) key.hidden = !live;
   typing.value = live ? "" : draft;
-  typing.focus();
+  if (remember) {
+    try { localStorage.setItem(modeKey, live ? "live" : "full"); } catch {}
+    if (!$("keyboard").hidden) typing.focus();
+  }
 }
+try { live = localStorage.getItem(modeKey) !== "full"; } catch {}
+setMode(live, false);
 $("live").onclick = () => setMode(true);
 $("full").onclick = () => setMode(false);
 $("clear").onclick = () => { draft = typing.value = ""; typing.focus(); };
@@ -471,20 +588,6 @@ function text(value) {
   }
   if (block) return command("/text", block);
 }
-typing.onbeforeinput = event => {
-  if (!live || event.isComposing) return;
-  if (event.inputType === "deleteContentBackward" || event.inputType === "insertLineBreak") {
-    event.preventDefault();
-    command(event.inputType === "insertLineBreak" ? "/key/ok" : "/key/delete");
-  }
-};
-function commitInput() {
-  if (!live) { draft = typing.value; return; }
-  text(typing.value);
-  typing.value = "";
-}
-typing.oninput = event => { if (!event.isComposing) commitInput(); };
-typing.oncompositionend = () => queueMicrotask(commitInput);
 $("send").onclick = async () => {
   const submitted = typing.value;
   $("send").disabled = true;
@@ -532,7 +635,7 @@ async function findTV() {
           if (found || document.hidden || recovery !== account || proof !== account.proofs.slice((host-1)*32, host*32)) continue;
           found = true;
           const panel = document.querySelector("nav [aria-pressed=true]").dataset.panel;
-          base.hash = "resume=" + account.ticket + ":" + panel + ":" + sensitivity.value;
+          base.hash = "resume=" + account.ticket + ":" + panel + ":" + sensitivity.value + (live ? ":live" : ":full");
           location.replace(base.href);
         } catch {}
       }
@@ -553,11 +656,12 @@ async function findTV() {
 
 async function openRemote() {
   if (!handoff) return post("/status");
-  const [,ticket,panel,speed] = handoff;
+  const [,ticket,panel,speed,mode] = handoff;
   handoff = null;
   if (!await post("/resume", undefined, ticket)) return;
   sensitivity.value = speed;
   sensitivity.oninput();
+  if (mode) setMode(mode === "live");
   document.querySelector('[data-panel="' + panel + '"]').click();
 }
 openRemote();

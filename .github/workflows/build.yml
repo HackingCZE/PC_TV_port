@@ -1,0 +1,94 @@
+# Tests every pull request and release branch. A pushed version tag also builds
+# the update package and the ISO and publishes them as a test release.
+name: Build
+on:
+  pull_request:
+  push:
+    branches: [main, "release/**"]
+    tags: ["v*"]
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: /home/runner/target
+  CARGO_PROFILE_DEV_DEBUG: "0"
+jobs:
+  test:
+    # The Ubuntu that README names. Newer ones have a C library that Debian 13
+    # on the image may lack.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The libraries, which seldom change. A tag finds only what main has saved.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            /home/runner/target
+          key: cargo-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ github.job }}-
+      - name: Install what the build needs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends build-essential pkg-config libssl-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libwayland-dev fonts-dejavu-core \
+            libmpv-dev xorriso apt-utils
+      - run: cargo test --workspace --locked
+      - run: for script in scripts/*.sh image/*.sh; do bash -n "$script"; done
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The libraries, which seldom change. A tag finds only what main has saved.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            /home/runner/target
+          key: cargo-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ github.job }}-
+      - name: Install what the build needs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends build-essential pkg-config libssl-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libwayland-dev fonts-dejavu-core \
+            libmpv-dev xorriso apt-utils
+      - name: The tag names the version that is built
+        run: grep -Fxq "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: bash scripts/package.sh
+      - name: Build the ISO
+        run: |
+          bash scripts/build-iso.sh
+          cd target
+          mv pc-tv.iso "pc-tv-${GITHUB_REF_NAME#v}.iso"
+          sha256sum "pc-tv-${GITHUB_REF_NAME#v}.iso" > "pc-tv-${GITHUB_REF_NAME#v}.iso.sha256"
+      # A draft that nobody sees until the tests, which run meanwhile, pass.
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          notes=docs/releases/$version.md
+          [ -f "$notes" ] || { notes=$(mktemp); echo "PC TV $version" > "$notes"; }
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --draft \
+            --title "PC TV $version" --notes-file "$notes" scripts/update.sh \
+            "target/pc-tv-$version-amd64.tar.gz" "target/pc-tv-$version-amd64.tar.gz.sha256" \
+            "target/pc-tv-$version.iso" "target/pc-tv-$version.iso.sha256"
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # A test release. Making it the latest one stays a decision by hand.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

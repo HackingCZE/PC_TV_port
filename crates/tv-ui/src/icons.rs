@@ -87,7 +87,7 @@ fn links(html: &str) -> Vec<&str> {
 }
 
 /// Turn an icon file of any kind into a bitmap of at most 160 pixels.
-fn bitmap(bytes: &[u8]) -> Option<image::RgbaImage> {
+pub(crate) fn bitmap(bytes: &[u8]) -> Option<image::RgbaImage> {
     let decoded = || {
         let mut reader = image::ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()

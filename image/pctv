@@ -1,0 +1,4 @@
+#!/bin/sh
+bin="${XDG_DATA_HOME:-$HOME/.local/share}/pc-tv-port/current/tv-ui"
+[ -x "$bin" ] || bin=/opt/pctv/tv-ui
+exec "$bin" --pctv "$@"

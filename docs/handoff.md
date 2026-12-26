@@ -1,6 +1,6 @@
 # Handoff: render performance and the test image
 
-State on 2026-12-15, branch `render-performance` (six commits on top of `e9174c6`, not merged, not pushed).
+Notes from 2026-12-15 to 2026-12-17, before version 0.1.0. The work is merged. The [plan](plan.md) tracks what is open now.
 
 ## Open tasks
 
@@ -8,11 +8,11 @@ State on 2026-12-15, branch `render-performance` (six commits on top of `e9174c6
 
 Measured on 2026-12-16 with `scripts/bench-vm.sh`, see "Core count benchmark" below. Menu and local video are smooth on one core. Chrome is the only slow part, and two things limit it:
 
-- **Windowed Chrome stops at about 35 frames per second** with four and with six cores, while the processor is 40 to 55 % busy. The limit is in the path that carries Chrome's picture through Slint (`display.capture` in `chrome.rs`), not in the CPU. Not investigated yet.
+- **Windowed Chrome stops at about 35 frames per second** with four and with six cores, while the processor is 40 to 55 % busy. The likely limit, read from the code: the page fetched frames with a timer of 25 ms, so at most 40 per second. Now the worker wakes the page for each frame (`Outbox` in `chrome.rs`). On the laptop, measured on 2026-12-25, this made no clear difference: 25 instead of 23 pictures per second in a window, because the processor is the limit there, see [#17](https://github.com/HackingCZE/PC_TV_port/issues/17).
 - **Fullscreen Chrome reaches about 50 of 60 frames per second** with four or six cores and drops to about 28 with one. Two cores gave 50 with H.264 and between 28 and 49 with VP9 in two runs.
 - **YouTube never played 1080p in the test.** The player chose 480p with one and two cores and 720p with four and six, although the page asks for 1080p. So the YouTube rows below understate the cost of 1080p. The local VP9 clip is the closer stand-in.
 
-Next step, not decided: find the windowed limit, or hand web video to the local player (see "Things that did not work").
+Not decided: hand web video to the local player (see "Things that did not work").
 
 ### 2. The whole menu window shrinks after Chrome leaves fullscreen: fix not confirmed
 
@@ -24,7 +24,7 @@ Seen in the VirtualBox machine on YouTube: after an exit from fullscreen the pic
 
 ### 3. Frame readout: switch in Settings
 
-- The readout is switched in Settings under Power (`fps.show`, id 13 in section 8) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
+- The readout is switched in Settings under [Developer](developer-mode.md) (`fps.show`, id 11 in `Section::Developer`) and saved with the other preferences. `PC_TV_FPS=1` still forces it on at the start. The frame counter is always attached now (`select_renderer`).
 - Over fullscreen Chrome the page from before fullscreen showed around the text, because the hole left in the native surface was larger than the box. The box now fills the hole exactly (`menu.slint`, `chrome/surface.rs`). The surface is made again when the switch changes.
 - The user tried the switch, the readout over fullscreen Chrome and the rows going round, and reports that they work (2026-12-17).
 
@@ -42,7 +42,7 @@ In place since then, and confirmed by the user on that site: Chrome announces it
 
 ### 3d. Rows go round
 
-Left and right go round to the other end of a row on the pages that move over a grid: Home, "All sites", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch under Settings, Power turns it off (`wrap`, saved as `stop_at_row_end`). The frame readout switch sits there too, above it, moved up after it first overlapped the key hints.
+Left and right go round to the other end of a row on Home, "All sites", "My apps", the running apps, the quick panel, the alerts and the demo file pages (`ring` in `navigation.rs`). Settings and the site form keep their own rules. A switch in **Settings → Look and language** turns it off (`wrap`, saved as `stop_at_row_end`).
 
 ### 3c. Key hints
 
@@ -50,7 +50,7 @@ The Files page, the browser bar and the tab strip drew their key hints as plain 
 
 ### 4. Installer that asks its questions
 
-Decided by the user on 2026-12-16, not started: the installer image should ask questions during the installation instead of using the fixed answers in `image/preseed.cfg`. Which questions is still open. The fixed language, keyboard, time zone, account name and password are the candidates. The build is described in the README under "Build the installer image".
+Decided by the user on 2026-12-16 and done in 0.2. The installer asks for the language, the country, the keyboard layout and the partitioning. The account name and the password are still fixed in `image/preseed.cfg`, and the setup offers to change the password. See [Build the installer image](development.md#build-the-installer-image).
 
 ### 5. YouTube for televisions
 
@@ -58,15 +58,15 @@ Built on 2026-12-16 and tried in the test machine: the YouTube tile opens `https
 
 - YouTube serves that page to televisions only. `run` in `chrome.rs` starts Chrome with `--user-agent` set to a PlayStation 4 (`TV_AGENT`) for that address, in the profile `chrome-tv`. Google does not support this and may close it. A Samsung television name was sent back to the desktop site. Cobalt 26 in the name was reported to stop every video after 45 seconds.
 - Changing one tab's name inside the plain Chrome did not work: a service worker answers the request, so the DevTools `Fetch` domain never sees it.
-- Only one Chrome runs at a time. `Browser::open` closes the other kind first. The sign-in of the television profile is separate from the plain one.
-- The bar has a tenth tile that switches between the two (`mode.tv`, `mode.web`), and a "TV mode" label sits at the top right. The orange focus ring is off on that page.
+- Only one Chrome runs at a time. `Browser::open` asks the other kind to close first. The sign-in of the television profile is separate from the plain one.
+- The bar has a tile that switches between the two (`mode.tv`, `mode.web`), and a "TV mode" label sits at the top right. The orange focus ring is off on that page.
 - A machine with an existing `sites.json` keeps its old YouTube address.
 - Address and new tab in TV mode open the plain Chrome, because Google's search turns the television name away.
-- The bar's eleventh tile sends F11 for Chrome's own fullscreen. The television interface has no button for it. Not tried on a playing video yet.
+- Another tile sends F11 for Chrome's own fullscreen. The television interface has no button for it. Not tried on a playing video yet.
 
 ### 6. YouTube stopped every video within a minute: fixed
 
-The DevTools pipe makes Chrome report `navigator.webdriver`, and YouTube then ends playback: "Something went wrong" after about a minute on the plain site and right after the advertisement on the television page. `run` in `chrome.rs` now passes `--disable-blink-features=AutomationControlled`. The user confirmed more than a minute of playback with it. Chrome warns about that switch in a bar, which the policy file written by `image/install.sh` hides (`/etc/opt/chrome/policies/managed/pctv.json`, copied by hand into the test machine).
+The DevTools pipe makes Chrome report `navigator.webdriver`, and YouTube then ends playback: "Something went wrong" after about a minute on the plain site and right after the advertisement on the television page. `run` in `chrome.rs` now passes `--disable-blink-features=AutomationControlled`. The user confirmed more than a minute of playback with it. Chrome warns about that switch in a bar, which the policy file written by `image/install-chrome.sh` hides (`/etc/opt/chrome/policies/managed/pctv.json`, copied by hand into the test machine).
 
 ### 7. Stuttering sound in the test machine: change not confirmed
 
@@ -95,15 +95,15 @@ Built on 2026-12-16 and seen in the test machine: the home screen with five plac
 - Back held on a site opens the form filled in (`Ui.editing`, `sites::edit`). Save keeps the row and the place. Delete removes the site without asking again and leaves its place free (`sites::remove`).
 - While a site is being placed, the rest of the home screen is dimmed, the five places are outlined and the ring on the landing place is orange. A line above the row says which site it changes places with (`home.slint`). The hints for holding a key show only on a saved site.
 - An address typed without `http://` or `https://` is completed on save (`sites::complete_address`): https where the site answers on it, http where only that answers, https when nothing answers. Tried in the test machine with `127.0.0.1:8000`, which was saved as http.
-- A site tile acts when OK or Back comes up, so a short press and a held one can be told apart (`menu.slint`). Key repeats of a held key are dropped. A mouse has no way to place or edit yet.
+- A site tile acts when OK or Back comes up, so a short press and a held one can be told apart (`menu.slint`). Key repeats of a held key are dropped. The left mouse button held on a tile does what a held OK does (`SiteTile` in `home.slint`). The right one is pressed and let go as Esc (`sleep::back_button`), so holding it edits.
 
 ### Smaller items
 
 - The orange focus ring now hides together with a fullscreen player's controls (`pcTvRing` in `chrome/focus.js`, called from `player.js`). Checked by the existing tests only, not on YouTube.
 
 - The square-corner flag (commit `94f57b2`) measured no gain and has no Settings switch. Revert it unless it is wanted as a style.
-- The wallpaper bitmaps are 1920x1080. Other window sizes scale them with nearest neighbour, which looks jagged.
-- The installer image uses the login `tv` / `pctv` and enables SSH. Change both before it leaves the test bench.
+- The wallpaper bitmaps are 1920x1080. For other window sizes `wallpaper.rs` scales each one once, smoothly and off the UI thread, and keeps the last four. A 4K one takes 25 MB. The result was not looked at on a 4K screen yet.
+- The test bench image enables SSH with the login `tv` / `pctv`. Keep it isolated. The normal image leaves SSH off and requires a changed password before enabling it in Developer settings.
 
 ## What was measured
 
@@ -197,6 +197,6 @@ cargo test --locked -p tv-ui --bin tv-ui measure_chrome_playback -- --ignored --
 # Results go to target/bench/results.txt.
 VBOXMANAGE=/path/to/VBoxManage.exe bash scripts/bench-vm.sh 1 2 4 6
 
-# Installer image, written to target/pc-tv.iso
-bash scripts/build-iso.sh
+# Installer image of the test bench, written to target/pc-tv.iso
+PC_TV_BENCH=1 bash scripts/build-iso.sh
 ```
