@@ -66,7 +66,7 @@ fn controls(menu: &MenuWindow, section: Section) -> Option<Vec<i32>> {
             }
             Section::Phones => 10 + count(ui.get_phones().row_count()),
             Section::Sound => 9 + count(ui.get_sounds().row_count()),
-            Section::Size => 13,
+            Section::Size | Section::Clicks => 13,
             Section::Device => 10,
             // The two orders and the processes.
             Section::Tasks => 17,
@@ -250,9 +250,18 @@ fn switches_and_choices_do_their_job() {
     assert!(!ui.get_wrap());
     choose(Section::Look, 15);
     assert!(ui.get_wrap());
-    choose(Section::Picture, 15);
     choose(Section::Picture, 16);
-    assert!(ui.get_clicks() == 3 && !ui.get_intro_sound());
+    assert!(!ui.get_intro_sound());
+    // The card opens the four choices and changes nothing by itself.
+    choose(Section::Picture, 15);
+    assert_eq!((ui.get_section(), ui.get_clicks()), (Section::Clicks, 2));
+    for level in [3, 0, 1] {
+        choose(Section::Clicks, 10 + level);
+        assert_eq!(
+            (ui.get_section(), ui.get_clicks()),
+            (Section::Clicks, level)
+        );
+    }
     choose(Section::Apps, 10);
     choose(Section::Apps, 11);
     assert!(ui.get_media_clock() && ui.get_chrome_clock());

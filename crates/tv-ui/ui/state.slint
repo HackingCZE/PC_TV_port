@@ -5,7 +5,7 @@ export enum Page { home, panel, switcher, settings, connection, favorite, sites,
 // one of these. `network` is Wi-Fi alone, `size` is Chrome's and `delay` the
 // time to sleep after of one's own.
 export enum Section { network, bluetooth, display, sound, power, appearance, language, phones, security, apps, device, updates, developer,
-    connection, picture, look, system, cable, speed, text, layout, time, size, start, delay, tasks }
+    connection, picture, look, system, cable, speed, text, layout, time, size, start, delay, tasks, clicks }
 // A page with the pages it opens from, the section first, and the focus id of
 // what opens it on the last of them. A section has none.
 export struct SectionItem { section: Section, path: [Section], id: int, title: string, help: string, icon: image }
@@ -326,8 +326,9 @@ export global Ui {
     // The logo video at start and after waking, drawn over everything.
     in-out property <bool> intro;
     in-out property <bool> intro-sound: true;
-    // Sounds of the keys in the menu, see src/clicks.rs: off, quiet, normal or loud.
+    // Sounds of the keys in the menu, see src/clicks.rs: one of `loudnesses`.
     in-out property <int> clicks: 2;
+    out property <[string]> loudnesses: [Ui.t("off"), Ui.t("sound.quiet"), Ui.t("sound.normal"), Ui.t("sound.loud")];
     // The wheel was turned over a list and moved the focus, or could not.
     callback wheeled(bool);
     in-out property <image> intro-frame;
@@ -374,6 +375,7 @@ export global Ui {
         {section: Section.start, path: [], id: 0, title: Ui.t("settings"), help: "", icon: @image-url("art/settings.svg")},
         {section: Section.delay, path: [Section.power], id: 15, title: Ui.t("sleep.custom"), help: Ui.t("sleep.after"), icon: @image-url("art/moon.svg")},
         {section: Section.tasks, path: [Section.system, Section.device], id: 10, title: Ui.t("processes.title"), help: Ui.t("help.device"), icon: @image-url("art/list.svg")},
+        {section: Section.clicks, path: [Section.picture], id: 15, title: Ui.t("sound.clicks"), help: Ui.t("sound.clicks.help"), icon: @image-url("art/volume-low.svg")},
     ];
     out property <SectionItem> here: pages[Ui.number(section)];
     // The section it is in. The menu at the side has the focus ids from

@@ -362,9 +362,10 @@ fn setting(window: &MenuWindow, id: i32) {
             return settings(window, section_at(&ui, ui.get_section_list() + option));
         }
         (Section::Picture, 0..=2) => return sound(window, option),
-        (Section::Picture, 5) => ui.set_clicks((ui.get_clicks() + 1) % 4),
         (Section::Picture, 6) => ui.set_intro_sound(!ui.get_intro_sound()),
         (Section::Sound, _) => return crate::sound::choose(&ui, id),
+        // The OK that chose it is heard in the new loudness, see clicks.rs.
+        (Section::Clicks, 0..=3) => ui.set_clicks(option),
         (Section::Look, 5) => ui.set_wrap(!ui.get_wrap()),
         (Section::Appearance, 0..=3) => ui.set_wallpaper(option),
         (Section::Appearance, 4..=7) => ui.set_accent_index(option - 4),
@@ -601,7 +602,7 @@ fn content_move(window: &MenuWindow, id: i32, dx: i32, dy: i32) -> i32 {
         Section::Phones => vec![1; 1 + ui.get_phones().row_count()],
         Section::Sound => vec![1; ui.get_sounds().row_count()],
         Section::Text | Section::Updates => vec![1; 3],
-        Section::Size => vec![1; 4],
+        Section::Size | Section::Clicks => vec![1; 4],
         // Password, Sign in at start and, unlocked, SSH access.
         Section::Security => vec![1; if ui.get_developer() { 3 } else { 2 }],
         Section::Developer => vec![1; 2],

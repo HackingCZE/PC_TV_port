@@ -86,7 +86,7 @@ component Picture inherits Rectangle {
         items: [
             {caption: Ui.t("display.output"), detail: "", icon: @image-url("art/display.svg"), mark: Mark.open},
             {caption: Ui.t("sound.output"), detail: Ui.sounds[Ui.sound-now].gone ? Ui.t("sound.gone") : Ui.sound-name(Ui.sounds[Ui.output]), icon: @image-url("art/volume.svg"), mark: Mark.open},
-            {caption: Ui.t("sound.clicks"), detail: [Ui.t("off"), Ui.t("sound.quiet"), Ui.t("sound.normal"), Ui.t("sound.loud")][Ui.clicks], icon: @image-url("art/volume-low.svg"), mark: Mark.check},
+            {caption: Ui.t("sound.clicks"), detail: Ui.loudnesses[Ui.clicks], icon: @image-url("art/volume-low.svg"), mark: Mark.open},
             {caption: Ui.t("intro.sound"), detail: Ui.t(Ui.intro-sound ? "on" : "off"), icon: @image-url("art/play.svg"), mark: Mark.toggle, checked: Ui.intro-sound},
         ];
     }
@@ -442,7 +442,7 @@ export component Settings inherits Rectangle {
         x: Ui.flow(root.left, parent.width - self.width); y: 216px * Ui.s; width: root.across; height: 728px * Ui.s;
         // The line about the page is beside it in the look with tiles. Here it is
         // below, where it says more than the title does.
-        if !Ui.tiles && (Ui.section == Section.speed || Ui.section == Section.sound || Ui.section == Section.text || Ui.section == Section.layout || Ui.section == Section.size): Note { y: 652px * Ui.s; text: Ui.here.help; }
+        if !Ui.tiles && (Ui.section == Section.speed || Ui.section == Section.sound || Ui.section == Section.text || Ui.section == Section.layout || Ui.section == Section.size || Ui.section == Section.clicks): Note { y: 652px * Ui.s; text: Ui.here.help; }
         if Ui.section == Section.start: Start {}
         if Ui.section == Section.connection: Connection {}
         if Ui.section == Section.picture: Picture {}
@@ -457,6 +457,7 @@ export component Settings inherits Rectangle {
         if Ui.section == Section.speed: SpeedPage {}
         if Ui.section == Section.display: Display {}
         if Ui.section == Section.sound: Sound {}
+        if Ui.section == Section.clicks: Choices { x: 0; y: 0; width: parent.width; chosen: Ui.clicks; items: Ui.loudnesses; }
         if Ui.section == Section.appearance: Appearance {}
         if Ui.section == Section.text: Choices { x: 0; y: 0; width: parent.width; chosen: Ui.text-size; items: [Ui.t("text.small"), Ui.t("text.normal"), Ui.t("text.large")]; }
         if Ui.section == Section.layout: LayoutChoice { x: 0; y: 0; width: parent.width; first: 10; }
