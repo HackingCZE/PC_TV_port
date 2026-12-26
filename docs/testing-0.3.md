@@ -60,7 +60,7 @@ Start with VirtualBox, where a mistake costs nothing. Go on to the laptop when p
 - [ ] **25. Close Chrome with half-written text in a page, then with a running download.** Chrome asks first, and nothing is lost without your answer. (#50)
 - [ ] **26. Over SSH, run `while sleep 0.1; do pkill -STOP chrome; done`. Close Chrome, wait 5 seconds and choose Close again.** **Force close** is offered and ends it. Stop the command. Chrome starts again with its favorites. (#50)
 - [ ] **27. Install, stop, update and remove an app in Add or remove apps.** The percentage moves. Stop leaves nothing behind, and each step ends with a message. (#58) *Done in VirtualBox: installing.*
-- [x] **28. Press System updates, then restart.** It says how many packages there are, installs only after your OK, and the menu comes back. `cat /etc/apt/sources.list` names Debian's servers, also after an installation without network. (#57) *Tried in VirtualBox.*
+- [x] **28. In Settings → System → Updates press Debian and Chrome, then restart.** It says how many packages there are, installs only after your OK, and the menu comes back. `cat /etc/apt/sources.list` names Debian's servers, also after an installation without network. (#57) *Tried in VirtualBox.*
 
 ## More on the laptop
 

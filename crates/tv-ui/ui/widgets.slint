@@ -231,28 +231,35 @@ export component Row inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon;
     in property <Mark> mark;
+    // A choice that OK does not take but opens a page for.
+    in property <bool> opens;
+    // The caption goes on below, or the detail, which then leaves the caption
+    // whole. One that does not wrap keeps its width, and the other is cut.
+    in property <TextWrap> caption-wrap: no-wrap;
+    in property <TextWrap> detail-wrap: no-wrap;
     // In use or switched on, as `mark` shows it.
     in property <bool> checked;
     in property <bool> selected;
     // A Spinner beside the detail while it is awaited.
     in property <bool> busy;
     property <bool> active: target != -1 && Ui.focus-id == target;
-    property <bool> ended: mark == Mark.check ? checked : mark != Mark.choice;
+    property <Mark> end: opens ? Mark.open : mark;
+    property <bool> ended: end == Mark.check ? checked : end != Mark.choice;
     background: target != -1 && Ui.pressed-id == target ? Ui.accent : active ? white : selected ? Ui.raised : Ui.card;
     border-radius: Ui.r * (28px * Ui.s);
     height: 96px * Ui.s;
     HorizontalLayout {
         padding-left: 24px * Ui.s; padding-right: 28px * Ui.s; spacing: 24px * Ui.s;
-        if Ui.rtl && root.ended: RowEnd { mark: root.mark; on: root.checked; active: root.active; }
+        if Ui.rtl && root.ended: RowEnd { mark: root.end; on: root.checked; active: root.active; }
         if !Ui.rtl && root.mark == Mark.choice: Radio { on: root.checked; active: root.active; }
         if Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
-        if Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
+        if Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; wrap: root.detail-wrap; overflow: root.detail-wrap == no-wrap ? clip : elide; }
         if root.has-icon && !Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
-        Label { text: root.caption; size: root.size; color: root.active ? Ui.dark : white; horizontal-stretch: 1; overflow: elide; }
+        Label { text: root.caption; size: root.size; color: root.active ? Ui.dark : white; horizontal-stretch: 1; wrap: root.caption-wrap; overflow: root.detail-wrap == no-wrap ? elide : clip; }
         if root.has-icon && Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
-        if !Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
+        if !Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; wrap: root.detail-wrap; overflow: root.detail-wrap == no-wrap ? clip : elide; }
         if !Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
-        if !Ui.rtl && root.ended: RowEnd { mark: root.mark; on: root.checked; active: root.active; }
+        if !Ui.rtl && root.ended: RowEnd { mark: root.end; on: root.checked; active: root.active; }
         if Ui.rtl && root.mark == Mark.choice: Radio { on: root.checked; active: root.active; }
     }
     if target != -1: Hit { target: root.target; }
@@ -441,13 +448,19 @@ export component Outcome inherits Rectangle {
     in property <bool> busy;
     in property <bool> done;
     in property <string> text;
+    in property <float> size: 30;
+    in property <int> weight: 600;
+    in property <color> ink: white;
+    // The height that the whole text takes in this width.
+    out property <length> needed: line.preferred-height;
     property <length> mark: 36px * Ui.s;
     if root.busy: Spinner { x: Ui.flow(0px, parent.width - self.width); y: 2px * Ui.s; size: root.mark; }
     if root.done && !root.busy: Image {
         x: Ui.flow(0px, parent.width - self.width); y: 2px * Ui.s; width: root.mark; height: root.mark;
         source: @image-url("art/check.svg"); colorize: Ui.accent;
     }
-    Label {
+    line := Label {
+        size: root.size; weight: root.weight; color: root.ink;
         x: Ui.flow(root.busy || root.done ? root.mark + 18px * Ui.s : 0, parent.width - self.width); y: 0;
         width: root.width - (root.busy || root.done ? root.mark + 18px * Ui.s : 0px); height: root.height;
         wrap: word-wrap; vertical-alignment: top; horizontal-alignment: Ui.rtl ? right : left; text: root.text;
@@ -491,6 +504,8 @@ export component Meter inherits Rectangle {
     Rectangle { x: 0; width: parent.width * clamp(root.fraction, 0, 1); background: root.fill; border-radius: parent.border-radius; }
 }
 
+// The volume, one place for the focus: Left and Right change it, OK mutes. The
+// mouse has − and + as well, and a click on the bar sets the volume there.
 export component Volume inherits Rectangle {
     in property <int> target;
     property <bool> active: Ui.focus-id == target;
@@ -502,7 +517,11 @@ export component Volume inherits Rectangle {
     HorizontalLayout {
         y: 88px * Ui.s; height: 60px * Ui.s; padding-left: 16px * Ui.s; padding-right: 16px * Ui.s; spacing: 24px * Ui.s;
         Button { width: 80px * Ui.s; height: 60px * Ui.s; size: 38; radius: 12px * Ui.s; caption: "−"; target: root.target + 1; fill: #48606A; }
-        Rectangle { horizontal-stretch: 1; Meter { fraction: Ui.silent ? 0 : Ui.volume / 100; fill: root.active ? Ui.dark : Ui.accent; background: #8FA3A9; } }
+        Hit {
+            horizontal-stretch: 1; target: root.target;
+            clicked => { Ui.volume-at(round(self.mouse-x / self.width * 100)); }
+            Meter { fraction: Ui.silent ? 0 : Ui.volume / 100; fill: root.active ? Ui.dark : Ui.accent; background: #8FA3A9; }
+        }
         Button { width: 80px * Ui.s; height: 60px * Ui.s; size: 38; radius: 12px * Ui.s; caption: "+"; target: root.target + 2; fill: #48606A; }
     }
 }

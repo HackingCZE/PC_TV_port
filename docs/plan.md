@@ -23,7 +23,7 @@ Most of the work below is written, and the second column says what the laptop st
 | Phones | [Late taps](https://github.com/HackingCZE/PC_TV_port/issues/33), [typing with two phones](https://github.com/HackingCZE/PC_TV_port/issues/16) and [the address](https://github.com/HackingCZE/PC_TV_port/issues/28) `pctv.local`. | Waking the TV by opening the remote's address. The page shows its **Turn on** button instead. |
 | Settings | [The time zone](https://github.com/HackingCZE/PC_TV_port/issues/6) in the setup, [the sign-in](https://github.com/HackingCZE/PC_TV_port/issues/7) and [the size of Chrome](https://github.com/HackingCZE/PC_TV_port/issues/35). | |
 | Languages | Fonts and right-to-left menus on the TV. [Native speakers](https://github.com/HackingCZE/PC_TV_port/issues/10) have not read the [translations](languages.md). | |
-| Updates | [A whole update](https://github.com/HackingCZE/PC_TV_port/issues/3). The way back from a broken version and the updates of Debian were tried only in VirtualBox. | |
+| Updates | [A whole update](https://github.com/HackingCZE/PC_TV_port/issues/3). The way back from a broken version and the updates of **Debian and Chrome** were tried only in VirtualBox. | |
 
 ## Why start with the TV?
 

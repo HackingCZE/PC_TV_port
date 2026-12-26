@@ -50,8 +50,8 @@ fn controls(menu: &MenuWindow, section: Section) -> Option<Vec<i32>> {
             Section::Display => return None,
             Section::Start | Section::Look | Section::Delay => 15,
             Section::Connection => 14,
-            // The volume, − and +, and four entries.
-            Section::Picture => 16,
+            // The volume, whose − and + are for the mouse, and four entries.
+            Section::Picture => return Some(vec![10, 13, 14, 15, 16]),
             // The delays, the time of one's own and Sleep, Restart, Shut down.
             Section::Power => 18,
             Section::System | Section::Security if ui.get_developer() => {
@@ -66,7 +66,7 @@ fn controls(menu: &MenuWindow, section: Section) -> Option<Vec<i32>> {
             }
             Section::Phones => 10 + count(ui.get_phones().row_count()),
             Section::Sound => 9 + count(ui.get_sounds().row_count()),
-            Section::Size => 13,
+            Section::Size | Section::Clicks => 13,
             Section::Device => 10,
             // The two orders and the processes.
             Section::Tasks => 17,
@@ -139,8 +139,12 @@ fn arrows_reach_every_control_and_lead_back_to_the_menu_at_the_side() {
                         left.push(next);
                     }
                 }
-                // Up alone and Left alone end at the section's row.
+                // Up alone and Left alone end at the section's row, but Left
+                // turns the volume down.
                 for arrow in [Key::UpArrow, Key::LeftArrow] {
+                    if (section, id, arrow) == (Section::Picture, 10, Key::LeftArrow) {
+                        continue;
+                    }
                     ui.set_focus_id(id);
                     let back = (0..100).any(|_| key(&menu, arrow) == list);
                     assert_eq!(back, !tiles, "{section:?} from {id}");
@@ -246,9 +250,18 @@ fn switches_and_choices_do_their_job() {
     assert!(!ui.get_wrap());
     choose(Section::Look, 15);
     assert!(ui.get_wrap());
-    choose(Section::Picture, 15);
     choose(Section::Picture, 16);
-    assert!(ui.get_clicks() == 3 && !ui.get_intro_sound());
+    assert!(!ui.get_intro_sound());
+    // The card opens the four choices and changes nothing by itself.
+    choose(Section::Picture, 15);
+    assert_eq!((ui.get_section(), ui.get_clicks()), (Section::Clicks, 2));
+    for level in [3, 0, 1] {
+        choose(Section::Clicks, 10 + level);
+        assert_eq!(
+            (ui.get_section(), ui.get_clicks()),
+            (Section::Clicks, level)
+        );
+    }
     choose(Section::Apps, 10);
     choose(Section::Apps, 11);
     assert!(ui.get_media_clock() && ui.get_chrome_clock());
@@ -280,25 +293,110 @@ fn switches_and_choices_do_their_job() {
 }
 
 #[test]
-fn the_volume_buttons_follow_the_arrows_in_a_mirrored_menu() {
+fn left_and_right_change_the_volume_at_once() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = sample(true, false);
     let ui = menu.global::<Ui>();
-    ui.set_tiles(false);
-    let list = navigation::row(&ui, Section::Picture);
-    // − (11) is on the left and + (12) on the right in both. Only the menu
-    // changes sides.
-    for (rtl, inward, back, order) in [
-        (false, Key::RightArrow, Key::LeftArrow, [11, 12]),
-        (true, Key::LeftArrow, Key::RightArrow, [12, 11]),
-    ] {
+    for (tiles, rtl) in [(true, false), (true, true), (false, false), (false, true)] {
+        ui.set_tiles(tiles);
         ui.set_rtl(rtl);
         navigation::settings(&menu, Section::Picture);
-        let [near, far] = order;
-        let there = [(); 3].map(|()| key(&menu, inward));
-        assert_eq!(there, [near, far, far]);
-        let returned = [(); 3].map(|()| key(&menu, back));
-        assert_eq!(returned, [near, 10, list]);
+        // The bar is not mirrored: Right is louder in both. It ends at 0 and
+        // 100 and the focus stays, also after the mouse was on −.
+        ui.set_volume(90);
+        ui.set_focus_id(11);
+        let turn = |arrow| (key(&menu, arrow), ui.get_volume());
+        assert_eq!(
+            [(); 3].map(|()| turn(Key::RightArrow)),
+            [(10, 95), (10, 100), (10, 100)]
+        );
+        assert_eq!(turn(Key::LeftArrow), (10, 95));
+        ui.set_volume(3);
+        assert_eq!([(); 2].map(|()| turn(Key::LeftArrow)), [(10, 0), (10, 0)]);
+        // OK mutes, and an arrow is heard again.
+        key(&menu, Key::Return);
+        assert!(ui.get_silent());
+        key(&menu, Key::RightArrow);
+        assert!(!ui.get_silent() && ui.get_volume() == 5);
+        assert_eq!(key(&menu, Key::DownArrow), 13);
+        assert_eq!(key(&menu, Key::UpArrow), 10);
+        // Back leads to the menu at the side, and from there out.
+        let list = navigation::row(&ui, Section::Picture);
+        key(&menu, Key::Escape);
+        if tiles {
+            assert_eq!(place(&menu), (Section::Start, 11));
+        } else {
+            assert_eq!(place(&menu), (Section::Picture, list));
+            key(&menu, Key::Escape);
+            assert_eq!(ui.get_page(), Page::Home);
+        }
+    }
+}
+
+#[test]
+fn choices_open_on_the_one_in_use() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let ui = menu.global::<Ui>();
+    for tiles in [true, false] {
+        for (section, id) in [
+            (Section::Sound, 12),
+            (Section::Clicks, 11),
+            (Section::Appearance, 12),
+            (Section::Text, 12),
+            (Section::Language, 14),
+            (Section::Time, 11),
+            (Section::Size, 13),
+            (Section::Power, 13),
+        ] {
+            navigation::settings(&menu, section);
+            ui.invoke_activate(id);
+            navigation::settings(&menu, section);
+            assert_eq!(place(&menu), (section, id));
+        }
+        // A time of one's own, between two presets.
+        crate::sleep::set_delay(&ui, 1000);
+        navigation::settings(&menu, Section::Power);
+        assert_eq!(ui.get_focus_id(), 15);
+        ui.set_tiles(tiles);
+        navigation::settings(&menu, Section::Layout);
+        assert_eq!(ui.get_focus_id(), if tiles { 10 } else { 11 });
+        crate::i18n::select(&menu, 0);
+    }
+    // The same from the menu at the side.
+    ui.set_focus_id(navigation::row(&ui, Section::Power));
+    assert_eq!(key(&menu, Key::RightArrow), 15);
+}
+
+#[test]
+fn both_keys_for_back_leave_the_pages_beside_settings() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let ui = menu.global::<Ui>();
+    for back in [Key::Escape, Key::Backspace] {
+        for (page, above) in [
+            (Page::Pairing, (Section::Phones, 10)),
+            (Page::About, (Section::System, 13)),
+        ] {
+            navigation::settings(&menu, above.0);
+            navigation::go(&ui, page, 0);
+            key(&menu, back);
+            assert_eq!((ui.get_page(), place(&menu)), (Page::Settings, above));
+        }
+    }
+}
+
+#[test]
+fn the_command_to_type_has_a_line_of_its_own() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let languages = menu.global::<Ui>().get_languages().row_count();
+    for index in 0..languages as i32 {
+        crate::i18n::select(&menu, index);
+        // Broken in two, "--system" would be typed as "-- system".
+        let command = t("updates.system.failed").lines().last();
+        let typed = "sudo ~/.local/share/pc-tv-port/current/tv-ui --system";
+        assert_eq!(command, Some(typed));
     }
 }
 
@@ -340,8 +438,9 @@ fn security_holds_the_password_sign_in_and_ssh() {
     assert_eq!(ui.get_ssh_message(), "dev.unavailable");
 }
 
-/// Draws every page of a look in Czech with large text, and those whose texts
-/// are the longest in Russian and mirrored in Arabic.
+/// Draws every page of a look in Czech with large text, those whose texts are
+/// the longest in Russian and mirrored in Arabic, and Updates with its longest
+/// texts in every language.
 fn render(tiles: bool) {
     let menu = sample(true, true);
     let ui = menu.global::<Ui>();
@@ -377,6 +476,17 @@ fn render(tiles: bool) {
                 }
                 snapshot(&menu, &format!("settings-{look}-{code}-{:?}", page.section));
             }
+        }
+        // The last line has the command to type.
+        navigation::settings(&menu, Section::Updates);
+        ui.set_latest("0.3.0".into());
+        ui.set_update_status("updates.system.failed".into());
+        ui.set_debian_status("debian.new".into());
+        for (index, name) in ui.get_languages().iter().enumerate() {
+            crate::i18n::select(&menu, index as i32);
+            let text = t("debian.new").replace("{count}", "123");
+            ui.set_debian_text(text.replace("{size}", "1234").into());
+            snapshot(&menu, &format!("settings-{look}-updates-{}", &name[..2]));
         }
         slint::quit_event_loop().unwrap();
     });

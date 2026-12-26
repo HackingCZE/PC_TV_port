@@ -107,7 +107,7 @@ sudo apt install xorriso apt-utils wget   # once
 bash scripts/build-iso.sh
 ```
 
-Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies and puts them on the image, so that the installation needs no network. The image of 0.2.4 is 1.3 GB. The packages added since then, such as Flatpak and the drivers for video decoding, make it larger. By how much is not measured yet.
+Run the script in the same Ubuntu environment as the development build. The first run downloads the Debian installer, about 800 MB, and keeps it in `~/.cache/pc-tv-port/iso`. Every run also downloads the packages of [packages.txt](../image/packages.txt) with all their dependencies and puts them on the image, so that the installation needs no network. The image is about 1.3 GB.
 
 The image starts with **Install PC TV**, which asks for the language, the country and the keyboard layout, and then how to partition: into free space next to another system, on a whole disk, or manually. It erases nothing before you confirm the changes. [room.sh](../image/room.sh) explains how to make room when no disk has 16 GB free.
 
@@ -123,7 +123,7 @@ To install in VirtualBox, attach the image to a machine with a blank disk and on
 
 A pushed tag `v<version>` makes GitHub test, build and publish a test release, see [build.yml](../.github/workflows/build.yml).
 
-1. Run `bash scripts/release.sh <version>` on the release branch. It sets the version in [Cargo.toml](../Cargo.toml) and `Cargo.lock`, starts `docs/releases/<version>.md` from the commits since the last tag and stops. If that file is already there, as the draft for 0.3.0 is, it goes on with step 3.
+1. Run `bash scripts/release.sh <version>` on the release branch. It sets the version in [Cargo.toml](../Cargo.toml) and `Cargo.lock`, starts `docs/releases/<version>.md` from the commits since the last tag and stops. If that file is already there, it goes on with step 3.
 2. Edit that file, such as [0.2.4.md](releases/0.2.4.md). The workflow uses it as the release notes. The notice on the TV shows the first sentence of the first six items in its first list.
 3. Run the script again if it stopped. It runs the tests and builds the update package and [the image](#build-the-installer-image) with their checksums into `target`. Install the image in a VM, on a blank disk and into free space next to another system, with the network off. Check that the installer offers no automatic install entry. Detach the ISO and confirm the installed system boots into setup and then Home.
 4. Type the tag where the script asks for it. Only then does it commit the version, tag the commit and push both. Anything else stops it, and it can be run again. **Check for updates** finds a tag as soon as it is pushed, so confirm only when ready. The notice on the TV waits for step 6.
@@ -140,7 +140,7 @@ Before the new version is used, the script runs `sudo /opt/pctv/update-system.sh
 
 The script also puts the new version on trial. It writes its folder, the number of starts and the folder of the version before into `~/.local/share/pc-tv-port/trial`. [session.sh](../image/session.sh) counts each start there, and the menu removes the file after half a minute. After three starts the next one goes back to the version before and leaves the name of the failed one in `failed`. To try this on a test system, install a version whose `tv-ui` prints the right `--version` and otherwise exits.
 
-[update-debian.sh](../image/update-debian.sh) updates Debian's packages and Chrome for **System updates** in Settings. By hand, run `sudo /opt/pctv/update-debian.sh check` and then the same with `install`. The tests run it with stand-ins for apt and dpkg.
+[update-debian.sh](../image/update-debian.sh) updates Debian's packages and Chrome for **Debian and Chrome** in **Settings → System → Updates**. By hand, run `sudo /opt/pctv/update-debian.sh check` and then the same with `install`. The tests run it with stand-ins for apt and dpkg.
 
 - Put everything that root owns into `system.sh`, so that it can run again at any time.
 - Add Debian packages to [packages.txt](../image/packages.txt) and firmware to [firmware.txt](../image/firmware.txt). Installation and update both check that all of them are there.
