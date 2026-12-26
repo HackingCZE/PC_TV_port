@@ -441,13 +441,19 @@ export component Outcome inherits Rectangle {
     in property <bool> busy;
     in property <bool> done;
     in property <string> text;
+    in property <float> size: 30;
+    in property <int> weight: 600;
+    in property <color> ink: white;
+    // The height that the whole text takes in this width.
+    out property <length> needed: line.preferred-height;
     property <length> mark: 36px * Ui.s;
     if root.busy: Spinner { x: Ui.flow(0px, parent.width - self.width); y: 2px * Ui.s; size: root.mark; }
     if root.done && !root.busy: Image {
         x: Ui.flow(0px, parent.width - self.width); y: 2px * Ui.s; width: root.mark; height: root.mark;
         source: @image-url("art/check.svg"); colorize: Ui.accent;
     }
-    Label {
+    line := Label {
+        size: root.size; weight: root.weight; color: root.ink;
         x: Ui.flow(root.busy || root.done ? root.mark + 18px * Ui.s : 0, parent.width - self.width); y: 0;
         width: root.width - (root.busy || root.done ? root.mark + 18px * Ui.s : 0px); height: root.height;
         wrap: word-wrap; vertical-alignment: top; horizontal-alignment: Ui.rtl ? right : left; text: root.text;

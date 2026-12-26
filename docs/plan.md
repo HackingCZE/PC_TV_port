@@ -25,7 +25,7 @@ Most of the work below is written and waits for the laptop. The last column says
 | Phones | [Late taps](https://github.com/HackingCZE/PC_TV_port/issues/33), [typing with two phones](https://github.com/HackingCZE/PC_TV_port/issues/16) and [the address](https://github.com/HackingCZE/PC_TV_port/issues/28) `pctv.local`. | Waking the TV by opening the remote's address. The page shows its **Turn on** button instead. |
 | Settings | [The new layout](https://github.com/HackingCZE/PC_TV_port/issues/4), [the time zone](https://github.com/HackingCZE/PC_TV_port/issues/6) in the setup, [the sign-in](https://github.com/HackingCZE/PC_TV_port/issues/7) and [the size of Chrome](https://github.com/HackingCZE/PC_TV_port/issues/35). | |
 | Languages | Fonts and right-to-left menus on the TV. [Native speakers](https://github.com/HackingCZE/PC_TV_port/issues/10) have not read the [translations](languages.md). | |
-| Updates | [A whole update](https://github.com/HackingCZE/PC_TV_port/issues/3), the way back from a version that does not start, and **System updates**. | |
+| Updates | [A whole update](https://github.com/HackingCZE/PC_TV_port/issues/3), the way back from a version that does not start, and **Debian and Chrome**. | |
 
 ## Why start with the TV?
 

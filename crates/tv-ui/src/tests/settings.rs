@@ -334,6 +334,20 @@ fn left_and_right_change_the_volume_at_once() {
 }
 
 #[test]
+fn the_command_to_type_has_a_line_of_its_own() {
+    i_slint_backend_testing::init_no_event_loop();
+    let menu = sample(true, false);
+    let languages = menu.global::<Ui>().get_languages().row_count();
+    for index in 0..languages as i32 {
+        crate::i18n::select(&menu, index);
+        // Broken in two, "--system" would be typed as "-- system".
+        let command = t("updates.system.failed").lines().last();
+        let typed = "sudo ~/.local/share/pc-tv-port/current/tv-ui --system";
+        assert_eq!(command, Some(typed));
+    }
+}
+
+#[test]
 fn security_holds_the_password_sign_in_and_ssh() {
     i_slint_backend_testing::init_no_event_loop();
     let menu = sample(true, false);
@@ -371,8 +385,9 @@ fn security_holds_the_password_sign_in_and_ssh() {
     assert_eq!(ui.get_ssh_message(), "dev.unavailable");
 }
 
-/// Draws every page of a look in Czech with large text, and those whose texts
-/// are the longest in Russian and mirrored in Arabic.
+/// Draws every page of a look in Czech with large text, those whose texts are
+/// the longest in Russian and mirrored in Arabic, and Updates with its longest
+/// texts in every language.
 fn render(tiles: bool) {
     let menu = sample(true, true);
     let ui = menu.global::<Ui>();
@@ -408,6 +423,17 @@ fn render(tiles: bool) {
                 }
                 snapshot(&menu, &format!("settings-{look}-{code}-{:?}", page.section));
             }
+        }
+        // The last line has the command to type.
+        navigation::settings(&menu, Section::Updates);
+        ui.set_latest("0.3.0".into());
+        ui.set_update_status("updates.system.failed".into());
+        ui.set_debian_status("debian.new".into());
+        for (index, name) in ui.get_languages().iter().enumerate() {
+            crate::i18n::select(&menu, index as i32);
+            let text = t("debian.new").replace("{count}", "123");
+            ui.set_debian_text(text.replace("{size}", "1234").into());
+            snapshot(&menu, &format!("settings-{look}-updates-{}", &name[..2]));
         }
         slint::quit_event_loop().unwrap();
     });

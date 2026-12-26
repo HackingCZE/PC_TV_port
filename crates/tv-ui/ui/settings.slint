@@ -216,27 +216,51 @@ component Phones inherits Rectangle {
     Note { y: 640px * Ui.s; text: Ui.t("pair.session"); }
 }
 
+// One of the two things that are updated: its name, what goes beside it, and
+// how it stands on as many lines as that takes.
+component Source inherits Rectangle {
+    // -1 where a button in it is pressed and not all of it, as in a Row.
+    in property <int> target: -1;
+    in property <string> name;
+    in property <string> aside;
+    in property <string> state;
+    in property <bool> busy;
+    // Kept for the text, and left under it.
+    in property <length> least;
+    in property <length> below: 24px * Ui.s;
+    property <bool> active: target != -1 && Ui.focus-id == target;
+    property <color> ink: active ? Ui.dark : white;
+    height: text.y + text.height + below;
+    background: target != -1 && Ui.pressed-id == target ? Ui.accent : active ? white : Ui.card; border-radius: Ui.r * (32px * Ui.s);
+    Label { x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 20px * Ui.s; height: 48px * Ui.s; size: 34; weight: 700; color: root.ink; text: root.name; }
+    Label {
+        x: Ui.flow(parent.width - self.width - 36px * Ui.s, parent.width - self.width); y: 20px * Ui.s; height: 48px * Ui.s;
+        size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; text: root.aside;
+    }
+    text := Outcome {
+        x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 74px * Ui.s; width: parent.width - 72px * Ui.s; height: max(root.least, self.needed);
+        size: 28; weight: 400; ink: root.ink; busy: root.busy; text: root.state;
+    }
+    if target != -1: Hit { target: root.target; }
+}
+
 component Updates inherits Rectangle {
-    Rectangle {
-        y: 0; height: 292px * Ui.s; background: Ui.card; border-radius: Ui.r * (32px * Ui.s);
-        Outcome {
-            x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 28px * Ui.s; width: parent.width - 72px * Ui.s; height: 90px * Ui.s;
-            busy: Ui.update-status == "updates.checking"; text: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status);
-        }
-        Note {
-            x: Ui.flow(36px * Ui.s, parent.width - self.width); y: 124px * Ui.s; width: parent.width - 72px * Ui.s;
-            text: Ui.t("updates.installed") + ": " + Ui.version + (Ui.latest == "" ? "" : "   ·   " + Ui.t("updates.latest") + ": " + Ui.latest);
-        }
+    pctv := Source {
+        y: 0; name: "PC TV"; least: 76px * Ui.s; below: 128px * Ui.s;
+        aside: Ui.t("updates.installed") + ": " + Ui.version + (Ui.latest == "" ? "" : "   ·   " + Ui.t("updates.latest") + ": " + Ui.latest);
+        busy: Ui.update-status == "updates.checking"; state: Ui.update-progress != "" ? Ui.update-progress : Ui.t(Ui.update-status);
         Button {
-            x: 36px * Ui.s; y: 176px * Ui.s; width: parent.width - 72px * Ui.s; height: 88px * Ui.s; target: 10; fill: Ui.raised;
+            x: 36px * Ui.s; y: parent.height - self.height - 24px * Ui.s; width: parent.width - 72px * Ui.s; height: 88px * Ui.s; target: 10; fill: Ui.raised;
             icon: @image-url("art/updates.svg"); has-icon: true; caption: Ui.t(Ui.update-action);
         }
     }
-    Row { y: 316px * Ui.s; target: 11; mark: Mark.open; icon: @image-url("art/laptop.svg"); has-icon: true; caption: Ui.t(Ui.debian-status == "debian.ready" ? "updates.restart" : "debian.title"); }
-    ToggleRow { y: 424px * Ui.s; target: 12; icon: @image-url("art/search.svg"); has-icon: true; caption: Ui.t("updates.auto"); value: Ui.auto-update; }
-    if Ui.debian-status != "": Outcome {
-        x: 0; y: 548px * Ui.s; width: parent.width; height: 180px * Ui.s; busy: Ui.debian-status == "debian.checking"; text: Ui.debian-note;
+    // It opens no page, so it says what OK does and has no arrow.
+    debian := Source {
+        y: pctv.height + 20px * Ui.s; target: 11; name: Ui.t("debian.title");
+        aside: self.busy ? "" : Ui.t(Ui.debian-status == "debian.ready" ? "updates.restart" : Ui.debian-status == "debian.new" ? "updates.install" : "updates.check");
+        busy: Ui.debian-status == "debian.checking"; state: Ui.debian-status == "" ? Ui.t("debian.detail") : Ui.debian-note;
     }
+    ToggleRow { y: debian.y + debian.height + 20px * Ui.s; target: 12; icon: @image-url("art/search.svg"); has-icon: true; caption: Ui.t("updates.auto"); value: Ui.auto-update; }
 }
 
 export component About inherits Rectangle {

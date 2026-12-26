@@ -301,19 +301,21 @@ Windows owns the physical radios under WSL. PC TV uses Windows APIs to discover 
 
 ## Updates
 
+**Settings → System → Updates** has two parts: **PC TV** itself, and **Debian and Chrome**, the system below it with its packages and the browser.
+
 **Check for updates** reads `v`-prefixed semantic version tags from the project on GitHub, including prereleases. The installed version comes from Cargo. Private repository access uses your Git credential helper, with Git for Windows as a fallback in WSL. No token is stored in PC TV.
 
-PC TV also checks by itself at start and after waking. Turn that off with **Automatically check for updates**. Once a new full release is out, a notice over the menu says what changed. It never offers a prerelease, which only **Check for updates** finds. The notice does not appear over videos, Chrome or a form you are filling in, but waits until you are back in the menu. **Later** hides that version until the next start.
+PC TV also checks by itself at start and after waking. Turn that off with **Automatically check for PC TV updates**. Once a new full release is out, a notice over the menu says what changed. It never offers a prerelease, which only **Check for updates** finds. The notice does not appear over videos, Chrome or a form you are filling in, but waits until you are back in the menu. **Later** hides that version until the next start.
 
 When there is a newer version, the same button downloads and installs it, then restarts the computer into it. Each step waits for you. While it installs, a screen with the progress covers the menu and the computer does not go to sleep. Installing works from version 0.2.0-rc.3 on. Older versions only check. The button runs [update.sh](../scripts/update.sh), which compares the checksum and starts the new version once to see that it works here. Otherwise the version in use stays.
 
 The versions are kept in `~/.local/share/pc-tv-port/releases`, the one in use and the one before. If a new version ends or hangs within half a minute three times in a row, the next start goes back to the one before, and Settings says so. A version that has run longer stays, even if it crashes later. The files of the one before stay until then. An update from 0.2.4 or older has no such way back yet. To go back to the image's own, delete the `current` link next to that folder and restart the session.
 
-An update also carries the part of the system under PC TV: its scripts, the packages and firmware it needs and system settings. Missing packages are downloaded from Debian, which can take a few minutes. On a system installed before 0.2.2, **Check for updates** offers this part once PC TV itself is current, and so it does where the part is too old for **System updates**. If you changed the password, the page shows a command for a keyboard instead.
+An update also carries the part of the system under PC TV: its scripts, the packages and firmware it needs and system settings. Missing packages are downloaded from Debian, which can take a few minutes. On a system installed before 0.2.2, **Check for updates** offers this part once PC TV itself is current, and so it does where the part is too old for **Debian and Chrome**. If you changed the password, the page shows a command for a keyboard instead.
 
-### System updates
+### Debian and Chrome
 
-**System updates** updates everything else: Debian's packages, such as security fixes and new kernels, and Google Chrome. PC TV never looks for these by itself. The button looks for them, says how many packages there are and how much it downloads, and installs only after you confirm. Meanwhile the screen with the progress covers the menu, and the computer does not go to sleep. In the end PC TV asks for a restart. With **Later** the button stays **Restart the computer**.
+**Debian and Chrome** updates everything else: Debian's packages, such as security fixes and new kernels, and Google Chrome. PC TV never looks for these by itself. The button looks for them, says how many packages there are and how much it downloads, and installs only after you confirm. Meanwhile the screen with the progress covers the menu, and the computer does not go to sleep. In the end PC TV asks for a restart. With **Later** the button stays **Restart the computer**.
 
 Everything is downloaded before anything is installed, so a lost network installs nothing. If the computer loses power during the installation, press the button again once it runs. It finishes the interrupted part first. When there is too little space on the disk or in `/boot`, it says so and does not start. Settings that you changed in the system's files stay. No package is removed except kernels that Debian no longer needs, never the one in use, and Debian is not upgraded to its next release.
 
