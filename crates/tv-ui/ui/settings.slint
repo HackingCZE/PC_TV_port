@@ -145,7 +145,7 @@ component Appearance inherits Rectangle {
         Rectangle {
             background: Ui.card; border-radius: Ui.r * (28px * Ui.s); clip: true;
             Wallpaper { scene: i; y: 0; height: 150px * Ui.s; }
-            Row { y: 150px * Ui.s; target: -1; background: transparent; size: 26; caption: title; mark: Mark.choice; checked: Ui.wallpaper == i; }
+            Row { y: 150px * Ui.s; target: -1; background: transparent; size: 26; caption: title; caption-wrap: word-wrap; mark: Mark.choice; checked: Ui.wallpaper == i; }
         }
         Hit { target: 10 + i; }
     }
@@ -213,7 +213,7 @@ component Phones inherits Rectangle {
             has-icon: true; icon: @image-url("art/phone.svg");
         }
     }
-    Note { y: 640px * Ui.s; text: Ui.t("pair.session"); }
+    Note { y: parent.height - self.height; text: Ui.t("pair.session"); }
 }
 
 // One of the two things that are updated: its name, what goes beside it, and
@@ -288,7 +288,7 @@ component Power inherits Rectangle {
         Subtitle { y: 0; width: parent.width; text: Ui.t("sleep.after"); }
         Choices { x: 0; y: 56px * Ui.s; width: parent.width; line: 88px * Ui.s; items: Ui.delays; chosen: Ui.sleep-index; }
         Row {
-            y: 556px * Ui.s; height: 88px * Ui.s; target: 15; mark: Mark.open; caption: Ui.t("sleep.custom");
+            y: 556px * Ui.s; height: 88px * Ui.s; target: 15; mark: Mark.choice; opens: true; checked: Ui.sleep-index < 0; caption: Ui.t("sleep.custom");
             detail: Ui.sleep-index >= 0 ? "" : floor(Ui.seconds / 3600) + " : " + mod(floor(Ui.seconds / 60), 60) + " : " + mod(Ui.seconds, 60);
         }
     }
@@ -372,25 +372,25 @@ component Display inherits Rectangle {
     }
     if Screen.outputs.length > 0 && Screen.left == 0: Rectangle {
         for title[i] in [Ui.t("display.output"), Ui.t("display.size"), Ui.t("display.rate")]: Subtitle {
-            x: Ui.flow([0px, 340px, 924px][i] * Ui.s, parent.width - self.width); y: 0; text: title;
+            x: Ui.flow([0px, 378px, 924px][i] * Ui.s, parent.width - self.width); y: 0; text: title;
         }
         screens := FocusList {
-            x: Ui.flow(0px, parent.width - self.width); y: 64px * Ui.s; width: 322px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(0px, parent.width - self.width); y: 64px * Ui.s; width: 360px * Ui.s; height: 540px * Ui.s;
             first: 10; count: Screen.outputs.length; capacity: 5;
             for i in screens.rows: Row {
                 property <ScreenOutput> item: Screen.outputs[screens.start + i];
-                y: i * 108px * Ui.s; target: 10 + screens.start + i; caption: item.name;
+                y: i * 108px * Ui.s; target: 10 + screens.start + i; size: 28; caption: Ui.fill(item.name, "DisplayPort", "DP");
                 has-icon: true; icon: item.panel ? @image-url("art/laptop.svg") : @image-url("art/monitor.svg");
                 mark: Mark.choice; checked: item.current >= 0; selected: screens.start + i == Screen.output;
             }
         }
         sizes := FocusList {
-            x: Ui.flow(340px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 566px * Ui.s; height: 540px * Ui.s;
+            x: Ui.flow(378px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 528px * Ui.s; height: 540px * Ui.s;
             first: 30; count: root.output.sizes.length; capacity: 5; chosen: root.output.current;
             for i in sizes.rows: Row {
                 property <ScreenSize> item: root.output.sizes[sizes.start + i];
                 y: i * 108px * Ui.s; target: 30 + sizes.start + i; size: 30; caption: item.caption;
-                detail: item.slow ? Ui.t("display.slow") : "";
+                detail: item.slow ? Ui.t("display.slow") : ""; detail-wrap: word-wrap;
                 mark: Mark.choice; checked: sizes.start + i == root.output.current; selected: sizes.start + i == Screen.size;
             }
         }
@@ -398,7 +398,7 @@ component Display inherits Rectangle {
             x: Ui.flow(924px * Ui.s, parent.width - self.width); y: 64px * Ui.s; width: 308px * Ui.s; height: 540px * Ui.s;
             first: 100; count: root.size.rates.length; capacity: 5;
             for i in rates.rows: Row {
-                y: i * 108px * Ui.s; target: 100 + rates.start + i;
+                y: i * 108px * Ui.s; target: 100 + rates.start + i; size: 30;
                 caption: root.size.rates[rates.start + i] + " Hz"; mark: Mark.choice; checked: rates.start + i == root.size.current;
             }
         }
@@ -499,12 +499,15 @@ export component Settings inherits Rectangle {
         if Ui.section == Section.developer && Ui.developer: Developer {}
     }
     property <string> arrows: "◀ ▲ ▼ ▶";
+    property <bool> in-menu: Ui.focus-id < 0;
     property <bool> volume: Ui.section == Section.picture && Ui.focus-id >= 10 && Ui.focus-id <= 12;
     Hints { x: Ui.flow(Ui.tiles ? 96px * Ui.s : root.left, parent.width - self.width); items: root.volume
         ? [{key: "◀ ▶", caption: Ui.t("volume")}, {key: "▲ ▼", caption: Ui.t("move")}, {key: "OK", caption: Ui.t(Ui.silent ? "volume.unmute" : "volume.mute")},
             {key: Ui.t("back"), caption: Ui.t(Ui.tiles ? "settings.start" : "settings.menu")}]
+        : root.in-menu ? [{key: "▲ ▼", caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t(root.inner ? "page.back" : "settings.close")}]
         : root.inner
         ? [{key: root.arrows, caption: Ui.t("move")}, {key: "OK", caption: Ui.t("bar.confirm")}, {key: Ui.t("back"), caption: Ui.t("page.back")}]
-        : Ui.tiles ? [{key: root.arrows, caption: Ui.t("move")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.section == Section.start ? Ui.t("settings.close") : Ui.t("settings.start")}]
+        : Ui.tiles || Ui.section == Section.power ? [{key: root.arrows, caption: Ui.t("move")}, {key: "OK", caption: Ui.t(Ui.section == Section.power ? "bar.confirm" : "open")},
+            {key: Ui.t("back"), caption: Ui.t(Ui.tiles && Ui.section != Section.start ? "settings.start" : "settings.close")}]
         : [{key: "▲ ▼", caption: Ui.t("move")}, {key: Ui.rtl ? "▶" : "◀", caption: Ui.t("settings.menu")}, {key: "OK", caption: Ui.t("open")}, {key: Ui.t("back"), caption: Ui.t("settings.close")}]; }
 }

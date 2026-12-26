@@ -231,28 +231,35 @@ export component Row inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon;
     in property <Mark> mark;
+    // A choice that OK does not take but opens a page for.
+    in property <bool> opens;
+    // The caption goes on below, or the detail, which then leaves the caption
+    // whole. One that does not wrap keeps its width, and the other is cut.
+    in property <TextWrap> caption-wrap: no-wrap;
+    in property <TextWrap> detail-wrap: no-wrap;
     // In use or switched on, as `mark` shows it.
     in property <bool> checked;
     in property <bool> selected;
     // A Spinner beside the detail while it is awaited.
     in property <bool> busy;
     property <bool> active: target != -1 && Ui.focus-id == target;
-    property <bool> ended: mark == Mark.check ? checked : mark != Mark.choice;
+    property <Mark> end: opens ? Mark.open : mark;
+    property <bool> ended: end == Mark.check ? checked : end != Mark.choice;
     background: target != -1 && Ui.pressed-id == target ? Ui.accent : active ? white : selected ? Ui.raised : Ui.card;
     border-radius: Ui.r * (28px * Ui.s);
     height: 96px * Ui.s;
     HorizontalLayout {
         padding-left: 24px * Ui.s; padding-right: 28px * Ui.s; spacing: 24px * Ui.s;
-        if Ui.rtl && root.ended: RowEnd { mark: root.mark; on: root.checked; active: root.active; }
+        if Ui.rtl && root.ended: RowEnd { mark: root.end; on: root.checked; active: root.active; }
         if !Ui.rtl && root.mark == Mark.choice: Radio { on: root.checked; active: root.active; }
         if Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
-        if Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
+        if Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; wrap: root.detail-wrap; overflow: root.detail-wrap == no-wrap ? clip : elide; }
         if root.has-icon && !Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
-        Label { text: root.caption; size: root.size; color: root.active ? Ui.dark : white; horizontal-stretch: 1; overflow: elide; }
+        Label { text: root.caption; size: root.size; color: root.active ? Ui.dark : white; horizontal-stretch: 1; wrap: root.caption-wrap; overflow: root.detail-wrap == no-wrap ? elide : clip; }
         if root.has-icon && Ui.rtl: Rectangle { width: 40px * Ui.s; Image { width: parent.width; height: self.width; source: root.icon; colorize: root.active ? Ui.dark : white; } }
-        if !Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; }
+        if !Ui.rtl && root.detail != "": Label { text: root.detail; size: 26; weight: 400; color: root.active ? Ui.dark : Ui.muted; wrap: root.detail-wrap; overflow: root.detail-wrap == no-wrap ? clip : elide; }
         if !Ui.rtl && root.busy: Rectangle { width: 38px * Ui.s; Spinner { size: parent.width; } }
-        if !Ui.rtl && root.ended: RowEnd { mark: root.mark; on: root.checked; active: root.active; }
+        if !Ui.rtl && root.ended: RowEnd { mark: root.end; on: root.checked; active: root.active; }
         if Ui.rtl && root.mark == Mark.choice: Radio { on: root.checked; active: root.active; }
     }
     if target != -1: Hit { target: root.target; }

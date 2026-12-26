@@ -51,6 +51,8 @@ export component WifiList inherits Rectangle {
     list := FocusList {
         width: root.width; height: root.height;
         first: root.first; count: root.networks.length; capacity: root.capacity;
+        // Back at the top once the focus is above it, as when the network in focus went away.
+        chosen: root.tab >= 0 && Ui.focus-id < root.first ? 0 : -1;
         for i in list.rows: Row {
             property <RadioItem> network: root.networks[list.start + i];
             y: i * 108px * Ui.s; target: root.first + list.start + i;
